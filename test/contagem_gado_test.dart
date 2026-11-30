@@ -25,4 +25,13 @@ void main() {
     expect(comparacaoSaldo(12, 10), contains('Passou 2'));
     expect(comparacaoSaldo(5, null), 'Contou 5.');
   });
+
+  test('saldo do vídeo depois da conferência', () {
+    const ps = [Passagem(1, 1, null), Passagem(2, 1, null), Passagem(3, -1, null), Passagem(4, 1, null)];
+    expect(saldoVideo(ps, {}, 0), 2);
+    expect(saldoVideo(ps, {2}, 0), 3);
+    expect(saldoVideo(ps, {0, 1, 3}, 0), 0);
+    expect(saldoVideo(ps, {}, 2), 4);
+    expect(minutoSegundo(65.4), '1:05');
+  });
 }

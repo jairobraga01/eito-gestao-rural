@@ -987,6 +987,15 @@ class _ContagemPageState extends State<ContagemPage> {
                 ),
               ),
             ]),
+            gap,
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+              onPressed: () => versaoSimples
+                  ? convidarParaSubir(context, 'A contagem por vídeo')
+                  : contarCom(ContagemVideoPage(esperado: piqueteId == null ? null : esperados.length)),
+              icon: Icon(versaoSimples ? Icons.lock_outline : Icons.videocam_outlined),
+              label: const Text('Contar no vídeo da porteira (automático)'),
+            ),
             if (piqueteId != null) ...[
               gap,
               Text('O Eito tem ${esperados.length} animal(is) neste piquete.', style: const TextStyle(fontSize: 18)),

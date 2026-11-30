@@ -69,3 +69,30 @@ String comparacaoSaldo(int contado, int? esperado) {
   if (d == 0) return 'Bateu com o saldo do piquete ($esperado).';
   return d < 0 ? 'Faltam ${-d} para o saldo do piquete ($esperado).' : 'Passou $d do saldo do piquete ($esperado).';
 }
+
+// ---------- Vídeo da porteira ----------
+
+/// Um animal que atravessou a linha da porteira no vídeo.
+/// [sentido] 1 = entrou (para o lado da seta), -1 = voltou.
+class Passagem {
+  const Passagem(this.segundo, this.sentido, this.foto);
+  final double segundo;
+  final int sentido;
+  final List<int>? foto; // JPEG pequeno do animal na passagem
+}
+
+/// Total do vídeo depois da conferência: entradas menos voltas, sem as
+/// passagens que a pessoa tirou (índices em [tiradas]), mais o ajuste à mão.
+int saldoVideo(List<Passagem> passagens, Set<int> tiradas, int ajuste) {
+  var n = ajuste;
+  for (var i = 0; i < passagens.length; i++) {
+    if (!tiradas.contains(i)) n += passagens[i].sentido;
+  }
+  return n < 0 ? 0 : n;
+}
+
+/// "1:05" a partir de segundos.
+String minutoSegundo(double s) {
+  final t = s.floor();
+  return '${t ~/ 60}:${(t % 60).toString().padLeft(2, '0')}';
+}

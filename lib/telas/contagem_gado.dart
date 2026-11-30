@@ -429,3 +429,351 @@ class PintorMarcas extends CustomPainter {
   @override
   bool shouldRepaint(PintorMarcas old) => true;
 }
+
+// ======================= Vídeo da porteira =======================
+
+class ContagemVideoPage extends StatefulWidget {
+  const ContagemVideoPage({super.key, this.esperado});
+  final int? esperado;
+
+  @override
+  State<ContagemVideoPage> createState() => _ContagemVideoPageState();
+}
+
+class _ContagemVideoPageState extends State<ContagemVideoPage> {
+  String? url;
+  Uint8List? quadro;
+  Size? tamanho;
+  double duracao = 0;
+  // Linha da porteira (frações do quadro): A e B. A seta aponta para o lado de "entrar".
+  Offset a = const Offset(0.5, 0.1), b = const Offset(0.5, 0.9);
+  bool proximoA = true;
+  int fps = 4;
+  // Resultado
+  List<Passagem>? passagens;
+  final tiradas = <int>{};
+  int ajuste = 0;
+
+  Future<void> escolher(ImageSource origem) async {
+    final f = await ImagePicker().pickVideo(source: origem);
+    if (f == null || !mounted) return;
+    try {
+      final v = await abrirVideo(f.path);
+      if (!mounted) return;
+      setState(() {
+        url = f.path;
+        quadro = Uint8List.fromList(v.quadro);
+        tamanho = Size(v.largura, v.altura);
+        duracao = v.duracao;
+        passagens = null;
+        tiradas.clear();
+        ajuste = 0;
+      });
+    } catch (e) {
+      if (mounted) avisar(context, '$e');
+    }
+  }
+
+  void tocarLinha(Offset local, Size area) {
+    final p = Offset((local.dx / area.width).clamp(0.0, 1.0), (local.dy / area.height).clamp(0.0, 1.0));
+    setState(() {
+      if (proximoA) {
+        a = p;
+      } else {
+        b = p;
+      }
+      proximoA = !proximoA;
+    });
+  }
+
+  Future<void> contar() async {
+    final u = url;
+    if (u == null) return;
+    if ((b - a).distance < 0.05) return avisar(context, 'Desenhe a linha da porteira: toque nas duas pontas dela.');
+    final progresso = ValueNotifier<(String, double)>(('Preparando', 0));
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (c) => AlertDialog(
+        title: const Text('Contando no vídeo'),
+        content: ValueListenableBuilder<(String, double)>(
+          valueListenable: progresso,
+          builder: (_, v, _) => Column(mainAxisSize: MainAxisSize.min, children: [
+            LinearProgressIndicator(value: v.$2 > 0 ? v.$2 : null),
+            gap,
+            Text(v.$1, textAlign: TextAlign.center),
+            gap,
+            const Text('Deixe a tela ligada. Leva alguns minutos para cada minuto de vídeo.',
+                textAlign: TextAlign.center, style: TextStyle(color: Colors.black54)),
+          ]),
+        ),
+        actions: const [TextButton(onPressed: pararVideo, child: Text('Parar'))],
+      ),
+    );
+    try {
+      final r = await contarNoVideo(u, [a.dx, a.dy, b.dx, b.dy], fps: fps, aviso: (t, p) => progresso.value = (t, p));
+      if (!mounted) return;
+      Navigator.pop(context);
+      setState(() {
+        passagens = r.passagens;
+        tiradas.clear();
+        ajuste = 0;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      Navigator.pop(context);
+      if ('$e' != 'parado') avisar(context, '$e');
+    } finally {
+      progresso.dispose();
+    }
+  }
+
+  Widget _desenhoLinha(Uint8List img, Size t) => LayoutBuilder(builder: (context, c) {
+        final prop = t.height / t.width;
+        var w = c.maxWidth, h = w * prop;
+        if (h > c.maxHeight) {
+          h = c.maxHeight;
+          w = h / prop;
+        }
+        final area = Size(w, h);
+        return Center(
+          child: GestureDetector(
+            onTapUp: (d) => tocarLinha(d.localPosition, area),
+            child: SizedBox(
+              width: w,
+              height: h,
+              child: Stack(fit: StackFit.expand, children: [
+                Image.memory(img, fit: BoxFit.fill, gaplessPlayback: true),
+                CustomPaint(painter: PintorPorteira(a, b)),
+              ]),
+            ),
+          ),
+        );
+      });
+
+  @override
+  Widget build(BuildContext context) {
+    final img = quadro, t = tamanho, ps = passagens;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Contar no vídeo')),
+      body: SafeArea(
+        child: img == null || t == null
+            ? ListView(padding: const EdgeInsets.all(16), children: [
+                const Text(
+                  'Filme o lote passando pela porteira com o drone parado no alto (de 15 a 30 m, olhando para baixo) '
+                  'ou com o celular firme num ponto alto. Gado em fila e sem poeira dá o melhor resultado.\n\n'
+                  'Depois você desenha a linha da porteira e o app conta quem atravessou. '
+                  'Tudo roda no próprio aparelho: o vídeo não sai do celular.',
+                  style: TextStyle(fontSize: 16),
+                ),
+                gap,
+                FilledButton.icon(
+                    onPressed: () => escolher(ImageSource.gallery),
+                    icon: const Icon(Icons.video_library_outlined),
+                    label: const Text('Escolher o vídeo')),
+                gap,
+                OutlinedButton.icon(
+                    onPressed: () => escolher(ImageSource.camera),
+                    icon: const Icon(Icons.videocam_outlined),
+                    label: const Text('Filmar agora')),
+              ])
+            : ps == null
+                ? Column(children: [
+                    Container(
+                      width: double.infinity,
+                      color: Cores.olivaEscuro,
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                      child: Text(
+                        'Toque nas duas pontas da porteira (${proximoA ? 'ponta A' : 'ponta B'}). '
+                        'A seta amarela mostra o sentido de entrada. Vídeo de ${minutoSegundo(duracao)}.',
+                        style: const TextStyle(color: Colors.white, fontSize: 15),
+                      ),
+                    ),
+                    Expanded(child: _desenhoLinha(img, t)),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                      child: Row(children: [
+                        Expanded(
+                          child: SegmentedButton<int>(
+                            segments: const [
+                              ButtonSegment(value: 4, label: Text('Andando')),
+                              ButtonSegment(value: 8, label: Text('Correndo')),
+                            ],
+                            selected: {fps},
+                            onSelectionChanged: (v) => setState(() => fps = v.first),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        IconButton.outlined(
+                          tooltip: 'Inverter o sentido',
+                          onPressed: () => setState(() {
+                            final x = a;
+                            a = b;
+                            b = x;
+                          }),
+                          icon: const Icon(Icons.swap_horiz),
+                        ),
+                      ]),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Row(children: [
+                        IconButton.outlined(
+                          tooltip: 'Outro vídeo',
+                          iconSize: 28,
+                          onPressed: () => escolher(ImageSource.gallery),
+                          icon: const Icon(Icons.video_library_outlined),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: FilledButton.icon(
+                            style: FilledButton.styleFrom(minimumSize: const Size(0, 52)),
+                            onPressed: contar,
+                            icon: const Icon(Icons.auto_awesome),
+                            label: const Text('Contar quem passou'),
+                          ),
+                        ),
+                      ]),
+                    ),
+                  ])
+                : _resultado(ps),
+      ),
+    );
+  }
+
+  Widget _resultado(List<Passagem> ps) {
+    final total = saldoVideo(ps, tiradas, ajuste);
+    final entradas = [for (var i = 0; i < ps.length; i++) if (!tiradas.contains(i) && ps[i].sentido > 0) i].length;
+    final voltas = [for (var i = 0; i < ps.length; i++) if (!tiradas.contains(i) && ps[i].sentido < 0) i].length;
+    return Column(children: [
+      Container(
+        width: double.infinity,
+        color: Cores.olivaEscuro,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        child: Text(
+          '$total ${total == 1 ? 'cabeça' : 'cabeças'} · ${comparacaoSaldo(total, widget.esperado)}\n'
+          'Entraram $entradas${voltas > 0 ? ', voltaram $voltas' : ''}${ajuste != 0 ? ', ajuste ${ajuste > 0 ? '+' : ''}$ajuste' : ''}.',
+          style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w600),
+        ),
+      ),
+      const Padding(
+        padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
+        child: Text('Confira cada passagem. Toque na foto que não é animal (ou repetida) para tirar.',
+            style: TextStyle(color: Colors.black54)),
+      ),
+      Expanded(
+        child: ps.isEmpty
+            ? const Center(
+                child: Padding(
+                padding: EdgeInsets.all(24),
+                child: Text('Nenhum animal atravessou a linha. Confira se a linha está sobre a porteira, '
+                    'ou use o ajuste abaixo.', textAlign: TextAlign.center),
+              ))
+            : GridView.builder(
+                padding: const EdgeInsets.all(12),
+                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                    maxCrossAxisExtent: 120, mainAxisSpacing: 8, crossAxisSpacing: 8, childAspectRatio: 0.8),
+                itemCount: ps.length,
+                itemBuilder: (_, i) {
+                  final p = ps[i], fora = tiradas.contains(i);
+                  return InkWell(
+                    onTap: () => setState(() => fora ? tiradas.remove(i) : tiradas.add(i)),
+                    child: Opacity(
+                      opacity: fora ? 0.35 : 1,
+                      child: Column(children: [
+                        Expanded(
+                          child: Stack(fit: StackFit.expand, children: [
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(8),
+                              child: p.foto == null
+                                  ? const ColoredBox(color: Colors.black12)
+                                  : Image.memory(Uint8List.fromList(p.foto!), fit: BoxFit.cover),
+                            ),
+                            if (fora) const Center(child: Icon(Icons.close, color: Cores.alerta, size: 48)),
+                          ]),
+                        ),
+                        Text('${i + 1}. ${p.sentido > 0 ? 'entrou' : 'voltou'} ${minutoSegundo(p.segundo)}',
+                            style: TextStyle(
+                                fontSize: 12, color: p.sentido > 0 ? Cores.sucesso : Cores.alerta, fontWeight: FontWeight.w600)),
+                      ]),
+                    ),
+                  );
+                },
+              ),
+      ),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        child: Row(children: [
+          const Text('Ajuste à mão', style: TextStyle(fontSize: 16)),
+          const Spacer(),
+          IconButton.outlined(onPressed: () => setState(() => ajuste--), icon: const Icon(Icons.remove)),
+          SizedBox(
+              width: 48,
+              child: Text('${ajuste > 0 ? '+' : ''}$ajuste',
+                  textAlign: TextAlign.center, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold))),
+          IconButton.outlined(onPressed: () => setState(() => ajuste++), icon: const Icon(Icons.add)),
+        ]),
+      ),
+      Padding(
+        padding: const EdgeInsets.all(12),
+        child: Row(children: [
+          OutlinedButton(
+            style: OutlinedButton.styleFrom(minimumSize: const Size(0, 52)),
+            onPressed: () => setState(() => passagens = null),
+            child: const Text('Mudar a linha'),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: FilledButton.icon(
+              style: FilledButton.styleFrom(minimumSize: const Size(0, 52), backgroundColor: Cores.azul),
+              onPressed: () => Navigator.pop<ResultadoContagem>(context, (total: total, metodo: metodoVideo)),
+              icon: const Icon(Icons.check),
+              label: Text('Usar $total'),
+            ),
+          ),
+        ]),
+      ),
+    ]);
+  }
+}
+
+/// Linha da porteira sobre o quadro do vídeo, com a seta do sentido de entrada.
+class PintorPorteira extends CustomPainter {
+  PintorPorteira(this.a, this.b);
+  final Offset a, b;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final pa = Offset(a.dx * size.width, a.dy * size.height), pb = Offset(b.dx * size.width, b.dy * size.height);
+    canvas.drawLine(pa, pb, Paint()
+      ..color = Colors.black54
+      ..strokeWidth = 8);
+    canvas.drawLine(pa, pb, Paint()
+      ..color = Cores.laranja
+      ..strokeWidth = 4);
+    for (final (p, nome) in [(pa, 'A'), (pb, 'B')]) {
+      canvas.drawCircle(p, 13, Paint()..color = Cores.azul);
+      final tp = TextPainter(
+          text: TextSpan(text: nome, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+          textDirection: TextDirection.ltr)
+        ..layout();
+      tp.paint(canvas, p - Offset(tp.width / 2, tp.height / 2));
+    }
+    // Seta no meio, para o lado de "entrar": direção (dy, -dx) da linha A→B.
+    final d = pb - pa;
+    if (d.distance < 1) return;
+    final n = Offset(d.dy, -d.dx) / d.distance;
+    final meio = (pa + pb) / 2, ponta = meio + n * 44;
+    final seta = Paint()
+      ..color = Cores.laranja
+      ..strokeWidth = 5
+      ..strokeCap = StrokeCap.round;
+    canvas.drawLine(meio, ponta, seta);
+    final lado = Offset(-n.dy, n.dx);
+    canvas.drawLine(ponta, ponta - n * 14 + lado * 10, seta);
+    canvas.drawLine(ponta, ponta - n * 14 - lado * 10, seta);
+  }
+
+  @override
+  bool shouldRepaint(PintorPorteira old) => old.a != a || old.b != b;
+}

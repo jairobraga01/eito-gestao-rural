@@ -58,24 +58,108 @@ List<double> pesosDaFrase(String frase) {
 List<double> pesosDoArquivo(String texto) {
   final linhas = texto.split(RegExp(r'\r?\n')).where((l) => l.trim().isNotEmpty).toList();
   if (linhas.isEmpty) return [];
-  final cab = linhas.first;
-  final sep = cab.contains(';') ? ';' : cab.contains('\t') ? '\t' : cab.contains(',') ? ',' : null;
-  if (sep != null) {
-    final cols = [for (final c in cab.split(sep)) semAcentoMinusculo(c.replaceAll('"', '').trim())];
-    final i = cols.indexWhere((c) => c.startsWith('peso'));
-    if (i >= 0) {
+  double? peso(String v) => switch (lerNumero(v.trim())) { final p? when p >= 10 && p <= 2000 => p, _ => null };
+
+  // Cabeçalho com "Peso" em qualquer uma das primeiras linhas (planilhas costumam ter título em cima).
+  // Prefere "Peso (kg)" / "Peso" a "Peso (@)" ou "Peso em arroba".
+  for (var li = 0; li < linhas.length && li < 30; li++) {
+    final sep = _separador(linhas[li]);
+    if (sep == null) continue;
+    final cols = [for (final c in _campos(linhas[li], sep)) semAcentoMinusculo(c.trim())];
+    int nota(String c) {
+      if (!c.startsWith('peso')) return 0;
+      if (c.contains('@') || c.contains('arroba')) return 1;
+      return c.contains('kg') ? 3 : 2;
+    }
+
+    var i = -1;
+    for (var k = 0; k < cols.length; k++) {
+      if (nota(cols[k]) > 1 && (i < 0 || nota(cols[k]) > nota(cols[i]))) i = k;
+    }
+    if (i < 0) continue;
+    // Lê até a primeira linha em branco ou de resumo (total, média, menor, maior…) embaixo da tabela.
+    final resumo = RegExp(r'^(total|soma|media|menor|maior|animais|cabecas|quantidade|peso (total|medio)|minimo|maximo)');
+    final todas = texto.split(RegExp(r'\r?\n'));
+    final inicio = todas.indexOf(linhas[li]) + 1;
+    final pesos = <double>[];
+    for (final l in todas.skip(inicio)) {
+      final cs = _campos(l, sep);
+      if (cs.every((c) => c.trim().isEmpty)) {
+        if (pesos.isNotEmpty) break;
+        continue;
+      }
+      if (resumo.hasMatch(semAcentoMinusculo(cs.first.trim()))) break;
+      if (cs.length > i) {
+        if (peso(cs[i]) case final p?) pesos.add(p);
+      }
+    }
+    return pesos;
+  }
+
+  // Tabela sem cabeçalho: usa a coluna que mais parece peso (fora a numeração 1, 2, 3…).
+  final sep = _separador(linhas.first);
+  if (sep != null && linhas.where((l) => l.contains(sep)).length * 2 >= linhas.length) {
+    final tabela = [for (final l in linhas) _campos(l, sep)];
+    final nCols = tabela.fold(0, (m, l) => l.length > m ? l.length : m);
+    var melhor = -1, melhorQtd = 0;
+    var melhorMedia = 0.0;
+    for (var c = 0; c < nCols; c++) {
+      final vals = [for (final l in tabela) if (l.length > c) peso(l[c])];
+      final validos = vals.whereType<double>().toList();
+      if (validos.isEmpty) continue;
+      var seq = 0;
+      for (var k = 1; k < validos.length; k++) {
+        if (validos[k] - validos[k - 1] == 1) seq++;
+      }
+      if (seq * 2 > validos.length) continue; // numeração
+      final media = validos.reduce((a, b) => a + b) / validos.length;
+      if (validos.length > melhorQtd || (validos.length == melhorQtd && media > melhorMedia)) {
+        melhor = c;
+        melhorQtd = validos.length;
+        melhorMedia = media;
+      }
+    }
+    if (melhor >= 0) {
       return [
-        for (final l in linhas.skip(1))
-          if (l.split(sep) case final cs when cs.length > i)
-            if (lerNumero(cs[i].replaceAll('"', '')) case final p? when p >= 10 && p <= 2000) p,
+        for (final l in tabela)
+          if (l.length > melhor)
+            if (peso(l[melhor]) case final p?) p,
       ];
     }
   }
+
   final numeracao = RegExp(r'^\s*\d{1,3}\s*(?:[)ºª°:\-–]|\.(?!\d))\s*(?=.*\d)');
   final datas = RegExp(r'\d{1,2}/\d{1,2}(?:/\d{2,4})?');
   return [
     for (final l in linhas) ...pesosDaFrase(l.replaceFirst(numeracao, ' ').replaceAll(datas, ' ')),
   ];
+}
+
+String? _separador(String l) => l.contains(';') ? ';' : l.contains('\t') ? '\t' : l.contains(',') ? ',' : null;
+
+/// Campos de uma linha CSV, respeitando aspas ("Nelore; macho").
+List<String> _campos(String linha, String sep) {
+  final saida = <String>[];
+  final b = StringBuffer();
+  var aspas = false;
+  for (var i = 0; i < linha.length; i++) {
+    final ch = linha[i];
+    if (ch == '"') {
+      if (aspas && i + 1 < linha.length && linha[i + 1] == '"') {
+        b.write('"');
+        i++;
+      } else {
+        aspas = !aspas;
+      }
+    } else if (ch == sep && !aspas) {
+      saida.add(b.toString());
+      b.clear();
+    } else {
+      b.write(ch);
+    }
+  }
+  saida.add(b.toString());
+  return saida;
 }
 
 String semAcentoMinusculo(String s) {

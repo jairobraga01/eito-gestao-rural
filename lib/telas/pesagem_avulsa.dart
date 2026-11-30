@@ -10,6 +10,7 @@ import '../dispositivos/arquivo_stub.dart' if (dart.library.js_interop) '../disp
 import '../dispositivos/leitor_teclado.dart';
 import '../dispositivos/voz_stub.dart' if (dart.library.js_interop) '../dispositivos/voz_web.dart';
 import '../tema.dart';
+import '../util/planilha.dart';
 import '../util/util.dart';
 import '../widgets/teclado_grande.dart';
 import 'base.dart';
@@ -235,11 +236,12 @@ class _PesagemAvulsaState extends State<PesagemAvulsa> {
     String? texto;
     try {
       texto = planilha
-          ? await escolherArquivoTexto(
-              aceitar: '.csv,.txt,text/csv,text/plain,text/comma-separated-values,application/vnd.ms-excel')
+          ? await escolherArquivoTexto(aceitar: aceitarPlanilha)
           : await lerNotaDeArquivo(aviso: (s) {
               if (mounted) setState(() => _lendo = s.replaceFirst('a nota', 'a anotação'));
             });
+    } on FormatException catch (e) {
+      if (mounted) avisar(context, e.message);
     } catch (e) {
       if (mounted) avisar(context, '$e');
     }

@@ -4,6 +4,8 @@ import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
 import 'dart:typed_data';
 
+import '../util/planilha.dart';
+
 /// Baixa um arquivo de texto pelo navegador. Retorna false se não der.
 bool baixarArquivo(String nome, String conteudo, {String tipo = 'text/plain'}) {
   try {
@@ -27,6 +29,8 @@ bool baixarArquivo(String nome, String conteudo, {String tipo = 'text/plain'}) {
 }
 
 /// Abre a janela de escolher arquivo e devolve o texto dele (null se cancelar).
+/// Planilha do Excel (.xlsx) ou do LibreOffice (.ods) chega como CSV separado por ";".
+/// Lança [FormatException] (com a mensagem para a pessoa) se for .xls antigo.
 Future<String?> escolherArquivoTexto({String aceitar = '.json'}) {
   final c = Completer<String?>();
   try {
@@ -56,6 +60,17 @@ Future<String?> escolherArquivoTexto({String aceitar = '.json'}) {
         // CSV do Excel em português vem em Windows-1252: se não for UTF-8 válido, lê como latin1.
         final buf = await f.callMethod<JSPromise<JSArrayBuffer>>('arrayBuffer'.toJS).toDart;
         final bytes = buf.toDart.asUint8List();
+        final String? csv;
+        try {
+          csv = planilhaParaCsv(bytes);
+        } on FormatException catch (e) {
+          if (!c.isCompleted) c.completeError(e);
+          return;
+        }
+        if (csv != null) {
+          if (!c.isCompleted) c.complete(csv);
+          return;
+        }
         String t;
         try {
           t = const Utf8Decoder().convert(bytes);

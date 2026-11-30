@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../dados/contatos.dart';
 import '../dados/db.dart';
 import '../dispositivos/arquivo_stub.dart' if (dart.library.js_interop) '../dispositivos/arquivo_web.dart';
+import '../util/planilha.dart';
 import '../util/util.dart';
 import 'base.dart';
 import 'cotacao_compra.dart' show NovaCotacaoPage;
@@ -88,7 +89,13 @@ class ContatosPage extends StatelessWidget {
   }
 
   Future<void> _importarPlanilha(BuildContext context) async {
-    final texto = await escolherArquivoTexto(aceitar: '.csv,.txt,text/csv,text/plain,text/comma-separated-values,application/vnd.ms-excel');
+    final String? texto;
+    try {
+      texto = await escolherArquivoTexto(aceitar: aceitarPlanilha);
+    } on FormatException catch (e) {
+      if (context.mounted) avisar(context, e.message);
+      return;
+    }
     if (texto == null || !context.mounted) return;
     final novos = lerPlanilhaContatos(texto, tipoPadrao: _tipoNovo);
     if (novos.isEmpty) {

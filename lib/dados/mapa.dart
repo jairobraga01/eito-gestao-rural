@@ -274,13 +274,15 @@ List<Reg> animaisNoPiquete(int piqueteId) => [
         if (a['status'] == 'Ativo' && _int(a['piquete_id']) == piqueteId) a,
     ]..sort((a, b) => _t(a['brinco']).compareTo(_t(b['brinco'])));
 
-Future<int> registrarContagem(int piqueteId, String data, int contado, {String? obs}) => Db.inserir('contagens', {
+Future<int> registrarContagem(int piqueteId, String data, int contado, {String? obs, String? metodo}) =>
+    Db.inserir('contagens', {
       'propriedade_id': Db.pid,
       'piquete_id': piqueteId,
       'data': data,
       'esperado': animaisNoPiquete(piqueteId).length,
       'contado': contado,
       'obs': obs,
+      if (metodo != null) 'metodo': metodo,
     });
 
 List<Reg> contagens({int? piqueteId}) => [

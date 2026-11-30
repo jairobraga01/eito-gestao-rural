@@ -7,11 +7,13 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../dados/contagem_gado.dart';
 import '../dados/db.dart';
 import '../dados/mapa.dart';
 import '../dispositivos/gps.dart';
 import '../util/util.dart';
 import 'base.dart';
+import 'contagem_gado.dart';
 import 'importar_kml.dart';
 import 'piquetes.dart' show PiqueteDetalhePage;
 
@@ -880,8 +882,11 @@ class RodizioPage extends StatelessWidget {
 // ======================= Contagem de campo =======================
 
 class ContagemPage extends StatefulWidget {
-  const ContagemPage({super.key, this.piqueteId});
+  const ContagemPage({super.key, this.piqueteId, this.doMenu = false});
   final int? piqueteId;
+
+  /// Aberta pelo menu lateral (barra do Eito com o botão Menu).
+  final bool doMenu;
 
   @override
   State<ContagemPage> createState() => _ContagemPageState();
@@ -892,6 +897,7 @@ class _ContagemPageState extends State<ContagemPage> {
   final contado = TextEditingController();
   final obs = TextEditingController();
   List<Reg> piquetes = [];
+  String metodo = metodoDigitado;
 
   @override
   void initState() {
@@ -899,13 +905,30 @@ class _ContagemPageState extends State<ContagemPage> {
     Db.piquetes().then((v) {
       if (mounted) setState(() => piquetes = v);
     });
+    // Digitou o número à mão: deixa de ser contagem do contador ou da foto.
+    contado.addListener(() {
+      if (_preenchido != contado.text && metodo != metodoDigitado) setState(() => metodo = metodoDigitado);
+    });
   }
+
+  String? _preenchido;
 
   @override
   void dispose() {
     contado.dispose();
     obs.dispose();
     super.dispose();
+  }
+
+  /// Abre o contador da porteira ou a contagem na foto e traz o número.
+  Future<void> contarCom(Widget tela) async {
+    final r = await Navigator.push<ResultadoContagem>(context, MaterialPageRoute(builder: (_) => tela));
+    if (r == null || !mounted) return;
+    setState(() {
+      _preenchido = '${r.total}';
+      contado.text = _preenchido!;
+      metodo = r.metodo;
+    });
   }
 
   Future<void> salvar() async {
@@ -915,7 +938,7 @@ class _ContagemPageState extends State<ContagemPage> {
       return;
     }
     final esperado = animaisNoPiquete(piqueteId!).length;
-    await registrarContagem(piqueteId!, hojeIso(), n, obs: nulo(obs.text));
+    await registrarContagem(piqueteId!, hojeIso(), n, obs: nulo(obs.text), metodo: metodo);
     if (!mounted) return;
     final dif = n - esperado;
     await showDialog<void>(
@@ -931,24 +954,58 @@ class _ContagemPageState extends State<ContagemPage> {
     );
     contado.clear();
     obs.clear();
+    setState(() => metodo = metodoDigitado);
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Contagem de campo')),
-      body: AoMudar<(List<Reg>, List<Reg>)>(
+    final corpo = AoMudar<(List<Reg>, List<Reg>)>(
         carregar: () async =>
             (piqueteId == null ? <Reg>[] : animaisNoPiquete(piqueteId!), contagens(piqueteId: piqueteId)),
         builder: (context, d) {
           final (esperados, historico) = d;
           return ListView(padding: const EdgeInsets.all(16), children: [
             escolhaId('Piquete/Pasto', piqueteId, piquetes, (v) => setState(() => piqueteId = v), vazio: 'Escolha'),
+            gap,
+            // Contar sem digitar: dá para usar antes de escolher o piquete.
+            Row(children: [
+              Expanded(
+                child: FilledButton.icon(
+                  style: FilledButton.styleFrom(minimumSize: const Size(0, 56)),
+                  onPressed: () => contarCom(ContadorPorteiraPage(esperado: piqueteId == null ? null : esperados.length)),
+                  icon: const Icon(Icons.touch_app_outlined),
+                  label: const Text('Contador da porteira'),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: FilledButton.tonalIcon(
+                  style: FilledButton.styleFrom(minimumSize: const Size(0, 56)),
+                  onPressed: () => contarCom(ContagemFotoPage(esperado: piqueteId == null ? null : esperados.length)),
+                  icon: const Icon(Icons.add_a_photo_outlined),
+                  label: const Text('Contar na foto'),
+                ),
+              ),
+            ]),
+            gap,
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+              onPressed: () => versaoSimples
+                  ? convidarParaSubir(context, 'A contagem por vídeo')
+                  : contarCom(ContagemVideoPage(esperado: piqueteId == null ? null : esperados.length)),
+              icon: Icon(versaoSimples ? Icons.lock_outline : Icons.videocam_outlined),
+              label: const Text('Contar no vídeo da porteira (automático)'),
+            ),
             if (piqueteId != null) ...[
               gap,
               Text('O Eito tem ${esperados.length} animal(is) neste piquete.', style: const TextStyle(fontSize: 18)),
               gap,
               campoTexto(contado, 'Quantos você contou', numero: true),
+              if (metodo != metodoDigitado)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text('Contado pelo $metodo', style: const TextStyle(color: Colors.black54)),
+                ),
               gap,
               campoTexto(obs, 'Observação (opcional)'),
               gap,
@@ -971,11 +1028,17 @@ class _ContagemPageState extends State<ContagemPage> {
                 leading: Icon(c['contado'] == c['esperado'] ? Icons.check_circle : Icons.warning_amber,
                     color: c['contado'] == c['esperado'] ? Colors.green : Colors.orange),
                 title: Text('${txt(Db.registro('piquetes', c['piquete_id'])?['nome'])}: contou ${c['contado']} de ${c['esperado']}'),
-                subtitle: Text([br(c['data']), if (txt(c['obs']).isNotEmpty) txt(c['obs'])].join(' · ')),
+                subtitle: Text([
+                  br(c['data']),
+                  if (txt(c['metodo']).isNotEmpty) txt(c['metodo']),
+                  if (txt(c['obs']).isNotEmpty) txt(c['obs']),
+                ].join(' · ')),
               ),
           ]);
         },
-      ),
-    );
+      );
+    return widget.doMenu
+        ? Pagina(titulo: 'Contagem do gado', corpo: corpo)
+        : Scaffold(appBar: AppBar(title: const Text('Contagem de campo')), body: corpo);
   }
 }

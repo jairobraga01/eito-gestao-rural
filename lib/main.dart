@@ -290,6 +290,7 @@ class _InicioState extends State<Inicio> {
         secAjuda => const AjudaPage(),
         secPesagem => const PesagensPage(),
         secPesagemAvulsa => const PesagemAvulsaPage(doMenu: true),
+        secContagem => const ContagemPage(doMenu: true),
         secNascimentos => const NascimentosPage(),
         secMortes => const SaidasPage(tipo: TipoSaidas.mortes),
         secOutrasSaidas => const SaidasPage(tipo: TipoSaidas.outras),

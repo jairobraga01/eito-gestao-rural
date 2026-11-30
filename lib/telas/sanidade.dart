@@ -4,6 +4,7 @@ import '../dados/db.dart';
 import '../util/util.dart';
 import 'base.dart';
 import 'calendario_sanitario.dart';
+import 'pesagem_avulsa.dart';
 
 const eventosPesagem = ['Rotina', 'Nascimento', 'Desmama', 'Sobreano', 'Entrada', 'Venda'];
 
@@ -473,6 +474,12 @@ Future<void> menuPesagem(BuildContext context) async {
             subtitle: const Text('Digite o peso de cada animal do lote em sequência'),
             onTap: () => Navigator.pop(c, 2),
           ),
+          ListTile(
+            leading: const Icon(Icons.scale_outlined),
+            title: const Text('Pesagem avulsa'),
+            subtitle: const Text('Gado não cadastrado, só para conferir o peso do lote'),
+            onTap: () => Navigator.pop(c, 3),
+          ),
         ],
       ),
     ),
@@ -480,7 +487,12 @@ Future<void> menuPesagem(BuildContext context) async {
   if (!context.mounted || op == null) return;
   Navigator.push(
     context,
-    MaterialPageRoute(builder: (_) => op == 1 ? const PesagemFormPage() : const PesagemLotePage()),
+    MaterialPageRoute(
+        builder: (_) => switch (op) {
+              1 => const PesagemFormPage(),
+              2 => const PesagemLotePage(),
+              _ => const PesagemAvulsaPage(),
+            }),
   );
 }
 

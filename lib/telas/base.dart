@@ -99,6 +99,7 @@ const itensMenu = <(String, IconData)>[
   ('Recuperação de Pastagens', Icons.eco_outlined),
   ('Correção de Pastagens', Icons.landscape_outlined),
   ('Modo Confinamento', Icons.fence),
+  ('Pesagem Avulsa', Icons.scale_outlined),
 ];
 
 // Índices usados pelos atalhos.
@@ -110,11 +111,12 @@ const secPainel = 0, secPropriedades = 1, secLotes = 2, secRebanho = 3, secRepro
     secAjuda = 29, secPesagem = 30, secNascimentos = 31, secMortes = 32, secOutrasSaidas = 33, secContatos = 34, secGuia = 35, secMedicamentos = 36,
     secCotacaoMedicamentos = 37, secCotacaoInsumos = 38, secFornecedoresMedicamentos = 39,
     secFornecedoresInsumos = 40, secFornecedores = 41, secCompradores = 42, secCadastroMedicamentos = 43,
-    secCadastroInsumos = 44, secRecuperacaoPastagem = 45, secCorrecaoPastagem = 46, secConfinamento = 47;
+    secCadastroInsumos = 44, secRecuperacaoPastagem = 45, secCorrecaoPastagem = 46, secConfinamento = 47,
+    secPesagemAvulsa = 48;
 
 /// Menu lateral agrupado por tópico (índices de [itensMenu]).
 const gruposMenu = <(String, IconData, List<int>)>[
-  ('Rebanho', Icons.pets_outlined, [secRebanho, secLotes, secReproducao, secSanidade, secPesagem, secLeite]),
+  ('Rebanho', Icons.pets_outlined, [secRebanho, secLotes, secReproducao, secSanidade, secPesagem, secPesagemAvulsa, secLeite]),
   ('Entrada: Compras e Nascimentos', iconeEntrada, [secEntradas, secNascimentos]),
   ('Saídas: Vendas e Mortes/Outras Causas', iconeSaida, [secVendas, secMortes, secOutrasSaidas]),
   ('Pasto e fazenda', Icons.grass, [secPropriedades, secPiquetes, secPastagem, secMapa]),
@@ -135,17 +137,17 @@ const gruposMenu = <(String, IconData, List<int>)>[
 /// Seções que o peão vê: o serviço de campo, sem financeiro nem cadastros da fazenda.
 const secoesPeao = {
   secPainel, secRebanho, secReproducao, secSanidade, secLeite, secPiquetes, secPastagem, secMapa, secChuva, secTarefas,
-  secClima, secAjuda, secGuia, secPesagem, secNascimentos, secRecuperacaoPastagem, secCorrecaoPastagem,
+  secClima, secAjuda, secGuia, secPesagem, secPesagemAvulsa, secNascimentos, secRecuperacaoPastagem, secCorrecaoPastagem,
 };
 
 /// Seções que o veterinário vê: rebanho, reprodução e sanidade.
 const secoesVeterinario = {
-  secPainel, secRebanho, secReproducao, secSanidade, secPesagem, secNascimentos, secMedicamentos, secTarefas, secClima, secAjuda, secGuia,
+  secPainel, secRebanho, secReproducao, secSanidade, secPesagem, secPesagemAvulsa, secNascimentos, secMedicamentos, secTarefas, secClima, secAjuda, secGuia,
 };
 
 /// Seções do zootecnista: rebanho, pesagem, nutrição e estoque.
 const secoesZootecnista = {
-  secPainel, secRebanho, secPesagem, secProteinado, secEstoque, secCadastroInsumos, secDieta, secConfinamento, secPiquetes, secPastagem, secTarefas,
+  secPainel, secRebanho, secPesagem, secPesagemAvulsa, secProteinado, secEstoque, secCadastroInsumos, secDieta, secConfinamento, secPiquetes, secPastagem, secTarefas,
   secClima, secAjuda, secGuia, secRecuperacaoPastagem, secCorrecaoPastagem,
 };
 
@@ -162,7 +164,7 @@ const secoesDono = {secRelatorioFinanceiro};
 /// Versão simples (plano Fazenda Simples): só o dia a dia do rebanho e um financeiro básico.
 /// Em ordem, como aparece no menu curto.
 const menuSimples = [
-  secRebanho, secPesagem, secSanidade, secNascimentos, secEntradas, secVendas, secMortes, secOutrasSaidas,
+  secRebanho, secPesagem, secPesagemAvulsa, secSanidade, secNascimentos, secEntradas, secVendas, secMortes, secOutrasSaidas,
   secContas, secCotacao, secPropriedades, secBackup,
 ];
 

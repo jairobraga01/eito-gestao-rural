@@ -16,6 +16,7 @@ import 'telas/ajuda.dart';
 import 'telas/backup.dart';
 import 'telas/clima.dart';
 import 'telas/patrimonio.dart';
+import 'telas/pesagem_avulsa.dart';
 import 'telas/base.dart';
 import 'telas/ficha_animal.dart';
 import 'telas/chuva.dart';
@@ -288,6 +289,7 @@ class _InicioState extends State<Inicio> {
         secClima => const ClimaPage(),
         secAjuda => const AjudaPage(),
         secPesagem => const PesagensPage(),
+        secPesagemAvulsa => const PesagemAvulsaPage(doMenu: true),
         secNascimentos => const NascimentosPage(),
         secMortes => const SaidasPage(tipo: TipoSaidas.mortes),
         secOutrasSaidas => const SaidasPage(tipo: TipoSaidas.outras),

@@ -1,0 +1,355 @@
+// Contagem de cabeças sem digitar: contador da porteira (toque, voz e vibração)
+// e contagem tocando em cada animal numa foto ou print do vídeo.
+// As duas telas devolvem o número contado para a Contagem de campo gravar.
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
+
+import '../dados/contagem_gado.dart';
+import '../dispositivos/voz_stub.dart' if (dart.library.js_interop) '../dispositivos/voz_web.dart';
+import '../tema.dart';
+import '../util/util.dart';
+
+/// Resultado de uma contagem feita numa destas telas.
+typedef ResultadoContagem = ({int total, String metodo});
+
+void _batida() {
+  HapticFeedback.mediumImpact();
+  SystemSound.play(SystemSoundType.click);
+}
+
+// ======================= Contador da porteira =======================
+
+class ContadorPorteiraPage extends StatefulWidget {
+  const ContadorPorteiraPage({super.key, this.esperado});
+
+  /// Saldo do piquete no Eito (para mostrar quanto falta).
+  final int? esperado;
+
+  @override
+  State<ContadorPorteiraPage> createState() => _ContadorPorteiraPageState();
+}
+
+class _ContadorPorteiraPageState extends State<ContadorPorteiraPage> {
+  int total = 0;
+  final passos = <int>[]; // para desfazer
+  bool ouvindo = false;
+
+  void somar(int n) {
+    if (total + n < 0) return;
+    _batida();
+    setState(() {
+      total += n;
+      passos.add(n);
+    });
+  }
+
+  void desfazer() {
+    if (passos.isEmpty) return;
+    _batida();
+    setState(() => total -= passos.removeLast());
+  }
+
+  Future<void> zerar() async {
+    if (total == 0) return;
+    if (!await confirmar(context, 'Zerar o contador?', 'A contagem de $total volta para zero.', ok: 'Zerar')) return;
+    setState(() {
+      total = 0;
+      passos.clear();
+    });
+  }
+
+  Future<void> falar() async {
+    setState(() => ouvindo = true);
+    final (frase, erro) = await ouvirFrase();
+    if (!mounted) return;
+    setState(() => ouvindo = false);
+    if (erro != null) return avisar(context, erro);
+    final n = passoDaFala(frase ?? '');
+    if (n == null) return avisar(context, 'Não entendi "$frase". Fale por exemplo "mais cinco" ou "menos um".');
+    somar(n);
+    avisar(context, '${n > 0 ? '+' : ''}$n ("$frase")');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final esp = widget.esperado;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Contador da porteira'), actions: [
+        IconButton(tooltip: 'Desfazer o último', icon: const Icon(Icons.undo), onPressed: passos.isEmpty ? null : desfazer),
+        IconButton(tooltip: 'Zerar', icon: const Icon(Icons.restart_alt), onPressed: total == 0 ? null : zerar),
+      ]),
+      body: SafeArea(
+        child: Column(children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+            child: Text(comparacaoSaldo(total, esp),
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                    fontSize: 18,
+                    color: esp != null && total == esp ? Cores.sucesso : Cores.tinta,
+                    fontWeight: FontWeight.w600)),
+          ),
+          // Toque em qualquer lugar do quadro verde para contar um.
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Material(
+                color: Cores.oliva,
+                borderRadius: BorderRadius.circular(24),
+                child: InkWell(
+                  key: const ValueKey('contar-um'),
+                  borderRadius: BorderRadius.circular(24),
+                  onTap: () => somar(1),
+                  child: Center(
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                      FittedBox(
+                        child: Text('$total',
+                            style: const TextStyle(fontSize: 140, fontWeight: FontWeight.bold, color: Colors.white)),
+                      ),
+                      const Text('Toque para contar +1',
+                          style: TextStyle(fontSize: 20, color: Colors.white70, fontWeight: FontWeight.w500)),
+                    ]),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Row(children: [
+              Expanded(
+                child: OutlinedButton(
+                  style: OutlinedButton.styleFrom(minimumSize: const Size(0, 64)),
+                  onPressed: total == 0 ? null : () => somar(-1),
+                  child: const Text('−1', style: TextStyle(fontSize: 26)),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: OutlinedButton(
+                  style: OutlinedButton.styleFrom(minimumSize: const Size(0, 64)),
+                  onPressed: () => somar(5),
+                  child: const Text('+5', style: TextStyle(fontSize: 26)),
+                ),
+              ),
+              if (vozDisponivel) ...[
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(minimumSize: const Size(0, 64)),
+                    onPressed: ouvindo ? null : falar,
+                    icon: Icon(ouvindo ? Icons.hearing : Icons.mic, size: 28),
+                    label: Text(ouvindo ? 'Ouvindo' : 'Falar'),
+                  ),
+                ),
+              ],
+            ]),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: FilledButton.icon(
+              style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56), backgroundColor: Cores.azul),
+              onPressed: total == 0 ? null : () => Navigator.pop<ResultadoContagem>(context, (total: total, metodo: metodoPorteira)),
+              icon: const Icon(Icons.check),
+              label: Text('Usar $total ${total == 1 ? 'cabeça' : 'cabeças'}'),
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+// ======================= Contar na foto =======================
+
+class ContagemFotoPage extends StatefulWidget {
+  const ContagemFotoPage({super.key, this.esperado});
+  final int? esperado;
+
+  @override
+  State<ContagemFotoPage> createState() => _ContagemFotoPageState();
+}
+
+class _ContagemFotoPageState extends State<ContagemFotoPage> {
+  Uint8List? bytes;
+  ui.Size? tamanho; // da imagem, em pixels
+  final marcas = <Marca>[];
+  final zoom = TransformationController();
+
+  @override
+  void dispose() {
+    zoom.dispose();
+    super.dispose();
+  }
+
+  Future<void> escolher(ImageSource origem) async {
+    final f = await ImagePicker().pickImage(source: origem, maxWidth: 2400, maxHeight: 2400, imageQuality: 85);
+    if (f == null) return;
+    final b = await f.readAsBytes();
+    final img = await decodeImageFromList(b);
+    if (!mounted) return;
+    setState(() {
+      bytes = b;
+      tamanho = ui.Size(img.width.toDouble(), img.height.toDouble());
+      marcas.clear();
+      zoom.value = Matrix4.identity();
+    });
+  }
+
+  void tocar(Offset local, Size area) {
+    final x = local.dx / area.width, y = local.dy / area.height;
+    if (x < 0 || x > 1 || y < 0 || y > 1) return;
+    // O raio do toque diminui com o zoom, para separar animais encostados.
+    final escala = zoom.value.getMaxScaleOnAxis();
+    final raio = 22 / area.width / escala;
+    final i = marcaPerto(marcas, x, y, raio, area.height / area.width);
+    _batida();
+    setState(() => i >= 0 ? marcas.removeAt(i) : marcas.add(Marca(x, y)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final b = bytes, t = tamanho;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Contar na foto'), actions: [
+        if (marcas.isNotEmpty)
+          IconButton(
+              tooltip: 'Desfazer a última marca',
+              icon: const Icon(Icons.undo),
+              onPressed: () => setState(() => marcas.removeLast())),
+        if (marcas.isNotEmpty)
+          IconButton(
+            tooltip: 'Limpar as marcas',
+            icon: const Icon(Icons.layers_clear_outlined),
+            onPressed: () async {
+              if (await confirmar(context, 'Limpar as marcas?', 'As ${marcas.length} marcas saem da foto.', ok: 'Limpar')) {
+                setState(marcas.clear);
+              }
+            },
+          ),
+      ]),
+      body: SafeArea(
+        child: b == null || t == null
+            ? ListView(padding: const EdgeInsets.all(16), children: [
+                const Text(
+                  'Tire uma foto do lote (de cima, do drone, ou de um ponto alto) ou escolha uma da galeria. '
+                  'Também serve o print de um vídeo.\n\n'
+                  'Depois toque em cada animal: aparece um ponto numerado. Tocar de novo no ponto tira a marca. '
+                  'Use dois dedos para aumentar a foto e separar os animais encostados.',
+                  style: TextStyle(fontSize: 16),
+                ),
+                gap,
+                FilledButton.icon(
+                    onPressed: () => escolher(ImageSource.camera),
+                    icon: const Icon(Icons.photo_camera),
+                    label: const Text('Tirar foto')),
+                gap,
+                OutlinedButton.icon(
+                    onPressed: () => escolher(ImageSource.gallery),
+                    icon: const Icon(Icons.photo_library_outlined),
+                    label: const Text('Escolher da galeria')),
+              ])
+            : Column(children: [
+                Container(
+                  width: double.infinity,
+                  color: Cores.olivaEscuro,
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                  child: Text(
+                    '${marcas.length} ${marcas.length == 1 ? 'cabeça' : 'cabeças'} · ${comparacaoSaldo(marcas.length, widget.esperado)}',
+                    style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w600),
+                  ),
+                ),
+                Expanded(
+                  child: LayoutBuilder(builder: (context, c) {
+                    // A foto ocupa a área toda mantendo a proporção.
+                    final prop = t.height / t.width;
+                    var w = c.maxWidth, h = w * prop;
+                    if (h > c.maxHeight) {
+                      h = c.maxHeight;
+                      w = h / prop;
+                    }
+                    final area = Size(w, h);
+                    return InteractiveViewer(
+                      transformationController: zoom,
+                      maxScale: 8,
+                      child: Center(
+                        child: GestureDetector(
+                          onTapUp: (d) => tocar(d.localPosition, area),
+                          child: SizedBox(
+                            width: w,
+                            height: h,
+                            child: Stack(fit: StackFit.expand, children: [
+                              Image.memory(b, fit: BoxFit.fill, gaplessPlayback: true),
+                              CustomPaint(painter: PintorMarcas(marcas)),
+                            ]),
+                          ),
+                        ),
+                      ),
+                    );
+                  }),
+                ),
+                Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Row(children: [
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(minimumSize: const Size(0, 52)),
+                      onPressed: () => escolher(ImageSource.gallery),
+                      icon: const Icon(Icons.photo_library_outlined),
+                      label: const Text('Outra foto'),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: FilledButton.icon(
+                        style: FilledButton.styleFrom(minimumSize: const Size(0, 52), backgroundColor: Cores.azul),
+                        onPressed: marcas.isEmpty
+                            ? null
+                            : () => Navigator.pop<ResultadoContagem>(
+                                context,
+                                (
+                                  total: marcas.length,
+                                  metodo: marcas.any((m) => m.auto) ? metodoFotoAuto : metodoFoto,
+                                )),
+                        icon: const Icon(Icons.check),
+                        label: Text('Usar ${marcas.length}'),
+                      ),
+                    ),
+                  ]),
+                ),
+              ]),
+      ),
+    );
+  }
+}
+
+/// Desenha os pontos numerados sobre a foto (verde = tocado, azul = automático).
+class PintorMarcas extends CustomPainter {
+  PintorMarcas(this.marcas);
+  final List<Marca> marcas;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final r = (size.shortestSide / 55).clamp(5.0, 14.0);
+    final borda = Paint()
+      ..color = Colors.white
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = r / 4;
+    for (var i = 0; i < marcas.length; i++) {
+      final m = marcas[i];
+      final c = Offset(m.x * size.width, m.y * size.height);
+      canvas.drawCircle(c, r, Paint()..color = (m.auto ? Cores.azul : Cores.sucesso).withValues(alpha: 0.85));
+      canvas.drawCircle(c, r, borda);
+      final tp = TextPainter(
+        text: TextSpan(
+            text: '${i + 1}', style: TextStyle(color: Colors.white, fontSize: r * (i >= 99 ? 0.75 : 1.0), fontWeight: FontWeight.bold)),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      tp.paint(canvas, c - Offset(tp.width / 2, tp.height / 2));
+    }
+  }
+
+  @override
+  bool shouldRepaint(PintorMarcas old) => true;
+}

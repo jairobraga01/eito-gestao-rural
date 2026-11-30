@@ -8,9 +8,11 @@ import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../dados/contagem_gado.dart';
+import '../dispositivos/ia_stub.dart' if (dart.library.js_interop) '../dispositivos/ia_web.dart';
 import '../dispositivos/voz_stub.dart' if (dart.library.js_interop) '../dispositivos/voz_web.dart';
 import '../tema.dart';
 import '../util/util.dart';
+import 'base.dart';
 
 /// Resultado de uma contagem feita numa destas telas.
 typedef ResultadoContagem = ({int total, String metodo});
@@ -199,6 +201,54 @@ class _ContagemFotoPageState extends State<ContagemFotoPage> {
     });
   }
 
+  /// Contagem automática: os pontos azuis vêm do detector; a pessoa confere.
+  Future<void> automatico(double minimo) async {
+    final b = bytes;
+    if (b == null) return;
+    if (versaoSimples) return convidarParaSubir(context, 'A contagem automática');
+    final progresso = ValueNotifier<(String, double)>(('Preparando', 0));
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => AlertDialog(
+        content: ValueListenableBuilder<(String, double)>(
+          valueListenable: progresso,
+          builder: (_, v, _) => Column(mainAxisSize: MainAxisSize.min, children: [
+            const LinearProgressIndicator(),
+            gap,
+            Text(v.$1, textAlign: TextAlign.center),
+          ]),
+        ),
+      ),
+    );
+    try {
+      final achados = await contarNaFoto(b, minimo: minimo, aviso: (t, p) => progresso.value = (t, p));
+      if (!mounted) return;
+      Navigator.pop(context);
+      setState(() {
+        marcas.removeWhere((m) => m.auto);
+        marcas.addAll([for (final c in achados) Marca(c[0], c[1], auto: true)]);
+      });
+      await showDialog<void>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: Text('Achei ${achados.length} ${achados.length == 1 ? 'animal' : 'animais'}'),
+          content: const Text('Confira na foto, com zoom:\n\n'
+              '• ponto azul em lugar errado: toque nele para tirar;\n'
+              '• animal sem ponto: toque nele para marcar (fica verde).\n\n'
+              'Se faltaram muitos, tente "Achar mais" no botão Automático. Gado amontoado, sombra e foto de longe atrapalham.'),
+          actions: [FilledButton(onPressed: () => Navigator.pop(c), child: const Text('Conferir'))],
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      Navigator.pop(context);
+      avisar(context, '$e');
+    } finally {
+      progresso.dispose();
+    }
+  }
+
   void tocar(Offset local, Size area) {
     final x = local.dx / area.width, y = local.dy / area.height;
     if (x < 0 || x > 1 || y < 0 || y > 1) return;
@@ -238,7 +288,8 @@ class _ContagemFotoPageState extends State<ContagemFotoPage> {
                   'Tire uma foto do lote (de cima, do drone, ou de um ponto alto) ou escolha uma da galeria. '
                   'Também serve o print de um vídeo.\n\n'
                   'Depois toque em cada animal: aparece um ponto numerado. Tocar de novo no ponto tira a marca. '
-                  'Use dois dedos para aumentar a foto e separar os animais encostados.',
+                  'Use dois dedos para aumentar a foto e separar os animais encostados.\n\n'
+                  'Ou use o botão Automático: o app marca os animais que achar (pontos azuis) e você só confere.',
                   style: TextStyle(fontSize: 16),
                 ),
                 gap,
@@ -294,12 +345,37 @@ class _ContagemFotoPageState extends State<ContagemFotoPage> {
                 Padding(
                   padding: const EdgeInsets.all(12),
                   child: Row(children: [
-                    OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(minimumSize: const Size(0, 52)),
+                    IconButton.outlined(
+                      tooltip: 'Outra foto',
+                      iconSize: 28,
                       onPressed: () => escolher(ImageSource.gallery),
                       icon: const Icon(Icons.photo_library_outlined),
-                      label: const Text('Outra foto'),
                     ),
+                    if (iaDisponivel) ...[
+                      const SizedBox(width: 8),
+                      PopupMenuButton<double>(
+                        tooltip: 'Contar automático',
+                        onSelected: automatico,
+                        itemBuilder: (_) => const [
+                          PopupMenuItem(value: 0.3, child: Text('Contar automático')),
+                          PopupMenuItem(value: 0.15, child: Text('Achar mais (pode errar mais)')),
+                          PopupMenuItem(value: 0.5, child: Text('Só os mais certos')),
+                        ],
+                        child: Container(
+                          height: 52,
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                          decoration: BoxDecoration(
+                            color: Cores.oliva.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(26),
+                          ),
+                          child: Row(mainAxisSize: MainAxisSize.min, children: [
+                            Icon(versaoSimples ? Icons.lock_outline : Icons.auto_awesome, color: Cores.olivaEscuro),
+                            const SizedBox(width: 6),
+                            const Text('Automático', style: TextStyle(color: Cores.olivaEscuro, fontWeight: FontWeight.w600)),
+                          ]),
+                        ),
+                      ),
+                    ],
                     const SizedBox(width: 8),
                     Expanded(
                       child: FilledButton.icon(

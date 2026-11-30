@@ -19,6 +19,9 @@ const EXTERNOS = [
   'https://fonts.googleapis.com',
   'https://server.arcgisonline.com',
   'https://tile.openstreetmap.org',
+  // Contagem automática do gado: TensorFlow.js e o modelo, baixados no primeiro uso.
+  'https://cdn.jsdelivr.net',
+  'https://storage.googleapis.com',
 ];
 
 // Instala a versão nova inteira antes de trocar: se o aparelho ficar sem

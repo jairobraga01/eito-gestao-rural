@@ -1,4 +1,6 @@
+import 'package:eito_gestao_rural/dados/db.dart';
 import 'package:eito_gestao_rural/dados/pesagem_avulsa.dart';
+import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -37,5 +39,29 @@ void main() {
   test('anotação lida de foto ou PDF', () {
     expect(pesosDoArquivo('Pesagem 30/11/2026\n1) 452\n2 - 460\n3. 471,5\n10) 380\n'), [452, 460, 471.5, 380]);
     expect(pesosDoArquivo('452\n460\n'), [452, 460]);
+  });
+
+  group('salvamento automático', () {
+    setUp(() async {
+      Db.bancoTeste = FakeFirebaseFirestore();
+      await Db.iniciar('teste');
+    });
+    tearDown(Db.encerrar);
+
+    test('cria, atualiza e dá nome com cabeças e data', () async {
+      final id = await salvarPesagemAvulsa(data: '2026-12-28', pesos: [452, 460.5]);
+      await salvarPesagemAvulsa(id: id, data: '2026-12-28', pesos: [452, 460.5, 471], descricao: 'Vizinho');
+      final lista = pesagensAvulsas();
+      expect(lista, hasLength(1));
+      expect(pesosDoTexto(lista.first['pesos']), [452, 460.5, 471]);
+      expect(nomePesagemAvulsa(lista.first), 'Pesagem Avulsa - 3 cabeças - 28/12/2026 - Vizinho');
+      expect(Db.registros('pesagens'), isEmpty); // não lança no rebanho
+    });
+
+    test('id escolhido antes de gravar (salva no primeiro peso)', () async {
+      final id = Db.novoId();
+      expect(await salvarPesagemAvulsa(id: id, data: '2026-12-28', pesos: [400]), id);
+      expect(nomePesagemAvulsa(Db.registro(tabelaPesagensAvulsas, id)!), 'Pesagem Avulsa - 1 cabeça - 28/12/2026');
+    });
   });
 }

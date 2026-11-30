@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../dados/db.dart';
 import '../dados/pesagem_avulsa.dart';
 import '../dispositivos/arquivo_stub.dart' if (dart.library.js_interop) '../dispositivos/arquivo_web.dart';
 import '../dispositivos/leitor_teclado.dart';
@@ -12,21 +15,103 @@ import '../widgets/teclado_grande.dart';
 import 'base.dart';
 
 /// Pesagem avulsa: pesa um lote de gado não cadastrado só para conferir
-/// (total, média, menor, maior e arrobas). Nada é gravado no rebanho.
+/// (total, média, menor, maior e arrobas). Nada é lançado no rebanho, mas
+/// cada peso fica salvo na hora (mesmo sem sinal) para reabrir depois.
 class PesagemAvulsaPage extends StatelessWidget {
   const PesagemAvulsaPage({super.key, this.doMenu = false});
 
-  /// Aberta pelo menu lateral (com o botão Menu) ou empilhada a partir da Pesagem.
+  /// Aberta pelo menu lateral: mostra as pesagens salvas. Pelo botão da Pesagem: abre uma nova.
   final bool doMenu;
 
   @override
-  Widget build(BuildContext context) => doMenu
-      ? const Pagina(titulo: 'Pesagem Avulsa', corpo: PesagemAvulsa())
-      : Scaffold(appBar: AppBar(title: const Text('Pesagem Avulsa')), body: const PesagemAvulsa());
+  Widget build(BuildContext context) =>
+      doMenu ? const Pagina(titulo: 'Pesagem Avulsa', corpo: PesagensAvulsasSalvas()) : const PesagemAvulsaTela();
+}
+
+/// Uma pesagem avulsa aberta (nova ou salva).
+class PesagemAvulsaTela extends StatelessWidget {
+  const PesagemAvulsaTela({super.key, this.registroId});
+  final int? registroId;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text('Pesagem Avulsa'), actions: [
+          IconButton(
+            tooltip: 'Pesagens salvas',
+            icon: const Icon(Icons.history),
+            onPressed: () => Navigator.pushReplacement(
+                context,
+                MaterialPageRoute(
+                    builder: (_) => Scaffold(
+                        appBar: AppBar(title: const Text('Pesagens avulsas salvas')),
+                        body: const PesagensAvulsasSalvas()))),
+          ),
+        ]),
+        body: PesagemAvulsa(registroId: registroId),
+      );
+}
+
+/// Lista das pesagens avulsas salvas: "Pesagem Avulsa - 100 cabeças - 28/12/2026".
+class PesagensAvulsasSalvas extends StatelessWidget {
+  const PesagensAvulsasSalvas({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    void abrir(int? id) =>
+        Navigator.push(context, MaterialPageRoute(builder: (_) => PesagemAvulsaTela(registroId: id)));
+    return Scaffold(
+      floatingActionButton: FloatingActionButton.extended(
+        heroTag: null,
+        icon: const Icon(Icons.add),
+        label: const Text('Nova pesagem avulsa'),
+        onPressed: () => abrir(null),
+      ),
+      body: AoMudar<List<Reg>>(
+        carregar: () async => pesagensAvulsas(),
+        builder: (context, lista) {
+          if (lista.isEmpty) {
+            return const Vazio(
+                'Nenhuma pesagem avulsa salva.\nPese um lote não cadastrado só para conferir. '
+                'Cada peso fica salvo na hora, mesmo sem sinal.',
+                icone: Icons.scale_outlined);
+          }
+          return ListView.separated(
+            padding: const EdgeInsets.only(bottom: 88),
+            itemCount: lista.length,
+            separatorBuilder: (_, __) => const Divider(height: 1),
+            itemBuilder: (c, i) {
+              final r = lista[i];
+              final res = ResumoPesagemAvulsa(pesosDoTexto(r['pesos']));
+              return ListTile(
+                leading: const Icon(Icons.scale_outlined),
+                title: Text(nomePesagemAvulsa(r)),
+                subtitle: Text(res.media == null
+                    ? 'Sem pesos'
+                    : 'Total ${kg(res.total)} · média ${kg(res.media)}'),
+                onTap: () => abrir(r['id'] as int),
+                trailing: IconButton(
+                  tooltip: 'Excluir',
+                  icon: const Icon(Icons.delete_outline),
+                  onPressed: () async {
+                    if (await confirmar(c, 'Excluir pesagem?', nomePesagemAvulsa(r), ok: 'Excluir')) {
+                      await Db.excluir(tabelaPesagensAvulsas, r['id'] as int);
+                    }
+                  },
+                ),
+              );
+            },
+          );
+        },
+      ),
+    );
+  }
 }
 
 class PesagemAvulsa extends StatefulWidget {
-  const PesagemAvulsa({super.key, this.pesosIniciais = const []});
+  const PesagemAvulsa({super.key, this.registroId, this.pesosIniciais = const []});
+
+  /// Pesagem salva a reabrir (null = nova).
+  final int? registroId;
 
   /// Só para prévias e testes.
   final List<double> pesosIniciais;
@@ -45,14 +130,54 @@ class _PesagemAvulsaState extends State<PesagemAvulsa> {
   bool _ouvindo = false;
   String? _lendo;
 
+  /// Id da pesagem salva (criada no primeiro peso) e a data dela.
+  int? _id;
+  String _data = hojeIso();
+  Timer? _adiado;
+
   @override
   void initState() {
     super.initState();
     _cancelarLeitor = LeitorTeclado.instancia.assinar(_aoLer);
+    final r = widget.registroId == null ? null : Db.registro(tabelaPesagensAvulsas, widget.registroId);
+    if (r != null) {
+      _id = widget.registroId;
+      _data = txt(r['data']).isEmpty ? _data : txt(r['data']);
+      _pesos.addAll(pesosDoTexto(r['pesos']));
+      _descricao.text = txt(r['descricao']);
+      if (txt(r['rendimento']).isNotEmpty) _rendimento.text = txt(r['rendimento']);
+      _valorArroba.text = txt(r['valor_arroba']);
+    }
+  }
+
+  /// Salva na hora, a cada peso. Sem sinal, fica no aparelho e sobe quando voltar.
+  void _salvar() {
+    _adiado?.cancel();
+    if (_id == null && _pesos.isEmpty) return;
+    _id ??= Db.novoId();
+    salvarPesagemAvulsa(
+      id: _id,
+      data: _data,
+      pesos: _pesos,
+      descricao: _descricao.text,
+      rendimento: _rendimento.text,
+      valorArroba: _valorArroba.text,
+    );
+  }
+
+  /// Campos de texto: salva um instante depois de parar de digitar.
+  void _salvarDepois() {
+    setState(() {});
+    _adiado?.cancel();
+    _adiado = Timer(const Duration(milliseconds: 800), _salvar);
   }
 
   @override
   void dispose() {
+    if (_adiado?.isActive ?? false) _salvar();
+    _adiado?.cancel();
+    // Aberta e fechada sem nenhum peso: não deixa pesagem vazia na lista.
+    if (_id != null && _pesos.isEmpty) Db.excluir(tabelaPesagensAvulsas, _id!);
     _cancelarLeitor?.call();
     _visor.dispose();
     _descricao.dispose();
@@ -79,6 +204,7 @@ class _PesagemAvulsaState extends State<PesagemAvulsa> {
   void _adicionar(double p) {
     if (p <= 0) return;
     setState(() => _pesos.add(p));
+    _salvar();
     _visor.value = '';
   }
 
@@ -99,6 +225,7 @@ class _PesagemAvulsaState extends State<PesagemAvulsa> {
       return;
     }
     setState(() => _pesos.addAll(pesos));
+    _salvar();
     avisar(context, pesos.length == 1 ? 'Peso ${kg(pesos.first)} adicionado.' : '${pesos.length} pesos adicionados.');
   }
 
@@ -128,6 +255,7 @@ class _PesagemAvulsaState extends State<PesagemAvulsa> {
     final conferidos = await _conferir(achados);
     if (conferidos == null || conferidos.isEmpty || !mounted) return;
     setState(() => _pesos.addAll(conferidos));
+    _salvar();
     avisar(context, '${conferidos.length} pesos adicionados.');
   }
 
@@ -173,6 +301,7 @@ class _PesagemAvulsaState extends State<PesagemAvulsa> {
   Future<void> _remover(int i) async {
     final p = _pesos[i];
     setState(() => _pesos.removeAt(i));
+    _salvar();
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(
@@ -180,7 +309,9 @@ class _PesagemAvulsaState extends State<PesagemAvulsa> {
         action: SnackBarAction(
           label: 'DESFAZER',
           onPressed: () {
-            if (mounted) setState(() => _pesos.insert(i.clamp(0, _pesos.length), p));
+            if (!mounted) return;
+            setState(() => _pesos.insert(i.clamp(0, _pesos.length), p));
+            _salvar();
           },
         ),
       ));
@@ -188,16 +319,17 @@ class _PesagemAvulsaState extends State<PesagemAvulsa> {
 
   Future<void> _limpar() async {
     if (_pesos.isEmpty) return;
-    if (!await confirmar(context, 'Começar de novo?', 'Os ${_pesos.length} pesos da lista serão apagados.',
+    if (!await confirmar(context, 'Apagar os pesos?', 'Os ${_pesos.length} pesos desta pesagem serão apagados.',
         ok: 'Apagar')) {
       return;
     }
     setState(_pesos.clear);
+    _salvar();
     _visor.value = '';
   }
 
   String get _texto => _resumo.texto(
-      data: dataBr(DateTime.now()), descricao: _descricao.text, rendimento: _rend, valorArroba: _arroba);
+      data: br(_data), descricao: _descricao.text, rendimento: _rend, valorArroba: _arroba);
 
   Future<void> _copiar() async {
     await Clipboard.setData(ClipboardData(text: _texto));
@@ -211,25 +343,17 @@ class _PesagemAvulsaState extends State<PesagemAvulsa> {
   Widget build(BuildContext context) {
     final r = _resumo;
     final vazio = _pesos.isEmpty;
-    return PopScope(
-      canPop: vazio,
-      onPopInvokedWithResult: (saiu, _) async {
-        if (saiu) return;
-        final sair = await confirmar(
-            context, 'Sair da pesagem avulsa?', 'A lista não fica salva. Copie ou envie o resultado antes de sair.',
-            ok: 'Sair');
-        if (sair && context.mounted) {
-          setState(_pesos.clear);
-          Navigator.of(context).maybePop();
-        }
-      },
-      child: ListView(
+    return ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
         children: [
           _ResumoCartao(resumo: r, rendimento: _rend, valorArroba: _arroba),
           const SizedBox(height: 6),
           Text(
-            'Gado não cadastrado, só para conferir. Nada é lançado no rebanho.',
+            _id == null
+                ? 'Gado não cadastrado, só para conferir. Nada é lançado no rebanho. '
+                    'Cada peso fica salvo na hora, mesmo sem sinal.'
+                : 'Salvo automaticamente (mesmo sem sinal): '
+                    '${nomePesagemAvulsa({'data': _data, 'pesos': pesosParaTexto(_pesos), 'descricao': _descricao.text})}',
             textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.bodySmall,
           ),
@@ -312,7 +436,7 @@ class _PesagemAvulsaState extends State<PesagemAvulsa> {
                 controller: _rendimento,
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
                 decoration: const InputDecoration(labelText: 'Rend. carcaça', suffixText: '%', isDense: true),
-                onChanged: (_) => setState(() {}),
+                onChanged: (_) => _salvarDepois(),
               ),
             ),
             const SizedBox(width: 12),
@@ -321,13 +445,14 @@ class _PesagemAvulsaState extends State<PesagemAvulsa> {
                 controller: _valorArroba,
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
                 decoration: const InputDecoration(labelText: 'Valor da @', prefixText: 'R\$ ', isDense: true),
-                onChanged: (_) => setState(() {}),
+                onChanged: (_) => _salvarDepois(),
               ),
             ),
           ]),
           gap,
           TextField(
             controller: _descricao,
+            onChanged: (_) => _salvarDepois(),
             decoration: const InputDecoration(
                 labelText: 'Descrição (opcional)', hintText: 'Ex.: garrotes do vizinho', isDense: true),
           ),
@@ -384,7 +509,6 @@ class _PesagemAvulsaState extends State<PesagemAvulsa> {
             ),
           ],
         ],
-      ),
     );
   }
 }

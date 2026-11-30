@@ -1,4 +1,5 @@
 import '../util/util.dart';
+import 'db.dart';
 
 /// Pesagem avulsa: pesos de um lote de gado não cadastrado, só para conferência.
 /// Nada é gravado no banco; a conta fica na tela e pode ser copiada ou enviada.
@@ -85,4 +86,57 @@ String semAcentoMinusculo(String s) {
     b.write(i < 0 ? ch : para[i]);
   }
   return b.toString();
+}
+
+// ---------- Salvamento automático ----------
+// Cada pesagem avulsa fica na tabela pesagens_avulsas, gravada a cada peso.
+// O Firestore guarda no aparelho primeiro, então funciona sem sinal e sobe
+// quando a internet voltar. Continua sem lançar nada no rebanho.
+
+const tabelaPesagensAvulsas = 'pesagens_avulsas';
+
+/// Pesos guardados como texto ("452;460;471.5"), simples para o backup.
+String pesosParaTexto(List<double> pesos) => pesos.map((p) => p % 1 == 0 ? p.toStringAsFixed(0) : '$p').join(';');
+
+List<double> pesosDoTexto(Object? texto) => [
+      for (final s in '${texto ?? ''}'.split(';'))
+        if (double.tryParse(s.trim()) case final p? when p > 0) p,
+    ];
+
+/// "Pesagem Avulsa - 100 cabeças - 28/12/2026" (mais a descrição, se tiver).
+String nomePesagemAvulsa(Reg r) {
+  final n = pesosDoTexto(r['pesos']).length;
+  final desc = '${r['descricao'] ?? ''}'.trim();
+  return 'Pesagem Avulsa - $n ${n == 1 ? 'cabeça' : 'cabeças'} - ${br(r['data'])}${desc.isEmpty ? '' : ' - $desc'}';
+}
+
+/// Pesagens avulsas da propriedade aberta, a mais recente primeiro.
+List<Reg> pesagensAvulsas() => Db.registros(tabelaPesagensAvulsas)
+    .where((r) => r['propriedade_id'] == Db.pid)
+    .toList()
+  ..sort((a, b) => '${b['atualizado_em'] ?? ''}'.compareTo('${a['atualizado_em'] ?? ''}'));
+
+/// Grava (cria ou atualiza) a pesagem avulsa. Devolve o id.
+Future<int> salvarPesagemAvulsa({
+  int? id,
+  required String data,
+  required List<double> pesos,
+  String descricao = '',
+  String rendimento = '',
+  String valorArroba = '',
+}) async {
+  final v = <String, Object?>{
+    'data': data,
+    'pesos': pesosParaTexto(pesos),
+    'cabecas': pesos.length,
+    'descricao': descricao.trim(),
+    'rendimento': rendimento.trim(),
+    'valor_arroba': valorArroba.trim(),
+    'atualizado_em': DateTime.now().toIso8601String(),
+  };
+  if (id != null && Db.registro(tabelaPesagensAvulsas, id) != null) {
+    await Db.atualizar(tabelaPesagensAvulsas, id, v);
+    return id;
+  }
+  return Db.inserir(tabelaPesagensAvulsas, {...v, if (id != null) 'id': id, 'propriedade_id': Db.pid});
 }

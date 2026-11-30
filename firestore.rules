@@ -47,12 +47,12 @@ service cloud.firestore {
     function peaoGrava(t) {
       return t in ['animais', 'pesagens', 'sanidade', 'reproducoes', 'escores', 'ordenhas', 'pastagens',
         'ocorrencias', 'contagens', 'chuvas', 'insumos', 'estoque', 'semens', 'fotos', 'tarefas', 'config',
-        'protocolos'];
+        'protocolos', 'pesagens_avulsas'];
     }
     // Tabelas que o veterinário grava.
     function vetGrava(t) {
       return t in ['animais', 'reproducoes', 'protocolos', 'estacoes', 'semens', 'sanidade', 'escores', 'pesagens',
-        'ocorrencias', 'fotos', 'tarefas', 'config', 'estoque', 'pastagens'];
+        'ocorrencias', 'fotos', 'tarefas', 'config', 'estoque', 'pastagens', 'pesagens_avulsas'];
     }
     // Financeiro: o peão e o veterinário não leem.
     function semFinanceiro(t) {
@@ -67,7 +67,7 @@ service cloud.firestore {
     function zootGrava(t) {
       return t in ['pesagens', 'escores', 'insumos', 'precos_insumo', 'batidas', 'estoque', 'formulas', 'dietas',
         'confinamentos', 'cocho', 'fotos', 'tarefas', 'config',
-        'pastagens', 'ocorrencias', 'animais', 'reproducoes', 'sanidade', 'custos'];
+        'pastagens', 'ocorrencias', 'animais', 'reproducoes', 'sanidade', 'custos', 'pesagens_avulsas'];
     }
     // Tabelas que o contador grava: só o financeiro.
     function contadorGrava(t) {

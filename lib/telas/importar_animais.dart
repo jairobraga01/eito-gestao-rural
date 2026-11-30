@@ -5,6 +5,7 @@ import '../dados/importar_animais.dart';
 import '../dados/planos.dart';
 import '../dispositivos/arquivo_stub.dart' if (dart.library.js_interop) '../dispositivos/arquivo_web.dart';
 import '../tema.dart';
+import '../util/planilha.dart';
 import '../util/util.dart';
 import 'financeiro.dart' show entregarArquivo;
 
@@ -22,9 +23,16 @@ class _ImportarAnimaisPageState extends State<ImportarAnimaisPage> {
   bool _soErros = false;
 
   Future<void> _escolher() async {
-    final texto = await escolherArquivoTexto(aceitar: '.csv,.txt');
+    final String? texto;
+    try {
+      texto = await escolherArquivoTexto(aceitar: aceitarPlanilha);
+    } on FormatException catch (e) {
+      if (mounted) avisar(context, e.message);
+      return;
+    }
     if (texto == null || !mounted) return;
-    setState(() => _c = conferirImportacao(texto, propriedadeId: Db.pid));
+    final t = texto;
+    setState(() => _c = conferirImportacao(t, propriedadeId: Db.pid));
   }
 
   Future<void> _gravar() async {

@@ -30,11 +30,11 @@ const tabelasContador = {'contas', 'dividas', 'custos', 'contatos', 'cotacoes', 
 /// mudou lá, muda aqui.
 const tabelasPorPapel = <String, Set<String>>{
   'peao': {'animais', 'pesagens', 'sanidade', 'reproducoes', 'escores', 'ordenhas', 'pastagens', 'ocorrencias',
-    'contagens', 'chuvas', 'insumos', 'estoque', 'semens', 'fotos', 'tarefas', 'config', 'protocolos'},
+    'contagens', 'chuvas', 'insumos', 'estoque', 'semens', 'fotos', 'tarefas', 'config', 'protocolos', 'pesagens_avulsas'},
   'veterinario': {'animais', 'reproducoes', 'protocolos', 'estacoes', 'semens', 'sanidade', 'escores', 'pesagens',
-    'ocorrencias', 'fotos', 'tarefas', 'config', 'estoque', 'pastagens'},
+    'ocorrencias', 'fotos', 'tarefas', 'config', 'estoque', 'pastagens', 'pesagens_avulsas'},
   'zootecnista': {'pesagens', 'escores', 'insumos', 'precos_insumo', 'batidas', 'estoque', 'formulas', 'dietas',
-    'confinamentos', 'cocho', 'fotos', 'tarefas', 'config', 'pastagens', 'ocorrencias', 'animais', 'reproducoes', 'sanidade', 'custos'},
+    'confinamentos', 'cocho', 'fotos', 'tarefas', 'config', 'pastagens', 'ocorrencias', 'animais', 'reproducoes', 'sanidade', 'custos', 'pesagens_avulsas'},
   'contador': tabelasContador,
 };
 
@@ -259,6 +259,7 @@ class Db {
     'pesagens',
     'escores',
     'ordenhas',
+    'pesagens_avulsas',
     'config',
   ];
 
@@ -573,7 +574,7 @@ class Db {
         for (final e in _todos('entradas').where((x) => _int(x['propriedade_id']) == id)) {
           m.apagar('entradas', e['id']!);
         }
-        for (final t in ['protocolos', 'estacoes', 'custos', 'chuvas', 'insumos', 'precos_insumo', 'batidas', 'formulas', 'dividas', 'estoque', 'dietas', 'confinamentos', 'cocho', 'pontos', 'contagens', 'contas', 'tarefas', 'contatos']) {
+        for (final t in ['protocolos', 'estacoes', 'custos', 'chuvas', 'insumos', 'precos_insumo', 'batidas', 'formulas', 'dividas', 'estoque', 'dietas', 'confinamentos', 'cocho', 'pontos', 'contagens', 'contas', 'tarefas', 'contatos', 'pesagens_avulsas']) {
           for (final p in _todos(t).where((x) => _int(x['propriedade_id']) == id)) {
             m.apagar(t, p['id']!);
           }

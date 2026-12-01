@@ -55,7 +55,9 @@ void main() {
     expect(c[0].situacao, SituacaoOfx.bate);
     expect(c[1].situacao, SituacaoOfx.nova);
     await confirmarConciliacao(c[0]);
+    await pumpEventQueue();
     await lancarDoExtrato(t[2], 'Despesas bancárias');
+    await pumpEventQueue();
     final d = conciliar(t);
     expect(d[0].situacao, SituacaoOfx.jaImportada);
     expect(d[2].situacao, SituacaoOfx.jaImportada);
@@ -74,6 +76,7 @@ void main() {
     expect(valorDoMes(c, '2026-11'), 3200);
     expect(mesesPendentes(c, '2026-11-30'), ['2026-09', '2026-10', '2026-11']);
     expect(await lancarCobranca(c, '2026-11'), isTrue);
+    await pumpEventQueue();
     expect(await lancarCobranca(c, '2026-11'), isFalse);
     expect(mesesPendentes(c, '2026-11-30'), isNot(contains('2026-11')));
     final conta = Db.registros('contas').single;

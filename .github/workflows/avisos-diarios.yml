@@ -1,0 +1,26 @@
+# Avisos do dia por e-mail (partos, vacinas, parcelas e tarefas) para quem
+# ligou em Conta › Avisos por e-mail. Precisa da extensão "Trigger Email".
+name: Avisos do dia por e-mail
+
+on:
+  schedule:
+    - cron: '47 8 * * *' # 5h47 em Brasília
+  workflow_dispatch:
+
+concurrency:
+  group: avisos-diarios
+  cancel-in-progress: true
+
+jobs:
+  avisos:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install --quiet google-auth requests
+      - name: Montar e pôr na fila
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: python scripts/avisos_diarios.py

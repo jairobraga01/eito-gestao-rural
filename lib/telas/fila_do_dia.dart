@@ -16,6 +16,7 @@ const _titulos = {
   TipoFila.diagnostico: ('Diagnóstico de gestação', Icons.search),
   TipoFila.parto: ('Partos', Icons.child_friendly_outlined),
   TipoFila.pasto: ('Rodízio de pastejo', Icons.autorenew),
+  TipoFila.cio: ('Observar retorno ao cio', Icons.visibility_outlined),
 };
 
 /// Lista do que fazer hoje no curral, para ir riscando.
@@ -29,6 +30,7 @@ class FilaDoDiaPage extends StatelessWidget {
       TipoFila.diagnostico => const ModoInseminacao(etapa: EtapaIa.diagnostico),
       TipoFila.parto => null,
       TipoFila.pasto => const RodizioPage(),
+      TipoFila.cio => const ModoInseminacao(),
     };
     if (tela != null) Navigator.push(context, MaterialPageRoute(builder: (_) => tela));
   }

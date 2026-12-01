@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../dados/codigos_barras.dart';
+import '../dispositivos/barras_stub.dart' if (dart.library.js_interop) '../dispositivos/barras_web.dart';
+
 import '../dados/db.dart';
 import '../util/util.dart';
 import 'base.dart';
@@ -200,6 +203,52 @@ class _SanidadeFormPageState extends State<SanidadeFormPage> {
     });
   }
 
+  /// Marca o produto pelo código de barras (ou guarda um código novo).
+  Future<void> _lerCodigo() async {
+    final codigo = await lerCodigoBarras();
+    if (codigo == null || !mounted) return;
+    var p = produtoDoCodigo(codigo);
+    if (p == null) {
+      final nome = TextEditingController();
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: const Text('Produto novo'),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text('Código $codigo, em $categoria. Qual é o produto? Da próxima vez o app preenche sozinho.'),
+            gap,
+            campoTexto(nome, 'Nome do produto', foco: true),
+          ]),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancelar')),
+            FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Guardar')),
+          ],
+        ),
+      );
+      final n = nome.text.trim();
+      nome.dispose();
+      if (ok != true || n.isEmpty) return;
+      await guardarCodigo(codigo, tipo: categoria, produto: n, dose: nulo(dose.text), carencia: lerNumero(carencia.text)?.round());
+      p = {'tipo': categoria, 'produto': n};
+    }
+    if (!mounted) return;
+    final prod = p;
+    final cat = itensSanidade.containsKey(prod['tipo']) ? prod['tipo'] as String : categoria;
+    final produto = txt(prod['produto']);
+    setState(() {
+      categoria = cat;
+      if (itensSanidade[cat]!.contains(produto)) {
+        marcados[cat]!.add(produto);
+      } else {
+        marcados[cat]!.add('Outros');
+        outros[cat]!.text = produto;
+      }
+      if (dose.text.trim().isEmpty && txt(prod['dose']).isNotEmpty) dose.text = txt(prod['dose']);
+      if (carencia.text.trim().isEmpty && prod['carencia'] is num) carencia.text = '${prod['carencia']}';
+    });
+    avisar(context, '$produto marcado.');
+  }
+
   @override
   void dispose() {
     for (final c in [...outros.values, dose, carencia, obs]) {
@@ -307,7 +356,10 @@ class _SanidadeFormPageState extends State<SanidadeFormPage> {
     final cs = Theme.of(context).colorScheme;
     final lista = itensSanidade[categoria]!;
     return Scaffold(
-      appBar: AppBar(title: const Text('ADICIONAR SANIDADE')),
+      appBar: AppBar(title: const Text('ADICIONAR SANIDADE'), actions: [
+        if (leitorBarrasDisponivel)
+          IconButton(tooltip: 'Ler o código de barras do frasco', icon: const Icon(Icons.qr_code_scanner), onPressed: _lerCodigo),
+      ]),
       bottomNavigationBar: BotaoSalvar(onPressed: salvando ? null : salvar),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),

@@ -1,5 +1,7 @@
 // Fila do dia, intervalo entre partos e projeção de abate da propriedade aberta.
+import 'andrologico.dart' show proximaEstacao, situacaoTouros;
 import 'db.dart';
+import 'sanidade_oficial.dart' show avisosSanidadeOficial;
 import 'mapa.dart' show rodizio, SituacaoPasto;
 import 'gestao.dart' show pendenciasCalendario;
 
@@ -24,7 +26,7 @@ const protocolosIatf = <String, List<(int, String)>>{
 
 // ---------- Fila do dia ----------
 
-enum TipoFila { protocolo, sanidade, diagnostico, parto, pasto }
+enum TipoFila { protocolo, sanidade, diagnostico, parto, pasto, cio }
 
 class ItemFila {
   const ItemFila(this.tipo, this.chave, this.titulo, this.detalhe, {this.atrasado = false, this.animalId});
@@ -122,6 +124,11 @@ List<ItemFila> filaDoDia(String hoje) {
     final dgDias = _int(Db.registro('protocolos', r['protocolo_id'])?['dg_dias']) ?? 30;
     if (r['diagnostico'] == 'Pendente' && _t(r['data']).isNotEmpty) {
       final dias = _dias(_t(r['data']), hoje);
+      // Retorno ao cio: 18 a 24 dias depois do serviço, observar se repetiu.
+      if (dias >= 18 && dias <= 24 && r['tipo'] != 'Monta natural') {
+        itens.add(ItemFila(TipoFila.cio, 'cio_${r['id']}', 'Observar cio · brinco ${brinco(f)}',
+            '${r['tipo']} há $dias dias: se repetir o cio, ficou vazia (reinseminar)', animalId: f));
+      }
       if (dias >= dgDias) {
         itens.add(ItemFila(TipoFila.diagnostico, 'diag_${r['id']}', 'Diagnóstico · brinco ${brinco(f)}',
             '${r['tipo']} há $dias dias', atrasado: dias > dgDias + 15, animalId: f));
@@ -149,6 +156,22 @@ List<ItemFila> filaDoDia(String hoje) {
           animalId: f,
         ));
       }
+    }
+  }
+  // Sanidade obrigatória (brucelose, comprovação e declaração de rebanho).
+  for (final (chave, titulo, detalhe, atrasado) in avisosSanidadeOficial(hoje)) {
+    itens.add(ItemFila(TipoFila.sanidade, chave, titulo, detalhe, atrasado: atrasado));
+  }
+  // Touros sem exame andrológico válido antes da estação de monta.
+  final estacao = proximaEstacao(hoje);
+  if (estacao != null) {
+    final inicio = _t(estacao['inicio']).length >= 10 ? _t(estacao['inicio']).substring(0, 10) : hoje;
+    final sem = situacaoTouros().where((t) => !t.aptoEm(inicio)).toList();
+    if (sem.isNotEmpty) {
+      itens.add(ItemFila(TipoFila.sanidade, 'androl_${estacao['id']}_$hoje',
+          'Exame andrológico · ${sem.length} ${sem.length == 1 ? 'touro' : 'touros'}',
+          'Sem exame válido para a estação de monta (${sem.map((t) => _t(t.touro['brinco'])).join(', ')})',
+          atrasado: inicio.compareTo(hoje) <= 0));
     }
   }
   // Rodízio: piquetes com o gado além dos dias de ocupação.

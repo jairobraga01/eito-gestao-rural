@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'andrologico.dart';
+
 import '../dados/db.dart';
 import '../util/util.dart';
 import 'animais.dart';
@@ -103,6 +105,7 @@ class _ReproducaoPageState extends State<ReproducaoPage> {
                 ('Protocolos de IATF', Icons.event_note, () => const ProtocolosPage()),
                 ('Concepção por fator', Icons.insights, () => const ConcepcaoPage()),
                 ('Vacas problema', Icons.warning_amber, () => const VacasProblemaPage()),
+                ('Exame andrológico dos touros', Icons.male, () => const AndrologicoPage()),
               ])
                 PopupMenuItem(value: abrir, child: ListTile(leading: Icon(icone), title: Text(titulo))),
             ],

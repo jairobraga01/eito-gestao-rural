@@ -92,6 +92,7 @@ class ForragemPage extends StatelessWidget {
                       ? 'Na seca faltam ${ua(-o.sobraSeca)}. Para segurar todo mundo, seriam cerca de '
                           '${numeroBr(o.toneladasMsSeca)} t de matéria seca de volumoso (silagem, feno, cana) nos '
                           '${o.mesesSeca} meses, consumo de ${numeroBr(o.consumoPv)}% do peso vivo. '
+                          '${o.msEstoque > 0 ? 'Você tem ${numeroBr(o.msEstoque)} t em estoque (Volumoso): ${o.faltaMs > 0 ? 'faltam ${numeroBr(o.faltaMs)} t. ' : 'dá conta. '}' : ''}'
                           'Outra saída: vender, confinar ou arrendar pasto para ${ua(-o.sobraSeca)} antes da seca.'
                       : 'O pasto cadastrado segura o rebanho de hoje também na seca, com sobra de ${ua(o.sobraSeca)}.',
                   style: const TextStyle(fontSize: 16, height: 1.35),

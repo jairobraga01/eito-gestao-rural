@@ -65,7 +65,22 @@
   <script>
     // Guarda o app no aparelho para abrir mesmo sem sinal (fora do modo de desenvolvimento).
     if ('serviceWorker' in navigator && !/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) {
-      window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js'); });
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(function (r) {
+          // Procura versão nova ao abrir e a cada 30 minutos com o app aberto.
+          r.update();
+          setInterval(function () { r.update(); }, 30 * 60 * 1000);
+        });
+      });
+      // Versão nova instalada: recarrega uma vez para já abrir o app atualizado.
+      if (navigator.serviceWorker.controller) {
+        var recarregou = false;
+        navigator.serviceWorker.addEventListener('controllerchange', function () {
+          if (recarregou) return;
+          recarregou = true;
+          location.reload();
+        });
+      }
     }
     // Botão "Instalar app": guarda o convite do navegador (Android/Chrome) para o app usar.
     window.eitoInstalar = {

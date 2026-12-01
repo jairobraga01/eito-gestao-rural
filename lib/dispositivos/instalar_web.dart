@@ -36,3 +36,14 @@ Future<String> instalarApp() async {
     return 'manual';
   }
 }
+
+/// Procura a versão nova do app e reabre.
+void atualizarApp() {
+  try {
+    globalContext.callMethod<JSAny?>('eitoAtualizar'.toJS);
+  } catch (_) {
+    try {
+      (globalContext['location'] as JSObject).callMethod<JSAny?>('reload'.toJS);
+    } catch (_) {}
+  }
+}

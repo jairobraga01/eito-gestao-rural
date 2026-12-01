@@ -65,7 +65,34 @@
   <script>
     // Guarda o app no aparelho para abrir mesmo sem sinal (fora do modo de desenvolvimento).
     if ('serviceWorker' in navigator && !/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) {
-      window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js'); });
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(function (r) {
+          // Procura versão nova ao abrir e a cada 30 minutos com o app aberto.
+          r.update();
+          setInterval(function () { r.update(); }, 30 * 60 * 1000);
+          // Ao voltar para o app (celular tira da tela e abre de novo), procura de novo.
+          document.addEventListener('visibilitychange', function () {
+            if (document.visibilityState === 'visible') r.update();
+          });
+        });
+      });
+      // Botão "Atualizar o app": procura a versão nova e reabre.
+      window.eitoAtualizar = async function () {
+        try {
+          var r = await navigator.serviceWorker.getRegistration();
+          if (r) await r.update();
+        } catch (e) {}
+        setTimeout(function () { location.reload(); }, 1500);
+      };
+      // Versão nova instalada: recarrega uma vez para já abrir o app atualizado.
+      if (navigator.serviceWorker.controller) {
+        var recarregou = false;
+        navigator.serviceWorker.addEventListener('controllerchange', function () {
+          if (recarregou) return;
+          recarregou = true;
+          location.reload();
+        });
+      }
     }
     // Botão "Instalar app": guarda o convite do navegador (Android/Chrome) para o app usar.
     window.eitoInstalar = {

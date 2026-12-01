@@ -109,6 +109,8 @@ const itensMenu = <(String, IconData)>[
   ('Identificação (PNIB)', Icons.verified_outlined),
   ('Sanidade obrigatória', Icons.health_and_safety_outlined),
   ('Volumoso (silagem, feno, cana)', Icons.grass),
+  ('Contratos (pastoreio, arrendamento)', Icons.handshake_outlined),
+  ('Extrato do banco (OFX)', Icons.account_balance_outlined),
 ];
 
 // Índices usados pelos atalhos.
@@ -121,7 +123,7 @@ const secPainel = 0, secPropriedades = 1, secLotes = 2, secRebanho = 3, secRepro
     secCotacaoMedicamentos = 37, secCotacaoInsumos = 38, secFornecedoresMedicamentos = 39,
     secFornecedoresInsumos = 40, secFornecedores = 41, secCompradores = 42, secCadastroMedicamentos = 43,
     secCadastroInsumos = 44, secRecuperacaoPastagem = 45, secCorrecaoPastagem = 46, secConfinamento = 47,
-    secPesagemAvulsa = 48, secContagem = 49, secMaquinas = 50, secFuncionarios = 51, secRomaneio = 52, secPnib = 53, secSanidadeOficial = 54, secVolumoso = 55;
+    secPesagemAvulsa = 48, secContagem = 49, secMaquinas = 50, secFuncionarios = 51, secRomaneio = 52, secPnib = 53, secSanidadeOficial = 54, secVolumoso = 55, secContratos = 56, secExtrato = 57;
 
 /// Menu lateral agrupado por tópico (índices de [itensMenu]).
 const gruposMenu = <(String, IconData, List<int>)>[
@@ -139,7 +141,7 @@ const gruposMenu = <(String, IconData, List<int>)>[
       [secFornecedoresMedicamentos, secFornecedoresInsumos, secFornecedores]),
   ('Cadastro de Compradores', Icons.storefront_outlined, [secCompradores]),
   ('Financeiro', Icons.attach_money,
-      [secRelatorioFinanceiro, secPatrimonio, secCustos, secContas, secContatos, secDividas, secFuncionarios, secCotacao, secVender]),
+      [secRelatorioFinanceiro, secPatrimonio, secCustos, secContas, secExtrato, secContatos, secDividas, secContratos, secFuncionarios, secCotacao, secVender]),
   ('Relatórios e dados', Icons.bar_chart, [secRelatorios, secExportacoes, secHistorico, secBackup]),
 ];
 
@@ -166,7 +168,7 @@ const secoesZootecnista = {
 const secoesContador = {
   secPainel, secRelatorioFinanceiro, secCustos, secContas, secContatos, secDividas, secPatrimonio, secCotacao,
   secFornecedoresMedicamentos, secFornecedoresInsumos, secFornecedores, secCompradores,
-  secEntradas, secVendas, secRelatorios, secExportacoes, secAjuda, secGuia, secFuncionarios, secRomaneio,
+  secEntradas, secVendas, secRelatorios, secExportacoes, secAjuda, secGuia, secFuncionarios, secRomaneio, secContratos, secExtrato,
 };
 
 /// Seções só do dono (nem o gerente vê).

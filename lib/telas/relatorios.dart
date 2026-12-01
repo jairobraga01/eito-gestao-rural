@@ -11,6 +11,11 @@ import 'base.dart';
 import 'andrologico.dart';
 import 'assistente.dart';
 import 'balanco_rebanho.dart';
+import 'carbono.dart';
+import 'dossie_origem.dart';
+import 'reforma_tributaria.dart';
+import 'simulador.dart';
+import 'vitrine.dart';
 import 'pastejo.dart';
 import 'dossie_credito.dart';
 import 'forragem.dart';
@@ -363,6 +368,44 @@ class _RelatoriosPageState extends State<RelatoriosPage> {
         trailing: const Icon(Icons.chevron_right),
         onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const FluxoCaixaPage())),
       ),
+      if (!Db.ehCampo)
+        ListTile(
+          leading: const Icon(Icons.tune),
+          title: const Text('Simulador "e se…"'),
+          subtitle: const Text('Mude lotação, ganho, arroba ou custo e veja o efeito em arrobas e margem'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SimuladorPage())),
+        ),
+      if (!Db.ehCampo)
+        ListTile(
+          leading: const Icon(Icons.storefront_outlined),
+          title: const Text('Vitrine de venda'),
+          subtitle: const Text('Página do lote à venda para mandar aos compradores'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const VitrinePage())),
+        ),
+      ListTile(
+        leading: const Icon(Icons.public),
+        title: const Text('Dossiê de origem (frigorífico e EUDR)'),
+        subtitle: const Text('CAR, localização, compras com GTA e CAR da origem, vendas'),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DossieOrigemPage())),
+      ),
+      ListTile(
+        leading: const Icon(Icons.cloud_outlined),
+        title: const Text('Pegada de carbono'),
+        subtitle: const Text('Metano do rebanho e emissão por kg de peso ganho'),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CarbonoPage())),
+      ),
+      if (!Db.ehCampo)
+        ListTile(
+          leading: const Icon(Icons.receipt_outlined),
+          title: const Text('Reforma Tributária'),
+          subtitle: const Text('Faturamento perto do limite de R\$ 3,6 milhões e despesas com nota'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ReformaTributariaPage())),
+        ),
       ListTile(
         leading: const Icon(Icons.balance),
         title: const Text('Balanço do rebanho'),

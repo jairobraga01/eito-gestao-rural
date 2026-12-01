@@ -24,7 +24,7 @@ typedef Reg = Map<String, Object?>;
 const diasGestacao = 290;
 
 /// Tabelas que o contador grava (o financeiro).
-const tabelasContador = {'contas', 'dividas', 'custos', 'contatos', 'cotacoes', 'config', 'funcionarios', 'pagamentos_func', 'abates'};
+const tabelasContador = {'contas', 'dividas', 'custos', 'contatos', 'cotacoes', 'config', 'funcionarios', 'pagamentos_func', 'abates', 'contratos'};
 
 /// O que cada papel da equipe grava. Espelha campoGrava em firestore.rules:
 /// mudou lá, muda aqui.
@@ -260,6 +260,7 @@ class Db {
     'funcionarios',
     'pagamentos_func',
     'volumosos',
+    'contratos',
     'animais',
     'reproducoes',
     'sanidade',
@@ -305,7 +306,7 @@ class Db {
   static ({String uid, String nome})? autor;
 
   /// Tabelas que o peão e o veterinário não leem (financeiro). As regras do Firestore bloqueiam.
-  static const tabelasSemPeao = {'contas', 'dividas', 'custos', 'funcionarios', 'pagamentos_func'};
+  static const tabelasSemPeao = {'contas', 'dividas', 'custos', 'funcionarios', 'pagamentos_func', 'contratos'};
 
   /// Marca quem lançou (registro novo) ou quem alterou (registro existente).
   static Reg _carimbar(String tabela, Reg? atual, Reg v, {bool mesclando = false}) {

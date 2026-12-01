@@ -56,7 +56,7 @@ service cloud.firestore {
     }
     // Financeiro: o peão e o veterinário não leem.
     function semFinanceiro(t) {
-      return t in ['contas', 'dividas', 'custos', 'funcionarios', 'pagamentos_func'];
+      return t in ['contas', 'dividas', 'custos', 'funcionarios', 'pagamentos_func', 'contratos'];
     }
     // Quem administra os códigos de indicação (admins/{uid}, criado no console).
     function admin() {
@@ -71,7 +71,7 @@ service cloud.firestore {
     }
     // Tabelas que o contador grava: só o financeiro.
     function contadorGrava(t) {
-      return t in ['contas', 'dividas', 'custos', 'contatos', 'cotacoes', 'config', 'funcionarios', 'pagamentos_func', 'abates'];
+      return t in ['contas', 'dividas', 'custos', 'contatos', 'cotacoes', 'config', 'funcionarios', 'pagamentos_func', 'abates', 'contratos'];
     }
     function campoGrava(p, t) {
       return (p == 'peao' && peaoGrava(t)) || (p == 'veterinario' && vetGrava(t))
@@ -242,6 +242,15 @@ service cloud.firestore {
     // login (não dá para listar); só o dono e a equipe dele publicam e tiram do ar.
     match /rastreio/{codigo} {
       allow get: if true;
+      allow create: if donoDaCotacao(request.resource.data) && codigo.size() >= 20;
+      allow update: if donoDaCotacao(resource.data) && request.resource.data.dono == resource.data.dono;
+      allow delete: if donoDaCotacao(resource.data);
+    }
+
+    // Vitrine de venda: página pública de um lote à venda, com código sorteado.
+    match /vitrines/{codigo} {
+      allow get: if true;
+      allow list: if donoDaCotacao(resource.data);
       allow create: if donoDaCotacao(request.resource.data) && codigo.size() >= 20;
       allow update: if donoDaCotacao(resource.data) && request.resource.data.dono == resource.data.dono;
       allow delete: if donoDaCotacao(resource.data);

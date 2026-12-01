@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../dispositivos/conexao_ble.dart';
 import '../dispositivos/leitor_teclado.dart';
 import '../tema.dart';
 
@@ -28,6 +29,75 @@ class _TelaDispositivosState extends State<TelaDispositivos> {
     super.dispose();
   }
 
+  bool _conectando = false;
+  String? _erroBle;
+
+  Future<void> _conectarBle() async {
+    setState(() {
+      _conectando = true;
+      _erroBle = null;
+    });
+    try {
+      await ConexaoBle.instancia.conectar();
+    } catch (e) {
+      _erroBle = '$e';
+    }
+    if (mounted) setState(() => _conectando = false);
+  }
+
+  Widget _cartaoBle() {
+    final ble = ConexaoBle.instancia;
+    return ValueListenableBuilder<String?>(
+      valueListenable: ble.conectado,
+      builder: (context, nome, _) => Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('Conexão direta (Android e computador)',
+              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 6),
+          Text(
+            ble.disponivel
+                ? 'Para bastões e balanças com Bluetooth BLE (4.0 ou mais novo). Ligue o aparelho, toque em CONECTAR e '
+                    'escolha o nome dele na lista. Não precisa parear antes nem pôr no modo teclado. '
+                    'O peso da balança só entra quando estabiliza.'
+                : 'Este navegador não tem Bluetooth direto (o Safari do iPhone não tem). '
+                    'No iPhone use o modo teclado, logo abaixo. No Android e no computador, abra o Eito pelo Chrome.',
+            style: const TextStyle(fontSize: 16, height: 1.35),
+          ),
+          const SizedBox(height: 10),
+          if (nome != null) ...[
+            Row(children: [
+              const Icon(Icons.bluetooth_connected, color: Cores.sucesso, size: 30),
+              const SizedBox(width: 8),
+              Expanded(child: Text('Conectado: $nome', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700))),
+              TextButton(onPressed: () => setState(ble.desconectar), child: const Text('DESCONECTAR')),
+            ]),
+            ValueListenableBuilder<String?>(
+              valueListenable: ble.ultimaLinha,
+              builder: (context, l, _) => l == null
+                  ? const SizedBox.shrink()
+                  : Text('Recebendo: $l', style: const TextStyle(color: Colors.black54, fontFamily: 'monospace')),
+            ),
+          ] else if (ble.disponivel)
+            FilledButton.icon(
+              style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56), backgroundColor: Cores.azul),
+              onPressed: _conectando ? null : _conectarBle,
+              icon: _conectando
+                  ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 3, color: Colors.white))
+                  : const Icon(Icons.bluetooth_searching),
+              label: const Text('CONECTAR BASTÃO OU BALANÇA'),
+            ),
+          if (_erroBle != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(_erroBle!, style: const TextStyle(color: Cores.alerta, fontSize: 15)),
+            ),
+        ]),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     const corpo = TextStyle(fontSize: 18, height: 1.35);
@@ -45,7 +115,9 @@ class _TelaDispositivosState extends State<TelaDispositivos> {
     return Scaffold(
       appBar: AppBar(title: const Text('Bastão e balança')),
       body: ListView(padding: const EdgeInsets.all(16), children: [
-        const Text('Conectar por Bluetooth', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
+        _cartaoBle(),
+        const SizedBox(height: 24),
+        const Text('Modo teclado (iPhone, Android e computador)', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
         const SizedBox(height: 12),
         passo('1', 'No bastão ou no indicador da balança, ative o modo "teclado" (HID / Keyboard). '
             'O nome muda conforme a marca; está no manual do aparelho.'),

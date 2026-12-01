@@ -9,6 +9,8 @@ import '../widgets/barra_sincronia.dart';
 import '../widgets/botao_curral.dart';
 import '../widgets/teclado_grande.dart';
 import 'animais.dart';
+import 'aparte.dart';
+import 'peso_fita.dart';
 import 'dispositivos.dart';
 import 'ficha_animal.dart';
 import 'lancamento_voz.dart';
@@ -128,6 +130,13 @@ class _ModoCurralState extends State<ModoCurral> {
                     aoTocar: () => _ir(const ManejoEmSerie(modo: ModoSerie.pesagem)),
                   ),
                   BotaoCurral(
+                    icone: Icons.alt_route,
+                    rotulo: 'Aparte',
+                    detalhe: 'porteira de cada animal',
+                    cor: Cores.azul,
+                    aoTocar: () => _ir(const ApartePage()),
+                  ),
+                  BotaoCurral(
                     icone: Icons.vaccines_outlined,
                     rotulo: 'Vacina e\nremédio em série',
                     cor: Cores.oliva,
@@ -139,6 +148,13 @@ class _ModoCurralState extends State<ModoCurral> {
                     detalhe: 'IA, IATF e diagnóstico',
                     cor: Cores.azul,
                     aoTocar: () => _ir(const ModoInseminacao()),
+                  ),
+                  BotaoCurral(
+                    icone: Icons.straighten,
+                    rotulo: 'Peso pela\nfita',
+                    detalhe: 'sem balança',
+                    cor: Cores.olivaEscuro,
+                    aoTocar: () => _ir(const PesoFitaPage()),
                   ),
                   BotaoCurral(
                     icone: Icons.child_friendly_outlined,

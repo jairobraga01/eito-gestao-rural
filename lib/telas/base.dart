@@ -16,6 +16,7 @@ import '../widgets/barra_sincronia.dart';
 import '../widgets/botao_instalar.dart';
 import '../widgets/logo_eito.dart';
 import 'animais.dart';
+import 'assistente.dart';
 import 'conta.dart';
 import 'cotacao_compra.dart' show AlertaCotacaoRespondida, FaixaCotacaoRecebida;
 import 'dispositivos.dart';
@@ -433,6 +434,10 @@ class MenuLateral extends StatelessWidget {
               fechar();
               Nav.ir(secTarefas);
             }, atual: atual == secTarefas),
+            item(Icons.question_answer_outlined, 'Pergunte ao Eito', () {
+              fechar();
+              Navigator.push(context, MaterialPageRoute(builder: (_) => const AssistentePage()));
+            }),
             const _RotuloMenu('Fazenda'),
             // Versão simples: lista curta, sem grupos.
             if (simples)

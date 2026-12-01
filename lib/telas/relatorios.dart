@@ -8,6 +8,10 @@ import '../dispositivos/arquivo_stub.dart' if (dart.library.js_interop) '../disp
 import '../dados/resumo_periodo.dart';
 import '../util/util.dart';
 import 'base.dart';
+import 'assistente.dart';
+import 'dossie_credito.dart';
+import 'genetica.dart';
+import 'rastreio.dart';
 import 'indicadores.dart';
 import 'projecao_abate.dart';
 import 'ranking_matrizes.dart';
@@ -352,6 +356,35 @@ class _RelatoriosPageState extends State<RelatoriosPage> {
         subtitle: const Text('Vendas previstas, parcelas e custos dos próximos 6 meses'),
         trailing: const Icon(Icons.chevron_right),
         onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const FluxoCaixaPage())),
+      ),
+      ListTile(
+        leading: const Icon(Icons.science_outlined),
+        title: const Text('Genética e seleção'),
+        subtitle: const Text('Pesos ajustados (205, 365, 550 dias), índice, reposição e descarte, touros'),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const GeneticaPage())),
+      ),
+      ListTile(
+        leading: const Icon(Icons.question_answer_outlined),
+        title: const Text('Pergunte ao Eito'),
+        subtitle: const Text('Pergunte por texto ou voz: vacas vazias, partos, GMD, custos...'),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AssistentePage())),
+      ),
+      if (!Db.ehCampo)
+        ListTile(
+          leading: const Icon(Icons.account_balance_outlined),
+          title: const Text('Dossiê para crédito rural'),
+          subtitle: const Text('Patrimônio, dívidas, resultado, fluxo de caixa e índices em PDF para o banco'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DossieCreditoPage())),
+        ),
+      ListTile(
+        leading: const Icon(Icons.qr_code_2),
+        title: const Text('Etiquetas de rastreio (QR code)'),
+        subtitle: const Text('Ficha pública de cada animal para o comprador ou o frigorífico'),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => imprimirEtiquetasRastreio(context),
       ),
       ListTile(
         leading: const Icon(Icons.assignment_outlined),

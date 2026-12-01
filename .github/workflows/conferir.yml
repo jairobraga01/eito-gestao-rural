@@ -1,0 +1,40 @@
+# Confere o código das branches de teste (claude/**) antes de ir para o main:
+# revisão do código, testes e compilação. Não publica nada.
+name: Conferir branch
+
+on:
+  push:
+    branches: ['claude/**']
+  workflow_dispatch:
+
+concurrency:
+  group: conferir-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  conferir:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Completar o projeto
+        run: |
+          flutter create . --platforms=web --project-name eito_gestao_rural
+          rm -f test/widget_test.dart
+
+      - name: Baixar pacotes
+        run: flutter pub get
+
+      - name: Revisar o código
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+
+      - name: Testes
+        run: flutter test
+
+      - name: Compilar
+        run: flutter build web --release --no-web-resources-cdn

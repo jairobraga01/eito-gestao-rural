@@ -31,8 +31,9 @@ self.addEventListener('install', (e) => {
     caches.open(CACHE).then(async (c) => {
       await c.addAll(ESSENCIAIS.map((u) => new Request(u, { cache: 'reload' })));
       // Os outros um a um: um arquivo que falhe não impede a atualização.
+      // Material de divulgação (marketing/) não vai para o aparelho: só abre com sinal.
       await Promise.all(
-        DO_BUILD.map((u) =>
+        DO_BUILD.filter((u) => !u.startsWith('marketing/')).map((u) =>
           fetch(new Request(u, { cache: 'reload' }))
             .then((r) => (r.ok ? c.put(u, r) : null))
             .catch(() => null)

@@ -42,6 +42,20 @@ void main() {
     expect(alertasEstoque('2026-10-15').first.texto, 'Sem estoque');
   });
 
+  test('saída à mão tira do saldo e Entrada/Saída separa insumos de medicamentos', () async {
+    final sal = await Db.inserir('insumos', {'propriedade_id': pid, 'nome': 'Sal', 'categoria': 'Sal mineral'});
+    final vac = await Db.inserir('insumos', {'propriedade_id': pid, 'nome': 'Aftosa', 'categoria': 'Vacina'});
+    await entradaEstoque(sal, 100, data: '2026-11-01');
+    await entradaEstoque(vac, 20, data: '2026-11-02');
+    await saidaEstoque(sal, 30, data: '2026-11-05', motivo: 'Saída: Perda');
+    await pumpEventQueue();
+    expect(saldo(sal), 70);
+    final ins = movimentosDe(categoriasGeral);
+    expect(ins.map((m) => m['qtd']), [-30, 100]);
+    expect(ins.first['motivo'], 'Saída: Perda');
+    expect(movimentosDe(categoriasMedicamento).map((m) => m['insumo_id']), [vac]);
+  });
+
   test('batida de proteinado tira os insumos e apagar o custo devolve', () async {
     await carregarPlanilhaProteinado();
     await pumpEventQueue();

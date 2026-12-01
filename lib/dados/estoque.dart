@@ -70,6 +70,32 @@ Future<int> entradaEstoque(int insumoId, double qtd, {required String data, Stri
   return id;
 }
 
+/// Saída lançada à mão (uso, perda, vencido, doação). A batida, o trato e a
+/// sanidade já dão baixa sozinhos.
+Future<int> saidaEstoque(int insumoId, double qtd, {required String data, String motivo = 'Saída'}) =>
+    Db.inserir('estoque', {
+      'propriedade_id': Db.pid,
+      'insumo_id': insumoId,
+      'data': data,
+      'qtd': -qtd.abs(),
+      'motivo': motivo.trim().isEmpty ? 'Saída' : motivo.trim(),
+    });
+
+/// Entradas e saídas de todos os produtos das [categorias], mais recentes primeiro.
+List<Reg> movimentosDe(List<String> categorias) {
+  final nomes = <int, Reg>{
+    for (final i in Db.registros('insumos'))
+      if (categorias.contains(categoriaInsumo(i)) && _int(i['id']) != null) _int(i['id'])!: i,
+  };
+  return [
+    for (final e in Db.registros('estoque'))
+      if (nomes.containsKey(_int(e['insumo_id']))) e,
+  ]..sort((a, b) {
+      final c = _t(b['data']).compareTo(_t(a['data']));
+      return c != 0 ? c : (_int(b['id']) ?? 0).compareTo(_int(a['id']) ?? 0);
+    });
+}
+
 /// Acerta o saldo pela contagem feita no depósito.
 Future<void> ajustarSaldo(int insumoId, double contado, {required String data}) async {
   final dif = contado - saldo(insumoId);

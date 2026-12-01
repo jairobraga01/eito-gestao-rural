@@ -112,6 +112,8 @@ const itensMenu = <(String, IconData)>[
   ('Volumoso (silagem, feno, cana)', Icons.grass),
   ('Contratos (pastoreio, arrendamento)', Icons.handshake_outlined),
   ('Extrato do banco (OFX)', Icons.account_balance_outlined),
+  ('Entrada/Saída de Insumos', Icons.swap_vert),
+  ('Entrada/Saída de Medicamentos', Icons.swap_vert),
 ];
 
 // Índices usados pelos atalhos.
@@ -124,7 +126,8 @@ const secPainel = 0, secPropriedades = 1, secLotes = 2, secRebanho = 3, secRepro
     secCotacaoMedicamentos = 37, secCotacaoInsumos = 38, secFornecedoresMedicamentos = 39,
     secFornecedoresInsumos = 40, secFornecedores = 41, secCompradores = 42, secCadastroMedicamentos = 43,
     secCadastroInsumos = 44, secRecuperacaoPastagem = 45, secCorrecaoPastagem = 46, secConfinamento = 47,
-    secPesagemAvulsa = 48, secContagem = 49, secMaquinas = 50, secFuncionarios = 51, secRomaneio = 52, secPnib = 53, secSanidadeOficial = 54, secVolumoso = 55, secContratos = 56, secExtrato = 57;
+    secPesagemAvulsa = 48, secContagem = 49, secMaquinas = 50, secFuncionarios = 51, secRomaneio = 52, secPnib = 53, secSanidadeOficial = 54, secVolumoso = 55, secContratos = 56, secExtrato = 57,
+    secMovInsumos = 58, secMovMedicamentos = 59;
 
 /// Menu lateral agrupado por tópico (índices de [itensMenu]).
 const gruposMenu = <(String, IconData, List<int>)>[
@@ -134,11 +137,9 @@ const gruposMenu = <(String, IconData, List<int>)>[
   ('Pasto e fazenda', Icons.grass, [secPropriedades, secPiquetes, secPastagem, secMapa, secMaquinas]),
   ('Recuperação ou Correção de Pastagens', Icons.eco_outlined, [secRecuperacaoPastagem, secCorrecaoPastagem]),
   ('Clima', Icons.wb_sunny_outlined, [secChuva, secClima]),
-  ('Medicamentos', Icons.medication_outlined, [secMedicamentos, secCotacaoMedicamentos]),
   ('Nutrição', Icons.agriculture_outlined, [secProteinado, secDieta, secVolumoso]),
-  ('Insumos', Icons.inventory_2_outlined, [secEstoque, secCotacaoInsumos]),
-  ('Nova Cotação: Insumos/Medicamentos', Icons.request_quote_outlined, [secCotacaoInsumos, secCotacaoMedicamentos]),
-  ('Cadastro de Insumos e Medicamentos', Icons.playlist_add_check, [secCadastroInsumos, secCadastroMedicamentos]),
+  ('Insumos', Icons.inventory_2_outlined, [secCadastroInsumos, secCotacaoInsumos, secMovInsumos, secEstoque]),
+  ('Medicamentos', Icons.medication_outlined, [secCadastroMedicamentos, secCotacaoMedicamentos, secMovMedicamentos, secMedicamentos]),
   ('Cadastro de Fornecedores', Icons.local_shipping_outlined,
       [secFornecedoresMedicamentos, secFornecedoresInsumos, secFornecedores]),
   ('Cadastro de Compradores', Icons.storefront_outlined, [secCompradores]),
@@ -156,13 +157,13 @@ const secoesPeao = {
 
 /// Seções que o veterinário vê: rebanho, reprodução e sanidade.
 const secoesVeterinario = {
-  secPainel, secRebanho, secReproducao, secSanidade, secPesagem, secPesagemAvulsa, secContagem, secNascimentos, secMedicamentos, secTarefas, secClima, secAjuda, secGuia,
+  secPainel, secRebanho, secReproducao, secSanidade, secPesagem, secPesagemAvulsa, secContagem, secNascimentos, secMedicamentos, secMovMedicamentos, secTarefas, secClima, secAjuda, secGuia,
   secPnib, secSanidadeOficial,
 };
 
 /// Seções do zootecnista: rebanho, pesagem, nutrição e estoque.
 const secoesZootecnista = {
-  secPainel, secRebanho, secPesagem, secPesagemAvulsa, secContagem, secProteinado, secEstoque, secCadastroInsumos, secDieta, secConfinamento, secPiquetes, secPastagem, secTarefas,
+  secPainel, secRebanho, secPesagem, secPesagemAvulsa, secContagem, secProteinado, secEstoque, secCadastroInsumos, secMovInsumos, secDieta, secConfinamento, secPiquetes, secPastagem, secTarefas,
   secClima, secAjuda, secGuia, secRecuperacaoPastagem, secCorrecaoPastagem, secPnib, secSanidadeOficial, secVolumoso,
 };
 

@@ -113,6 +113,27 @@ self.addEventListener('fetch', (e) => {
     return;
   }
 
+  // Código do app (main.dart.js e companhia): sempre tenta a versão nova da
+  // rede ao abrir; sem sinal (ou rede lenta, mais de 4 s), usa a guardada.
+  if (url.origin === self.location.origin && ESSENCIAIS.some((x) => x !== './' && url.pathname.endsWith('/' + x))) {
+    e.respondWith(
+      (async () => {
+        const guardado = await caches.match(req);
+        const daRede = fetch(req, { cache: 'no-cache' }).then((r) => {
+          if (r.ok) {
+            const copia = r.clone();
+            caches.open(CACHE).then((c) => c.put(req, copia));
+          }
+          return r;
+        });
+        if (!guardado) return daRede;
+        const espera = new Promise((ok) => setTimeout(() => ok(guardado), 4000));
+        return Promise.race([daRede.catch(() => guardado), espera]);
+      })()
+    );
+    return;
+  }
+
   // Arquivos do app: responde do aparelho na hora e atualiza por trás.
   e.respondWith(
     caches.match(req).then((guardado) => {

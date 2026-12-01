@@ -21,6 +21,7 @@ import 'avisos_email.dart';
 import 'conta.dart';
 import 'cotacao_compra.dart' show AlertaCotacaoRespondida, FaixaCotacaoRecebida;
 import 'dispositivos.dart';
+import '../dispositivos/instalar_stub.dart' if (dart.library.js_interop) '../dispositivos/instalar_web.dart' show atualizarApp;
 import 'equipe.dart';
 import 'indicacoes.dart';
 import 'criador.dart';
@@ -547,6 +548,10 @@ class MenuLateral extends StatelessWidget {
             item(Icons.manage_accounts_outlined, 'Minha conta', () {
               fechar();
               Navigator.push(context, MaterialPageRoute(builder: (_) => const TelaConta()));
+            }),
+            item(Icons.system_update_alt, 'Atualizar o app', () {
+              fechar();
+              atualizarApp();
             }),
             item(Icons.logout, 'Sair da conta', () {
               fechar();

@@ -307,6 +307,8 @@ class _InicioState extends State<Inicio> {
         secVolumoso => const VolumosoPage(),
         secContratos => const ContratosPage(),
         secExtrato => const ExtratoPage(),
+        secMovInsumos => const MovimentosEstoquePage(),
+        secMovMedicamentos => const MovimentosEstoquePage(medicamentos: true),
         secNascimentos => const NascimentosPage(),
         secMortes => const SaidasPage(tipo: TipoSaidas.mortes),
         secOutrasSaidas => const SaidasPage(tipo: TipoSaidas.outras),

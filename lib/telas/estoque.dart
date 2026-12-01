@@ -116,6 +116,104 @@ class EstoquePage extends StatelessWidget {
       Navigator.push(context, MaterialPageRoute(builder: (_) => InsumoFormPage(insumo: i)));
 }
 
+/// Entrada/Saída de Insumos ou de Medicamentos: todos os movimentos do estoque
+/// num lugar só, com botões para lançar entrada e saída.
+class MovimentosEstoquePage extends StatefulWidget {
+  const MovimentosEstoquePage({super.key, this.medicamentos = false});
+  final bool medicamentos;
+
+  @override
+  State<MovimentosEstoquePage> createState() => _MovimentosEstoquePageState();
+}
+
+class _MovimentosEstoquePageState extends State<MovimentosEstoquePage> {
+  List<String> get categorias => widget.medicamentos ? categoriasMedicamento : categoriasGeral;
+
+  Future<void> _entrada() async {
+    await entradaDialog(context, categorias: categorias);
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _saida() async {
+    await saidaDialog(context, categorias: categorias);
+    if (mounted) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final nomes = {for (final i in insumos()) i['id']: i};
+    return Pagina(
+      titulo: widget.medicamentos ? 'Entrada/Saída de Medicamentos' : 'Entrada/Saída de Insumos',
+      corpo: AoMudar<List<Reg>>(
+        carregar: () async => movimentosDe(categorias),
+        builder: (context, movs) => ListView(padding: const EdgeInsets.only(bottom: 32), children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+            child: Row(children: [
+              Expanded(
+                child: FilledButton.icon(
+                  icon: const Icon(Icons.arrow_downward),
+                  label: const Text('Entrada'),
+                  onPressed: _entrada,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: OutlinedButton.icon(
+                  icon: const Icon(Icons.arrow_upward),
+                  label: const Text('Saída'),
+                  onPressed: _saida,
+                ),
+              ),
+            ]),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+            child: Text(
+              widget.medicamentos
+                  ? 'A vacina ou remédio lançado na sanidade já dá baixa sozinho. Use Saída para perda, vencido ou uso fora da sanidade.'
+                  : 'A batida e o trato do cocho já dão baixa sozinhos. Use Saída para perda, vencido ou outro uso.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
+          if (movs.isEmpty)
+            const Padding(padding: EdgeInsets.all(24), child: Text('Nenhuma entrada ou saída lançada ainda.'))
+          else ...[
+            Secao('Movimentos (${movs.length})'),
+            for (final m in movs.take(300))
+              Builder(builder: (context) {
+                final i = nomes[m['insumo_id']];
+                final qtd = (m['qtd'] as num? ?? 0).toDouble();
+                final un = i == null ? '' : unidadeInsumo(i);
+                return ListTile(
+                  dense: true,
+                  leading: Icon(qtd >= 0 ? Icons.arrow_downward : Icons.arrow_upward,
+                      color: qtd >= 0 ? Cores.sucesso : Cores.alerta),
+                  title: Text('${txt(i?['nome'])}  ${qtd >= 0 ? '+' : ''}${_q(qtd)} $un'),
+                  subtitle: Text('${br(m['data'])} · ${txt(m['motivo'])}'),
+                  trailing: m['grupo'] == null
+                      ? IconButton(
+                          tooltip: 'Apagar',
+                          icon: const Icon(Icons.close, size: 18),
+                          onPressed: () async {
+                            await Db.excluir('estoque', m['id'] as int);
+                            setState(() {});
+                          },
+                        )
+                      : null,
+                  onTap: i == null
+                      ? null
+                      : () => Navigator.push(context, MaterialPageRoute(builder: (_) => InsumoFormPage(insumo: i)))
+                          .then((_) => setState(() {})),
+                );
+              }),
+          ],
+        ]),
+      ),
+    );
+  }
+}
+
 /// Cadastro de Insumos ou de Medicamentos: os produtos, com unidade, preço e
 /// fornecedor. O saldo e as entradas ficam no estoque.
 class CadastroProdutosPage extends StatefulWidget {
@@ -316,6 +414,52 @@ Future<void> entradaDialog(BuildContext context, {Reg? insumo, List<String>? cat
   final i = ins.firstWhere((x) => x['id'] == id);
   final emb = i['kg_saco'] is num && (i['kg_saco'] as num) > 0 ? (i['kg_saco'] as num).toDouble() : null;
   await entradaEstoque(id!, emb != null && emEmbalagem ? n * emb : n, data: data, validade: validade);
+}
+
+/// Saída do estoque lançada à mão: perda, vencido, doação ou outro uso.
+Future<void> saidaDialog(BuildContext context, {List<String>? categorias}) async {
+  final ins = [for (final i in insumos()) if (categorias == null || categorias.contains(categoriaInsumo(i))) i];
+  if (ins.isEmpty) {
+    avisar(context, 'Cadastre o produto primeiro.');
+    return;
+  }
+  int? id;
+  var data = hojeIso();
+  var motivo = 'Uso';
+  const motivos = ['Uso', 'Perda', 'Vencido', 'Doação', 'Outro'];
+  final qtd = TextEditingController();
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => StatefulBuilder(builder: (ctx, set) {
+      final i = ins.where((x) => x['id'] == id).firstOrNull;
+      final un = i == null ? '' : unidadeInsumo(i);
+      return AlertDialog(
+        title: const Text('Saída do estoque'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          escolhaId('Produto', id, ins, (v) => set(() => id = v), vazio: '—'),
+          if (i != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Align(alignment: Alignment.centerLeft, child: Text('Em estoque: ${_q(saldo(id!))} $un')),
+            ),
+          gap,
+          DateField(label: 'Data', value: data, obrigatorio: true, onChanged: (v) => set(() => data = v!)),
+          gap,
+          campoTexto(qtd, 'Quantidade ($un)', numero: true, foco: true),
+          gap,
+          escolha('Motivo', motivo, motivos, (v) => set(() => motivo = v ?? motivo)),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Lançar')),
+        ],
+      );
+    }),
+  );
+  final n = lerNumero(qtd.text);
+  qtd.dispose();
+  if (ok != true || id == null || n == null || n <= 0) return;
+  await saidaEstoque(id!, n, data: data, motivo: 'Saída: $motivo');
 }
 
 /// Cadastro do insumo, histórico do estoque e ajuste pela contagem.

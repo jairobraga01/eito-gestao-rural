@@ -9,17 +9,33 @@ typedef _Assunto = (IconData, String, String, List<String>);
 
 const _assuntos = <_Assunto>[
   (Icons.rocket_launch_outlined, 'Primeiros passos', 'Deixe a fazenda pronta para lançar.', [
-    'Crie a conta com e-mail e senha e confirme o e-mail que chega na caixa de entrada.',
+    'Crie a conta com e-mail e senha, escolha a versão simples ou completa e confirme o e-mail que chega na caixa de entrada.',
     'Em Propriedades, confira o nome da fazenda e preencha CAR, matrícula, NIRF/CIB e inscrição estadual se for usar exportações.',
     'Cadastre os piquetes/pastos em Piquete/Pasto e os lotes em Lotes.',
-    'Coloque os animais: um a um em Animais, ou de uma vez pelo ícone de planilha (importar CSV).',
+    'Coloque os animais: um a um em Animais, ou de uma vez pelo ícone de planilha (Excel, Calc ou CSV).',
     'Chame a equipe em Equipe e permissões, no menu.',
   ]),
+  (Icons.workspace_premium_outlined, 'Planos e versões', 'Simples ou completa, conforme o tamanho da fazenda.', [
+    'Toda conta nova começa no teste grátis de 30 dias.',
+    'Fazenda Simples (até 100 animais) usa a versão simples: menu curto com o dia a dia do rebanho e um financeiro básico.',
+    'Fazenda Simples PRO (até 100), Fazenda Média (até 300) e Fazenda Plus (acima de 300) usam a versão completa, com todas as funções.',
+    'Na versão simples, toque em Mostrar todas as funções para ver o que a completa tem. As funções com cadeado abrem o convite para mudar de plano.',
+    'O dono troca de plano em Menu › Meu plano. Os dados são os mesmos: ao mudar, nada se perde.',
+  ]),
+  (Icons.menu, 'Como o menu está organizado', 'Onde fica cada coisa.', [
+    'Rebanho: animais, lotes, reprodução, sanidade, pesagem, Pesagem Avulsa, Contagem do gado, leite, PNIB e sanidade obrigatória.',
+    'Entrada (compras e nascimentos) e Saídas (vendas, romaneio de abate, mortes e outras causas).',
+    'Pasto e fazenda, Recuperação ou Correção de Pastagens e Clima.',
+    'Nutrição: fórmulas, dieta do cocho e volumoso.',
+    'Insumos e Medicamentos: cada um com Cadastro, Cotação, Entrada/Saída e Estoque.',
+    'Cadastro de Fornecedores e de Compradores, Financeiro, Análise e Previsões de Mercado e Relatórios e dados.',
+  ]),
   (Icons.pets_outlined, 'Cadastrar animais', 'Individual, em planilha ou gado sem brinco.', [
-    'Menu › Animais › botão de novo animal.',
+    'Menu › Rebanho › Animais › botão de novo animal.',
     'Preencha brinco (ou deixe vazio para numeração automática), sexo, categoria, raça, nascimento, lote e pasto.',
-    'Para vários de uma vez, toque no ícone de planilha, baixe o modelo, preencha no Excel, salve como CSV e escolha o arquivo.',
+    'Para vários de uma vez, toque no ícone de planilha, baixe o modelo, preencha e escolha o arquivo. Aceita Excel (.xlsx), Calc (.ods) e CSV; o cabeçalho pode estar em qualquer das 30 primeiras linhas.',
     'Para tirar uma foto, abra a ficha do animal e use o ícone de câmera.',
+    'Também dá para trazer o backup do app Gado Guaraí em Relatório financeiro.',
   ]),
   (Icons.touch_app_outlined, 'Modo Curral', 'Para trabalhar o gado no brete.', [
     'No Painel, toque em Modo Curral.',
@@ -29,9 +45,21 @@ const _assuntos = <_Assunto>[
   ]),
   (Icons.monitor_weight_outlined, 'Pesagem e vacinação em série', 'O lote inteiro de uma vez.', [
     'No Painel, escolha Pesagem em série ou Vacinação em série.',
-    'Escolha o lote (e, na vacinação, o produto e a data).',
+    'Escolha o lote ou o pasto/piquete (e, na vacinação, o produto e a data).',
     'Passe animal por animal, pelo brinco ou pelo bastão. O ganho médio diário é calculado sozinho.',
     'Também dá para ditar o lançamento pelo modo de voz.',
+  ]),
+  (Icons.scale_outlined, 'Pesagem Avulsa', 'Pesar gado que não está cadastrado.', [
+    'Menu › Rebanho › Pesagem Avulsa. Serve para conferir um lote na compra, na venda ou de um vizinho.',
+    'Lance os pesos pelo teclado, pela balança, por voz ou importe uma planilha, foto ou PDF.',
+    'O resumo mostra total, média, menor e maior peso, em kg e em arrobas, e vai pronto para o WhatsApp.',
+    'Cada peso fica salvo na hora, mesmo sem sinal. Nada entra no rebanho.',
+  ]),
+  (Icons.format_list_numbered, 'Contagem do gado', 'Contar no curral, na foto ou no vídeo.', [
+    'Menu › Rebanho › Contagem do gado.',
+    'Na porteira, toque a cada animal que passa. Numa foto, toque em cada cabeça ou use a contagem automática.',
+    'No vídeo (de drone ou celular), marque a linha que o gado cruza e o app conta quem passa.',
+    'Compare com o número que o Eito espera para o pasto.',
   ]),
   (Icons.favorite_border, 'Inseminação e reprodução', 'Do protocolo ao parto.', [
     'Menu › Reprodução para ver protocolos, estação de monta e resultados.',
@@ -41,10 +69,11 @@ const _assuntos = <_Assunto>[
     'Nas vazias, use a ressincronização ou o repasse com touro.',
   ]),
   (Icons.vaccines_outlined, 'Sanidade e carência', 'Vacinas, tratamentos e prazos.', [
-    'Menu › Sanidade › novo manejo (vacina, vermífugo, tratamento).',
+    'Menu › Rebanho › Sanidade › novo manejo (vacina, vermífugo, tratamento).',
     'Informe o produto, a data e, se tiver, a carência em dias.',
     'O animal em carência aparece com aviso e o Eito alerta se você for vender para abate antes do prazo.',
     'O calendário sanitário pronto lembra as vacinas na Fila do dia.',
+    'Em Sanidade obrigatória, controle brucelose, raiva e a declaração de rebanho do estado. Em Identificação (PNIB), veja quem falta identificar e o número oficial.',
   ]),
   (Icons.child_friendly_outlined, 'Nascimentos', 'Registrar a cria.', [
     'Menu › Entrada › Nascimentos › novo.',
@@ -60,34 +89,62 @@ const _assuntos = <_Assunto>[
   (Icons.arrow_circle_up_outlined, 'Vendas, mortes e outras saídas', 'Tirar animais do rebanho.', [
     'Menu › Saídas › Vendas › nova venda: escolha os animais, o comprador e o preço por arroba ou por cabeça.',
     'Informe os descontos (Funrural, Fundepec, nota, frete) e veja o lucro da venda.',
+    'Em Romaneio de abate, lance o romaneio do frigorífico e veja o rendimento de carcaça real.',
     'Em Mortes, escolha a causa na lista; o resumo mostra a mortalidade.',
     'Em Outras Causas, lance consumo, doação ou outras saídas.',
   ]),
+  (Icons.chat_outlined, 'Lançar do WhatsApp, foto ou PDF', 'Sem digitar de novo.', [
+    'No Painel, toque em Lançar do WhatsApp e cole a mensagem com os pesos ou o manejo.',
+    'Em Lançar por foto ou PDF, escolha a foto da anotação ou o arquivo; o Eito lê e mostra para você conferir antes de gravar.',
+    'Também dá para ditar qualquer lançamento pelo microfone.',
+  ]),
   (Icons.fence, 'Pastos, mapa e rodízio', 'Onde o gado está.', [
-    'Menu › Piquete/Pasto: cadastre área e animais de cada um.',
+    'Menu › Pasto e fazenda › Piquete/Pasto: cadastre área e animais de cada um.',
     'Para mudar o lote todo de pasto, toque em Mudar todos de pasto e escolha o destino.',
     'No Mapa, desenhe o contorno tocando nos cantos, andando com o GPS ou importando arquivo KML do Google Earth.',
     'O rodízio mostra dias de ocupação e de descanso, e a lotação aparece em UA/ha.',
+    'Em Recuperação ou Correção de Pastagens, lance calagem, adubação, plantio e outros serviços com custo.',
+    'Em Máquinas e veículos, controle horímetro, abastecimento, óleo, revisão e gastos.',
   ]),
-  (Icons.restaurant_outlined, 'Nutrição, insumos e batidas', 'Dieta, preços dos insumos e custo de cada batida.', [
-    'Menu › Insumos › Estoque de insumos: cadastre milho, sorgo, sal e ingredientes e lance as entradas.',
-    'Toque no insumo e use o cifrão para lançar o preço da embalagem; o histórico mostra a variação.',
-    'Em Fórmulas: Proteínados/Racões, monte cada fórmula com os ingredientes e a quantidade da batida.',
-    'Em Gerar batida, escolha a fórmula e quantas batidas: o Eito mostra o custo com os preços de hoje, baixa o estoque e guarda a batida.',
+  (Icons.agriculture_outlined, 'Nutrição e batidas', 'Fórmulas, dieta e volumoso.', [
+    'Menu › Nutrição › Fórmulas: Proteínados/Racões: monte cada fórmula com os ingredientes e a quantidade da batida.',
+    'No Estoque de insumos, toque em Gerar batida, escolha a fórmula e quantas batidas: o Eito mostra o custo com os preços de hoje, baixa o estoque e guarda a batida.',
     'Em Histórico de batidas, veja cada batida e como o custo do quilo evoluiu.',
     'Em Dieta do cocho, monte a dieta de cada piquete e lance o trato do dia.',
-    'No Modo Confinamento, crie um ciclo por curral (lote, peso de entrada, dieta e meta). Toda manhã, faça a leitura de cocho (nota de 0 a 4): o app sugere o trato, lança o custo e tira do estoque. A ficha do ciclo mostra GMD, consumo, diária, custo da arroba, saída prevista e margem, com relatório em PDF.',
+    'Em Volumoso, controle a produção e o estoque de silagem, feno, capineira e cana.',
   ]),
-  (Icons.medication_outlined, 'Estoque de Medicamentos', 'Vacinas, remédios e vermífugos.', [
-    'Menu › Rebanho › Estoque de Medicamentos › novo medicamento.',
-    'Use o mesmo nome da sanidade (ex.: Aftosa) para a baixa ser automática a cada aplicação.',
-    'Lance as entradas e acompanhe validade e estoque mínimo nos avisos.',
+  (Icons.fence, 'Modo Confinamento', 'Engorda no cocho com as contas na mão.', [
+    'No menu Principal, abra o Modo Confinamento e crie um ciclo por curral (lote, peso de entrada, dieta e meta).',
+    'Toda manhã, faça a leitura de cocho (nota de 0 a 4): o app sugere o trato, lança o custo e tira do estoque.',
+    'A ficha do ciclo mostra GMD, consumo, diária, custo da arroba, saída prevista e margem, com relatório em PDF.',
+  ]),
+  (Icons.inventory_2_outlined, 'Insumos', 'Milho, sorgo, sal, ração e ingredientes.', [
+    'Menu › Insumos › Cadastro de Insumos: cadastre cada produto com unidade, embalagem, preço e fornecedor.',
+    'Em Cotação de Insumos, marque os itens e peça preço aos fornecedores pelo WhatsApp; as respostas aparecem lado a lado.',
+    'Em Entrada/Saída de Insumos, lance o que chegou e o que saiu (uso, perda, vencido, doação). A batida e o trato já dão baixa sozinhos.',
+    'Em Estoque de insumos, veja o saldo e os avisos de falta e validade. Toque no insumo para lançar o preço ou acertar pela contagem do depósito.',
+  ]),
+  (Icons.medication_outlined, 'Medicamentos', 'Vacinas, remédios e vermífugos.', [
+    'Menu › Medicamentos › Cadastro de Medicamentos. Use o mesmo nome da sanidade (ex.: Aftosa) para a baixa ser automática a cada aplicação.',
+    'Em Cotação de Medicamentos, peça preço aos fornecedores pelo WhatsApp.',
+    'Em Entrada/Saída de Medicamentos, lance as compras e as saídas fora da sanidade.',
+    'Em Estoque de Medicamentos, acompanhe saldo, validade e estoque mínimo nos avisos.',
+  ]),
+  (Icons.local_shipping_outlined, 'Fornecedores e compradores', 'Contatos para cotar, comprar e vender.', [
+    'Menu › Cadastro de Fornecedores (de insumos, de medicamentos ou todos) e Cadastro de Compradores.',
+    'Importe a lista de uma planilha (Excel, Calc ou CSV), exporte em CSV ou copie de outra propriedade. Os repetidos são ignorados.',
   ]),
   (Icons.attach_money, 'Financeiro', 'Custos, contas e resultado.', [
     'Menu › Financeiro › Custos e margem para ver custo por lote, por arroba e margem.',
     'Em Contas a pagar e receber, lance vencimentos e marque o que foi pago.',
+    'Em Extrato do banco (OFX), importe o extrato e confira com as contas.',
+    'Em Funcionários, lance diárias, salários e adiantamentos. Em Contratos, guarde pastoreio, arrendamento e parceria.',
+    'Em Patrimônio, cadastre os bens da fazenda. Em Dívidas e ônus reais, os financiamentos e garantias.',
     'Em Relatório financeiro (só o dono), veja o resultado do ano e compare anos; use o botão de PDF para imprimir.',
-    'Em Cotação da arroba e Vender ou esperar, compare o preço de hoje com o ganho do lote.',
+  ]),
+  (Icons.trending_up, 'Análise e Previsões de Mercado', 'Arroba do dia e hora de vender.', [
+    'Menu › Análise e Previsões de Mercado › Cotação da arroba: a arroba atualiza sozinha duas vezes por dia útil, com o histórico.',
+    'Em Vender ou esperar, compare o preço de hoje com o ganho do lote para decidir a hora da venda.',
   ]),
   (Icons.bar_chart, 'Relatórios e documentos', 'Para o veterinário, o contador e a Agrodefesa.', [
     'Menu › Relatórios › escolha mensal ou anual.',
@@ -106,6 +163,7 @@ const _assuntos = <_Assunto>[
     'Menu › Backup: baixe o arquivo com todo o rebanho, lançamentos e fotos.',
     'Em Minha conta, troque senha e e-mail e ative a verificação em duas etapas com um aplicativo autenticador.',
     'O app funciona sem sinal e envia sozinho quando a internet volta. A faixa no topo mostra o que ainda espera.',
+    'Quando sai versão nova, o app se atualiza sozinho.',
   ]),
 ];
 

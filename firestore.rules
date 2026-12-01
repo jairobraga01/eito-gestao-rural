@@ -227,6 +227,16 @@ service cloud.firestore {
       allow delete: if donoDaCotacao(resource.data);
     }
 
+    // Rastreio por QR code: ficha pública de um animal, com código sorteado
+    // no nome (vai no QR da etiqueta). Qualquer um abre aquele documento sem
+    // login (não dá para listar); só o dono e a equipe dele publicam e tiram do ar.
+    match /rastreio/{codigo} {
+      allow get: if true;
+      allow create: if donoDaCotacao(request.resource.data) && codigo.size() >= 20;
+      allow update: if donoDaCotacao(resource.data) && request.resource.data.dono == resource.data.dono;
+      allow delete: if donoDaCotacao(resource.data);
+    }
+
     // E-mail de boas-vindas (extensão "Trigger Email" do Firebase lê esta
     // coleção e envia). A pessoa só cria o da própria conta, uma vez.
     match /mail/{uid} {

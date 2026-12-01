@@ -11,6 +11,8 @@ import '../dados/planos.dart';
 import 'base.dart';
 import 'ficha_animal.dart' show FichaCurral;
 import 'mover.dart';
+import 'peso_fita.dart';
+import 'rastreio.dart';
 import 'reproducao.dart';
 import 'sanidade.dart';
 import 'vendas.dart';
@@ -770,6 +772,19 @@ class FichaAnimalPage extends StatelessWidget {
                   onPressed: () => Navigator.push(
                       context, MaterialPageRoute(builder: (_) => MoverAnimaisPage(animais: [a]))),
                 ),
+              if (a['status'] == 'Ativo' && Db.podeGravar('pesagens'))
+                IconButton(
+                  tooltip: 'Peso pela fita (sem balança)',
+                  icon: const Icon(Icons.straighten),
+                  onPressed: () => Navigator.push(
+                      context, MaterialPageRoute(builder: (_) => PesoFitaPage(animal: a))),
+                ),
+              IconButton(
+                tooltip: 'Rastreio por QR code',
+                icon: const Icon(Icons.qr_code_2),
+                onPressed: () => Navigator.push(
+                    context, MaterialPageRoute(builder: (_) => RastreioAnimalPage(animalId: id))),
+              ),
               IconButton(
                 tooltip: 'Editar',
                 icon: const Icon(Icons.edit),

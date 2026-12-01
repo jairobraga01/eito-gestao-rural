@@ -4,6 +4,7 @@ import '../dados/patrimonio.dart';
 import '../tema.dart';
 import '../util/util.dart';
 import 'base.dart';
+import 'dossie_credito.dart';
 
 /// Patrimônio: rebanho, terra e bens, menos as dívidas em aberto.
 class PatrimonioPage extends StatelessWidget {
@@ -111,6 +112,13 @@ class PatrimonioPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return Pagina(
       titulo: 'Patrimônio',
+      acoes: [
+        IconButton(
+          tooltip: 'Dossiê para crédito rural',
+          icon: const Icon(Icons.account_balance_outlined),
+          onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DossieCreditoPage())),
+        ),
+      ],
       fab: FloatingActionButton.extended(
         heroTag: null,
         icon: const Icon(Icons.add),

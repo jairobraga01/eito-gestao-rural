@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Histórico do animal · Eito Gestão Rural</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#00602A">
+<link rel="icon" href="favicon.png">
+<style>
+/* Ficha pública do animal: quem lê o QR code da etiqueta vê o histórico sem login. */
+:root{--verde:#00602A;--verde2:#009C3B;--amarelo:#FFDF00;--fundo:#f3f7f1;--tinta:#0B1F14;--cartao:#fff;--borda:#d9e3d4;--suave:#5b6b60;--erro:#B3261E}
+@media (prefers-color-scheme:dark){:root{--fundo:#0f150f;--tinta:#e9efe3;--cartao:#182018;--borda:#2f3a2a;--suave:#a8b5aa}}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--fundo);color:var(--tinta);line-height:1.45}
+header{background:var(--verde);color:#fff;padding:20px 16px}
+header .marca{font-weight:800;font-size:1.25rem}
+header .marca span{color:var(--amarelo)}
+header p{margin:4px 0 0;color:#d6e6d6}
+main{max-width:720px;margin:0 auto;padding:16px}
+.cartao{background:var(--cartao);border:1px solid var(--borda);border-radius:14px;padding:16px;margin-bottom:14px}
+h1{font-size:1.6rem;margin:0}
+h2{font-size:1.05rem;margin:0 0 8px;color:var(--verde2);text-transform:uppercase;letter-spacing:.04em}
+.suave{color:var(--suave);font-size:.95rem}
+.grade{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px 16px}
+.grade div span{display:block;color:var(--suave);font-size:.8rem}
+.grade div b{font-size:1.02rem}
+table{width:100%;border-collapse:collapse}
+td,th{padding:6px 4px;border-bottom:1px solid var(--borda);text-align:left;font-size:.95rem}
+th{color:var(--suave);font-weight:600;font-size:.8rem}
+.n{text-align:right;white-space:nowrap}
+.selo{display:inline-block;padding:2px 8px;border-radius:999px;background:var(--verde2);color:#fff;font-size:.8rem;font-weight:700;margin-top:6px}
+.selo.cinza{background:#777}
+.erro{color:var(--erro);font-weight:600}
+footer{text-align:center;color:var(--suave);font-size:.85rem;padding:8px 16px 32px}
+</style>
+</head>
+<body>
+<header>
+  <div class="marca">Eito <span>Gestão</span></div>
+  <p>Histórico do animal · rastreabilidade</p>
+</header>
+<main id="tela">
+  <div class="cartao"><p class="suave">Carregando o histórico…</p></div>
+</main>
+<footer>Ficha publicada pelo produtor no aplicativo Eito Gestão Rural · eitogestao.com.br<br>
+As informações são lançadas pelo produtor e não substituem documentos oficiais (GTA, SISBOV).</footer>
+<script type="module">
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
+import { getFirestore, doc, getDoc } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-lite.js';
+
+const app = initializeApp({
+  apiKey: 'AIzaSyCqFQD2TOyqMoRQPNGpr7KpWj5fvU_2iIQ',
+  authDomain: 'caderneta-rebanho.firebaseapp.com',
+  projectId: 'caderneta-rebanho',
+  appId: '1:776125088832:web:692a6d0fa9dec625bc8ba5',
+});
+const db = getFirestore(app);
+const tela = document.getElementById('tela');
+const codigo = new URLSearchParams(location.search).get('c') || '';
+
+const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const data = (iso) => (iso && iso.length >= 10) ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '-';
+const kg = (v) => Number(v).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' kg';
+
+function idade(nasc) {
+  if (!nasc) return '';
+  const n = new Date(nasc + 'T12:00:00'), h = new Date();
+  let m = (h.getFullYear() - n.getFullYear()) * 12 + h.getMonth() - n.getMonth();
+  if (h.getDate() < n.getDate()) m--;
+  if (m < 0) return '';
+  return m < 24 ? `${m} meses` : `${Math.floor(m / 12)} anos e ${m % 12} meses`;
+}
+
+function campo(rotulo, valor) {
+  return valor ? `<div><span>${esc(rotulo)}</span><b>${esc(valor)}</b></div>` : '';
+}
+
+function mostrar(a) {
+  const ativo = a.status === 'Ativo';
+  const pes = (a.pesagens || []).slice().reverse();
+  const san = (a.sanidade || []).slice().reverse();
+  let gmd = '';
+  const reais = (a.pesagens || []).filter((p) => !p.estimado);
+  if (reais.length >= 2) {
+    const p0 = reais[0], p1 = reais[reais.length - 1];
+    const dias = (new Date(p1.data) - new Date(p0.data)) / 86400000;
+    if (dias > 0) gmd = ((p1.peso - p0.peso) / dias).toLocaleString('pt-BR', { maximumFractionDigits: 3 }) + ' kg/dia';
+  }
+  const hoje = new Date().toISOString().slice(0, 10);
+  const carencia = san.find((s) => {
+    if (!s.carencia || !s.data) return false;
+    const fim = new Date(s.data + 'T12:00:00'); fim.setDate(fim.getDate() + s.carencia + 1);
+    return fim.toISOString().slice(0, 10) > hoje;
+  });
+  tela.innerHTML = `
+  <div class="cartao">
+    <h1>Brinco ${esc(a.brinco)}${a.nome ? ' · ' + esc(a.nome) : ''}</h1>
+    <span class="selo ${ativo ? '' : 'cinza'}">${esc(ativo ? 'No rebanho' : a.status || '')}</span>
+    ${carencia ? `<span class="selo" style="background:#B3261E">Em carência (${esc(carencia.produto)})</span>` : ''}
+    <div class="grade" style="margin-top:12px">
+      ${campo('Sexo', a.sexo === 'F' ? 'Fêmea' : (a.sexo === 'M' ? 'Macho' : ''))}
+      ${campo('Raça', a.raca)}
+      ${campo('Categoria', a.categoria)}
+      ${campo('Nascimento', a.nascimento ? data(a.nascimento) : '')}
+      ${campo('Idade', ativo ? idade(a.nascimento) : '')}
+      ${campo('SISBOV', a.sisbov)}
+      ${campo('Origem', a.origem)}
+      ${campo('Mãe (brinco)', a.mae)}
+      ${campo('Pai', a.pai)}
+      ${campo('Propriedade', [a.propriedade, a.uf].filter(Boolean).join(' · '))}
+      ${campo('Entrada', a.entrada ? data(a.entrada.data) + (a.entrada.gta ? ' · GTA ' + a.entrada.gta : '') : '')}
+      ${campo('Saída', a.saida ? `${a.saida.tipo || ''} em ${data(a.saida.data)}` + (a.saida.gta ? ' · GTA ' + a.saida.gta : '') : '')}
+      ${campo('Ganho médio', gmd)}
+    </div>
+  </div>
+  <div class="cartao">
+    <h2>Pesagens</h2>
+    ${pes.length ? `<table><tr><th>Data</th><th>Evento</th><th class="n">Peso</th></tr>${pes.map((p) =>
+      `<tr><td>${data(p.data)}</td><td>${esc(p.evento || '')}${p.estimado ? ' (fita)' : ''}</td><td class="n">${kg(p.peso)}</td></tr>`).join('')}</table>`
+      : '<p class="suave">Nenhuma pesagem lançada.</p>'}
+  </div>
+  <div class="cartao">
+    <h2>Vacinas e tratamentos</h2>
+    ${san.length ? `<table><tr><th>Data</th><th>Produto</th><th>Tipo</th><th class="n">Carência</th></tr>${san.map((s) =>
+      `<tr><td>${data(s.data)}</td><td>${esc(s.produto)}</td><td>${esc(s.tipo)}</td><td class="n">${s.carencia ? s.carencia + ' dias' : '-'}</td></tr>`).join('')}</table>`
+      : '<p class="suave">Nenhuma aplicação lançada.</p>'}
+  </div>
+  <p class="suave" style="text-align:center">Atualizado em ${a.atualizado_em && a.atualizado_em.toDate ? a.atualizado_em.toDate().toLocaleDateString('pt-BR') : '-'}</p>`;
+}
+
+(async () => {
+  if (codigo.length < 20) {
+    tela.innerHTML = '<div class="cartao"><p class="erro">Link incompleto. Leia o QR code de novo.</p></div>';
+    return;
+  }
+  try {
+    const s = await getDoc(doc(db, 'rastreio', codigo));
+    if (!s.exists()) {
+      tela.innerHTML = '<div class="cartao"><p class="erro">Esta ficha não existe mais ou foi tirada do ar pelo produtor.</p></div>';
+      return;
+    }
+    mostrar(s.data());
+  } catch (e) {
+    tela.innerHTML = '<div class="cartao"><p class="erro">Não deu para abrir o histórico. Confira a internet e tente de novo.</p></div>';
+  }
+})();
+</script>
+</body>
+</html>

@@ -10,7 +10,10 @@ import '../util/util.dart';
 import 'base.dart';
 import 'assistente.dart';
 import 'dossie_credito.dart';
+import 'forragem.dart';
 import 'genetica.dart';
+import 'metas.dart';
+import 'troca.dart';
 import 'rastreio.dart';
 import 'indicadores.dart';
 import 'projecao_abate.dart';
@@ -357,6 +360,28 @@ class _RelatoriosPageState extends State<RelatoriosPage> {
         trailing: const Icon(Icons.chevron_right),
         onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const FluxoCaixaPage())),
       ),
+      ListTile(
+        leading: const Icon(Icons.flag_outlined),
+        title: const Text('Metas × realizado'),
+        subtitle: const Text('GMD, prenhez, natalidade, desmama, mortalidade e custo por arroba com farol'),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MetasPage())),
+      ),
+      ListTile(
+        leading: const Icon(Icons.grass),
+        title: const Text('Orçamento forrageiro da seca'),
+        subtitle: const Text('O pasto aguenta o rebanho? Quanto volumoso falta ou quantas UA tirar'),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ForragemPage())),
+      ),
+      if (!Db.ehCampo)
+        ListTile(
+          leading: const Icon(Icons.swap_horiz),
+          title: const Text('Relação de troca'),
+          subtitle: const Text('Quantos bezerros o boi gordo compra hoje'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TrocaPage())),
+        ),
       ListTile(
         leading: const Icon(Icons.science_outlined),
         title: const Text('Genética e seleção'),

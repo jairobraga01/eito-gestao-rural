@@ -17,6 +17,7 @@ import '../widgets/botao_instalar.dart';
 import '../widgets/logo_eito.dart';
 import 'animais.dart';
 import 'assistente.dart';
+import 'avisos_email.dart';
 import 'conta.dart';
 import 'cotacao_compra.dart' show AlertaCotacaoRespondida, FaixaCotacaoRecebida;
 import 'dispositivos.dart';
@@ -102,6 +103,10 @@ const itensMenu = <(String, IconData)>[
   ('Modo Confinamento', Icons.fence),
   ('Pesagem Avulsa', Icons.scale_outlined),
   ('Contagem do gado', Icons.format_list_numbered),
+  ('Máquinas e veículos', Icons.agriculture),
+  ('Funcionários', Icons.badge_outlined),
+  ('Romaneio de abate', Icons.receipt_long_outlined),
+  ('Identificação (PNIB)', Icons.verified_outlined),
 ];
 
 // Índices usados pelos atalhos.
@@ -114,14 +119,14 @@ const secPainel = 0, secPropriedades = 1, secLotes = 2, secRebanho = 3, secRepro
     secCotacaoMedicamentos = 37, secCotacaoInsumos = 38, secFornecedoresMedicamentos = 39,
     secFornecedoresInsumos = 40, secFornecedores = 41, secCompradores = 42, secCadastroMedicamentos = 43,
     secCadastroInsumos = 44, secRecuperacaoPastagem = 45, secCorrecaoPastagem = 46, secConfinamento = 47,
-    secPesagemAvulsa = 48, secContagem = 49;
+    secPesagemAvulsa = 48, secContagem = 49, secMaquinas = 50, secFuncionarios = 51, secRomaneio = 52, secPnib = 53;
 
 /// Menu lateral agrupado por tópico (índices de [itensMenu]).
 const gruposMenu = <(String, IconData, List<int>)>[
-  ('Rebanho', Icons.pets_outlined, [secRebanho, secLotes, secReproducao, secSanidade, secPesagem, secPesagemAvulsa, secContagem, secLeite]),
+  ('Rebanho', Icons.pets_outlined, [secRebanho, secLotes, secReproducao, secSanidade, secPesagem, secPesagemAvulsa, secContagem, secLeite, secPnib]),
   ('Entrada: Compras e Nascimentos', iconeEntrada, [secEntradas, secNascimentos]),
-  ('Saídas: Vendas e Mortes/Outras Causas', iconeSaida, [secVendas, secMortes, secOutrasSaidas]),
-  ('Pasto e fazenda', Icons.grass, [secPropriedades, secPiquetes, secPastagem, secMapa]),
+  ('Saídas: Vendas e Mortes/Outras Causas', iconeSaida, [secVendas, secRomaneio, secMortes, secOutrasSaidas]),
+  ('Pasto e fazenda', Icons.grass, [secPropriedades, secPiquetes, secPastagem, secMapa, secMaquinas]),
   ('Recuperação ou Correção de Pastagens', Icons.eco_outlined, [secRecuperacaoPastagem, secCorrecaoPastagem]),
   ('Clima', Icons.wb_sunny_outlined, [secChuva, secClima]),
   ('Medicamentos', Icons.medication_outlined, [secMedicamentos, secCotacaoMedicamentos]),
@@ -132,7 +137,7 @@ const gruposMenu = <(String, IconData, List<int>)>[
       [secFornecedoresMedicamentos, secFornecedoresInsumos, secFornecedores]),
   ('Cadastro de Compradores', Icons.storefront_outlined, [secCompradores]),
   ('Financeiro', Icons.attach_money,
-      [secRelatorioFinanceiro, secPatrimonio, secCustos, secContas, secContatos, secDividas, secCotacao, secVender]),
+      [secRelatorioFinanceiro, secPatrimonio, secCustos, secContas, secContatos, secDividas, secFuncionarios, secCotacao, secVender]),
   ('Relatórios e dados', Icons.bar_chart, [secRelatorios, secExportacoes, secHistorico, secBackup]),
 ];
 
@@ -140,24 +145,26 @@ const gruposMenu = <(String, IconData, List<int>)>[
 const secoesPeao = {
   secPainel, secRebanho, secReproducao, secSanidade, secLeite, secPiquetes, secPastagem, secMapa, secChuva, secTarefas,
   secClima, secAjuda, secGuia, secPesagem, secPesagemAvulsa, secContagem, secNascimentos, secRecuperacaoPastagem, secCorrecaoPastagem,
+  secMaquinas, secPnib,
 };
 
 /// Seções que o veterinário vê: rebanho, reprodução e sanidade.
 const secoesVeterinario = {
   secPainel, secRebanho, secReproducao, secSanidade, secPesagem, secPesagemAvulsa, secContagem, secNascimentos, secMedicamentos, secTarefas, secClima, secAjuda, secGuia,
+  secPnib,
 };
 
 /// Seções do zootecnista: rebanho, pesagem, nutrição e estoque.
 const secoesZootecnista = {
   secPainel, secRebanho, secPesagem, secPesagemAvulsa, secContagem, secProteinado, secEstoque, secCadastroInsumos, secDieta, secConfinamento, secPiquetes, secPastagem, secTarefas,
-  secClima, secAjuda, secGuia, secRecuperacaoPastagem, secCorrecaoPastagem,
+  secClima, secAjuda, secGuia, secRecuperacaoPastagem, secCorrecaoPastagem, secPnib,
 };
 
 /// Seções do contador: lança o financeiro; vê compras, vendas, relatórios e exportações.
 const secoesContador = {
   secPainel, secRelatorioFinanceiro, secCustos, secContas, secContatos, secDividas, secPatrimonio, secCotacao,
   secFornecedoresMedicamentos, secFornecedoresInsumos, secFornecedores, secCompradores,
-  secEntradas, secVendas, secRelatorios, secExportacoes, secAjuda, secGuia,
+  secEntradas, secVendas, secRelatorios, secExportacoes, secAjuda, secGuia, secFuncionarios, secRomaneio,
 };
 
 /// Seções só do dono (nem o gerente vê).
@@ -494,6 +501,11 @@ class MenuLateral extends StatelessWidget {
               item(Icons.workspace_premium_outlined, 'Meu plano', () {
                 fechar();
                 Navigator.push(context, MaterialPageRoute(builder: (_) => const MeuPlanoPage()));
+              }),
+            if (Db.ehDono)
+              item(Icons.mark_email_unread_outlined, 'Avisos por e-mail', () {
+                fechar();
+                Navigator.push(context, MaterialPageRoute(builder: (_) => const AvisosEmailPage()));
               }),
             if (Db.ehDono && !simples)
               item(Icons.group_outlined, 'Equipe e permissões', () {

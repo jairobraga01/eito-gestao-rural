@@ -31,6 +31,10 @@ import 'telas/estoque.dart';
 import 'telas/inicio.dart';
 import 'telas/login.dart';
 import 'telas/financeiro.dart';
+import 'telas/funcionarios.dart';
+import 'telas/maquinas.dart';
+import 'telas/pnib.dart';
+import 'telas/romaneio.dart';
 import 'telas/guia.dart';
 import 'telas/lotes.dart';
 import 'telas/mapa.dart';
@@ -291,6 +295,10 @@ class _InicioState extends State<Inicio> {
         secPesagem => const PesagensPage(),
         secPesagemAvulsa => const PesagemAvulsaPage(doMenu: true),
         secContagem => const ContagemPage(doMenu: true),
+        secMaquinas => const MaquinasPage(),
+        secFuncionarios => const FuncionariosPage(),
+        secRomaneio => const RomaneioPage(),
+        secPnib => const PnibPage(),
         secNascimentos => const NascimentosPage(),
         secMortes => const SaidasPage(tipo: TipoSaidas.mortes),
         secOutrasSaidas => const SaidasPage(tipo: TipoSaidas.outras),

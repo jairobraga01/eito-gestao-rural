@@ -148,7 +148,9 @@ void main() {
     expect(s.consumo, closeTo(250 / 200, 1e-9));
     final custos = Db.registros('custos').where((c) => c['categoria'] == 'Combustível e máquinas').toList();
     expect(custos.length, 3);
+    await pumpEventQueue();
     await excluirManutencao(manutencoesDa(id).first);
+    await pumpEventQueue();
     expect(Db.registros('custos').where((c) => c['categoria'] == 'Combustível e máquinas').length, 2);
   });
 
@@ -169,7 +171,9 @@ void main() {
     c = contaDoMes(fm, '2026-06');
     expect(c.saldo, 0);
     expect(folhaDoAno(2026), 2200);
+    await pumpEventQueue();
     await excluirPagamento(lancamentosDe(m).first);
+    await pumpEventQueue();
     expect(folhaDoAno(2026), 200);
   });
 }

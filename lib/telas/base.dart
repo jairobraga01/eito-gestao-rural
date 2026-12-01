@@ -144,7 +144,8 @@ const gruposMenu = <(String, IconData, List<int>)>[
       [secFornecedoresMedicamentos, secFornecedoresInsumos, secFornecedores]),
   ('Cadastro de Compradores', Icons.storefront_outlined, [secCompradores]),
   ('Financeiro', Icons.attach_money,
-      [secRelatorioFinanceiro, secPatrimonio, secCustos, secContas, secExtrato, secContatos, secDividas, secContratos, secFuncionarios, secCotacao, secVender]),
+      [secRelatorioFinanceiro, secPatrimonio, secCustos, secContas, secExtrato, secContatos, secDividas, secContratos, secFuncionarios]),
+  ('Análise e Previsões de Mercado', Icons.trending_up, [secCotacao, secVender]),
   ('Relatórios e dados', Icons.bar_chart, [secRelatorios, secExportacoes, secHistorico, secBackup]),
 ];
 

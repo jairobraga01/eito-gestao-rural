@@ -70,6 +70,10 @@
           // Procura versão nova ao abrir e a cada 30 minutos com o app aberto.
           r.update();
           setInterval(function () { r.update(); }, 30 * 60 * 1000);
+          // Ao voltar para o app (celular tira da tela e abre de novo), procura de novo.
+          document.addEventListener('visibilitychange', function () {
+            if (document.visibilityState === 'visible') r.update();
+          });
         });
       });
       // Botão "Atualizar o app": procura a versão nova e reabre.

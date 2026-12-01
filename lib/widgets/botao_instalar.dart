@@ -44,16 +44,31 @@ class _BotaoInstalarState extends State<BotaoInstalar> {
   @override
   Widget build(BuildContext context) {
     if (!instalacaoDisponivel) return const SizedBox.shrink();
+    final estilo = FilledButton.styleFrom(
+      backgroundColor: widget.claro ? Cores.laranja : Cores.olivaEscuro,
+      foregroundColor: widget.claro ? Cores.azul : Colors.white,
+    );
+    // "Atualizar app" ao lado: busca a versão nova sem precisar abrir o menu.
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
-      child: FilledButton.icon(
-        style: FilledButton.styleFrom(
-          backgroundColor: widget.claro ? Cores.laranja : Cores.olivaEscuro,
-          foregroundColor: widget.claro ? Cores.azul : Colors.white,
-        ),
-        onPressed: _tocar,
-        icon: const Icon(Icons.install_mobile),
-        label: const Text('Instalar app'),
+      child: Wrap(
+        alignment: WrapAlignment.center,
+        spacing: 10,
+        runSpacing: 6,
+        children: [
+          FilledButton.icon(
+            style: estilo,
+            onPressed: _tocar,
+            icon: const Icon(Icons.install_mobile),
+            label: const Text('Instalar app'),
+          ),
+          FilledButton.icon(
+            style: estilo,
+            onPressed: atualizarApp,
+            icon: const Icon(Icons.system_update_alt),
+            label: const Text('Atualizar app'),
+          ),
+        ],
       ),
     );
   }

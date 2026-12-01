@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gado à venda · Eito Gestão Rural</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#00602A">
+<link rel="icon" href="favicon.png">
+<style>
+:root{--verde:#00602A;--verde2:#009C3B;--amarelo:#FFDF00;--fundo:#f3f7f1;--tinta:#0B1F14;--cartao:#fff;--borda:#d9e3d4;--suave:#5b6b60;--erro:#B3261E}
+@media (prefers-color-scheme:dark){:root{--fundo:#0f150f;--tinta:#e9efe3;--cartao:#182018;--borda:#2f3a2a;--suave:#a8b5aa}}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--fundo);color:var(--tinta);line-height:1.45}
+header{background:var(--verde);color:#fff;padding:20px 16px}
+header .marca{font-weight:800;font-size:1.25rem}header .marca span{color:var(--amarelo)}header p{margin:4px 0 0;color:#d6e6d6}
+main{max-width:720px;margin:0 auto;padding:16px}
+.cartao{background:var(--cartao);border:1px solid var(--borda);border-radius:14px;padding:16px;margin-bottom:14px}
+h1{font-size:1.5rem;margin:0 0 8px}h2{font-size:1rem;margin:0 0 8px;color:var(--verde2);text-transform:uppercase;letter-spacing:.04em}
+.grade{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px 16px}
+.grade div span{display:block;color:var(--suave);font-size:.8rem}.grade div b{font-size:1.1rem}
+.preco{font-size:1.4rem;font-weight:800;color:var(--verde2)}
+table{width:100%;border-collapse:collapse}td,th{padding:6px 4px;border-bottom:1px solid var(--borda);text-align:left}th{color:var(--suave);font-size:.8rem}
+.botao{display:block;text-align:center;font-weight:800;font-size:1.1rem;padding:14px;border-radius:12px;background:#25D366;color:#fff;text-decoration:none}
+.erro{color:var(--erro);font-weight:600}.suave{color:var(--suave);font-size:.95rem}
+footer{text-align:center;color:var(--suave);font-size:.85rem;padding:8px 16px 32px}
+</style>
+</head>
+<body>
+<header><div class="marca">Eito <span>Gestão</span></div><p>Gado à venda</p></header>
+<main id="tela"><div class="cartao"><p class="suave">Carregando…</p></div></main>
+<footer>Página publicada pelo produtor no aplicativo Eito Gestão Rural · eitogestao.com.br<br>
+Informações lançadas pelo produtor; confira na negociação.</footer>
+<script type="module">
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
+import { getFirestore, doc, getDoc } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-lite.js';
+const app = initializeApp({
+  apiKey: 'AIzaSyCqFQD2TOyqMoRQPNGpr7KpWj5fvU_2iIQ',
+  authDomain: 'caderneta-rebanho.firebaseapp.com',
+  projectId: 'caderneta-rebanho',
+  appId: '1:776125088832:web:692a6d0fa9dec625bc8ba5',
+});
+const db = getFirestore(app);
+const tela = document.getElementById('tela');
+const codigo = new URLSearchParams(location.search).get('c') || '';
+const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const data = (iso) => (iso && iso.length >= 10) ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '-';
+const moeda = (v) => Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const num = (v, c = 1) => Number(v).toLocaleString('pt-BR', { maximumFractionDigits: c });
+function campo(r, v) { return v ? `<div><span>${esc(r)}</span><b>${v}</b></div>` : ''; }
+
+function mostrar(v) {
+  const cats = Object.entries(v.categorias || {}).map(([k, n]) => `${n} ${esc(k.toLowerCase())}`).join(', ');
+  const preco = v.preco_arroba ? `${moeda(v.preco_arroba)} por arroba` : (v.preco_cabeca ? `${moeda(v.preco_cabeca)} por cabeça` : '');
+  const san = v.sanidade || [];
+  const zap = v.contato ? `https://wa.me/${v.contato.length <= 11 ? '55' + v.contato : v.contato}?text=${encodeURIComponent('Vi o anúncio: ' + (v.titulo || ''))}` : '';
+  tela.innerHTML = `
+  <div class="cartao">
+    <h1>${esc(v.titulo)}</h1>
+    ${preco ? `<div class="preco">${preco}</div>` : ''}
+    <div class="grade" style="margin-top:12px">
+      ${campo('Cabeças', v.cabecas)}
+      ${campo('Categorias', cats)}
+      ${campo('Raça', esc(v.raca))}
+      ${campo('Idade média', v.idade_media_meses != null ? v.idade_media_meses + ' meses' : '')}
+      ${campo('Peso médio', v.peso_medio != null ? num(v.peso_medio) + ' kg' + (v.pesados < v.cabecas ? ` (${v.pesados} pesados)` : '') : '')}
+      ${campo('Última pesagem', v.data_pesagem ? data(v.data_pesagem) : '')}
+      ${campo('Estado', esc(v.uf))}
+      ${campo('Carência', v.em_carencia ? `${v.em_carencia} em carência até ${data(v.libera_carencia)}` : 'Todos fora da carência')}
+    </div>
+    ${v.obs ? `<p>${esc(v.obs)}</p>` : ''}
+  </div>
+  <div class="cartao"><h2>Vacinas e tratamentos (12 meses)</h2>
+  ${san.length ? `<table><tr><th>Produto</th><th>Última aplicação</th><th>Animais</th></tr>${san.map((s) =>
+    `<tr><td>${esc(s.produto)}</td><td>${data(s.data)}</td><td>${s.animais}</td></tr>`).join('')}</table>` : '<p class="suave">Nenhuma aplicação lançada.</p>'}
+  </div>
+  ${zap ? `<a class="botao" href="${zap}">Falar com o vendedor no WhatsApp</a>` : ''}`;
+}
+
+(async () => {
+  if (codigo.length < 20) { tela.innerHTML = '<div class="cartao"><p class="erro">Link incompleto.</p></div>'; return; }
+  try {
+    const s = await getDoc(doc(db, 'vitrines', codigo));
+    if (!s.exists()) { tela.innerHTML = '<div class="cartao"><p class="erro">Este anúncio saiu do ar.</p></div>'; return; }
+    mostrar(s.data());
+  } catch (e) {
+    tela.innerHTML = '<div class="cartao"><p class="erro">Não deu para abrir. Confira a internet e tente de novo.</p></div>';
+  }
+})();
+</script>
+</body>
+</html>

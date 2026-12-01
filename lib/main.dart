@@ -37,6 +37,8 @@ import 'telas/pnib.dart';
 import 'telas/romaneio.dart';
 import 'telas/sanidade_oficial.dart';
 import 'telas/volumoso.dart';
+import 'telas/contratos.dart';
+import 'telas/extrato.dart';
 import 'telas/guia.dart';
 import 'telas/lotes.dart';
 import 'telas/mapa.dart';
@@ -303,6 +305,8 @@ class _InicioState extends State<Inicio> {
         secPnib => const PnibPage(),
         secSanidadeOficial => const SanidadeOficialPage(),
         secVolumoso => const VolumosoPage(),
+        secContratos => const ContratosPage(),
+        secExtrato => const ExtratoPage(),
         secNascimentos => const NascimentosPage(),
         secMortes => const SaidasPage(tipo: TipoSaidas.mortes),
         secOutrasSaidas => const SaidasPage(tipo: TipoSaidas.outras),

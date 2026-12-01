@@ -59,6 +59,40 @@ class EntradasPage extends StatelessWidget {
     );
   }
 
+  /// Completa a origem da compra (para o dossiê de origem).
+  Future<void> _origem(BuildContext context, Reg e) async {
+    final gta = TextEditingController(text: txt(e['gta']));
+    final mun = TextEditingController(text: txt(e['municipio_origem']));
+    final car = TextEditingController(text: txt(e['car_origem']));
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Origem da compra'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          campoTexto(gta, 'Nº da GTA'),
+          gap,
+          campoTexto(mun, 'Município/UF da fazenda de origem'),
+          gap,
+          campoTexto(car, 'CAR da fazenda de origem'),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Salvar')),
+        ],
+      ),
+    );
+    if (ok == true) {
+      await Db.atualizar('entradas', e['id'] as int, {
+        'gta': nulo(gta.text),
+        'municipio_origem': nulo(mun.text),
+        'car_origem': nulo(car.text),
+      });
+    }
+    for (final x in [gta, mun, car]) {
+      x.dispose();
+    }
+  }
+
   Future<void> _detalhe(BuildContext context, Reg e) async {
     final qtd = (e['quantidade'] as int?) ?? 0;
     final peso = e['peso_total'] as num?;
@@ -85,12 +119,21 @@ class EntradasPage extends StatelessWidget {
               if (valor != null && peso != null && peso > 0) Info('Por kg vivo', moeda(valor / peso)),
               Info('Vendedor / origem', txt(e['origem'])),
               Info('GTA', txt(e['gta'])),
+              Info('Município da origem', txt(e['municipio_origem'])),
+              Info('CAR da origem', txt(e['car_origem'])),
               Info('Brincos', txt(e['brincos'])),
               Info('Observações', txt(e['obs'])),
             ],
           ),
         ),
         actions: [
+          TextButton(
+            onPressed: () async {
+              Navigator.pop(c, false);
+              await _origem(context, e);
+            },
+            child: const Text('Origem/GTA'),
+          ),
           TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Excluir')),
           FilledButton(onPressed: () => Navigator.pop(c, false), child: const Text('Fechar')),
         ],
@@ -154,6 +197,8 @@ class _EntradaFormPageState extends State<EntradaFormPage> {
   late String primeiro = vencimentoSugerido(data);
   final origem = TextEditingController();
   final gta = TextEditingController();
+  final carOrigem = TextEditingController();
+  final municipioOrigem = TextEditingController();
   final obs = TextEditingController();
   bool salvando = false;
 
@@ -188,7 +233,7 @@ class _EntradaFormPageState extends State<EntradaFormPage> {
 
   @override
   void dispose() {
-    for (final c in [brincos, raca, peso, valor, parcelas, comissao, nota, frete, origem, gta, obs, quantidade, prefixo, inicio]) {
+    for (final c in [brincos, raca, peso, valor, parcelas, comissao, nota, frete, origem, gta, carOrigem, municipioOrigem, obs, quantidade, prefixo, inicio]) {
       c.dispose();
     }
     super.dispose();
@@ -243,6 +288,8 @@ class _EntradaFormPageState extends State<EntradaFormPage> {
         },
         'origem': nulo(origem.text),
         'gta': nulo(gta.text),
+        'car_origem': nulo(carOrigem.text),
+        'municipio_origem': nulo(municipioOrigem.text),
         'obs': nulo(obs.text),
       }, lista, {
         'sexo': sexo,
@@ -437,6 +484,10 @@ class _EntradaFormPageState extends State<EntradaFormPage> {
           CampoContato(controller: origem, label: compra ? 'Vendedor' : 'Origem', tipo: 'Fornecedor'),
           gap,
           campoTexto(gta, 'Nº da GTA'),
+          gap,
+          campoTexto(municipioOrigem, 'Município/UF da fazenda de origem'),
+          gap,
+          campoTexto(carOrigem, 'CAR da fazenda de origem (para o dossiê de origem)'),
           gap,
           campoTexto(obs, 'Observações', linhas: 3),
           if (n > 0 && ((compra && v != null) || (p != null && p > 0)))

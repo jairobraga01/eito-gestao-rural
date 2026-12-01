@@ -114,6 +114,7 @@ const itensMenu = <(String, IconData)>[
   ('Extrato do banco (OFX)', Icons.account_balance_outlined),
   ('Entrada/Saída de Insumos', Icons.swap_vert),
   ('Entrada/Saída de Medicamentos', Icons.swap_vert),
+  ('Fiscal e normas', Icons.gavel_outlined),
 ];
 
 // Índices usados pelos atalhos.
@@ -127,7 +128,7 @@ const secPainel = 0, secPropriedades = 1, secLotes = 2, secRebanho = 3, secRepro
     secFornecedoresInsumos = 40, secFornecedores = 41, secCompradores = 42, secCadastroMedicamentos = 43,
     secCadastroInsumos = 44, secRecuperacaoPastagem = 45, secCorrecaoPastagem = 46, secConfinamento = 47,
     secPesagemAvulsa = 48, secContagem = 49, secMaquinas = 50, secFuncionarios = 51, secRomaneio = 52, secPnib = 53, secSanidadeOficial = 54, secVolumoso = 55, secContratos = 56, secExtrato = 57,
-    secMovInsumos = 58, secMovMedicamentos = 59;
+    secMovInsumos = 58, secMovMedicamentos = 59, secFiscal = 60;
 
 /// Menu lateral agrupado por tópico (índices de [itensMenu]).
 const gruposMenu = <(String, IconData, List<int>)>[
@@ -145,6 +146,7 @@ const gruposMenu = <(String, IconData, List<int>)>[
   ('Cadastro de Compradores', Icons.storefront_outlined, [secCompradores]),
   ('Financeiro', Icons.attach_money,
       [secRelatorioFinanceiro, secPatrimonio, secCustos, secContas, secExtrato, secContatos, secDividas, secContratos, secFuncionarios]),
+  ('Fiscal e normas', Icons.gavel_outlined, [secFiscal]),
   ('Análise e Previsões de Mercado', Icons.trending_up, [secCotacao, secVender]),
   ('Relatórios e dados', Icons.bar_chart, [secRelatorios, secExportacoes, secHistorico, secBackup]),
 ];
@@ -172,7 +174,7 @@ const secoesZootecnista = {
 const secoesContador = {
   secPainel, secRelatorioFinanceiro, secCustos, secContas, secContatos, secDividas, secPatrimonio, secCotacao,
   secFornecedoresMedicamentos, secFornecedoresInsumos, secFornecedores, secCompradores,
-  secEntradas, secVendas, secRelatorios, secExportacoes, secAjuda, secGuia, secFuncionarios, secRomaneio, secContratos, secExtrato,
+  secEntradas, secVendas, secRelatorios, secExportacoes, secAjuda, secGuia, secFuncionarios, secRomaneio, secContratos, secExtrato, secFiscal,
 };
 
 /// Seções só do dono (nem o gerente vê).

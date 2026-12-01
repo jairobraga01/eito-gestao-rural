@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../dados/db.dart';
 import '../dados/indicadores.dart';
 import '../dados/negocio.dart';
+import '../dados/pnib.dart' show avisoSaidaPnib;
 import '../util/util.dart';
 import '../widgets/prazo.dart';
 import 'base.dart';
@@ -282,6 +283,12 @@ class _SaidaFormPageState extends State<SaidaFormPage> {
             'Vender para abate antes disso é proibido. Registrar mesmo assim?',
         ok: 'Registrar mesmo assim',
       );
+      if (!seguir || !mounted) return;
+    }
+    // PNIB: animal obrigado a ter número oficial para sair da fazenda.
+    final pnib = avisoSaidaPnib([for (final a in animais) a['id'] as int], data, tipo);
+    if (pnib != null) {
+      final seguir = await confirmar(context, 'Animais sem número oficial (PNIB)', pnib, ok: 'Registrar mesmo assim');
       if (!seguir || !mounted) return;
     }
     final conta = _conta();

@@ -8,6 +8,7 @@ import '../tema.dart';
 import '../util/util.dart';
 import '../widgets/foto_animal.dart';
 import '../dados/planos.dart';
+import '../dados/pnib.dart' show dispositivosPnib;
 import 'base.dart';
 import 'ficha_animal.dart' show FichaCurral;
 import 'mover.dart';
@@ -248,6 +249,9 @@ class _AnimalFormPageState extends State<AnimalFormPage> {
   late final obs = TextEditingController(text: txt(widget.animal?['obs']));
   late final rfid = TextEditingController(text: txt(widget.animal?['rfid']));
   late final sisbov = TextEditingController(text: txt(widget.animal?['sisbov']));
+  late String? pnibDispositivo = widget.animal?['pnib_dispositivo'] as String?;
+  late String? pnibData = widget.animal?['pnib_data'] as String?;
+  late bool importado = widget.animal?['importado'] == true;
   final peso = TextEditingController();
   VoidCallback? _cancelarLeitor;
 
@@ -356,6 +360,9 @@ class _AnimalFormPageState extends State<AnimalFormPage> {
       'brinco': brinco.text.trim(),
       'rfid': nulo(rfid.text),
       'sisbov': nulo(sisbov.text),
+      'pnib_dispositivo': nulo(sisbov.text) == null ? null : pnibDispositivo,
+      'pnib_data': nulo(sisbov.text) == null ? null : (pnibData ?? (txt(widget.animal?['sisbov']) == sisbov.text.trim() ? null : hojeIso())),
+      'importado': importado,
       'nome': nulo(nome.text),
       'sexo': sexo,
       'raca': nulo(raca.text),
@@ -418,11 +425,30 @@ class _AnimalFormPageState extends State<AnimalFormPage> {
           TextField(
             controller: sisbov,
             keyboardType: TextInputType.number,
+            onChanged: (_) => setState(() {}),
             decoration: const InputDecoration(
               labelText: 'Número oficial (SISBOV / PNIB)',
               helperText: 'Identificação individual do MAPA, se o animal já tiver',
               prefixIcon: Icon(Icons.verified_outlined),
             ),
+          ),
+          if (sisbov.text.trim().isNotEmpty) ...[
+            gap,
+            escolha('Dispositivo (PNIB)', pnibDispositivo, dispositivosPnib, (v) => setState(() => pnibDispositivo = v)),
+            gap,
+            DateField(
+              label: 'Identificado em',
+              value: pnibData,
+              permitirFuturo: false,
+              onChanged: (v) => setState(() => pnibData = v),
+            ),
+          ],
+          CheckboxListTile(
+            value: importado,
+            onChanged: (v) => setState(() => importado = v ?? false),
+            contentPadding: EdgeInsets.zero,
+            controlAffinity: ListTileControlAffinity.leading,
+            title: const Text('Animal importado (veio de outro país)'),
           ),
           gap,
           campoTexto(nome, 'Nome (opcional)'),
@@ -822,6 +848,9 @@ class FichaAnimalPage extends StatelessWidget {
                       Info('Situação', txt(a['status'])),
                       Info('Brinco eletrônico', txt(a['rfid'])),
                       Info('Número oficial', txt(a['sisbov'])),
+                      if (txt(a['pnib_dispositivo']).isNotEmpty)
+                        Info('Identificação PNIB',
+                            '${txt(a['pnib_dispositivo'])}${txt(a['pnib_data']).isEmpty ? '' : ' · ${br(a['pnib_data'])}'}'),
                       Info('Sexo', femea ? 'Fêmea' : 'Macho'),
                       Info('Categoria', txt(a['categoria'])),
                       Info('Raça', txt(a['raca'])),

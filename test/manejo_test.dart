@@ -40,6 +40,8 @@ void main() {
         {'dia': 8, 'nome': 'Retirada'},
         {'dia': 10, 'nome': 'IATF'},
       ], femeas: [lote]);
+      final repetir = await animal('6');
+      await Db.registrarInseminacao(femeaId: repetir, data: '2026-09-24', tipo: 'IA'); // 21 dias: observar cio
       final piquete = await Db.inserir('piquetes', {'propriedade_id': pid, 'nome': 'Pasto 1'});
       await Db.moverParaPiquete([Db.registro('animais', boi)!], piquete, '2026-10-01');
       await pumpEventQueue();
@@ -52,6 +54,7 @@ void main() {
       expect(fila.firstWhere((i) => i.tipo == TipoFila.diagnostico).detalhe, 'IATF há 44 dias');
       expect(fila.firstWhere((i) => i.tipo == TipoFila.parto).detalhe, 'previsto em 3 dias');
       expect(fila.firstWhere((i) => i.tipo == TipoFila.pasto).titulo, 'Trocar o gado · Pasto 1');
+      expect(fila.firstWhere((i) => i.tipo == TipoFila.cio).animalId, repetir);
 
       // Vacina refeita sai da fila.
       await Db.lancarSanidade([boi], {'data': '2026-10-15', 'tipo': 'Vacinação', 'produto': 'Aftosa'});

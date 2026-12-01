@@ -8,19 +8,20 @@ int? _int(Object? v) => v is num ? v.toInt() : int.tryParse('${v ?? ''}');
 
 /// Colunas reconhecidas e os nomes aceitos no cabeçalho.
 const colunasImportacao = <String, List<String>>{
-  'brinco': ['brinco', 'numero', 'número', 'n', 'nº', 'identificacao', 'identificação', 'animal'],
+  'brinco': ['brinco', 'numero', 'número', 'n', 'nº', 'identificacao', 'identificação', 'animal', 'brinco visual',
+    'numero do animal', 'número do animal', 'nº do animal', 'id', 'id animal', 'codigo', 'código', 'tatuagem', 'brinco/tatuagem'],
   'nome': ['nome', 'apelido'],
-  'sexo': ['sexo'],
-  'raca': ['raca', 'raça'],
-  'categoria': ['categoria'],
-  'nascimento': ['nascimento', 'data de nascimento', 'data nascimento', 'nasc'],
-  'peso': ['peso', 'peso (kg)', 'peso kg', 'ultimo peso', 'último peso'],
-  'data_peso': ['data do peso', 'data da pesagem', 'data pesagem'],
-  'lote': ['lote'],
-  'rfid': ['rfid', 'brinco eletronico', 'brinco eletrônico', 'eletronico', 'eletrônico', 'chip'],
-  'sisbov': ['sisbov'],
-  'mae': ['mae', 'mãe', 'brinco da mae', 'brinco da mãe'],
-  'pai': ['pai', 'touro', 'semen', 'sêmen'],
+  'sexo': ['sexo', 'sexo (m/f)', 'genero', 'gênero', 'macho/femea', 'macho/fêmea'],
+  'raca': ['raca', 'raça', 'raca/grupo', 'raça/grupo', 'grupo genetico', 'grupo genético', 'composicao racial', 'composição racial'],
+  'categoria': ['categoria', 'categoria atual', 'era', 'fase'],
+  'nascimento': ['nascimento', 'data de nascimento', 'data nascimento', 'nasc', 'data nasc', 'data nasc.', 'dt nascimento', 'dt. nascimento', 'nascido em'],
+  'peso': ['peso', 'peso (kg)', 'peso kg', 'ultimo peso', 'último peso', 'peso atual', 'ultima pesagem', 'última pesagem', 'peso vivo'],
+  'data_peso': ['data do peso', 'data da pesagem', 'data pesagem', 'data ultima pesagem', 'data última pesagem', 'dt pesagem'],
+  'lote': ['lote', 'lote atual', 'grupo', 'manejo'],
+  'rfid': ['rfid', 'brinco eletronico', 'brinco eletrônico', 'eletronico', 'eletrônico', 'chip', 'id eletronico', 'id eletrônico', 'eid', 'tag'],
+  'sisbov': ['sisbov', 'numero sisbov', 'número sisbov', 'pnib', 'numero oficial', 'número oficial'],
+  'mae': ['mae', 'mãe', 'brinco da mae', 'brinco da mãe', 'mae (brinco)', 'mãe (brinco)', 'matriz', 'brinco mae', 'brinco mãe'],
+  'pai': ['pai', 'touro', 'semen', 'sêmen', 'reprodutor', 'pai (touro)'],
   'origem': ['origem'],
   'obs': ['obs', 'observacao', 'observação', 'observacoes', 'observações'],
 };
@@ -145,21 +146,44 @@ class ConferenciaImportacao {
 }
 
 /// Confere a planilha contra o rebanho da propriedade [propriedadeId].
-ConferenciaImportacao conferirImportacao(String texto, {required int propriedadeId, String? hoje}) {
+/// Campo do Eito reconhecido pelo nome da coluna (null = não reconhecida).
+String? campoDaColuna(String nome) {
+  final k = _chave(nome);
+  for (final e in colunasImportacao.entries) {
+    if (e.value.map(_chave).contains(k)) return e.key;
+  }
+  final salvo = Db.registro('config', 'importacao')?['colunas'];
+  if (salvo is Map && salvo[k] is String && colunasImportacao.containsKey(salvo[k])) return salvo[k] as String;
+  return null;
+}
+
+/// Guarda a escolha da pessoa para uma coluna (vale nas próximas importações).
+Future<void> lembrarColunas(Map<String, String> nomeParaCampo) {
+  final atual = Db.registro('config', 'importacao')?['colunas'];
+  return Db.salvarConfig('importacao', {
+    'colunas': {
+      if (atual is Map)
+        for (final e in atual.entries) '${e.key}': e.value,
+      for (final e in nomeParaCampo.entries) _chave(e.key): e.value,
+    },
+  });
+}
+
+/// Cabeçalho da planilha (primeira linha).
+List<String> cabecalhoPlanilha(String texto) {
+  final t = lerCsv(texto);
+  return t.isEmpty ? const [] : t.first;
+}
+
+ConferenciaImportacao conferirImportacao(String texto, {required int propriedadeId, String? hoje, Map<int, String>? mapaManual}) {
   final tab = lerCsv(texto);
   if (tab.isEmpty) return ConferenciaImportacao([], [], 'A planilha está vazia.');
   final cab = tab.first;
   final mapa = <int, String>{};
   final ignoradas = <String>[];
   for (var i = 0; i < cab.length; i++) {
-    final k = _chave(cab[i]);
-    String? achou;
-    for (final e in colunasImportacao.entries) {
-      if (e.value.map(_chave).contains(k)) {
-        achou = e.key;
-        break;
-      }
-    }
+    final manual = mapaManual?[i];
+    final achou = mapaManual != null && mapaManual.containsKey(i) ? (manual == '' ? null : manual) : campoDaColuna(cab[i]);
     if (achou != null && !mapa.containsValue(achou)) {
       mapa[i] = achou;
     } else if (cab[i].trim().isNotEmpty) {

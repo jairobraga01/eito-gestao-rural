@@ -60,7 +60,7 @@ class _AvisosEmailPageState extends State<AvisosEmailPage> {
       body: ListView(padding: const EdgeInsets.all(16), children: [
         const Text(
           'Todo dia de manhã cedo, o Eito manda para o seu e-mail o que precisa de atenção: partos previstos para a semana '
-          '(e os atrasados), vacinas e remédios com a próxima aplicação chegando, parcelas vencendo ou vencidas e tarefas '
+          '(e os atrasados), vacas para observar o retorno ao cio, bezerras para a vacina da brucelose, vacinas e remédios com a próxima aplicação chegando, parcelas vencendo ou vencidas e tarefas '
           'atrasadas. Se não houver nada, não manda.',
           style: TextStyle(fontSize: 16, height: 1.35),
         ),

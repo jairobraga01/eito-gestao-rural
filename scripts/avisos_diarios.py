@@ -15,6 +15,7 @@ import datetime as dt
 import html
 import json
 import os
+import re
 import sys
 
 sys.path.insert(0, os.path.dirname(__file__))
@@ -65,6 +66,30 @@ def montar(dados, hoje):
             add(a.get('propriedade_id'), 'Partos previstos',
                 f"{rot(a)}: {_br(p)}{' (atrasado)' if p < hoje else ''}")
 
+    # Retorno ao cio: 18 a 24 dias depois da inseminação, sem diagnóstico.
+    for f, r in ultimo.items():
+        a = animais.get(f)
+        if not a or a.get('status') != 'Ativo' or r.get('diagnostico') != 'Pendente' or r.get('tipo') == 'Monta natural':
+            continue
+        d = _dia(r.get('data'))
+        if len(d) == 10 and 18 <= (d0 - dt.date.fromisoformat(d)).days <= 24:
+            add(a.get('propriedade_id'), 'Observar retorno ao cio', f"{rot(a)}: {r.get('tipo') or 'IA'} em {_br(d)}")
+
+    # Brucelose: fêmeas de 3 a 8 meses sem a vacina.
+    vacinadas = {str(s.get('animal_id')) for s in dados.get('sanidade', [])
+                 if re.search(r'brucel|b-?19|rb-?51', str(s.get('produto') or ''), re.I)}
+    bruc = {}
+    for aid, a in animais.items():
+        n = _dia(a.get('nascimento'))
+        if a.get('status') != 'Ativo' or a.get('sexo') != 'F' or len(n) != 10 or aid in vacinadas:
+            continue
+        nasc = dt.date.fromisoformat(n)
+        meses = (d0.year - nasc.year) * 12 + d0.month - nasc.month - (1 if d0.day < nasc.day else 0)
+        if 3 <= meses < 8:
+            bruc[str(a.get('propriedade_id'))] = bruc.get(str(a.get('propriedade_id')), 0) + 1
+    for pid, n in bruc.items():
+        add(pid, 'Brucelose (obrigatória)', f"{n} {'bezerra' if n == 1 else 'bezerras'} de 3 a 8 meses sem a vacina")
+
     # Próximas aplicações, por produto.
     aplic = {}
     for s in dados.get('sanidade', []):
@@ -96,7 +121,7 @@ def montar(dados, hoje):
             continue
         add(t.get('propriedade_id'), 'Tarefas', f"{t.get('titulo') or t.get('descricao') or 'Tarefa'} ({'hoje' if pr == hoje else 'desde ' + _br(pr)})")
 
-    ordem = ['Partos previstos', 'Vacinas e remédios', 'Parcelas', 'Tarefas']
+    ordem = ['Partos previstos', 'Observar retorno ao cio', 'Brucelose (obrigatória)', 'Vacinas e remédios', 'Parcelas', 'Tarefas']
     r = []
     for pid, secoes in por_prop.items():
         r.append((props.get(pid, 'Fazenda'), [(t, secoes[t]) for t in ordem if t in secoes]))

@@ -1,0 +1,113 @@
+// Balanço do rebanho num período: quantos havia no início, quantos entraram
+// (nascimentos e compras), quantos saíram (vendas, mortes e outras) e quantos
+// ficaram, por sexo e faixa de idade (as colunas da declaração de rebanho).
+// A mudança de faixa por idade fecha a conta. No fim, compara com o saldo
+// do órgão de defesa digitado e com as últimas contagens dos piquetes.
+import 'db.dart';
+import 'indicadores.dart' show colunasSidago, faixaSidago, saldoSidago;
+
+int? _int(Object? v) => v is num ? v.toInt() : int.tryParse('${v ?? ''}');
+String _t(Object? v) => v == null ? '' : '$v';
+String _dia(Object? v) => _t(v).length >= 10 ? _t(v).substring(0, 10) : _t(v);
+
+class LinhaBalanco {
+  LinhaBalanco(this.coluna);
+  final String coluna;
+  int inicial = 0, nascimentos = 0, compras = 0, vendas = 0, mortes = 0, outras = 0, finalCalc = 0;
+
+  /// Diferença explicada pela idade (o animal passou para a faixa seguinte).
+  int get mudancaFaixa => finalCalc - inicial - nascimentos - compras + vendas + mortes + outras;
+}
+
+class BalancoRebanho {
+  BalancoRebanho(this.de, this.ate);
+  final String de, ate;
+  final linhas = {for (final c in colunasSidago) c: LinhaBalanco(c)};
+  int semData = 0;
+
+  int soma(int Function(LinhaBalanco) f) => linhas.values.fold(0, (s, l) => s + f(l));
+}
+
+/// Data em que o animal entrou no rebanho desta propriedade (nascimento ou compra).
+String? entradaDoAnimal(Reg a) {
+  final e = Db.registro('entradas', a['entrada_id']);
+  if (e != null && _dia(e['data']).length == 10) return _dia(e['data']);
+  final n = _dia(a['nascimento']);
+  if (n.length == 10) return n;
+  final c = _dia(a['criado_em']);
+  return c.length == 10 ? c : null;
+}
+
+String? _saidaDoAnimal(Reg a) {
+  final s = Db.registro('saidas', a['saida_id']);
+  if (s != null && _dia(s['data']).length == 10) return _dia(s['data']);
+  return null;
+}
+
+BalancoRebanho balancoRebanho(String de, String ate) {
+  final b = BalancoRebanho(de, ate);
+  for (final a in Db.registros('animais')) {
+    if (_int(a['propriedade_id']) != Db.pid) continue;
+    final ent = entradaDoAnimal(a);
+    if (ent == null) {
+      b.semData++;
+      continue;
+    }
+    final saida = _saidaDoAnimal(a);
+    final saiu = a['status'] != 'Ativo';
+    // Saiu sem data de saída: não dá para pôr no tempo.
+    if (saiu && saida == null) {
+      b.semData++;
+      continue;
+    }
+    if (ent.compareTo(de) < 0 && (saida == null || saida.compareTo(de) >= 0)) {
+      b.linhas[faixaSidago(a, de)]!.inicial++;
+    }
+    if (ent.compareTo(de) >= 0 && ent.compareTo(ate) <= 0) {
+      final l = b.linhas[faixaSidago(a, ent)]!;
+      final comprado = a['entrada_id'] != null;
+      comprado ? l.compras++ : l.nascimentos++;
+    }
+    if (saida != null && saida.compareTo(de) >= 0 && saida.compareTo(ate) <= 0 && ent.compareTo(saida) <= 0) {
+      final l = b.linhas[faixaSidago(a, saida)]!;
+      final tipo = Db.registro('saidas', a['saida_id'])?['tipo'];
+      if (tipo == 'Venda') {
+        l.vendas++;
+      } else if (tipo == 'Morte') {
+        l.mortes++;
+      } else {
+        l.outras++;
+      }
+    }
+    if (ent.compareTo(ate) <= 0 && (saida == null || saida.compareTo(ate) > 0)) {
+      b.linhas[faixaSidago(a, ate)]!.finalCalc++;
+    }
+  }
+  return b;
+}
+
+/// Conferência: saldo do órgão de defesa digitado (null se não houver) e contagens dos piquetes.
+class Conferencia {
+  Conferencia(this.saldoOrgao, this.contadoPiquetes, this.esperadoPiquetes, this.piquetesContados);
+  final Map<String, int>? saldoOrgao;
+  final int contadoPiquetes, esperadoPiquetes, piquetesContados;
+}
+
+/// Última contagem de cada piquete nos últimos [dias] dias, comparada com o que o app espera.
+Conferencia conferenciaRebanho(String hoje, {int dias = 30}) {
+  final limite = DateTime.parse(hoje).subtract(Duration(days: dias));
+  final ultimas = <int?, Reg>{};
+  for (final c in Db.registros('contagens')) {
+    if (_int(c['propriedade_id']) != Db.pid || c['piquete_id'] == null) continue;
+    final d = DateTime.tryParse(_dia(c['data']));
+    if (d == null || d.isBefore(limite)) continue;
+    final atual = ultimas[_int(c['piquete_id'])];
+    if (atual == null || _dia(c['data']).compareTo(_dia(atual['data'])) > 0) ultimas[_int(c['piquete_id'])] = c;
+  }
+  var contado = 0, esperado = 0;
+  for (final c in ultimas.values) {
+    contado += _int(c['contado']) ?? 0;
+    esperado += _int(c['esperado']) ?? 0;
+  }
+  return Conferencia(saldoSidago(), contado, esperado, ultimas.length);
+}

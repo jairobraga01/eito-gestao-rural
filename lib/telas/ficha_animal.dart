@@ -3,6 +3,9 @@
 // Rebanho, Vendas e saídas).
 import 'package:flutter/material.dart';
 
+import '../dados/codigos_barras.dart';
+import '../dispositivos/barras_stub.dart' if (dart.library.js_interop) '../dispositivos/barras_web.dart';
+
 import '../dados/db.dart';
 import '../dados/indicadores.dart';
 import '../dispositivos/leitor_teclado.dart';
@@ -504,12 +507,75 @@ class _TelaItemSanidadeState extends State<_TelaItemSanidade> {
     );
   }
 
+  /// Lê o código de barras do frasco: produto conhecido entra direto; novo, a pessoa diz qual é.
+  Future<void> _lerCodigo() async {
+    final codigo = await lerCodigoBarras();
+    if (codigo == null || !mounted) return;
+    final p = produtoDoCodigo(codigo);
+    if (p != null) {
+      Navigator.pop(
+        context,
+        ItemSanidade(
+          tipo: txt(p['tipo']).isEmpty ? tipo : txt(p['tipo']),
+          produto: txt(p['produto']),
+          dose: nulo(dose.text) ?? (txt(p['dose']).isEmpty ? null : txt(p['dose'])),
+          carencia: lerNumero(carencia.text)?.round() ?? (p['carencia'] as num?)?.toInt(),
+          proxima: proxima,
+        ),
+      );
+      return;
+    }
+    final nome = TextEditingController();
+    var t = tipo;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => StatefulBuilder(
+        builder: (c, set) => AlertDialog(
+          title: const Text('Produto novo'),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text('Código $codigo. Diga qual é o produto; da próxima vez o app preenche sozinho.'),
+            gap,
+            escolha('Tipo', t, itensSanidade.keys.toList(), (v) => set(() => t = v ?? t)),
+            gap,
+            campoTexto(nome, 'Nome do produto', foco: true),
+            gap,
+            campoTexto(dose, 'Dose (ex.: 5 ml)'),
+            gap,
+            campoTexto(carencia, 'Carência', numero: true, sufixo: 'dias'),
+          ]),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('CANCELAR')),
+            FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('GUARDAR')),
+          ],
+        ),
+      ),
+    );
+    final produto = nome.text.trim();
+    nome.dispose();
+    if (ok != true || produto.isEmpty || !mounted) return;
+    await guardarCodigo(codigo, tipo: t, produto: produto, dose: nulo(dose.text), carencia: lerNumero(carencia.text)?.round());
+    if (!mounted) return;
+    Navigator.pop(
+      context,
+      ItemSanidade(tipo: t, produto: produto, dose: nulo(dose.text), carencia: lerNumero(carencia.text)?.round(), proxima: proxima),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final tipos = itensSanidade.keys.toList();
     return Scaffold(
       appBar: AppBar(title: const Text('Produto aplicado')),
       body: ListView(padding: const EdgeInsets.all(16), children: [
+        if (leitorBarrasDisponivel) ...[
+          FilledButton.icon(
+            style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(60), backgroundColor: Cores.azul),
+            onPressed: _lerCodigo,
+            icon: const Icon(Icons.qr_code_scanner, size: 28),
+            label: const Text('LER O CÓDIGO DE BARRAS DO FRASCO'),
+          ),
+          const SizedBox(height: 12),
+        ],
         Segmentos(
           opcoes: [for (final t in tipos) t.toUpperCase()],
           selecionado: tipos.indexOf(tipo),

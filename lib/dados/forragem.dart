@@ -6,6 +6,7 @@
 // Ajustes em config/forragem.
 import 'db.dart';
 import 'mapa.dart' show kgPorUa, lotacaoPiquetes, pesoPorCategoria;
+import 'volumoso.dart' show estoqueMsToneladas;
 
 int? _int(Object? v) => v is num ? v.toInt() : int.tryParse('${v ?? ''}');
 double? _num(Object? v) => v is num ? v.toDouble() : null;
@@ -47,6 +48,12 @@ class OrcamentoForrageiro {
   final List<String> piquetesSemCapacidade;
   final int mesesSeca;
   final double consumoPv;
+
+  /// Volumoso em estoque (toneladas de matéria seca), de Volumoso.
+  double msEstoque = 0;
+
+  /// O que falta comprar ou produzir depois de usar o estoque.
+  double get faltaMs => toneladasMsSeca - msEstoque > 0 ? toneladasMsSeca - msEstoque : 0;
 
   double get sobraAguas => capacidadeAguas - uaAtual;
   double get sobraSeca => capacidadeSeca - uaAtual;
@@ -93,7 +100,7 @@ OrcamentoForrageiro orcamentoForrageiro() {
     if (idsPiquete.contains(_int(a['piquete_id']))) continue;
     uaFora += (pesos[_int(a['id'])] ?? pesoPorCategoria[a['categoria']] ?? 350) / kgPorUa;
   }
-  return OrcamentoForrageiro(
+  final o = OrcamentoForrageiro(
     uaAtual: uaPiquetes + uaFora,
     areaComCapacidade: area,
     capacidadeAguas: cap,
@@ -103,4 +110,6 @@ OrcamentoForrageiro orcamentoForrageiro() {
     mesesSeca: aj.mesesSeca,
     consumoPv: aj.consumoPv,
   );
+  o.msEstoque = estoqueMsToneladas();
+  return o;
 }

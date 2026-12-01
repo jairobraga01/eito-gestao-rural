@@ -8,7 +8,10 @@ import '../dispositivos/arquivo_stub.dart' if (dart.library.js_interop) '../disp
 import '../dados/resumo_periodo.dart';
 import '../util/util.dart';
 import 'base.dart';
+import 'andrologico.dart';
 import 'assistente.dart';
+import 'balanco_rebanho.dart';
+import 'pastejo.dart';
 import 'dossie_credito.dart';
 import 'forragem.dart';
 import 'genetica.dart';
@@ -359,6 +362,27 @@ class _RelatoriosPageState extends State<RelatoriosPage> {
         subtitle: const Text('Vendas previstas, parcelas e custos dos próximos 6 meses'),
         trailing: const Icon(Icons.chevron_right),
         onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const FluxoCaixaPage())),
+      ),
+      ListTile(
+        leading: const Icon(Icons.balance),
+        title: const Text('Balanço do rebanho'),
+        subtitle: const Text('Início, nascimentos, compras, vendas, mortes e fim por faixa; confere com o órgão e as contagens'),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const BalancoRebanhoPage())),
+      ),
+      ListTile(
+        leading: const Icon(Icons.grid_on),
+        title: const Text('Mapa de pastejo'),
+        subtitle: const Text('Dias de ocupação de cada piquete mês a mês e para onde levar o gado'),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PastejoPage())),
+      ),
+      ListTile(
+        leading: const Icon(Icons.male),
+        title: const Text('Exame andrológico dos touros'),
+        subtitle: const Text('Touros aptos, validade do exame e fêmeas por touro na estação de monta'),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AndrologicoPage())),
       ),
       ListTile(
         leading: const Icon(Icons.flag_outlined),

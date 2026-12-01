@@ -31,11 +31,11 @@ const tabelasContador = {'contas', 'dividas', 'custos', 'contatos', 'cotacoes', 
 const tabelasPorPapel = <String, Set<String>>{
   'peao': {'animais', 'pesagens', 'sanidade', 'reproducoes', 'escores', 'ordenhas', 'pastagens', 'ocorrencias',
     'contagens', 'chuvas', 'insumos', 'estoque', 'semens', 'fotos', 'tarefas', 'config', 'protocolos', 'pesagens_avulsas',
-    'maquinas', 'manutencoes'},
+    'maquinas', 'manutencoes', 'volumosos'},
   'veterinario': {'animais', 'reproducoes', 'protocolos', 'estacoes', 'semens', 'sanidade', 'escores', 'pesagens',
-    'ocorrencias', 'fotos', 'tarefas', 'config', 'estoque', 'pastagens', 'pesagens_avulsas'},
+    'ocorrencias', 'fotos', 'tarefas', 'config', 'estoque', 'pastagens', 'pesagens_avulsas', 'exames_androl'},
   'zootecnista': {'pesagens', 'escores', 'insumos', 'precos_insumo', 'batidas', 'estoque', 'formulas', 'dietas',
-    'confinamentos', 'cocho', 'fotos', 'tarefas', 'config', 'pastagens', 'ocorrencias', 'animais', 'reproducoes', 'sanidade', 'custos', 'pesagens_avulsas'},
+    'confinamentos', 'cocho', 'fotos', 'tarefas', 'config', 'pastagens', 'ocorrencias', 'animais', 'reproducoes', 'sanidade', 'custos', 'pesagens_avulsas', 'volumosos'},
   'contador': tabelasContador,
 };
 
@@ -259,6 +259,7 @@ class Db {
     'manutencoes',
     'funcionarios',
     'pagamentos_func',
+    'volumosos',
     'animais',
     'reproducoes',
     'sanidade',
@@ -266,6 +267,7 @@ class Db {
     'escores',
     'ordenhas',
     'pesagens_avulsas',
+    'exames_androl',
     'config',
   ];
 
@@ -680,7 +682,7 @@ class Db {
         for (final r in _todos('reproducoes').where((x) => _int(x['cria_id']) == id)) {
           m.mesclar('reproducoes', r['id']!, {'cria_id': null});
         }
-        for (final tab in ['sanidade', 'pesagens', 'escores', 'ordenhas']) {
+        for (final tab in ['sanidade', 'pesagens', 'escores', 'ordenhas', 'exames_androl']) {
           for (final r in _todos(tab).where((x) => _int(x['animal_id']) == id)) {
             m.apagar(tab, r['id']!);
           }

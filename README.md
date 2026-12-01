@@ -29,6 +29,8 @@ Navegação pelo **menu lateral** (no computador ele fica sempre aberto), pela
 | **Piquetes** e **Pastagem** | Área, forrageira, capacidade, lotação, entrada e saída de animais, adubação, roçada, vedação, altura do capim. |
 | **Vendas e saídas** | Venda, morte, consumo, transferência, doação, com R$/cabeça e R$/kg. |
 | **Relatórios** | Rebanho por sexo, categoria e lote; prenhez; partos previstos; GMD; sanidade; saídas do ano. |
+| **Identificação (PNIB)** | Cronograma da Portaria SDA/MAPA nº 1.331/2025, plano de ação da fazenda, quem já é obrigado, número oficial 076 (com o chip antigo mantido), **Vincular no curral** em série e planilha com os dados obrigatórios. Avisa na venda e na fila do dia. |
+| **Fiscal e normas** | Agenda de prazos (IR, LCDPR, ITR, Funrural, brucelose, declaração do rebanho, Reforma Tributária, PNIB), Funrural 1,63%, limites do IBS/CBS e do LCDPR e o arquivo das normas em vigor com o link de cada uma (baixa em HTML). Lista em `lib/dados/fiscal.dart`. |
 | **Backup** | Copia e restaura tudo; também traz os dados do APK antigo do Eito Gestão. |
 
 ## Modo Curral (atalho)

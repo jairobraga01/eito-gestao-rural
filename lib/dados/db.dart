@@ -718,6 +718,13 @@ class Db {
       if (sisbov.isNotEmpty && '${a['sisbov'] ?? ''}'.trim() == sisbov) {
         throw RegistroDuplicado('Esse número oficial (SISBOV) já é do animal ${a['brinco']}.');
       }
+      // Número oficial (PNIB) é o mesmo código do chip: não pode ser o eletrônico de outro animal.
+      if (sisbov.isNotEmpty && '${a['rfid'] ?? ''}'.trim() == sisbov) {
+        throw RegistroDuplicado('Esse número oficial já é o brinco eletrônico do animal ${a['brinco']}.');
+      }
+      if (rfid.isNotEmpty && '${a['sisbov'] ?? ''}'.trim() == rfid) {
+        throw RegistroDuplicado('Esse brinco eletrônico já é o número oficial do animal ${a['brinco']}.');
+      }
     }
   }
 

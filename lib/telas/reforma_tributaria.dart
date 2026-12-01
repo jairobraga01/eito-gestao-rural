@@ -18,9 +18,10 @@ class ReformaTributariaPage extends StatelessWidget {
           final pct = p.percentualLimite;
           return ListView(padding: const EdgeInsets.all(16), children: [
             const Text(
-              'Com o IBS e a CBS, a nota fiscal vira o centro da conta. A partir de 2027, o produtor pessoa física com '
-              'faturamento acima de R\$ 3,6 milhões por ano precisa se inscrever no CNPJ; até esse valor pode escolher '
-              'entrar ou não no regime. E só o que é comprado com nota fiscal pode gerar crédito. Confira sempre com o seu contador.',
+              'Com o IBS e a CBS, a nota fiscal vira o centro da conta. A CBS começa em 01/01/2027. O produtor com '
+              'faturamento acima de R\$ 3,6 milhões por ano (valor corrigido pelo IPCA) é contribuinte; abaixo disso pode escolher '
+              'entrar ou não no regime. Quem fica fora está dispensado do CNPJ até 31/12/2028 (Ato Conjunto RFB/CGIBS nº 8/2026). '
+              'E só o que é comprado com nota fiscal pode gerar crédito. Confira sempre com o seu contador.',
               style: TextStyle(fontSize: 15, height: 1.35),
             ),
             const SizedBox(height: 16),

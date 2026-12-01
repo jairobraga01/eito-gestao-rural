@@ -73,7 +73,7 @@ const _assuntos = <_Assunto>[
     'Informe o produto, a data e, se tiver, a carência em dias.',
     'O animal em carência aparece com aviso e o Eito alerta se você for vender para abate antes do prazo.',
     'O calendário sanitário pronto lembra as vacinas na Fila do dia.',
-    'Em Sanidade obrigatória, controle brucelose, raiva e a declaração de rebanho do estado. Em Identificação (PNIB), veja quem falta identificar e o número oficial.',
+    'Em Sanidade obrigatória, controle brucelose, raiva e a declaração de rebanho do estado. Em Identificação (PNIB), siga o cronograma e o plano de ação, veja quem já é obrigado e use Vincular no curral para ligar o brinco homologado a cada animal. Em Fiscal e normas, acompanhe os prazos e as normas em vigor.',
   ]),
   (Icons.child_friendly_outlined, 'Nascimentos', 'Registrar a cria.', [
     'Menu › Entrada › Nascimentos › novo.',

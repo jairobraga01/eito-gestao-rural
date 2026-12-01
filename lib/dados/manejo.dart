@@ -2,6 +2,7 @@
 import 'andrologico.dart' show proximaEstacao, situacaoTouros;
 import 'db.dart';
 import 'sanidade_oficial.dart' show avisosSanidadeOficial;
+import 'pnib.dart' show avisosPnib;
 import 'mapa.dart' show rodizio, SituacaoPasto;
 import 'gestao.dart' show pendenciasCalendario;
 
@@ -160,6 +161,10 @@ List<ItemFila> filaDoDia(String hoje) {
   }
   // Sanidade obrigatória (brucelose, comprovação e declaração de rebanho).
   for (final (chave, titulo, detalhe, atrasado) in avisosSanidadeOficial(hoje)) {
+    itens.add(ItemFila(TipoFila.sanidade, chave, titulo, detalhe, atrasado: atrasado));
+  }
+  // PNIB: animais obrigados a ter número oficial e a chegada da etapa 3.
+  for (final (chave, titulo, detalhe, atrasado) in avisosPnib(hoje)) {
     itens.add(ItemFila(TipoFila.sanidade, chave, titulo, detalhe, atrasado: atrasado));
   }
   // Touros sem exame andrológico válido antes da estação de monta.

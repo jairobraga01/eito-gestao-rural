@@ -1,7 +1,7 @@
 // Painel da Reforma Tributária (IBS e CBS): o faturamento dos últimos 12
 // meses perto do limite de R$ 3,6 milhões (acima dele o produtor pessoa
-// física passa a ter de se inscrever no CNPJ e não pode ficar fora do
-// regime, a partir de 2027) e quanto das despesas tem nota fiscal — só o que
+// física é contribuinte do IBS/CBS a partir de 2027; abaixo dele pode ficar
+// fora, dispensado do CNPJ até 31/12/2028 — Ato Conjunto RFB/CGIBS nº 8/2026) e quanto das despesas tem nota fiscal — só o que
 // vem com nota pode gerar crédito. Não calcula o imposto: as alíquotas ainda
 // dependem de regulamentação.
 import 'db.dart';

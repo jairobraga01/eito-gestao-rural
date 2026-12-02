@@ -10,6 +10,7 @@ import os
 import re
 import sys
 import urllib.request
+from datetime import datetime, timedelta, timezone
 
 INDICE = 'https://www.noticiasagricolas.com.br/cotacoes/boi-gordo'
 PROJETO = 'caderneta-rebanho'
@@ -146,6 +147,11 @@ def main():
         linhas, data = da_b3()
     if not linhas:
         sys.exit('Não achei a cotação da B3 em nenhuma fonte; nada gravado.')
+    # Hora da leitura em Brasília: só a data parecia "hoje" mesmo quando os
+    # preços ainda eram do fechamento da véspera (antes de o pregão abrir).
+    agora = datetime.now(timezone(timedelta(hours=-3)))
+    if not data or data == agora.strftime('%d/%m/%Y'):
+        data = agora.strftime('%d/%m/%Y %H:%M')
     dados = {'linhas': linhas, 'atualizado': data, 'fonte': 'B3', 'origem': url}
     print(json.dumps(dados, ensure_ascii=False, indent=1))
     conta = os.environ.get('FIREBASE_SA', '').strip()

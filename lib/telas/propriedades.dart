@@ -113,8 +113,7 @@ class _PropriedadeFormPageState extends State<PropriedadeFormPage> {
           for (var a = atual + 1; a >= atual - 6; a--)
             SimpleDialogOption(
               onPressed: () => Navigator.pop(c, a),
-              child: Text(
-                  '$a${anexos[campo]?.any((d) => d.ano == a) == true ? '  (troca o que já está)' : ''}'),
+              child: Text('$a'),
             ),
         ],
       ),
@@ -144,7 +143,7 @@ class _PropriedadeFormPageState extends State<PropriedadeFormPage> {
   Future<void> _abrir(DocumentoFazenda d) async {
     setState(() => enviando = d.campo);
     try {
-      final f = await lerDocumento(p!['id'] as int, d.campo, d.ano);
+      final f = await lerDocumento(d.id);
       if (f == null || !mounted) return;
       if (!abrirArquivo(f.nome, f.bytes, f.tipo)) avisar(context, 'Não deu para abrir o arquivo neste aparelho.');
     } catch (_) {
@@ -159,7 +158,7 @@ class _PropriedadeFormPageState extends State<PropriedadeFormPage> {
     if (!ok || !mounted) return;
     setState(() => enviando = d.campo);
     try {
-      await apagarDocumento(p!['id'] as int, d.campo, d.ano);
+      await apagarDocumento(d.id);
       await _carregarAnexos();
     } catch (_) {
       if (mounted) avisar(context, 'Não deu para tirar. Confira a internet e tente de novo.');
@@ -217,7 +216,7 @@ class _PropriedadeFormPageState extends State<PropriedadeFormPage> {
                 TextButton.icon(
                   onPressed: () => _anexar(campo),
                   icon: const Icon(Icons.add, size: 18),
-                  label: Text(lista.isEmpty ? 'Anexar' : 'Anexar outro ano'),
+                  label: Text(lista.isEmpty ? 'Anexar' : 'Anexar mais'),
                 ),
             ],
           ),
@@ -331,30 +330,33 @@ class _PropriedadeFormPageState extends State<PropriedadeFormPage> {
           _area(app, 'Área de reserva / APP'),
           gap,
           _area(agricultura, 'Área de agricultura'),
-          _anexo('areas'),
           gap,
           escolha('UF *', uf, ufs, (v) => setState(() => uf = v)),
           const Secao('Documentos da fazenda'),
           if (p == null)
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
-              child: Text('Salve a propriedade para anexar os PDFs de cada documento, um por ano.',
+              child: Text('Salve a propriedade para anexar os PDFs de cada documento, por ano.',
                   style: TextStyle(color: Theme.of(context).hintColor, fontSize: 13)),
             ),
           campoTexto(car, 'CAR (Cadastro Ambiental Rural)'),
-          _anexo('car'),
           gap,
           campoTexto(matricula, 'Matrícula do imóvel (cartório / DCR)'),
-          _anexo('matricula'),
           gap,
           campoTexto(nirf, 'NIRF / CIB (Receita Federal / CAFIR)'),
-          _anexo('nirf'),
           gap,
           campoTexto(ccir, 'Número do CCIR (INCRA)'),
-          _anexo('ccir'),
           gap,
           campoTexto(incra, 'Código do imóvel no INCRA (SNCR)'),
           gap,
+          if (p != null) ...[
+            const Secao('Documentos anexados (por ano)'),
+            for (final c in camposDocumento.keys) ...[
+              Text(camposDocumento[c]!, style: Theme.of(context).textTheme.titleSmall),
+              _anexo(c),
+              const Divider(height: 16),
+            ],
+          ],
           campoTexto(ie, 'Inscrição estadual de produtor'),
           const SizedBox(height: 16),
           Text('Atividades *', style: Theme.of(context).textTheme.titleSmall),

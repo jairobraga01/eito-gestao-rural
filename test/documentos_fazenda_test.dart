@@ -11,20 +11,19 @@ void main() {
     await Db.iniciar('teste');
   });
 
-  test('um anexo por ano em cada campo, com histórico', () async {
+  test('vários anexos por ano em cada campo, com histórico', () async {
     final grande = Uint8List.fromList(List.generate(1500000, (i) => i % 251));
-    await guardarDocumento(1, 'car', 2025, nome: 'car25.pdf', tipo: '', bytes: grande);
+    final a = await guardarDocumento(1, 'car', 2025, nome: 'car25.pdf', tipo: '', bytes: grande);
     await guardarDocumento(1, 'car', 2026, nome: 'car26.pdf', tipo: '', bytes: Uint8List.fromList([9]));
+    await guardarDocumento(1, 'car', 2026, nome: 'recibo26.pdf', tipo: '', bytes: Uint8List.fromList([8]));
     await guardarDocumento(2, 'car', 2026, nome: 'outra.pdf', tipo: '', bytes: Uint8List.fromList([7]));
     final docs = await documentosDaPropriedade(1);
-    expect([for (final d in docs['car']!) d.ano], [2026, 2025]);
+    expect([for (final d in docs['car']!) d.nome], ['car26.pdf', 'recibo26.pdf', 'car25.pdf']);
     expect(docs['car']!.last.tipo, 'application/pdf');
-    expect((await lerDocumento(1, 'car', 2025))!.bytes, grande);
+    expect((await lerDocumento(a))!.bytes, grande);
 
-    // Trocar o de 2025 por um menor apaga os pedaços que sobram.
-    final pequeno = Uint8List.fromList([1, 2, 3]);
-    await guardarDocumento(1, 'car', 2025, nome: 'novo.pdf', tipo: 'application/pdf', bytes: pequeno);
-    expect((await lerDocumento(1, 'car', 2025))!.bytes, pequeno);
+    await apagarDocumento(a);
+    expect((await documentosDaPropriedade(1))['car']!.length, 2);
     final col = Db.banco.collection('usuarios').doc('teste').collection('documentos');
     expect((await col.get()).docs.length, 6);
 

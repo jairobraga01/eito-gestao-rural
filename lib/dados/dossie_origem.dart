@@ -101,6 +101,9 @@ th{background:#EEF1EA;font-size:10.5px;color:#5A675F}.n{text-align:right}.falta{
 <div><span>Produtor</span><b>${_esc(produtor)}</b>${cpf.isEmpty ? '' : ' · CPF ${_esc(cpf)}'}</div>
 <div><span>Imóvel</span><b>${_esc(p['nome'])}</b> ${_esc(p['uf'])}</div>
 <div><span>CAR</span><b>${_t(p['car']).isEmpty ? '<span class="falta">falta</span>' : _esc(p['car'])}</b></div>
+<div><span>Matrícula</span><b>${_t(p['matricula']).isEmpty ? '-' : _esc(p['matricula'])}</b></div>
+<div><span>NIRF / CIB</span><b>${_t(p['lcdpr_cod_itr']).isEmpty ? '-' : _esc(p['lcdpr_cod_itr'])}</b></div>
+<div><span>CCIR / Código INCRA</span><b>${_t(p['ccir']).isEmpty ? '-' : _esc(p['ccir'])} / ${_t(p['codigo_incra']).isEmpty ? '-' : _esc(p['codigo_incra'])}</b></div>
 <div><span>Área total</span><b>${areaPropriedade(p).toStringAsFixed(1).replaceAll('.', ',')} ha</b></div>
 <div><span>Coordenadas (centro aproximado)</span><b>${c == null ? '<span class="falta">sem contorno no mapa</span>' : '${c.$1.toStringAsFixed(5)}, ${c.$2.toStringAsFixed(5)}'}</b></div>
 </div>

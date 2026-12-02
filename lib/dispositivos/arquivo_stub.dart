@@ -1,8 +1,16 @@
+import 'dart:typed_data';
+
 /// Fora do navegador não há download de arquivo.
 bool baixarArquivo(String nome, String conteudo, {String tipo = 'text/plain'}) => false;
 
 /// Fora do navegador não há escolha de arquivo.
 Future<String?> escolherArquivoTexto({String aceitar = '.json'}) async => null;
+
+/// Fora do navegador não há escolha de arquivo.
+Future<({String nome, String tipo, Uint8List bytes})?> escolherArquivoBytes({String aceitar = '*/*'}) async => null;
+
+/// Fora do navegador não há como abrir o arquivo.
+bool abrirArquivo(String nome, Uint8List bytes, String tipo) => false;
 
 /// Fora do navegador não há impressão.
 bool imprimirHtml(String html) => false;

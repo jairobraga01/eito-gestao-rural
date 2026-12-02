@@ -97,7 +97,12 @@ String htmlDossieCredito(String hoje, {String finalidade = '', double? valorPedi
   final props = StringBuffer();
   for (final t in p.terra) {
     final pr = t.propriedade;
-    props.write('<tr><td>${_esc(pr['nome'])}</td><td>${_esc(pr['uf'])}</td>'
+    // Documentos que o banco pede para o crédito rural.
+    final docs = [
+      for (final (k, r) in [('car', 'CAR'), ('matricula', 'Matrícula'), ('lcdpr_cod_itr', 'CIB'), ('ccir', 'CCIR')])
+        if ('${pr[k] ?? ''}'.trim().isNotEmpty) '$r ${_esc(pr[k])}',
+    ].join(' · ');
+    props.write('<tr><td>${_esc(pr['nome'])}${docs.isEmpty ? '' : '<br><small>$docs</small>'}</td><td>${_esc(pr['uf'])}</td>'
         '<td class="n">${_num(t.area)} ha</td><td class="n">${_num(_n(pr['area_pastagem']))} ha</td>'
         '<td class="n">${t.precoHa == null ? '-' : _reais(t.precoHa!)}</td><td class="n">${_reais(t.valor)}</td></tr>');
   }

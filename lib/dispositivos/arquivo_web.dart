@@ -31,8 +31,49 @@ bool baixarArquivo(String nome, String conteudo, {String tipo = 'text/plain'}) {
 /// Abre a janela de escolher arquivo e devolve o texto dele (null se cancelar).
 /// Planilha do Excel (.xlsx) ou do LibreOffice (.ods) chega como CSV separado por ";".
 /// Lança [FormatException] (com a mensagem para a pessoa) se for .xls antigo.
-Future<String?> escolherArquivoTexto({String aceitar = '.json'}) {
-  final c = Completer<String?>();
+Future<String?> escolherArquivoTexto({String aceitar = '.json'}) => _escolher(aceitar, (_, __, bytes) {
+      final csv = planilhaParaCsv(bytes);
+      if (csv != null) return csv;
+      // CSV do Excel em português vem em Windows-1252: se não for UTF-8 válido, lê como latin1.
+      String t;
+      try {
+        t = const Utf8Decoder().convert(bytes);
+      } on FormatException {
+        t = latin1.decode(bytes);
+      }
+      if (t.startsWith('\uFEFF')) t = t.substring(1);
+      return t;
+    });
+
+/// Abre a janela de escolher arquivo e devolve nome, tipo e bytes (null se cancelar).
+Future<({String nome, String tipo, Uint8List bytes})?> escolherArquivoBytes({String aceitar = '*/*'}) =>
+    _escolher(aceitar, (nome, tipo, bytes) => (nome: nome, tipo: tipo, bytes: bytes));
+
+/// Abre um arquivo guardado (PDF, foto) numa aba nova; se o navegador barrar, baixa.
+bool abrirArquivo(String nome, Uint8List bytes, String tipo) {
+  try {
+    final opcoes = JSObject()..['type'] = tipo.toJS;
+    final blob = (globalContext['Blob'] as JSFunction).callAsConstructor<JSObject>([bytes.toJS].toJS, opcoes);
+    final url = globalContext['URL'] as JSObject;
+    final endereco = url.callMethod<JSString>('createObjectURL'.toJS, blob);
+    final doc = globalContext['document'] as JSObject;
+    final a = doc.callMethod<JSObject>('createElement'.toJS, 'a'.toJS);
+    a['href'] = endereco;
+    a['target'] = '_blank'.toJS;
+    a['rel'] = 'noopener'.toJS;
+    (doc['body'] as JSObject).callMethod<JSAny?>('appendChild'.toJS, a);
+    a.callMethod<JSAny?>('click'.toJS);
+    a.callMethod<JSAny?>('remove'.toJS);
+    // A aba nova ainda lê o endereço; libera depois.
+    Timer(const Duration(minutes: 2), () => url.callMethod<JSAny?>('revokeObjectURL'.toJS, endereco));
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+Future<T?> _escolher<T>(String aceitar, T? Function(String nome, String tipo, Uint8List bytes) converter) {
+  final c = Completer<T?>();
   try {
     final doc = globalContext['document'] as JSObject;
     final input = doc.callMethod<JSObject>('createElement'.toJS, 'input'.toJS);
@@ -48,7 +89,7 @@ Future<String?> escolherArquivoTexto({String aceitar = '.json'}) {
       try {
         input.callMethod<JSAny?>('remove'.toJS);
       } catch (_) {}
-    });
+    }).ignore();
     var lendo = false;
     Future<void> ler() async {
       if (lendo || c.isCompleted) return;
@@ -57,28 +98,18 @@ Future<String?> escolherArquivoTexto({String aceitar = '.json'}) {
         final f = files?.callMethod<JSObject?>('item'.toJS, 0.toJS);
         if (f == null) return;
         lendo = true;
-        // CSV do Excel em português vem em Windows-1252: se não for UTF-8 válido, lê como latin1.
         final buf = await f.callMethod<JSPromise<JSArrayBuffer>>('arrayBuffer'.toJS).toDart;
         final bytes = buf.toDart.asUint8List();
-        final String? csv;
+        final nome = (f['name'] as JSString?)?.toDart ?? 'arquivo';
+        final tipo = (f['type'] as JSString?)?.toDart ?? '';
+        final T? r;
         try {
-          csv = planilhaParaCsv(bytes);
+          r = converter(nome, tipo, bytes);
         } on FormatException catch (e) {
           if (!c.isCompleted) c.completeError(e);
           return;
         }
-        if (csv != null) {
-          if (!c.isCompleted) c.complete(csv);
-          return;
-        }
-        String t;
-        try {
-          t = const Utf8Decoder().convert(bytes);
-        } on FormatException {
-          t = latin1.decode(bytes);
-        }
-        if (t.startsWith('\uFEFF')) t = t.substring(1);
-        if (!c.isCompleted) c.complete(t);
+        if (!c.isCompleted) c.complete(r);
       } catch (_) {
         if (!c.isCompleted) c.complete(null);
       }

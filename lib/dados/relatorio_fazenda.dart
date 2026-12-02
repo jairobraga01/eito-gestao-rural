@@ -54,6 +54,8 @@ String htmlRelatorioFazenda({
     if ('${f['car'] ?? ''}'.isNotEmpty) 'CAR ${_esc(f['car'])}',
     if ('${f['matricula'] ?? ''}'.isNotEmpty) 'Matrícula ${_esc(f['matricula'])}',
     if ('${f['lcdpr_cod_itr'] ?? ''}'.isNotEmpty) 'NIRF/CIB ${_esc(f['lcdpr_cod_itr'])}',
+    if ('${f['ccir'] ?? ''}'.isNotEmpty) 'CCIR ${_esc(f['ccir'])}',
+    if ('${f['codigo_incra'] ?? ''}'.isNotEmpty) 'INCRA ${_esc(f['codigo_incra'])}',
     if ('${f['lcdpr_ie'] ?? ''}'.isNotEmpty) 'IE ${_esc(f['lcdpr_ie'])}',
   ].join(' · ');
   final areas = [

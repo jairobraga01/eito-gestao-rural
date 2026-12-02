@@ -33,24 +33,96 @@ class PropriedadesPage extends StatelessWidget {
             final area = [p['area_pastagem'], p['area_benfeitoria'], p['area_app'], p['area_agricultura']]
                 .whereType<num>()
                 .fold<num>(0, (a, b) => a + b);
-            return ListTile(
-              leading: Icon(Icons.home_work_outlined,
-                  color: atual ? Theme.of(context).colorScheme.primary : null),
-              title: Text(txt(p['nome']).toUpperCase()),
-              subtitle: Text([
-                '${p['qtd']} animal(is)',
-                if (area > 0) '${num1(area)} ha',
-                if (txt(p['uf']).isNotEmpty) txt(p['uf']),
-                if (txt(p['atividades']).isNotEmpty) txt(p['atividades']),
-              ].join(' · ')),
-              trailing: atual
-                  ? const Chip(label: Text('Atual'))
-                  : TextButton(
-                      onPressed: () => Db.selecionarPropriedade(p['id'] as int),
-                      child: const Text('Usar'),
+            final dados = [
+              if (area > 0) ('Área total', '${num1(area)} ha'),
+              if (p['area_pastagem'] is num) ('Pastagem', '${num1(p['area_pastagem'] as num)} ha'),
+              if (txt(p['car']).isNotEmpty) ('CAR', txt(p['car'])),
+              if (txt(p['matricula']).isNotEmpty) ('Matrícula', txt(p['matricula'])),
+              if (txt(p['lcdpr_cod_itr']).isNotEmpty) ('NIRF / CIB', txt(p['lcdpr_cod_itr'])),
+              if (txt(p['ccir']).isNotEmpty) ('CCIR', txt(p['ccir'])),
+              if (txt(p['codigo_incra']).isNotEmpty) ('Código INCRA', txt(p['codigo_incra'])),
+              if (txt(p['lcdpr_ie']).isNotEmpty) ('Inscrição estadual', txt(p['lcdpr_ie'])),
+            ];
+            final cor = Theme.of(context).colorScheme.primary;
+            void editar() => Navigator.push(
+                context, MaterialPageRoute(builder: (_) => PropriedadeFormPage(propriedade: p)));
+            return InkWell(
+              onTap: editar,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2, right: 14),
+                      child: Icon(Icons.home_work_outlined, color: atual ? cor : null),
                     ),
-              onTap: () => Navigator.push(
-                  context, MaterialPageRoute(builder: (_) => PropriedadeFormPage(propriedade: p))),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(txt(p['nome']).toUpperCase(), style: Theme.of(context).textTheme.titleMedium),
+                          const SizedBox(height: 2),
+                          Text(
+                            [
+                              '${p['qtd']} animal(is)',
+                              if (txt(p['uf']).isNotEmpty) txt(p['uf']),
+                              if (txt(p['atividades']).isNotEmpty) txt(p['atividades']),
+                            ].join(' · '),
+                            style: TextStyle(color: Theme.of(context).hintColor),
+                          ),
+                          if (dados.isNotEmpty) ...[
+                            const SizedBox(height: 8),
+                            Wrap(
+                              spacing: 20,
+                              runSpacing: 6,
+                              children: [
+                                for (final (rotulo, valor) in dados)
+                                  Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(rotulo,
+                                          style: TextStyle(fontSize: 11, color: Theme.of(context).hintColor)),
+                                      SelectableText(valor,
+                                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
+                                    ],
+                                  ),
+                              ],
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        if (atual)
+                          const Chip(label: Text('Atual'))
+                        else
+                          TextButton(
+                            onPressed: () => Db.selecionarPropriedade(p['id'] as int),
+                            child: const Text('Usar'),
+                          ),
+                        const SizedBox(height: 6),
+                        OutlinedButton.icon(
+                          onPressed: editar,
+                          icon: const Icon(Icons.edit_outlined, size: 18),
+                          label: const Text('Editar dados'),
+                        ),
+                        const SizedBox(height: 6),
+                        TextButton.icon(
+                          onPressed: () => Navigator.push(context,
+                              MaterialPageRoute(builder: (_) => DocumentosFazendaPage(propriedade: p))),
+                          icon: const Icon(Icons.folder_copy_outlined, size: 18),
+                          label: const Text('Documentos'),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
             );
           },
         ),
@@ -85,145 +157,6 @@ class _PropriedadeFormPageState extends State<PropriedadeFormPage> {
   late final ie = TextEditingController(text: txt(p?['lcdpr_ie']));
   late String? uf = p?['uf'] as String?;
   late final atividades = txt(p?['atividades']).split(', ').where((x) => x.isNotEmpty).toSet();
-  Map<String, List<DocumentoFazenda>> anexos = {};
-  String? enviando;
-
-  @override
-  void initState() {
-    super.initState();
-    _carregarAnexos();
-  }
-
-  Future<void> _carregarAnexos() async {
-    final id = p?['id'] as int?;
-    if (id == null) return;
-    try {
-      final r = await documentosDaPropriedade(id);
-      if (mounted) setState(() => anexos = r);
-    } catch (_) {}
-  }
-
-  Future<int?> _perguntarAno(String campo) async {
-    final atual = DateTime.now().year;
-    return showDialog<int>(
-      context: context,
-      builder: (c) => SimpleDialog(
-        title: Text('${camposDocumento[campo]}: de que ano?'),
-        children: [
-          for (var a = atual + 1; a >= atual - 6; a--)
-            SimpleDialogOption(
-              onPressed: () => Navigator.pop(c, a),
-              child: Text('$a'),
-            ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _anexar(String campo) async {
-    final id = p!['id'] as int;
-    final ano = await _perguntarAno(campo);
-    if (ano == null || !mounted) return;
-    final f = await escolherArquivoBytes(aceitar: '.pdf,image/*');
-    if (f == null || !mounted) return;
-    setState(() => enviando = campo);
-    try {
-      await guardarDocumento(id, campo, ano, nome: f.nome, tipo: f.tipo, bytes: f.bytes);
-      await _carregarAnexos();
-      if (mounted) avisar(context, '${camposDocumento[campo]} $ano anexado.');
-    } on FormatException catch (e) {
-      if (mounted) avisar(context, e.message);
-    } catch (_) {
-      if (mounted) avisar(context, 'Não deu para anexar. Confira a internet e tente de novo.');
-    } finally {
-      if (mounted) setState(() => enviando = null);
-    }
-  }
-
-  Future<void> _abrir(DocumentoFazenda d) async {
-    setState(() => enviando = d.campo);
-    try {
-      final f = await lerDocumento(d.id);
-      if (f == null || !mounted) return;
-      if (!abrirArquivo(f.nome, f.bytes, f.tipo)) avisar(context, 'Não deu para abrir o arquivo neste aparelho.');
-    } catch (_) {
-      if (mounted) avisar(context, 'Não deu para abrir. Confira a internet e tente de novo.');
-    } finally {
-      if (mounted) setState(() => enviando = null);
-    }
-  }
-
-  Future<void> _tirar(DocumentoFazenda d) async {
-    final ok = await confirmar(context, 'Tirar o anexo de ${d.ano}?', 'O arquivo "${d.nome}" sai do cadastro.', ok: 'Tirar');
-    if (!ok || !mounted) return;
-    setState(() => enviando = d.campo);
-    try {
-      await apagarDocumento(d.id);
-      await _carregarAnexos();
-    } catch (_) {
-      if (mounted) avisar(context, 'Não deu para tirar. Confira a internet e tente de novo.');
-    } finally {
-      if (mounted) setState(() => enviando = null);
-    }
-  }
-
-  /// Anexos do campo por ano (mais novo em cima) e o botão de anexar.
-  Widget _anexo(String campo) {
-    if (p == null) return const SizedBox.shrink();
-    final lista = anexos[campo] ?? const <DocumentoFazenda>[];
-    final ocupado = enviando == campo;
-    final cor = Theme.of(context).colorScheme.primary;
-    final dica = Theme.of(context).hintColor;
-    return Padding(
-      padding: const EdgeInsets.only(top: 4),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          for (final d in lista)
-            Row(
-              children: [
-                Icon(Icons.picture_as_pdf_outlined, size: 18, color: cor),
-                const SizedBox(width: 6),
-                Text('${d.ano}  ', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-                Expanded(
-                  child: InkWell(
-                    onTap: ocupado ? null : () => _abrir(d),
-                    child: Text(d.nome,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 13, color: cor, decoration: TextDecoration.underline)),
-                  ),
-                ),
-                IconButton(
-                    tooltip: 'Tirar anexo de ${d.ano}',
-                    icon: const Icon(Icons.close, size: 18),
-                    onPressed: ocupado ? null : () => _tirar(d)),
-              ],
-            ),
-          Row(
-            children: [
-              if (lista.isEmpty) ...[
-                Icon(Icons.attach_file, size: 18, color: dica),
-                const SizedBox(width: 6),
-                Expanded(child: Text('Sem documento anexado', style: TextStyle(color: dica, fontSize: 13))),
-              ] else
-                const Spacer(),
-              if (ocupado)
-                const Padding(
-                    padding: EdgeInsets.all(8),
-                    child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)))
-              else
-                TextButton.icon(
-                  onPressed: () => _anexar(campo),
-                  icon: const Icon(Icons.add, size: 18),
-                  label: Text(lista.isEmpty ? 'Anexar' : 'Anexar mais'),
-                ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
 
   static String _n(Object? v) => v is num ? num1(v) : '';
 
@@ -332,13 +265,7 @@ class _PropriedadeFormPageState extends State<PropriedadeFormPage> {
           _area(agricultura, 'Área de agricultura'),
           gap,
           escolha('UF *', uf, ufs, (v) => setState(() => uf = v)),
-          const Secao('Documentos da fazenda'),
-          if (p == null)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Text('Salve a propriedade para anexar os PDFs de cada documento, por ano.',
-                  style: TextStyle(color: Theme.of(context).hintColor, fontSize: 13)),
-            ),
+          const Secao('Dados legais do imóvel'),
           campoTexto(car, 'CAR (Cadastro Ambiental Rural)'),
           gap,
           campoTexto(matricula, 'Matrícula do imóvel (cartório / DCR)'),
@@ -349,14 +276,6 @@ class _PropriedadeFormPageState extends State<PropriedadeFormPage> {
           gap,
           campoTexto(incra, 'Código do imóvel no INCRA (SNCR)'),
           gap,
-          if (p != null) ...[
-            const Secao('Documentos anexados (por ano)'),
-            for (final c in camposDocumento.keys) ...[
-              Text(camposDocumento[c]!, style: Theme.of(context).textTheme.titleSmall),
-              _anexo(c),
-              const Divider(height: 16),
-            ],
-          ],
           campoTexto(ie, 'Inscrição estadual de produtor'),
           const SizedBox(height: 16),
           Text('Atividades *', style: Theme.of(context).textTheme.titleSmall),
@@ -375,8 +294,231 @@ class _PropriedadeFormPageState extends State<PropriedadeFormPage> {
           ),
           const SizedBox(height: 16),
           campoTexto(obs, 'Anotações', linhas: 3),
+          const Secao('Documentos da fazenda'),
+          if (p == null)
+            Text('Salve a propriedade para anexar ADA, CAR, CCIR, ITR e os demais documentos.',
+                style: TextStyle(color: Theme.of(context).hintColor, fontSize: 13))
+          else
+            Card(
+              child: ListTile(
+                leading: Icon(Icons.folder_copy_outlined, color: Theme.of(context).colorScheme.primary),
+                title: const Text('Documentos anexados'),
+                subtitle: const Text('ADA, CAR, CCIR, ITR, CAFIR, CNIR, DCR, certidão, MAPA e SEMAD-SISBI, por ano'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.push(
+                    context, MaterialPageRoute(builder: (_) => DocumentosFazendaPage(propriedade: p!))),
+              ),
+            ),
         ],
       ),
+    );
+  }
+}
+
+/// Documentos da fazenda anexados por ano (um ano pode ter vários arquivos).
+class DocumentosFazendaPage extends StatefulWidget {
+  const DocumentosFazendaPage({super.key, required this.propriedade});
+  final Reg propriedade;
+
+  @override
+  State<DocumentosFazendaPage> createState() => _DocumentosFazendaPageState();
+}
+
+class _DocumentosFazendaPageState extends State<DocumentosFazendaPage> {
+  Map<String, List<DocumentoFazenda>> anexos = {};
+  String? enviando;
+  bool carregando = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _carregarAnexos();
+  }
+
+  Future<void> _carregarAnexos() async {
+    final id = widget.propriedade['id'] as int;
+    try {
+      final r = await documentosDaPropriedade(id);
+      if (mounted) setState(() => anexos = r);
+    } catch (_) {
+      if (mounted) avisar(context, 'Não deu para carregar os documentos. Confira a internet.');
+    } finally {
+      if (mounted) setState(() => carregando = false);
+    }
+  }
+
+  Future<int?> _perguntarAno(String campo) async {
+    final atual = DateTime.now().year;
+    return showDialog<int>(
+      context: context,
+      builder: (c) => SimpleDialog(
+        title: Text('${camposDocumento[campo]}: de que ano?'),
+        children: [
+          for (var a = atual + 1; a >= atual - 6; a--)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(c, a),
+              child: Text('$a'),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _anexar(String campo) async {
+    final id = widget.propriedade['id'] as int;
+    final ano = await _perguntarAno(campo);
+    if (ano == null || !mounted) return;
+    final f = await escolherArquivoBytes(aceitar: '.pdf,image/*');
+    if (f == null || !mounted) return;
+    setState(() => enviando = campo);
+    try {
+      await guardarDocumento(id, campo, ano, nome: f.nome, tipo: f.tipo, bytes: f.bytes);
+      await _carregarAnexos();
+      if (mounted) avisar(context, '${camposDocumento[campo]} $ano anexado.');
+    } on FormatException catch (e) {
+      if (mounted) avisar(context, e.message);
+    } catch (_) {
+      if (mounted) avisar(context, 'Não deu para anexar. Confira a internet e tente de novo.');
+    } finally {
+      if (mounted) setState(() => enviando = null);
+    }
+  }
+
+  Future<void> _abrir(DocumentoFazenda d) async {
+    setState(() => enviando = d.campo);
+    try {
+      final f = await lerDocumento(d.id);
+      if (f == null || !mounted) return;
+      if (!abrirArquivo(f.nome, f.bytes, f.tipo)) avisar(context, 'Não deu para abrir o arquivo neste aparelho.');
+    } catch (_) {
+      if (mounted) avisar(context, 'Não deu para abrir. Confira a internet e tente de novo.');
+    } finally {
+      if (mounted) setState(() => enviando = null);
+    }
+  }
+
+  Future<void> _tirar(DocumentoFazenda d) async {
+    final ok = await confirmar(context, 'Tirar o anexo de ${d.ano}?', 'O arquivo "${d.nome}" sai do cadastro.', ok: 'Tirar');
+    if (!ok || !mounted) return;
+    setState(() => enviando = d.campo);
+    try {
+      await apagarDocumento(d.id);
+      await _carregarAnexos();
+    } catch (_) {
+      if (mounted) avisar(context, 'Não deu para tirar. Confira a internet e tente de novo.');
+    } finally {
+      if (mounted) setState(() => enviando = null);
+    }
+  }
+
+  /// Anexos do campo por ano (mais novo em cima) e o botão de anexar.
+  Widget _anexo(String campo) {
+    final lista = anexos[campo] ?? const <DocumentoFazenda>[];
+    final ocupado = enviando == campo;
+    final cor = Theme.of(context).colorScheme.primary;
+    final dica = Theme.of(context).hintColor;
+    return Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final d in lista)
+            Row(
+              children: [
+                Icon(Icons.picture_as_pdf_outlined, size: 18, color: cor),
+                const SizedBox(width: 6),
+                Text('${d.ano}  ', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                Expanded(
+                  child: InkWell(
+                    onTap: ocupado ? null : () => _abrir(d),
+                    child: Text(d.nome,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 13, color: cor, decoration: TextDecoration.underline)),
+                  ),
+                ),
+                IconButton(
+                    tooltip: 'Tirar anexo de ${d.ano}',
+                    icon: const Icon(Icons.close, size: 18),
+                    onPressed: ocupado ? null : () => _tirar(d)),
+              ],
+            ),
+          Row(
+            children: [
+              if (lista.isEmpty) ...[
+                Icon(Icons.attach_file, size: 18, color: dica),
+                const SizedBox(width: 6),
+                Expanded(child: Text('Sem documento anexado', style: TextStyle(color: dica, fontSize: 13))),
+              ] else
+                const Spacer(),
+              if (ocupado)
+                const Padding(
+                    padding: EdgeInsets.all(8),
+                    child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)))
+              else
+                TextButton.icon(
+                  onPressed: () => _anexar(campo),
+                  icon: const Icon(Icons.add, size: 18),
+                  label: Text(lista.isEmpty ? 'Anexar' : 'Anexar mais'),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final total = anexos.values.fold<int>(0, (a, l) => a + l.length);
+    return Scaffold(
+      appBar: AppBar(title: const Text('DOCUMENTOS DA FAZENDA')),
+      body: carregando
+          ? const Center(child: CircularProgressIndicator())
+          : ListView(
+              padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+                  child: Text(
+                      '${txt(widget.propriedade['nome']).toUpperCase()} · $total arquivo(s). '
+                      'Toque no nome para abrir. Cada documento aceita vários arquivos por ano.',
+                      style: TextStyle(color: Theme.of(context).hintColor, fontSize: 13)),
+                ),
+                for (final c in camposDocumento.keys)
+                  Card(
+                    margin: const EdgeInsets.only(bottom: 10),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 10, 6, 4),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Icon(
+                                  (anexos[c] ?? const []).isEmpty
+                                      ? Icons.description_outlined
+                                      : Icons.check_circle,
+                                  size: 20,
+                                  color: (anexos[c] ?? const []).isEmpty
+                                      ? Theme.of(context).hintColor
+                                      : Theme.of(context).colorScheme.primary),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                  child: Text(camposDocumento[c]!,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleSmall
+                                          ?.copyWith(fontWeight: FontWeight.w600))),
+                            ],
+                          ),
+                          _anexo(c),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
     );
   }
 }

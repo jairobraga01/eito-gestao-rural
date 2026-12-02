@@ -621,17 +621,27 @@ class _HistoricoPageState extends State<HistoricoPage> {
 }
 
 
-/// Versão simples: o cartão do plano sozinho (lá não há equipe).
-class MeuPlanoPage extends StatelessWidget {
+/// Cartão do plano (com a contagem da equipe, igual à tela Equipe) e a troca de plano.
+class MeuPlanoPage extends StatefulWidget {
   const MeuPlanoPage({super.key});
+
+  @override
+  State<MeuPlanoPage> createState() => _MeuPlanoPageState();
+}
+
+class _MeuPlanoPageState extends State<MeuPlanoPage> {
+  late final Future<List<Membro>> _lista = Equipe.membros(_uidAtual()).catchError((_) => <Membro>[]);
 
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('Meu plano')),
-        body: ListView(padding: const EdgeInsets.only(top: 12), children: const [
-          _CartaoPlano([], comTabela: false),
-          _MudarPlano(),
-        ]),
+        body: FutureBuilder<List<Membro>>(
+          future: _lista,
+          builder: (context, s) => ListView(padding: const EdgeInsets.only(top: 12), children: [
+            _CartaoPlano(s.data ?? const [], comTabela: false),
+            const _MudarPlano(),
+          ]),
+        ),
       );
 }
 

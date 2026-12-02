@@ -10,7 +10,7 @@ typedef _Assunto = (IconData, String, String, List<String>);
 const _assuntos = <_Assunto>[
   (Icons.rocket_launch_outlined, 'Primeiros passos', 'Deixe a fazenda pronta para lançar.', [
     'Crie a conta com e-mail e senha, escolha a versão simples ou completa e confirme o e-mail que chega na caixa de entrada.',
-    'Em Propriedades, confira o nome da fazenda e preencha CAR, matrícula, NIRF/CIB, CCIR e inscrição estadual e anexe o PDF de cada documento (um por ano). Esses dados saem no relatório da fazenda, nos dossiês e no LCDPR/IR.',
+    'Em Propriedades, confira o nome da fazenda e preencha CAR, matrícula, NIRF/CIB, CCIR e inscrição estadual e anexe, por ano (pode ter mais de um arquivo no mesmo ano), ADA, CAR, CCIR, ITR, CAFIR, CNIR, DCR, Certidão Negativa de Débitos do imóvel rural, Cadastro MAPA e SEMAD-SISBI. Esses dados saem no relatório da fazenda, nos dossiês e no LCDPR/IR.',
     'Cadastre os piquetes/pastos em Piquete/Pasto e os lotes em Lotes.',
     'Coloque os animais: um a um em Animais, ou de uma vez pelo ícone de planilha (Excel, Calc ou CSV).',
     'Chame a equipe em Equipe e permissões, no menu.',

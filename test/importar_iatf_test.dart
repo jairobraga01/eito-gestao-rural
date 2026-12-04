@@ -64,6 +64,8 @@ void main() {
     expect(prenhe['diagnostico'], 'Prenhe');
     expect(prenhe['data'], '2026-05-19'); // 198 dias (6,5 meses) antes do D0
     expect(prenhe['parto_previsto'], Db.partoPrevisto('2026-05-19'));
+    // Brinco de um dígito novo entra com o zero ("1" vira "01").
+    expect(conferirIatf('RG;DATA D0\n5;03/12/2026\n').boas.single.novoAnimal!['brinco'], '05');
     final novilha = Db.registros('animais').firstWhere((a) => a['brinco'] == '12');
     expect(novilha['categoria'], 'Novilha');
     expect(servicos(novilha['id'] as int).single['parto_previsto'], isNull);
@@ -127,5 +129,37 @@ void main() {
     await gravarIatf(c3);
     expect(servicos(v).single['diagnostico'], 'Prenhe');
     expect((Db.registros('protocolos').single['femeas'] as List), [v]);
+  });
+
+  test('brinco 1 na planilha acha o 01 do Eito e junta duplicadas antigas', () async {
+    final v01 = await vaca('01');
+    expect(codigoBrinco(' 007 '), '7');
+    expect(codigoBrinco('0'), '0');
+    expect(codigoBrinco('A01'), 'a01');
+    final c = conferirIatf('RG;DATA D0;SERVIÇO D0\n1;03/12/2026;IMPLANTADA\n');
+    expect(c.novos, 0);
+    expect(c.boas.single.animalId, v01);
+
+    // Cópia feita pela versão antiga: "2" cadastrada de novo ao lado da "02".
+    final v02 = await vaca('02');
+    await Db.inserir('reproducoes', {'femea_id': v02, 'data': '2026-05-01', 'diagnostico': 'Prenhe', 'tipo': 'IA'});
+    final dup = await Db.inserir('animais', {
+      'propriedade_id': pid, 'brinco': '2', 'sexo': 'F', 'status': 'Ativo', 'origem': origemImportacaoIatf, 'descarte': true,
+    });
+    final dup3 = await Db.inserir('animais', {
+      'propriedade_id': pid, 'brinco': '1', 'sexo': 'F', 'status': 'Ativo', 'origem': origemImportacaoIatf,
+    });
+    await Db.inserir('reproducoes', {'femea_id': dup, 'data': '2026-06-01', 'data_estimada': true, 'diagnostico': 'Prenhe'});
+    await Db.inserir('reproducoes', {'femea_id': dup3, 'data': '2026-12-13', 'diagnostico': 'Pendente', 'tipo': 'IATF'});
+    await Db.salvarProtocolo(nome: 'D0-D8-D10', inicio: '2026-12-03', etapas: const [], femeas: [dup3, dup]);
+    expect(duplicadasDaImportacao(), {dup: v02, dup3: v01});
+    expect(await juntarDuplicadas(), 2);
+    expect(Db.registro('animais', dup), isNull);
+    expect(Db.registro('animais', dup3), isNull);
+    expect(Db.registros('protocolos').single['femeas'], [v01, v02]);
+    expect(servicos(v02), hasLength(1)); // a prenhez estimada da cópia não repete
+    expect(servicos(v01).single['data'], '2026-12-13');
+    expect(Db.registro('animais', v02)!['descarte'], true);
+    expect(duplicadasDaImportacao(), isEmpty);
   });
 }

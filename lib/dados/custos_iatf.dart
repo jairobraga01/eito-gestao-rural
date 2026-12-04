@@ -1,0 +1,259 @@
+// Orçamento e despesas do protocolo de IATF: materiais, hormônios, sêmen,
+// serviço do veterinário por fase e deslocamento. Ficam no próprio protocolo
+// (campos 'orcamento' e 'despesas') e entram nos custos do relatório.
+import 'db.dart';
+import 'iatf.dart';
+
+int? _int(Object? v) => v is num ? v.toInt() : int.tryParse('${v ?? ''}');
+double _d(Object? v) => v is num ? v.toDouble() : double.tryParse('${v ?? ''}'.replaceAll(',', '.')) ?? 0;
+String _t(Object? v) => v == null ? '' : '$v';
+
+const tiposDespesaIatf = ['Hormônios', 'Materiais', 'Sêmen', 'Serviço veterinário', 'Deslocamento', 'Outros'];
+
+/// Fases para separar os custos: as etapas do protocolo, o DG e "Geral".
+List<String> fasesIatf(Reg p) => [
+      for (final e in etapasDe(p)) 'D${e['dia']}',
+      'DG',
+      'Geral',
+    ];
+
+/// Item do orçamento ou despesa: {fase, tipo, descricao, qtd, valor, por_animal}.
+/// [porAnimal]: o valor é por vaca inseminada (a quantidade é o nº de vacas).
+class ItemCustoIatf {
+  ItemCustoIatf({this.fase = 'Geral', this.tipo = 'Materiais', this.descricao = '', this.qtd = 1, this.valor = 0,
+      this.porAnimal = false, this.data});
+  String fase, tipo, descricao;
+  double qtd, valor;
+  bool porAnimal;
+  String? data;
+
+  factory ItemCustoIatf.de(Map m) => ItemCustoIatf(
+        fase: _t(m['fase']).isEmpty ? 'Geral' : _t(m['fase']),
+        tipo: _t(m['tipo']).isEmpty ? 'Outros' : _t(m['tipo']),
+        descricao: _t(m['descricao']),
+        qtd: _d(m['qtd']),
+        valor: _d(m['valor']),
+        porAnimal: m['por_animal'] == true,
+        data: m['data'] as String?,
+      );
+
+  Map<String, Object?> get mapa => {
+        'fase': fase,
+        'tipo': tipo,
+        'descricao': descricao,
+        'qtd': qtd,
+        'valor': valor,
+        if (porAnimal) 'por_animal': true,
+        if (data != null) 'data': data,
+      };
+
+  /// Total do item; [animais] vale para os itens por animal.
+  double total(int animais) => (porAnimal ? animais : qtd) * valor;
+}
+
+/// Orçamento modelo para [animais] vacas, com base no pedido de um
+/// veterinário para 50 cabeças (quantidades proporcionais, arredondadas para cima).
+List<ItemCustoIatf> orcamentoModelo(int animais) {
+  int q(num base) => (base * animais / 50).ceil().clamp(1, 1 << 30);
+  return [
+    ItemCustoIatf(fase: 'D0', tipo: 'Serviço veterinário', descricao: 'Avaliação de todos os animais (ultrassom e palpação) e implante', valor: 700),
+    ItemCustoIatf(fase: 'D0', tipo: 'Deslocamento', descricao: 'Deslocamento do veterinário', valor: 250),
+    ItemCustoIatf(fase: 'D8', tipo: 'Serviço veterinário', descricao: 'Retirada do implante e aplicação de hormônios', valor: 300),
+    ItemCustoIatf(fase: 'D8', tipo: 'Deslocamento', descricao: 'Deslocamento do veterinário', valor: 250),
+    ItemCustoIatf(fase: 'D10', tipo: 'Serviço veterinário', descricao: 'Inseminação (por animal inseminado)', valor: 40, porAnimal: true),
+    ItemCustoIatf(fase: 'D10', tipo: 'Deslocamento', descricao: 'Deslocamento do veterinário', valor: 250),
+    ItemCustoIatf(fase: 'D0', tipo: 'Hormônios', descricao: 'Pacote de implante Prime monodose', qtd: q(5).toDouble()),
+    ItemCustoIatf(fase: 'D0', tipo: 'Hormônios', descricao: 'RIC BE (benzoato de estradiol)', qtd: q(2).toDouble()),
+    ItemCustoIatf(fase: 'D8', tipo: 'Hormônios', descricao: 'Estron (PGF)', qtd: q(2).toDouble()),
+    ItemCustoIatf(fase: 'D8', tipo: 'Hormônios', descricao: 'Cipiotec (cipionato de estradiol)', qtd: q(1).toDouble()),
+    ItemCustoIatf(fase: 'D8', tipo: 'Hormônios', descricao: 'Novormon 100 ml (eCG)', qtd: q(1).toDouble()),
+    ItemCustoIatf(fase: 'D10', tipo: 'Materiais', descricao: 'Pacote de bainha Intragen', qtd: q(1).toDouble(), valor: 44),
+    ItemCustoIatf(fase: 'Geral', tipo: 'Materiais', descricao: 'Bastão detector de cio vermelho', qtd: q(1).toDouble(), valor: 17),
+    ItemCustoIatf(fase: 'Geral', tipo: 'Materiais', descricao: 'Seringa de 3 ml', qtd: q(20).toDouble(), valor: 0.45),
+    ItemCustoIatf(fase: 'Geral', tipo: 'Materiais', descricao: 'Seringa de 10 ml', qtd: q(5).toDouble(), valor: 0.55),
+    ItemCustoIatf(fase: 'Geral', tipo: 'Materiais', descricao: 'Caixa de agulha 40x12 (ponta rosa)', qtd: q(1).toDouble(), valor: 23),
+  ];
+}
+
+/// Orçamento salvo no protocolo: (nº de animais, itens).
+(int, List<ItemCustoIatf>) orcamentoDo(Reg p) {
+  final o = p['orcamento'];
+  if (o is! Map) return (0, const []);
+  return (
+    _int(o['animais']) ?? 0,
+    [for (final i in (o['itens'] as List?) ?? const []) ItemCustoIatf.de(i as Map)],
+  );
+}
+
+Future<void> salvarOrcamento(int protocoloId, int animais, List<ItemCustoIatf> itens) =>
+    Db.atualizar('protocolos', protocoloId, {
+      'orcamento': {'animais': animais, 'itens': [for (final i in itens) i.mapa]},
+    });
+
+/// Despesas lançadas no protocolo (a mais recente primeiro).
+List<ItemCustoIatf> despesasDo(Reg p) =>
+    [for (final i in (p['despesas'] as List?) ?? const []) ItemCustoIatf.de(i as Map)];
+
+Future<void> salvarDespesas(int protocoloId, List<ItemCustoIatf> despesas) =>
+    Db.atualizar('protocolos', protocoloId, {'despesas': [for (final d in despesas) d.mapa]});
+
+/// Passa o orçamento para as despesas, com as vacas realmente inseminadas nos itens por animal.
+Future<int> lancarOrcamento(Reg p, {required String data}) async {
+  final (_, itens) = orcamentoDo(p);
+  final inseminadas = resultadoProtocolo(p).inseminadas;
+  final novas = [
+    for (final i in itens)
+      if (i.valor > 0)
+        ItemCustoIatf(
+          fase: i.fase,
+          tipo: i.tipo,
+          descricao: i.descricao,
+          qtd: i.porAnimal ? inseminadas.toDouble() : i.qtd,
+          valor: i.valor,
+          data: data,
+        ),
+  ];
+  await salvarDespesas(_int(p['id'])!, [...despesasDo(p), ...novas]);
+  return novas.length;
+}
+
+/// Custos do protocolo para o relatório: despesas lançadas por tipo e por
+/// fase, mais o sêmen das doses e os hormônios do estoque quando não há despesa
+/// lançada desses tipos (para não contar duas vezes).
+class CustosIatf {
+  CustosIatf(this.porTipo, this.porFase, this.orcado, this.animaisOrcamento);
+  final Map<String, double> porTipo;
+  final Map<String, double> porFase;
+  final double orcado;
+  final int animaisOrcamento;
+  double get total => porTipo.values.fold(0, (a, b) => a + b);
+}
+
+CustosIatf custosDoProtocolo(Reg p) {
+  final r = resultadoProtocolo(p);
+  final porTipo = <String, double>{};
+  final porFase = <String, double>{};
+  final desp = despesasDo(p);
+  for (final d in desp) {
+    final v = d.total(0);
+    porTipo[d.tipo] = (porTipo[d.tipo] ?? 0) + v;
+    porFase[d.fase] = (porFase[d.fase] ?? 0) + v;
+  }
+  if (!desp.any((d) => d.tipo == 'Sêmen')) {
+    final semen = r.vacas.fold<double>(0, (s, v) => s + _d(v.servico?['custo_dose']));
+    if (semen > 0) {
+      porTipo['Sêmen'] = (porTipo['Sêmen'] ?? 0) + semen;
+      final f = 'D${etapasDe(p).isEmpty ? '' : etapasDe(p).last['dia']}';
+      porFase[f] = (porFase[f] ?? 0) + semen;
+    }
+  }
+  if (!desp.any((d) => d.tipo == 'Hormônios')) {
+    final (_, horm) = custoHormonal(p);
+    if (horm > 0) {
+      porTipo['Hormônios'] = (porTipo['Hormônios'] ?? 0) + horm;
+      porFase['Geral'] = (porFase['Geral'] ?? 0) + horm;
+    }
+  }
+  final (animais, itens) = orcamentoDo(p);
+  final orcado = itens.fold<double>(0, (s, i) => s + i.total(animais));
+  return CustosIatf(porTipo, porFase, orcado, animais);
+}
+
+String _reais(double v) {
+  final partes = v.abs().toStringAsFixed(2).split('.');
+  final inteiro = partes[0].replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => '.');
+  return '${v < 0 ? '−' : ''}R\$ $inteiro,${partes[1]}';
+}
+
+String _q(double v) => v % 1 == 0 ? '${v.toInt()}' : v.toStringAsFixed(2).replaceAll('.', ',');
+
+/// Texto do orçamento para mandar pelo WhatsApp.
+String textoOrcamento(Reg p) {
+  final (animais, itens) = orcamentoDo(p);
+  final f = Db.registro('propriedades', Db.pid);
+  final b = StringBuffer()
+    ..writeln('*Orçamento da IATF · ${p['nome']}*')
+    ..writeln('Fazenda: ${_t(f?['nome'])} · $animais animais');
+  for (final fase in fasesIatf(p)) {
+    final doFase = itens.where((i) => i.fase == fase).toList();
+    if (doFase.isEmpty) continue;
+    final dia = fase.startsWith('D') && fase != 'DG' ? int.tryParse(fase.substring(1)) : null;
+    b
+      ..writeln()
+      ..writeln('*$fase*${dia == null || p['inicio'] == null ? '' : ' · ${_br(Db.dataEtapa(p['inicio'], dia))}'}');
+    for (final i in doFase) {
+      final qtd = i.porAnimal ? '$animais animais' : _q(i.qtd);
+      b.writeln('• $qtd × ${i.descricao}${i.valor > 0 ? ' · ${_reais(i.valor)} = ${_reais(i.total(animais))}' : ' · (sem preço)'}');
+    }
+  }
+  final total = itens.fold<double>(0, (s, i) => s + i.total(animais));
+  b
+    ..writeln()
+    ..writeln('*Total: ${_reais(total)}*${animais > 0 ? ' · ${_reais(total / animais)} por animal' : ''}');
+  final semPreco = itens.where((i) => i.valor <= 0).length;
+  if (semPreco > 0) b.writeln('($semPreco item(ns) ainda sem preço)');
+  return b.toString().trimRight();
+}
+
+String _br(Object? iso) {
+  final d = _t(iso);
+  return d.length < 10 ? '-' : '${d.substring(8, 10)}/${d.substring(5, 7)}/${d.substring(0, 4)}';
+}
+
+String _esc(Object? v) =>
+    _t(v).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+
+/// Orçamento em página para imprimir ou salvar em PDF.
+String htmlOrcamento(Reg p, {required String hoje}) {
+  final (animais, itens) = orcamentoDo(p);
+  final f = Db.registro('propriedades', Db.pid) ?? {};
+  final total = itens.fold<double>(0, (s, i) => s + i.total(animais));
+  final linhas = StringBuffer();
+  for (final fase in fasesIatf(p)) {
+    final doFase = itens.where((i) => i.fase == fase).toList();
+    if (doFase.isEmpty) continue;
+    final dia = fase.startsWith('D') && fase != 'DG' ? int.tryParse(fase.substring(1)) : null;
+    final sub = doFase.fold<double>(0, (s, i) => s + i.total(animais));
+    linhas.write('<tr class="fase"><td colspan="4">${_esc(fase)}'
+        '${dia == null || p['inicio'] == null ? '' : ' · ${_br(Db.dataEtapa(p['inicio'], dia))}'}</td>'
+        '<td class="n">${_reais(sub)}</td></tr>');
+    for (final i in doFase) {
+      linhas.write('<tr><td>${_esc(i.descricao)}</td><td>${_esc(i.tipo)}</td>'
+          '<td class="n">${i.porAnimal ? '$animais animais' : _q(i.qtd)}</td>'
+          '<td class="n">${i.valor > 0 ? _reais(i.valor) : 'a cotar'}</td>'
+          '<td class="n">${i.valor > 0 ? _reais(i.total(animais)) : '-'}</td></tr>');
+    }
+  }
+  final porTipo = <String, double>{};
+  for (final i in itens) {
+    porTipo[i.tipo] = (porTipo[i.tipo] ?? 0) + i.total(animais);
+  }
+  final resumo = porTipo.entries
+      .where((e) => e.value > 0)
+      .map((e) => '<div class="kpi"><span>${_esc(e.key)}</span><b>${_reais(e.value)}</b></div>')
+      .join();
+  final semPreco = itens.where((i) => i.valor <= 0).length;
+  return '''<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
+<title>Orçamento da IATF · ${_esc(p['nome'])}</title>
+<style>
+@page{size:A4;margin:16mm}
+body{font-family:-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#18201B;font-size:12px;margin:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+h1{font-size:20px;margin:0 0 2px;color:#00602A}.sub{color:#5A675F;margin-bottom:4px}
+.kpis{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}.kpi{flex:1 1 110px;border:1px solid #CDD5C8;border-radius:6px;padding:6px 8px}
+.kpi b{display:block;font-size:15px;margin-top:2px}.kpi span{color:#5A675F;font-size:10px}.kpi.dest{background:#E8F3EA;border-color:#2E7D32}
+table{width:100%;border-collapse:collapse;margin-top:6px}td,th{padding:4px 6px;border-bottom:1px solid #E3E8DE;text-align:left}
+th{background:#EEF1EA;font-size:10px;color:#5A675F}.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+tr.fase td{background:#F5F8F3;font-weight:700;color:#2F6A40;padding-top:8px}
+.total td{font-size:14px;font-weight:700;border-top:2px solid #2F6A40}.rod{margin-top:18px;color:#5A675F;font-size:10px}
+</style></head><body>
+<h1>Orçamento da IATF</h1>
+<div class="sub"><b>${_esc(f['nome'])}</b>${_t(f['uf']).isEmpty ? '' : ' · ${_esc(f['uf'])}'} · protocolo ${_esc(p['nome'])}${_t(p['veterinario']).isEmpty ? '' : ' · veterinário ${_esc(p['veterinario'])}'}</div>
+<div class="sub">D0 ${_br(p['inicio'])} · $animais animais · emitido em ${_br(hoje)} pelo Eito</div>
+<div class="kpis"><div class="kpi dest"><span>Total</span><b>${_reais(total)}</b></div>
+<div class="kpi dest"><span>Por animal</span><b>${animais > 0 ? _reais(total / animais) : '-'}</b></div>$resumo</div>
+<table><tr><th>Item</th><th>Tipo</th><th class="n">Qtd.</th><th class="n">Valor unit.</th><th class="n">Total</th></tr>$linhas
+<tr class="total"><td colspan="4">Total do orçamento</td><td class="n">${_reais(total)}</td></tr></table>
+${semPreco > 0 ? '<div class="sub" style="margin-top:8px">$semPreco item(ns) a cotar: o total não inclui esses itens.</div>' : ''}
+<div class="rod">Orçamento gerado pelo Eito. Itens "por animal" usam o número de animais do orçamento; no lançamento das despesas, vale o número de vacas inseminadas.</div>
+</body></html>''';
+}

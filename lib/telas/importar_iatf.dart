@@ -62,6 +62,20 @@ class _ImportarIatfPageState extends State<ImportarIatfPage> {
     avisar(context, '$n animal(is) lançado(s). Veja o lote em Protocolos de IATF.');
   }
 
+  Future<void> _juntar() async {
+    final n = duplicadasDaImportacao().length;
+    if (!await confirmar(context, 'Juntar $n vaca(s) duplicada(s)?',
+        'Os serviços, o lote de IATF e o descarte passam para a vaca original. A cópia é apagada.', ok: 'Juntar')) {
+      return;
+    }
+    setState(() => gravando = true);
+    final feitas = await juntarDuplicadas();
+    if (!mounted) return;
+    setState(() => gravando = false);
+    avisar(context, '$feitas vaca(s) juntada(s).');
+    _conferir();
+  }
+
   Widget _linha(String rotulo, int n, IconData icone, [Color? cor]) => n == 0
       ? const SizedBox.shrink()
       : ListTile(dense: true, leading: Icon(icone, color: cor ?? Cores.oliva), title: Text('$n $rotulo'));
@@ -78,6 +92,19 @@ class _ImportarIatfPageState extends State<ImportarIatfPage> {
         const Text('Traga a planilha do manejo da estação de monta. Cada linha é uma vaca, com as fases: '
             'D0 (implante), retirada, IATF, 1º e 2º diagnóstico e descarte. Pode importar a mesma planilha '
             'de novo depois de cada manejo: o que já está no Eito não se repete.'),
+        if (duplicadasDaImportacao() case final dup when dup.isNotEmpty) ...[
+          gap,
+          Card(
+            color: const Color(0xFFFFF4E5),
+            child: ListTile(
+              leading: const Icon(Icons.merge_type, color: Cores.alerta),
+              title: Text('${dup.length} vaca(s) cadastrada(s) em dobro'),
+              subtitle: const Text('Uma importação anterior não reconheceu o brinco sem o zero (1 × 01). '
+                  'Juntar passa os lançamentos para a vaca original e apaga a cópia.'),
+              trailing: FilledButton(onPressed: gravando ? null : _juntar, child: const Text('Juntar')),
+            ),
+          ),
+        ],
         gap,
         DropdownButtonFormField<String>(
           initialValue: protocolo,

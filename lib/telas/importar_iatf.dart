@@ -1,0 +1,152 @@
+import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../dados/importar_iatf.dart';
+import '../dados/manejo.dart' show protocolosIatf;
+import '../dispositivos/arquivo_stub.dart' if (dart.library.js_interop) '../dispositivos/arquivo_web.dart';
+import '../tema.dart';
+import '../util/planilha.dart';
+import '../util/util.dart';
+
+/// Planilha modelo, servida junto com o app (web/modelos).
+const modeloIatfUrl = 'modelos/modelo-inseminacao-eito.xlsx';
+
+/// Importa a planilha da estação de monta: D0, retirada, IATF, DG1, DG2 e descarte.
+class ImportarIatfPage extends StatefulWidget {
+  const ImportarIatfPage({super.key});
+
+  @override
+  State<ImportarIatfPage> createState() => _ImportarIatfPageState();
+}
+
+class _ImportarIatfPageState extends State<ImportarIatfPage> {
+  String protocolo = protocolosIatf.keys.first;
+  int dgDias = 30;
+  String? texto;
+  ConferenciaIatf? c;
+  bool gravando = false;
+
+  void _conferir() {
+    final t = texto;
+    if (t != null) setState(() => c = conferirIatf(t, protocolo: protocolo, dgDias: dgDias));
+  }
+
+  Future<void> _escolher() async {
+    final String? t;
+    try {
+      t = await escolherArquivoTexto(aceitar: aceitarPlanilha);
+    } on FormatException catch (e) {
+      if (mounted) avisar(context, e.message);
+      return;
+    }
+    if (t == null || !mounted) return;
+    texto = t;
+    _conferir();
+  }
+
+  Future<void> _gravar() async {
+    final x = c;
+    if (x == null || x.boas.isEmpty) return;
+    if (!await confirmar(context, 'Lançar ${x.boas.length} animal(is)?',
+        'As linhas com erro, sem número ou que já estão no Eito ficam de fora.', ok: 'Lançar')) {
+      return;
+    }
+    setState(() => gravando = true);
+    final n = await gravarIatf(x);
+    if (!mounted) return;
+    setState(() {
+      gravando = false;
+      c = null;
+      texto = null;
+    });
+    avisar(context, '$n animal(is) lançado(s). Veja o lote em Protocolos de IATF.');
+  }
+
+  Widget _linha(String rotulo, int n, IconData icone, [Color? cor]) => n == 0
+      ? const SizedBox.shrink()
+      : ListTile(dense: true, leading: Icon(icone, color: cor ?? Cores.oliva), title: Text('$n $rotulo'));
+
+  @override
+  Widget build(BuildContext context) {
+    final x = c;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Importar planilha da IATF')),
+      bottomNavigationBar: x != null && x.boas.isNotEmpty
+          ? BotaoSalvar(texto: gravando ? 'Lançando…' : 'Lançar ${x.boas.length}', onPressed: gravando ? null : _gravar)
+          : null,
+      body: ListView(padding: const EdgeInsets.all(16), children: [
+        const Text('Traga a planilha do manejo da estação de monta. Cada linha é uma vaca, com as fases: '
+            'D0 (implante), retirada, IATF, 1º e 2º diagnóstico e descarte. Pode importar a mesma planilha '
+            'de novo depois de cada manejo: o que já está no Eito não se repete.'),
+        gap,
+        DropdownButtonFormField<String>(
+          initialValue: protocolo,
+          decoration: const InputDecoration(labelText: 'Protocolo (quando a planilha não disser)'),
+          items: [for (final k in protocolosIatf.keys) DropdownMenuItem(value: k, child: Text(k))],
+          onChanged: (v) {
+            protocolo = v ?? protocolo;
+            _conferir();
+          },
+        ),
+        gap,
+        DropdownButtonFormField<int>(
+          initialValue: dgDias,
+          decoration: const InputDecoration(labelText: 'Diagnóstico após a IA'),
+          items: const [
+            DropdownMenuItem(value: 30, child: Text('30 dias (ultrassom)')),
+            DropdownMenuItem(value: 50, child: Text('50 dias (palpação)')),
+          ],
+          onChanged: (v) {
+            dgDias = v ?? dgDias;
+            _conferir();
+          },
+        ),
+        gap,
+        Wrap(spacing: 12, runSpacing: 8, children: [
+          FilledButton.icon(
+              onPressed: gravando ? null : _escolher, icon: const Icon(Icons.upload_file), label: const Text('Escolher planilha')),
+          OutlinedButton.icon(
+            onPressed: () => launchUrl(Uri.base.resolve(modeloIatfUrl), mode: LaunchMode.externalApplication),
+            icon: const Icon(Icons.download),
+            label: const Text('Baixar modelo (Excel)'),
+          ),
+        ]),
+        if (x != null) ...[
+          gap,
+          if (x.erroGeral != null)
+            Text(x.erroGeral!, style: const TextStyle(color: Cores.alerta, fontSize: 16))
+          else ...[
+            Text('${x.boas.length} prontas · ${x.jaNoEito.length} já no Eito · '
+                '${x.linhas.where((l) => l.erros.isNotEmpty).length} com erro · ${x.semNumero.length} sem número',
+                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+            _linha('fêmea(s) nova(s) para cadastrar', x.novos, Icons.add_circle_outline),
+            _linha('no lote de IATF', x.noProtocolo, Icons.event_note),
+            _linha('já prenhe(s) no D0', x.prenhesAntes, Icons.pregnant_woman),
+            _linha('inseminação(ões)', x.inseminacoes, Icons.science_outlined),
+            _linha('diagnóstico(s)', x.diagnosticos, Icons.fact_check_outlined),
+            _linha('para descarte', x.descartes, Icons.block, Cores.alerta),
+            if (x.ignoradas.isNotEmpty)
+              Text('Colunas ignoradas: ${x.ignoradas.join(', ')}', style: const TextStyle(color: Colors.black54)),
+            for (final l in x.linhas)
+              ListTile(
+                dense: true,
+                leading: Icon(
+                    l.erros.isNotEmpty ? Icons.error_outline : (l.ok ? Icons.check_circle_outline : Icons.copy),
+                    color: l.erros.isNotEmpty ? Cores.alerta : (l.ok ? Cores.oliva : Colors.grey)),
+                title: Text('Brinco ${l.brinco} · linha ${l.numero}'),
+                subtitle: Text([
+                  if (l.erros.isNotEmpty) l.erros.join('; ') else if (l.acoes.isEmpty) 'Já está no Eito' else l.acoes.join(' · '),
+                  ...l.avisos,
+                ].join('\n')),
+              ),
+            if (x.semNumero.isNotEmpty) ...[
+              gap,
+              const Text('Sem número (lance à mão quando tiver o brinco):', style: TextStyle(fontWeight: FontWeight.w700)),
+              for (final s in x.semNumero) Text('• $s'),
+            ],
+          ],
+        ],
+      ]),
+    );
+  }
+}

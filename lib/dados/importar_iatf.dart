@@ -1,0 +1,494 @@
+// Importação da planilha da estação de monta (IATF), com todas as fases:
+// D0 (implante), retirada, inseminação, 1º e 2º diagnóstico e descarte.
+// A mesma planilha pode ser importada de novo ao longo da estação: o que já
+// está no Eito não se repete, e o que foi preenchido depois (IA, DG) entra.
+import '../util/formato.dart';
+import 'db.dart';
+import 'iatf.dart' show descartarDoProtocolo;
+import 'importar_animais.dart' show lerCsv;
+import 'importar_historico.dart' show dataHistorico;
+import 'manejo.dart' show protocolosIatf;
+
+int? _int(Object? v) => v is num ? v.toInt() : int.tryParse('${v ?? ''}');
+String _t(Object? v) => v == null ? '' : '$v';
+String _dia(Object? v) => _t(v).length >= 10 ? _t(v).substring(0, 10) : _t(v);
+
+String _chave(String s) {
+  const de = 'áàâãäéèêëíìîïóòôõöúùûüç';
+  const para = 'aaaaaeeeeiiiiooooouuuuc';
+  final b = StringBuffer();
+  for (final ch in s.trim().toLowerCase().split('')) {
+    final i = de.indexOf(ch);
+    b.write(i < 0 ? ch : para[i]);
+  }
+  return b.toString().replaceAll(RegExp(r'\s+'), ' ');
+}
+
+/// Colunas aceitas (nomes sem acento e em minúsculas).
+const colunasIatf = <String, List<String>>{
+  'brinco': ['rg', 'brinco', 'animal', 'numero', 'vaca', 'femea', 'matriz', 'identificacao', 'rfid', 'sisbov'],
+  'categoria': ['categoria', 'cat'],
+  'raca': ['raca', 'grupo genetico'],
+  'pasto': ['lote', 'pasto', 'piquete', 'lote/pasto', 'retiro'],
+  'ecc': ['ecc', 'escore', 'escore corporal', 'escore de condicao corporal'],
+  'protocolo': ['protocolo', 'protocolo iatf'],
+  'data_d0': ['data d0', 'd0', 'data dg+d0', 'data do d0', 'data implante', 'data do implante', 'data'],
+  'servico_d0': ['servico d0', 'servico', 'implante d0', 'implantada', 'situacao d0'],
+  'dg_d0': ['dg no d0', 'dg', 'dg d0', 'dg anterior', 'situacao', 'prenhez'],
+  'implante': ['implante', 'retirada', 'implante na retirada', 'retirada do implante'],
+  'data_ia': ['data iatf', 'data ia', 'data da ia', 'data inseminacao', 'data da inseminacao', 'data servico'],
+  'tipo': ['tipo', 'tipo de servico', 'metodo'],
+  'touro': ['touro', 'semen', 'touro/semen', 'reprodutor'],
+  'partida': ['partida', 'lote do semen', 'partida do semen'],
+  'inseminador': ['inseminador', 'tecnico'],
+  'cio': ['escore de cio', 'cio', 'manifestacao de cio'],
+  'data_dg1': ['data dg1', 'data 1o dg', 'data do dg1', 'data dg 1', 'data diagnostico', 'data do dg'],
+  'dg1': ['dg1', '1o dg', 'dg 1', 'diagnostico', 'resultado'],
+  'sexo_feto': ['sexo feto', 'sexo do feto', 'sexagem'],
+  'data_dg2': ['data dg2', 'data 2o dg', 'data do dg2', 'data dg 2', 'data confirmacao'],
+  'dg2': ['dg2', '2o dg', 'dg 2', 'confirmacao'],
+  'descarte': ['descarte', 'refugo'],
+  'obs': ['obs', 'observacao', 'observacoes'],
+};
+
+/// Resultado de diagnóstico: 'Prenhe', 'Vazia' ou null (em branco/ilegível).
+String? diagnosticoIatf(String s) {
+  final k = _chave(s);
+  if (k.isEmpty) return null;
+  if (RegExp(r'^(p\+|p\b|prenh|positiv|pos\b|\+|gestante|cheia|sim)').hasMatch(k)) return 'Prenhe';
+  if (RegExp(r'^(v-|v\b|vazi|negativ|neg\b|-|nao|falhad)').hasMatch(k)) return 'Vazia';
+  return null;
+}
+
+/// Meses de gestação anotados no DG ("prenha 6/7" = 6,5; "prenha 4" = 4).
+double? mesesGestacao(String s) {
+  final m = RegExp(r'(\d+(?:[.,]\d+)?)\s*(?:[/a-]\s*(\d+(?:[.,]\d+)?))?').firstMatch(_chave(s));
+  if (m == null) return null;
+  final a = double.parse(m[1]!.replaceAll(',', '.'));
+  final b = m[2] == null ? null : double.parse(m[2]!.replaceAll(',', '.'));
+  final meses = b == null ? a : (a + b) / 2;
+  return meses > 0 && meses <= 10 ? meses : null;
+}
+
+bool _implantada(String s) {
+  final k = _chave(s);
+  if (k.isEmpty) return false;
+  return !RegExp(r'^(nao|n\b|sem|-)').hasMatch(k);
+}
+
+String _tipoServico(String s) {
+  final k = _chave(s);
+  if (k.isEmpty || k.contains('iatf')) return 'IATF';
+  if (k.contains('monta') || k.contains('touro') || k == 'mn') return 'Monta natural';
+  if (k == 'te' || k.contains('embri')) return 'TE';
+  return 'IA';
+}
+
+String? _implante(String s) {
+  final k = _chave(s);
+  if (k.isEmpty) return null;
+  if (k.contains('perd') || k.contains('caiu')) return 'Perda antecipada';
+  if (k.contains('nao')) return 'Não retirado';
+  if (k.contains('desc')) return 'Desconhecido';
+  return 'Retirado normal';
+}
+
+String? _cio(String s) {
+  final n = int.tryParse(_chave(s).split(RegExp(r'[^0-9]')).first);
+  if (n == null || n < 1 || n > 3) return null;
+  return const ['1 · Sem manifestação', '2 · Pouca manifestação', '3 · Boa manifestação'][n - 1];
+}
+
+String? _sexoFeto(String s) {
+  final k = _chave(s);
+  if (k.startsWith('f')) return 'Fêmea';
+  if (k.startsWith('m')) return 'Macho';
+  return null;
+}
+
+String? _categoria(String s) {
+  final k = _chave(s);
+  if (k.isEmpty) return null;
+  if (k.startsWith('novilh')) return 'Novilha';
+  if (k.startsWith('bezerr')) return 'Bezerra';
+  return 'Vaca'; // vaca, primípara, multípara
+}
+
+String _somaDias(String iso, int dias) {
+  final d = DateTime.parse(iso);
+  final e = DateTime(d.year, d.month, d.day + dias);
+  return '${e.year.toString().padLeft(4, '0')}-${e.month.toString().padLeft(2, '0')}-${e.day.toString().padLeft(2, '0')}';
+}
+
+/// Uma linha da planilha já conferida.
+class LinhaIatf {
+  LinhaIatf(this.numero, this.brinco);
+  final int numero;
+  final String brinco;
+  final erros = <String>[];
+  final avisos = <String>[];
+
+  /// O que esta linha vai lançar (para a tela de conferência).
+  final acoes = <String>[];
+  int? animalId;
+
+  /// Animal novo a cadastrar (brinco não encontrado).
+  Reg? novoAnimal;
+  String? d0;
+
+  /// Modelo de protocolo escrito na planilha (se for um dos conhecidos).
+  String? protocolo;
+  bool entraNoProtocolo = false;
+
+  /// Prenhe já no D0 (serviço anterior): {data, parto_previsto, obs}.
+  Reg? prenheAntes;
+  bool descarte = false;
+  String? motivoDescarte;
+
+  /// Inseminação nova ou atualização do diagnóstico de uma que já existe.
+  Reg? inseminacao;
+  int? inseminacaoExistente;
+  Reg? diagnostico;
+  bool get ok => erros.isEmpty && acoes.isNotEmpty;
+}
+
+class ConferenciaIatf {
+  ConferenciaIatf(this.linhas, this.ignoradas, this.semNumero, this.erroGeral, {this.protocolo = '', this.dgDias = 30});
+  final List<LinhaIatf> linhas;
+  final List<String> ignoradas;
+
+  /// Linhas sem número ("sn"), que ficam de fora.
+  final List<String> semNumero;
+  final String? erroGeral;
+  final String protocolo;
+  final int dgDias;
+  Iterable<LinhaIatf> get boas => linhas.where((l) => l.ok);
+  Iterable<LinhaIatf> get jaNoEito => linhas.where((l) => l.erros.isEmpty && l.acoes.isEmpty);
+  int get novos => boas.where((l) => l.novoAnimal != null).length;
+  int get noProtocolo => boas.where((l) => l.entraNoProtocolo).length;
+  int get prenhesAntes => boas.where((l) => l.prenheAntes != null).length;
+  int get inseminacoes => boas.where((l) => l.inseminacao != null).length;
+  int get diagnosticos => boas.where((l) => l.diagnostico != null).length;
+  int get descartes => boas.where((l) => l.descarte).length;
+}
+
+/// Acha a linha do cabeçalho (até a 30ª) pela coluna do brinco/RG.
+int _linhaCabecalho(List<List<String>> tab) {
+  final nomes = colunasIatf['brinco']!;
+  for (var i = 0; i < tab.length && i < 30; i++) {
+    if (tab[i].any((c) => nomes.contains(_chave(c)))) return i;
+  }
+  return 0;
+}
+
+/// Confere a planilha. [protocolo]: modelo usado quando a planilha não diz
+/// (chave de [protocolosIatf]). [dgDias]: dias da IA ao 1º diagnóstico.
+ConferenciaIatf conferirIatf(String texto, {String protocolo = 'D0-D8-D10', int dgDias = 30}) {
+  final todas = lerCsv(texto);
+  if (todas.isEmpty) return ConferenciaIatf([], [], [], 'A planilha está vazia.');
+  final h = _linhaCabecalho(todas);
+  final tab = todas.sublist(h);
+  final mapa = <int, String>{};
+  final ignoradas = <String>[];
+  for (var i = 0; i < tab.first.length; i++) {
+    final k = _chave(tab.first[i]);
+    String? achou;
+    // Nome exato primeiro; "data" sozinho só vira D0 se não houver "data d0".
+    for (final e in colunasIatf.entries) {
+      if (e.value.contains(k) && !mapa.containsValue(e.key)) {
+        achou = e.key;
+        break;
+      }
+    }
+    if (achou != null) {
+      mapa[i] = achou;
+    } else if (k.isNotEmpty) {
+      ignoradas.add(tab.first[i].trim());
+    }
+  }
+  if (!mapa.containsValue('brinco')) {
+    return ConferenciaIatf([], ignoradas, [], 'Não achei a coluna do brinco (RG ou BRINCO) no cabeçalho.');
+  }
+  if (!mapa.containsValue('data_d0') && !mapa.containsValue('data_ia')) {
+    return ConferenciaIatf([], ignoradas, [], 'Falta a coluna DATA D0 ou DATA IATF.');
+  }
+  final etapasModelo = protocolosIatf[protocolo] ?? protocolosIatf.values.first;
+  final diaIa = etapasModelo.last.$1;
+
+  final porCodigo = <String, Reg>{};
+  for (final a in Db.registros('animais')) {
+    if (_int(a['propriedade_id']) != Db.pid) continue;
+    for (final c in [a['sisbov'], a['rfid'], a['brinco']]) {
+      final k = _t(c).trim().toLowerCase();
+      if (k.isEmpty) continue;
+      final atual = porCodigo[k];
+      if (atual == null || (atual['status'] != 'Ativo' && a['status'] == 'Ativo')) porCodigo[k] = a;
+    }
+  }
+  final protocolos = [for (final p in Db.registros('protocolos')) if (_int(p['propriedade_id']) == Db.pid) p];
+  bool jaNoProtocolo(int animal, String d0) => protocolos.any((p) =>
+      _dia(p['inicio']) == d0 && ((p['femeas'] as List?) ?? const []).map(_int).contains(animal));
+
+  final lotes = <String, int>{
+    for (final x in Db.registros('lotes'))
+      if (_int(x['propriedade_id']) == Db.pid) _chave(_t(x['nome'])): _int(x['id'])!,
+  };
+  final linhas = <LinhaIatf>[];
+  final semNumero = <String>[];
+  final vistos = <String>{};
+  for (var r = 1; r < tab.length; r++) {
+    final cel = tab[r];
+    final d = {for (final e in mapa.entries) e.value: e.key < cel.length ? cel[e.key].trim() : ''};
+    if (d.values.every((v) => v.isEmpty)) continue;
+    final numero = h + r + 1;
+    final brinco = d['brinco'] ?? '';
+    final kb = _chave(brinco);
+    final resumo = [d['categoria'], d['raca'], d['pasto'], d['obs']].where((x) => (x ?? '').isNotEmpty).join(', ');
+    if (kb.isEmpty || RegExp(r'^(sn|s/n|s n|sem numero|\?|-)$').hasMatch(kb)) {
+      semNumero.add('Linha $numero${resumo.isEmpty ? '' : ' · $resumo'}');
+      continue;
+    }
+    final l = LinhaIatf(numero, brinco);
+    linhas.add(l);
+    if (!vistos.add('$kb|${d['data_d0']}|${d['data_ia']}')) {
+      l.erros.add('linha repetida na planilha');
+      continue;
+    }
+
+    // Datas.
+    String? data(String campo) {
+      final v = d[campo] ?? '';
+      if (v.isEmpty) return null;
+      final x = dataHistorico(v);
+      if (x == null) l.erros.add('${campo.replaceAll('_', ' ').toUpperCase()} "$v" inválida');
+      return x;
+    }
+
+    var d0 = data('data_d0');
+    final dataIa = data('data_ia');
+    final dataDg1 = data('data_dg1');
+    final dataDg2 = data('data_dg2');
+    if (l.erros.isNotEmpty) continue;
+    d0 ??= dataIa == null ? null : _somaDias(dataIa, -diaIa);
+    l.d0 = d0;
+
+    // Animal.
+    var a = porCodigo[brinco.toLowerCase()];
+    if (a != null && a['sexo'] != 'F') {
+      l.erros.add('o animal $brinco não é fêmea');
+      continue;
+    }
+    if (a != null && a['status'] != 'Ativo') {
+      l.erros.add('o animal $brinco já saiu do rebanho (${a['status']})');
+      continue;
+    }
+    if (a == null) {
+      l.novoAnimal = {
+        'brinco': brinco,
+        'sexo': 'F',
+        'categoria': _categoria(d['categoria'] ?? '') ?? 'Vaca',
+        if ((d['raca'] ?? '').isNotEmpty) 'raca': d['raca'],
+        'origem': 'Importado da planilha de IATF',
+        if (lotes[_chave(d['pasto'] ?? '')] case final lote?) 'lote_id': lote,
+        if ((d['pasto'] ?? '').isNotEmpty) 'obs': 'Pasto/lote na planilha: ${d['pasto']}',
+      };
+      l.acoes.add('cadastra a fêmea ${_categoria(d['categoria'] ?? '') ?? 'Vaca'}');
+    }
+    final id = _int(a?['id']);
+    l.animalId = id;
+
+    final dgD0 = d['dg_d0'] ?? '';
+    final diagD0 = diagnosticoIatf(dgD0);
+    // Sem a coluna SERVIÇO D0 (ou com ela em branco), entra no lote quem tem D0 e não está prenhe.
+    final servicoD0 = d['servico_d0'] ?? '';
+    final implantada = servicoD0.isNotEmpty ? _implantada(servicoD0) : (d0 != null && diagD0 != 'Prenhe');
+    final modelo = protocolosIatf.keys.where((k) => _chave(k) == _chave(d['protocolo'] ?? '')).firstOrNull;
+    if (modelo != null) l.protocolo = modelo;
+    final obs = (d['obs'] ?? '').trim();
+    final descarte = _chave(d['descarte'] ?? '').startsWith(RegExp(r's|x|1')) || _chave(obs).contains('descarte');
+
+    // Já prenhe no D0 (de serviço anterior).
+    if (!implantada && diagD0 == 'Prenhe') {
+      final aberto = id == null
+          ? null
+          : Db.registros('reproducoes').where((x) =>
+              _int(x['femea_id']) == id && x['parto_data'] == null && x['diagnostico'] == 'Prenhe').firstOrNull;
+      if (aberto != null) {
+        l.avisos.add('já está prenhe no Eito (parto ${_dia(aberto['parto_previsto'])})');
+      } else if (d0 == null) {
+        l.erros.add('prenhe sem data (preencha a DATA D0)');
+        continue;
+      } else {
+        final meses = mesesGestacao(dgD0);
+        final servico = meses == null ? null : _somaDias(d0, -(meses * 30.4).round());
+        l.prenheAntes = {
+          'tipo': 'Monta natural',
+          'data': servico ?? d0,
+          'data_estimada': true,
+          'diagnostico': 'Prenhe',
+          'data_diagnostico': d0,
+          'parto_previsto': servico == null ? null : Db.partoPrevisto(servico),
+          'obs': [
+            meses == null
+                ? 'Prenhe no D0 de ${_br(d0)}, sem idade da gestação (data do serviço desconhecida)'
+                : 'Prenhe de ${formatarMeses(meses)} meses no D0 de ${_br(d0)} (serviço estimado)',
+            if (obs.isNotEmpty) obs,
+          ].join(' · '),
+        };
+        l.acoes.add(meses == null ? 'prenhe (sem os meses: parto em branco)' : 'prenhe de ${formatarMeses(meses)} meses, parto ~${_br(Db.partoPrevisto(servico))}');
+      }
+    } else if (!implantada && diagD0 == 'Vazia' && !descarte) {
+      l.avisos.add('vazia sem implante');
+    }
+
+    // D0: entra no lote de IATF.
+    if (implantada && d0 != null) {
+      if (id != null && jaNoProtocolo(id, d0)) {
+        // já está no lote
+      } else {
+        l.entraNoProtocolo = true;
+        l.acoes.add('entra na IATF D0 ${_br(d0)}');
+      }
+    }
+
+    // Inseminação e diagnósticos.
+    final dg1 = diagnosticoIatf(d['dg1'] ?? '');
+    final dg2 = diagnosticoIatf(d['dg2'] ?? '');
+    if (dataIa != null) {
+      final existente = id == null
+          ? null
+          : Db.registros('reproducoes').where((x) => _int(x['femea_id']) == id && _dia(x['data']) == dataIa).firstOrNull;
+      final ficha = <String, Object?>{
+        if (lerNumero(d['ecc'] ?? '') case final e?) 'ecc': e,
+        if (_implante(d['implante'] ?? '') case final i?) 'implante': i,
+        if (_cio(d['cio'] ?? '') case final c?) 'escore_cio': c,
+      };
+      if (existente == null) {
+        l.inseminacao = {
+          ...ficha,
+          'tipo': _tipoServico(d['tipo'] ?? ''),
+          'data': dataIa,
+          if ((d['touro'] ?? '').isNotEmpty) 'touro': d['touro'],
+          if ((d['partida'] ?? '').isNotEmpty) 'partida': d['partida'],
+          if ((d['inseminador'] ?? '').isNotEmpty) 'inseminador': d['inseminador'],
+          'diagnostico': 'Pendente',
+          'data_diagnostico': null,
+          'parto_previsto': null,
+          'obs': ['Importado da planilha de IATF', if (obs.isNotEmpty) obs].join(' · '),
+        };
+        l.acoes.add('${_tipoServico(d['tipo'] ?? '')} em ${_br(dataIa)}${(d['touro'] ?? '').isEmpty ? '' : ' · ${d['touro']}'}');
+      } else {
+        l.inseminacaoExistente = _int(existente['id']);
+      }
+      final diag = <String, Object?>{};
+      final atual = existente?['diagnostico'];
+      if (dg1 != null && (existente == null || atual == 'Pendente')) {
+        diag.addAll({
+          'diagnostico': dg1,
+          'data_diagnostico': dataDg1 ?? _somaDias(dataIa, dgDias),
+          'parto_previsto': dg1 == 'Prenhe' ? Db.partoPrevisto(dataIa) : null,
+          if (_sexoFeto(d['sexo_feto'] ?? '') case final s?) 'sexo_feto': s,
+        });
+        l.acoes.add('DG1 $dg1');
+      }
+      final jaConfirmado = existente?['data_confirmacao'] != null;
+      if (dg2 != null && (dg1 == 'Prenhe' || atual == 'Prenhe') && !jaConfirmado) {
+        final dt = dataDg2 ?? _somaDias(dataIa, 60);
+        diag.addAll(dg2 == 'Prenhe'
+            ? {'confirmado': true, 'perda': false, 'data_confirmacao': dt}
+            : {'confirmado': false, 'perda': true, 'data_confirmacao': dt, 'diagnostico': 'Vazia', 'parto_previsto': null});
+        l.acoes.add(dg2 == 'Prenhe' ? 'DG2 confirmada' : 'DG2 vazia (perda embrionária)');
+      }
+      if (diag.isNotEmpty) l.diagnostico = diag;
+    } else if (dg1 != null) {
+      l.avisos.add('DG1 sem DATA IATF: não lançado');
+    }
+
+    if (descarte && a?['descarte'] != true) {
+      l.descarte = true;
+      l.motivoDescarte = diagD0 == 'Vazia' || dg1 == 'Vazia' || dg2 == 'Vazia' ? 'Vazia' : null;
+      l.acoes.add('marca para descarte');
+    }
+  }
+  return ConferenciaIatf(linhas, ignoradas, semNumero, linhas.isEmpty && semNumero.isEmpty ? 'A planilha só tem o cabeçalho.' : null,
+      protocolo: protocolo, dgDias: dgDias);
+}
+
+String _br(Object? iso) {
+  final d = _dia(iso);
+  return d.length < 10 ? '-' : '${d.substring(8, 10)}/${d.substring(5, 7)}/${d.substring(0, 4)}';
+}
+
+String formatarMeses(double m) => m == m.roundToDouble() ? '${m.round()}' : m.toStringAsFixed(1).replaceAll('.', ',');
+
+/// Grava as linhas boas. Devolve quantas linhas entraram.
+Future<int> gravarIatf(ConferenciaIatf c) async {
+  final boas = c.boas.toList();
+  final etapasModelo = protocolosIatf[c.protocolo] ?? protocolosIatf.values.first;
+  final agora = DateTime.now().toIso8601String();
+  // 1. Animais novos.
+  for (final l in boas.where((l) => l.novoAnimal != null)) {
+    l.animalId = await Db.inserir('animais', {
+      ...l.novoAnimal!,
+      'status': 'Ativo',
+      'propriedade_id': Db.pid,
+      'criado_em': agora,
+    });
+  }
+  // 2. Lotes de IATF: um por D0 (junta no que já existe com o mesmo D0).
+  final porD0 = <String, List<int>>{};
+  final modeloDoD0 = <String, String>{};
+  for (final l in boas.where((l) => l.entraNoProtocolo)) {
+    porD0.putIfAbsent(l.d0!, () => []).add(l.animalId!);
+    if (l.protocolo != null) modeloDoD0.putIfAbsent(l.d0!, () => l.protocolo!);
+  }
+  final protocoloDoD0 = <String, int>{};
+  for (final p in Db.registros('protocolos')) {
+    if (_int(p['propriedade_id']) == Db.pid) protocoloDoD0.putIfAbsent(_dia(p['inicio']), () => _int(p['id'])!);
+  }
+  for (final e in porD0.entries) {
+    final existente = protocoloDoD0[e.key];
+    if (existente != null) {
+      final p = Db.registro('protocolos', existente)!;
+      final femeas = {...((p['femeas'] as List?) ?? const []).map(_int).whereType<int>(), ...e.value}.toList();
+      await Db.atualizar('protocolos', existente, {'femeas': femeas});
+    } else {
+      final modelo = modeloDoD0[e.key] ?? c.protocolo;
+      protocoloDoD0[e.key] = await Db.salvarProtocolo(
+        nome: modelo,
+        inicio: e.key,
+        etapas: [for (final (dia, nome) in protocolosIatf[modelo] ?? etapasModelo) {'dia': dia, 'nome': nome}],
+        femeas: e.value,
+        extras: {'dg_dias': c.dgDias, 'obs': 'Importado da planilha'},
+      );
+    }
+  }
+  // 3. Prenhes de antes, inseminações, diagnósticos e descartes.
+  for (final l in boas) {
+    final id = l.animalId!;
+    if (l.prenheAntes case final p?) {
+      await Db.inserir('reproducoes', {...p, 'femea_id': id});
+    }
+    if (l.inseminacao case final ia?) {
+      final pid = l.d0 == null ? null : protocoloDoD0[l.d0];
+      l.inseminacaoExistente = await Db.inserir('reproducoes', {
+        ...ia,
+        'femea_id': id,
+        if (pid != null) 'protocolo_id': pid,
+        if (pid != null) 'protocolo': Db.registro('protocolos', pid)?['nome'],
+      });
+    }
+    if (l.diagnostico case final dg? when l.inseminacaoExistente != null) {
+      await Db.atualizar('reproducoes', l.inseminacaoExistente!, dg);
+    }
+    if (l.descarte) {
+      // No lote de IATF, sai das etapas como descarte (como no Modo Inseminação).
+      final lote = l.d0 == null ? null : Db.registro('protocolos', protocoloDoD0[l.d0]);
+      if (lote != null && l.inseminacaoExistente == null && ((lote['femeas'] as List?) ?? const []).map(_int).contains(id)) {
+        await descartarDoProtocolo(_int(lote['id'])!, id, motivo: l.motivoDescarte);
+      }
+      await Db.atualizar('animais', id, {'descarte': true, if (l.motivoDescarte != null) 'descarte_motivo': l.motivoDescarte});
+    }
+  }
+  return boas.length;
+}

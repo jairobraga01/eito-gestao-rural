@@ -420,3 +420,115 @@ EntradaSimulador entradaDaFazenda() {
 
 /// Dias entre duas datas (usado nas telas).
 int diasAte(String de, String ate) => _dias(de, ate);
+
+// ---------- 9. Inseminação na ficha da vaca ----------
+
+class EtapaDaVaca {
+  EtapaDaVaca(this.nome, this.data);
+  final String nome, data;
+}
+
+/// Um protocolo (lote de IATF) em que a vaca entrou, com o serviço e o resultado.
+class IatfDaVaca {
+  IatfDaVaca(this.protocolo, this.situacao, this.servico, this.repasse, this.etapas, this.proximo, this.ressinc);
+  final Reg protocolo;
+  final SituacaoIatf situacao;
+  /// IA/IATF da vaca neste lote (null se ainda não foi inseminada).
+  final Reg? servico;
+  /// Monta natural do touro de repasse deste lote, quando ela emprenhou dele.
+  final Reg? repasse;
+  final List<EtapaDaVaca> etapas;
+  /// Próximo passo ou desfecho, em uma frase.
+  final String proximo;
+  /// Lote de ressincronização em que ela entrou depois deste.
+  final Reg? ressinc;
+
+  String get estacao => estacaoDe(_dia(protocolo['inicio']));
+  String? get dataIa => servico == null ? dataIaProtocolo(protocolo) : _dia(servico!['data']);
+  String? get dgPrevisto {
+    final ia = dataIa;
+    return ia == null || ia.isEmpty ? null : Db.dataEtapa(ia, _int(protocolo['dg_dias']) ?? 30);
+  }
+
+  String? get partoPrevisto {
+    final s = repasse ?? servico;
+    if (s == null || situacaoServico(s) != SituacaoIatf.prenhe || s['parto_data'] != null) return null;
+    return _t(s['parto_previsto']).isEmpty ? Db.partoPrevisto(s['data']) : _dia(s['parto_previsto']);
+  }
+
+  /// Texto curto da situação para o selo: Prenhe, Vazia, Aguardando DG...
+  String get rotulo => switch (situacao) {
+        SituacaoIatf.semIa => 'No protocolo',
+        SituacaoIatf.aguardando => 'Aguardando DG',
+        SituacaoIatf.prenhe => 'Prenhe',
+        SituacaoIatf.vazia => repasse != null ? 'Prenhe (repasse)' : 'Vazia',
+        SituacaoIatf.perda => 'Perda',
+        SituacaoIatf.descartada => 'Descarte',
+      };
+}
+
+/// Lotes de IATF em que a vaca entrou, do mais recente para o mais antigo.
+List<IatfDaVaca> iatfDaVaca(int vacaId, String hoje) {
+  final lista = <IatfDaVaca>[];
+  for (final p in Db.registros('protocolos')) {
+    if (!((p['femeas'] as List?) ?? const []).map(_int).contains(vacaId) || _dia(p['inicio']).isEmpty) continue;
+    final descartada = ((p['descartes'] as List?) ?? const []).map(_int).contains(vacaId);
+    final s = servicoNoProtocolo(p, vacaId);
+    var sit = situacaoServico(s);
+    if (sit == SituacaoIatf.semIa && descartada) sit = SituacaoIatf.descartada;
+    Reg? repasse;
+    for (final r in Db.registros('reproducoes')) {
+      if (_int(r['femea_id']) == vacaId && _int(r['repasse_de']) == _int(p['id'])) repasse = r;
+    }
+    Reg? ressinc;
+    for (final x in Db.registros('protocolos')) {
+      if (_int(x['origem_id']) == _int(p['id']) && ((x['femeas'] as List?) ?? const []).map(_int).contains(vacaId)) {
+        ressinc = x;
+      }
+    }
+    final etapas = [
+      for (final e in etapasDe(p))
+        EtapaDaVaca('D${_int(e['dia']) ?? 0} · ${_t(e['nome'])}', Db.dataEtapa(p['inicio'], e['dia'])),
+    ];
+    String quando(String d) {
+      final n = _dias(hoje, d);
+      return n == 0 ? 'hoje' : (n == 1 ? 'amanhã' : (n > 0 ? 'em $n dias' : 'há ${-n} dias'));
+    }
+
+    final item = IatfDaVaca(p, sit, s, repasse, etapas, '', ressinc);
+    final String proximo;
+    switch (sit) {
+      case SituacaoIatf.descartada:
+        proximo = 'Saiu do protocolo para descarte.';
+      case SituacaoIatf.semIa:
+        final prox = etapas.where((e) => e.data.compareTo(hoje) >= 0).firstOrNull;
+        proximo = prox == null
+            ? 'IATF prevista para ${_br(item.dataIa)} ainda não foi lançada.'
+            : 'Próxima etapa: ${prox.nome} em ${_br(prox.data)} (${quando(prox.data)}).';
+      case SituacaoIatf.aguardando:
+        final dg = item.dgPrevisto!;
+        proximo = dg.compareTo(hoje) > 0
+            ? 'Diagnóstico (DG) em ${_br(dg)} (${quando(dg)}).'
+            : 'DG atrasado: previsto para ${_br(dg)}.';
+      case SituacaoIatf.prenhe:
+        proximo = s!['parto_data'] != null
+            ? 'Pariu em ${_br(s['parto_data'])}.'
+            : (s['confirmado'] == true || _dias(_dia(s['data']), hoje) < 45
+                ? 'Parto previsto em ${_br(item.partoPrevisto)}.'
+                : '2º DG (confirmação) pendente. Parto previsto em ${_br(item.partoPrevisto)}.');
+      case SituacaoIatf.vazia:
+        proximo = repasse != null
+            ? (repasse['parto_data'] != null
+                ? 'Emprenhou do repasse (${_t(repasse['touro'])}) e pariu em ${_br(repasse['parto_data'])}.'
+                : 'Emprenhou do repasse (${_t(repasse['touro'])}). Parto previsto em ${_br(item.partoPrevisto)}.')
+            : (ressinc != null
+                ? 'Vazia no DG. Ressincronizada no lote ${_t(ressinc['nome'])} (D0 ${_br(ressinc['inicio'])}).'
+                : 'Vazia no DG de ${_br(s?['data_diagnostico'])}.');
+      case SituacaoIatf.perda:
+        proximo = 'Perdeu a gestação (2º DG em ${_br(s?['data_confirmacao'])}).';
+    }
+    lista.add(IatfDaVaca(p, sit, s, repasse, etapas, proximo, ressinc));
+  }
+  lista.sort((a, b) => _dia(b.protocolo['inicio']).compareTo(_dia(a.protocolo['inicio'])));
+  return lista;
+}

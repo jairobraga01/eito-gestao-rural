@@ -143,3 +143,63 @@ String _tipoPeloNome(String nome) {
   if (n.endsWith('.jpg') || n.endsWith('.jpeg')) return 'image/jpeg';
   return 'application/octet-stream';
 }
+
+// ---------- Fotos e documentos do animal ----------
+
+/// Tipos de anexo do animal: fotos extras e documentos.
+const camposDocumentoAnimal = {
+  'foto_lateral': 'Foto lateral',
+  'foto_frente': 'Foto de frente',
+  'marca': 'Marca a fogo',
+  'gta': 'GTA',
+  'registro': 'Registro genealógico (ABCZ)',
+  'exame': 'Exame (andrológico, brucelose, tuberculose)',
+  'nota': 'Nota fiscal de compra',
+  'outro': 'Outro',
+};
+
+/// Anexos do animal, do mais novo para o mais antigo.
+Future<List<DocumentoFazenda>> documentosDoAnimal(int animalId) async {
+  final q = await _col.where('animal_id', isEqualTo: animalId).get();
+  final r = [
+    for (final s in q.docs)
+      DocumentoFazenda(
+        id: s.id,
+        campo: '${s.data()['campo']}',
+        ano: (s.data()['ano'] as num?)?.toInt() ?? 0,
+        nome: '${s.data()['nome'] ?? 'documento'}',
+        tipo: '${s.data()['tipo'] ?? ''}',
+        tamanho: (s.data()['tamanho'] as num?)?.toInt() ?? 0,
+      ),
+  ];
+  final criado = {for (final s in q.docs) s.id: '${s.data()['criado'] ?? ''}'};
+  return r..sort((a, b) => criado[b.id]!.compareTo(criado[a.id]!));
+}
+
+/// Anexa uma foto ou documento ao animal. Devolve o id.
+Future<String> guardarDocumentoAnimal(int animalId, String campo,
+    {required String nome, required String tipo, required Uint8List bytes}) async {
+  if (bytes.length > limiteDocumento) {
+    throw const FormatException('Arquivo maior que 8 MB. Reduza o PDF ou tire uma foto menor.');
+  }
+  final agora = DateTime.now();
+  final id = 'a${animalId}_${campo}_${agora.microsecondsSinceEpoch}';
+  final b64 = base64Encode(bytes);
+  final partes = (b64.length / _pedaco).ceil();
+  for (var i = 0; i < partes; i++) {
+    final fim = (i + 1) * _pedaco;
+    await _col.doc('${id}_p$i').set({'b64': b64.substring(i * _pedaco, fim > b64.length ? b64.length : fim)});
+  }
+  await _col.doc(id).set({
+    'animal_id': animalId,
+    'campo': campo,
+    'ano': agora.year,
+    'nome': nome,
+    'tipo': tipo.isEmpty ? _tipoPeloNome(nome) : tipo,
+    'tamanho': bytes.length,
+    'partes': partes,
+    'data': agora.toIso8601String().substring(0, 10),
+    'criado': agora.toIso8601String(),
+  });
+  return id;
+}

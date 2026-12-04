@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../dados/db.dart';
+import '../dados/analises_ia.dart' show IatfDaVaca, iatfDaVaca;
 import '../dados/gestao.dart' show Genealogia;
+import '../dados/iatf.dart' show SituacaoIatf;
 import '../dados/manejo.dart' show intervaloEntrePartos, partosDaVaca;
 import '../dispositivos/leitor_teclado.dart';
 import '../tema.dart';
@@ -9,10 +11,14 @@ import '../util/util.dart';
 import '../widgets/foto_animal.dart';
 import '../dados/planos.dart';
 import '../dados/pnib.dart' show dispositivosPnib;
+import '../dados/cadastro_animal.dart';
 import 'base.dart';
 import 'ficha_animal.dart' show FichaCurral;
 import 'mover.dart';
+import 'andrologico.dart' show AndrologicoPage;
+import 'cadastro_animal.dart';
 import 'peso_fita.dart';
+import 'protocolos.dart' show ProtocoloResultadoPage;
 import 'rastreio.dart';
 import 'reproducao.dart';
 import 'sanidade.dart';
@@ -55,6 +61,28 @@ class _AnimaisPageState extends State<AnimaisPage> {
             if (r == null || r.isEmpty || !context.mounted) return;
             Navigator.push(context, MaterialPageRoute(builder: (_) => MoverAnimaisPage(animais: r)));
           },
+        ),
+        IconButton(
+          tooltip: 'Editar vários animais de uma vez',
+          icon: const Icon(Icons.edit_note),
+          onPressed: () async {
+            final r = await pickAnimais(context, titulo: 'Animais para editar');
+            if (r == null || r.isEmpty || !context.mounted) return;
+            Navigator.push(context, MaterialPageRoute(builder: (_) => EditarVariosPage(animais: r)));
+          },
+        ),
+        IconButton(
+          tooltip: 'Para descarte',
+          icon: const Icon(Icons.outbox_outlined),
+          onPressed: () => Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => ParaDescartePage(
+                vender: (c, l) => Navigator.push(c, MaterialPageRoute(builder: (_) => SaidaFormPage(animais: l))),
+                abrir: (c, a) => Navigator.push(c, MaterialPageRoute(builder: (_) => FichaAnimalPage(a['id'] as int))),
+              ),
+            ),
+          ),
         ),
         IconButton(
           tooltip: 'Buscar',
@@ -217,7 +245,13 @@ class AnimalTile extends StatelessWidget {
         child: Icon(a['sexo'] == 'F' ? Icons.female : Icons.male,
             color: a['sexo'] == 'F' ? Colors.pink : Colors.blue),
       ),
-      title: Text(rotulo(a), style: TextStyle(color: ativo ? null : cs.outline)),
+      title: Row(children: [
+        Flexible(child: Text(rotulo(a), style: TextStyle(color: ativo ? null : cs.outline))),
+        if (ativo && a['descarte'] == true) ...[
+          const SizedBox(width: 6),
+          const Icon(Icons.outbox_outlined, size: 16, color: Cores.alerta),
+        ],
+      ]),
       subtitle: Text(partes.join(' · ')),
       trailing: ativo ? const Icon(Icons.chevron_right) : Chip(label: Text(txt(a['status']))),
       onTap: () => Navigator.push(
@@ -253,6 +287,18 @@ class _AnimalFormPageState extends State<AnimalFormPage> {
   late String? pnibData = widget.animal?['pnib_data'] as String?;
   late bool importado = widget.animal?['importado'] == true;
   final peso = TextEditingController();
+  late final rgn = TextEditingController(text: txt(widget.animal?['rgn']));
+  late final rgd = TextEditingController(text: txt(widget.animal?['rgd']));
+  late final marca = TextEditingController(text: txt(widget.animal?['marca']));
+  late final pesoEntrada = TextEditingController(text: txt(widget.animal?['peso_entrada']).replaceAll('.', ','));
+  late final valorEntrada = TextEditingController(text: txt(widget.animal?['valor_entrada']).replaceAll('.', ','));
+  late String? pelagem = widget.animal?['pelagem'] as String?;
+  late String? grauSangue = widget.animal?['grau_sangue'] as String?;
+  late String? dentes = widget.animal?['dentes'] as String?;
+  late String? dataEntrada = widget.animal?['data_entrada'] as String?;
+  late bool quarentena = !editando;
+  late bool maisDados = [pelagem, grauSangue, dentes, widget.animal?['rgn'], widget.animal?['rgd'], widget.animal?['marca'],
+    widget.animal?['data_entrada']].any((x) => txt(x).isNotEmpty);
   VoidCallback? _cancelarLeitor;
 
   late String sexo = txt(widget.animal?['sexo']).isEmpty ? 'F' : txt(widget.animal?['sexo']);
@@ -308,7 +354,7 @@ class _AnimalFormPageState extends State<AnimalFormPage> {
   @override
   void dispose() {
     _cancelarLeitor?.call();
-    for (final c in [brinco, nome, raca, pai, obs, rfid, sisbov, peso]) {
+    for (final c in [brinco, nome, raca, pai, obs, rfid, sisbov, peso, rgn, rgd, marca, pesoEntrada, valorEntrada]) {
       c.dispose();
     }
     super.dispose();
@@ -340,6 +386,17 @@ class _AnimalFormPageState extends State<AnimalFormPage> {
     }
     if (brinco.text.trim().isEmpty) {
       avisar(context, 'Informe o número do brinco.');
+      return;
+    }
+    // "7" e "07" (ou "A-7" e "A07") são o mesmo brinco: não deixa repetir.
+    final k = Db.codigoBrinco(brinco.text);
+    final igual = Db.registros('animais').where((x) =>
+        x['status'] == 'Ativo' &&
+        x['id'] != widget.animal?['id'] &&
+        x['propriedade_id'] == Db.pid &&
+        Db.codigoBrinco(txt(x['brinco'])) == k).firstOrNull;
+    if (igual != null && status == 'Ativo') {
+      avisar(context, 'O brinco ${brinco.text.trim()} é o mesmo do animal ${igual['brinco']} (zeros e traços não contam).');
       return;
     }
     if (mae != null && mae!['id'] == widget.animal?['id']) {
@@ -374,16 +431,36 @@ class _AnimalFormPageState extends State<AnimalFormPage> {
       'piquete_id': piqueteId,
       'origem': origem,
       'obs': nulo(obs.text),
+      'pelagem': pelagem,
+      'grau_sangue': grauSangue,
+      'dentes': dentes,
+      'rgn': nulo(rgn.text),
+      'rgd': nulo(rgd.text),
+      'marca': nulo(marca.text),
+      'data_entrada': origem == 'Nascimento' ? null : dataEntrada,
+      'peso_entrada': origem == 'Nascimento' ? null : lerNumero(pesoEntrada.text),
+      'valor_entrada': origem == 'Nascimento' ? null : lerNumero(valorEntrada.text),
     };
     try {
       if (editando) {
         v['status'] = status;
         if (status == 'Ativo') v['saida_id'] = null;
-        await Db.atualizar('animais', widget.animal!['id'] as int, v);
+        final a = widget.animal!;
+        // Brinco caiu e trocou: o número antigo fica guardado e continua achando o animal.
+        final antigos = trocaDeBrinco(Db.registro('animais', a['id']) ?? a, brinco.text.trim(), hojeIso());
+        if (antigos != null) v['brincos_antigos'] = antigos;
+        v.addAll(Db.movimentoAoEditar(Db.registro('animais', a['id']) ?? a, v, hojeIso()) ?? const {});
+        await Db.atualizar('animais', a['id'] as int, v);
       } else {
         v['status'] = 'Ativo';
         v['propriedade_id'] = Db.pid;
         v['criado_em'] = DateTime.now().toIso8601String();
+        if (origem == 'Compra' && quarentena) {
+          v['quarentena_ate'] = isoDe(DateTime.parse(dataEntrada ?? hojeIso()).add(const Duration(days: diasQuarentena)));
+        }
+        if (loteId != null || piqueteId != null) {
+          v['movimentos'] = [{'data': dataEntrada ?? hojeIso(), 'lote_id': loteId, 'piquete_id': piqueteId}];
+        }
         final id = await Db.inserir('animais', v);
         final p = lerNumero(peso.text);
         if (p != null && p > 0 && p <= 2000) {
@@ -508,10 +585,75 @@ class _AnimalFormPageState extends State<AnimalFormPage> {
           campoTexto(pai, 'Pai (touro ou sêmen)'),
           gap,
           escolha('Origem', origem, const ['Compra', 'Nascimento', 'Outro'], (v) => setState(() => origem = v)),
+          if (origem != 'Nascimento') ...[
+            gap,
+            DateField(
+              label: 'Data de entrada na fazenda',
+              value: dataEntrada,
+              permitirFuturo: false,
+              onChanged: (v) => setState(() => dataEntrada = v),
+            ),
+            gap,
+            Row(children: [
+              Expanded(child: campoTexto(pesoEntrada, 'Peso na entrada', numero: true, sufixo: 'kg')),
+              const SizedBox(width: 12),
+              Expanded(child: campoTexto(valorEntrada, r'Valor pago (R$)', numero: true)),
+            ]),
+          ],
+          if (!editando && origem == 'Compra')
+            CheckboxListTile(
+              value: quarentena,
+              onChanged: (v) => setState(() => quarentena = v ?? false),
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              title: const Text('Pôr em quarentena ($diasQuarentena dias)'),
+              subtitle: const Text('Avisa na ficha para manter separado, vacinar e vermifugar'),
+            ),
           if (!editando) ...[
             gap,
             campoTexto(peso, 'Peso atual (opcional)', numero: true, sufixo: 'kg'),
           ],
+          gap,
+          Card(
+            margin: EdgeInsets.zero,
+            child: ExpansionTile(
+              initiallyExpanded: maisDados,
+              leading: const Icon(Icons.badge_outlined),
+              title: const Text('Mais dados'),
+              subtitle: const Text('Pelagem, grau de sangue, dentição, registro e marca'),
+              childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+              children: [
+                escolha('Pelagem', pelagem, pelagens, (v) => setState(() => pelagem = v)),
+                gap,
+                escolha('Grau de sangue', grauSangue, grausSangue, (v) => setState(() => grauSangue = v)),
+                gap,
+                escolha('Dentição', dentes, [for (final d in denticoes) d.$1], (v) => setState(() => dentes = v)),
+                if (idadePelosDentes(dentes) case final t?)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4, left: 12),
+                    child: Row(children: [
+                      Expanded(child: Text('Idade pelos dentes: $t')),
+                      if (nascimento == null)
+                        TextButton(
+                          onPressed: () => setState(() {
+                            nascimento = nascimentoPelosDentes(dentes, hojeIso());
+                            _recalcularCategoria();
+                          }),
+                          child: const Text('Usar como nascimento'),
+                        ),
+                    ]),
+                  ),
+                gap,
+                Row(children: [
+                  Expanded(child: campoTexto(rgn, 'RGN (ABCZ)')),
+                  const SizedBox(width: 12),
+                  Expanded(child: campoTexto(rgd, 'RGD (ABCZ)')),
+                ]),
+                gap,
+                campoTexto(marca, 'Marca a fogo / ferro'),
+              ],
+            ),
+          ),
           if (editando) ...[
             gap,
             escolha('Situação', status, ['Ativo', ...statusPorSaida.values], (v) => setState(() => status = v!)),
@@ -773,49 +915,35 @@ class FichaAnimalPage extends StatelessWidget {
         }
         final a = f.a;
         final femea = a['sexo'] == 'F';
+        void ir(Widget w) => Navigator.push(context, MaterialPageRoute(builder: (_) => w));
+        final ativo = a['status'] == 'Ativo';
+        final atalhos = <AtalhoAnimal>[
+          if (ativo) AtalhoAnimal(Icons.contactless_outlined, 'Modo Curral', Colors.orange.shade800, () => ir(FichaCurral(animalId: id))),
+          if (ativo && Db.podeGravar('pesagens')) AtalhoAnimal(Icons.monitor_weight_outlined, 'Pesar', Cores.oliva, () => ir(PesagemFormPage(animal: a))),
+          if (ativo && femea) AtalhoAnimal(Icons.favorite_outline, 'Serviço', Colors.pink, () => ir(ReproducaoFormPage(femea: a))),
+          if (ativo) AtalhoAnimal(Icons.vaccines_outlined, 'Sanidade', Colors.teal, () => ir(SanidadeFormPage(animal: a))),
+          if (ativo) AtalhoAnimal(Icons.report_outlined, 'Ocorrência', Cores.alerta, () => ir(OcorrenciaAnimalPage(animal: a))),
+          AtalhoAnimal(Icons.grading, 'Avaliação e dentes', Colors.indigo, () => ir(AvaliacaoAnimalPage(animal: a))),
+          AtalhoAnimal(Icons.timeline, 'Histórico', Colors.blueGrey, () => ir(LinhaDoTempoPage(id))),
+          AtalhoAnimal(Icons.insights_outlined, 'Desempenho', Cores.azul, () => ir(DesempenhoAnimalPage(id))),
+          AtalhoAnimal(Icons.photo_library_outlined, 'Fotos e documentos', Colors.purple, () => ir(DocumentosAnimalPage(animal: a))),
+          AtalhoAnimal(Icons.share_outlined, 'PDF / WhatsApp', Cores.sucesso, () => compartilharFicha(context, a)),
+          if (ativo) AtalhoAnimal(Icons.swap_horiz, 'Mudar de lote', Colors.brown, () => ir(MoverAnimaisPage(animais: [a]))),
+          if (ativo && Db.podeGravar('saidas')) AtalhoAnimal(Icons.sell_outlined, 'Vender / saída', Colors.green.shade800, () => ir(SaidaFormPage(animais: [a]))),
+          if (ativo) AtalhoAnimal(Icons.outbox_outlined, a['descarte'] == true ? 'Descarte (${txt(a['descarte_motivo']).isEmpty ? 'marcado' : a['descarte_motivo']})' : 'Marcar descarte', Cores.alerta, () => escolherDescarte(context, a)),
+          if (ativo && Db.podeGravar('pesagens')) AtalhoAnimal(Icons.straighten, 'Peso pela fita', Colors.orange, () => ir(PesoFitaPage(animal: a))),
+          AtalhoAnimal(Icons.qr_code_2, 'Rastreio (QR)', Colors.black87, () => ir(RastreioAnimalPage(animalId: id))),
+          AtalhoAnimal(Icons.edit_outlined, 'Editar cadastro', Cores.olivaEscuro, () => ir(AnimalFormPage(animal: a))),
+        ];
+        final antigos = brincosAntigos(a);
         return Scaffold(
           appBar: AppBar(
             title: Text(rotulo(a)),
             actions: [
-              if (a['status'] == 'Ativo')
-                IconButton(
-                  tooltip: 'Ficha rápida (Modo Curral)',
-                  icon: const Icon(Icons.contactless_outlined, color: Cores.laranja),
-                  onPressed: () => Navigator.push(
-                      context, MaterialPageRoute(builder: (_) => FichaCurral(animalId: id))),
-                ),
-              if (a['status'] == 'Ativo' && Db.podeGravar('saidas'))
-                IconButton(
-                  tooltip: 'Registrar venda ou saída',
-                  icon: const Icon(Icons.sell_outlined),
-                  onPressed: () => Navigator.push(
-                      context, MaterialPageRoute(builder: (_) => SaidaFormPage(animais: [a]))),
-                ),
-              if (a['status'] == 'Ativo')
-                IconButton(
-                  tooltip: 'Mudar de lote, piquete ou propriedade',
-                  icon: const Icon(Icons.swap_horiz),
-                  onPressed: () => Navigator.push(
-                      context, MaterialPageRoute(builder: (_) => MoverAnimaisPage(animais: [a]))),
-                ),
-              if (a['status'] == 'Ativo' && Db.podeGravar('pesagens'))
-                IconButton(
-                  tooltip: 'Peso pela fita (sem balança)',
-                  icon: const Icon(Icons.straighten),
-                  onPressed: () => Navigator.push(
-                      context, MaterialPageRoute(builder: (_) => PesoFitaPage(animal: a))),
-                ),
-              IconButton(
-                tooltip: 'Rastreio por QR code',
-                icon: const Icon(Icons.qr_code_2),
-                onPressed: () => Navigator.push(
-                    context, MaterialPageRoute(builder: (_) => RastreioAnimalPage(animalId: id))),
-              ),
               IconButton(
                 tooltip: 'Editar',
                 icon: const Icon(Icons.edit),
-                onPressed: () => Navigator.push(
-                    context, MaterialPageRoute(builder: (_) => AnimalFormPage(animal: a))),
+                onPressed: () => ir(AnimalFormPage(animal: a)),
               ),
               IconButton(
                 tooltip: 'Excluir',
@@ -839,6 +967,23 @@ class FichaAnimalPage extends StatelessWidget {
             padding: const EdgeInsets.only(bottom: 32),
             children: [
               FotoAnimal(animalId: id),
+              ResumoAnimalCard(a),
+              AlertasAnimal(a, aoTocar: (al) async {
+                switch (al.acao) {
+                  case 'categoria':
+                    final c = categoriaSugerida(a, hojeIso());
+                    if (c != null && await confirmar(context, 'Mudar a categoria para $c?', 'Hoje está como ${txt(a['categoria']).isEmpty ? 'sem categoria' : a['categoria']}.', ok: 'Mudar')) {
+                      await Db.atualizar('animais', id, {'categoria': c});
+                    }
+                  case 'descarte':
+                    if (context.mounted) await escolherDescarte(context, a);
+                  case 'editar':
+                    ir(AnimalFormPage(animal: a));
+                  case 'andrologico':
+                    ir(const AndrologicoPage());
+                }
+              }),
+              GradeAtalhosAnimal(atalhos),
               Card(
                 margin: const EdgeInsets.all(12),
                 child: Padding(
@@ -846,6 +991,7 @@ class FichaAnimalPage extends StatelessWidget {
                   child: Column(
                     children: [
                       Info('Situação', txt(a['status'])),
+                      if (antigos.isNotEmpty) Info('Brincos antigos', antigos.map((b) => txt(b['brinco'])).join(', ')),
                       Info('Brinco eletrônico', txt(a['rfid'])),
                       Info('Número oficial', txt(a['sisbov'])),
                       if (txt(a['pnib_dispositivo']).isNotEmpty)
@@ -853,9 +999,12 @@ class FichaAnimalPage extends StatelessWidget {
                             '${txt(a['pnib_dispositivo'])}${txt(a['pnib_data']).isEmpty ? '' : ' · ${br(a['pnib_data'])}'}'),
                       Info('Sexo', femea ? 'Fêmea' : 'Macho'),
                       Info('Categoria', txt(a['categoria'])),
-                      Info('Raça', txt(a['raca'])),
+                      Info('Raça', [txt(a['raca']), txt(a['grau_sangue'])].where((x) => x.isNotEmpty).join(' · ')),
+                      Info('Pelagem', txt(a['pelagem'])),
                       Info('Nascimento',
                           a['nascimento'] == null ? '' : '${br(a['nascimento'])} (${idade(a['nascimento'])})'),
+                      if (txt(a['dentes']).isNotEmpty)
+                        Info('Dentição', '${a['dentes']} · ${idadePelosDentes(a['dentes'] as String?) ?? ''}'),
                       Info('Lote', txt(a['lote_nome'])),
                       Info('Piquete/Pasto', txt(a['piquete_nome'])),
                       Info(
@@ -867,7 +1016,15 @@ class FichaAnimalPage extends StatelessWidget {
                                 MaterialPageRoute(builder: (_) => FichaAnimalPage(a['mae_id'] as int))),
                       ),
                       Info('Pai', txt(a['pai'])),
+                      Info('Registro (ABCZ)', [if (txt(a['rgn']).isNotEmpty) 'RGN ${a['rgn']}', if (txt(a['rgd']).isNotEmpty) 'RGD ${a['rgd']}'].join(' · ')),
+                      Info('Marca a fogo', txt(a['marca'])),
                       Info('Origem', txt(a['origem'])),
+                      if (a['data_entrada'] != null || a['peso_entrada'] != null || a['valor_entrada'] != null)
+                        Info('Entrada', [
+                          if (a['data_entrada'] != null) br(a['data_entrada']),
+                          if (a['peso_entrada'] is num) kg(a['peso_entrada'] as num),
+                          if (a['valor_entrada'] is num) moeda(a['valor_entrada'] as num),
+                        ].join(' · ')),
                       if (femea && partosDaVaca(id).isNotEmpty)
                         Info(
                           'Partos',
@@ -883,7 +1040,9 @@ class FichaAnimalPage extends StatelessWidget {
                 ),
               ),
               _secaoPesagens(context, f),
+              if (femea) ..._secaoIatf(context, f),
               if (femea) _secaoReproducao(context, f),
+              _secaoOcorrencias(context, f),
               _secaoGenealogia(context, a),
               if (f.filhos.isNotEmpty) ...[
                 Secao('Crias (${f.filhos.length})'),
@@ -1004,10 +1163,48 @@ class FichaAnimalPage extends StatelessWidget {
             ),
           ),
         if (f.reproducoes.isEmpty)
-          const Padding(padding: EdgeInsets.symmetric(horizontal: 16), child: Text('Sem registros.')),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Text(iatfDaVaca(id, hojeIso()).isEmpty
+                ? 'Sem registros.'
+                : 'Nenhum serviço lançado ainda. A inseminação entra aqui quando for lançada no Modo Inseminação.'),
+          ),
         for (final r in f.reproducoes) ReproducaoTile(r, mostrarFemea: false),
       ],
     );
+  }
+
+  /// Lotes de IATF da vaca: protocolo, etapas, inseminação, DG, parto e o próximo passo.
+  List<Widget> _secaoIatf(BuildContext context, _Ficha f) {
+    final lotes = iatfDaVaca(id, hojeIso());
+    if (lotes.isEmpty) return const [];
+    final estacoes = {for (final l in lotes) l.estacao};
+    return [
+      Secao('Inseminação (IATF)${estacoes.length > 1 ? ' · ${estacoes.length} estações' : ''}'),
+      for (final l in lotes) _CartaoIatfVaca(l),
+    ];
+  }
+
+  Widget _secaoOcorrencias(BuildContext context, _Ficha f) {
+    final lista = ocorrenciasDoAnimal(id);
+    if (lista.isEmpty) return const SizedBox.shrink();
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Secao('Ocorrências (${lista.length})',
+          acao: TextButton.icon(
+            icon: const Icon(Icons.add),
+            label: const Text('Ocorrência'),
+            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => OcorrenciaAnimalPage(animal: f.a))),
+          )),
+      for (final o in lista)
+        ListTile(
+          dense: true,
+          leading: Icon(Icons.report_outlined, color: o['resolvida'] == false ? Cores.alerta : Colors.grey),
+          title: Text('${o['tipo']}${o['resolvida'] == false ? ' · em tratamento' : ''}'),
+          subtitle: Text([br(o['data']), if (txt(o['descricao']).isNotEmpty) txt(o['descricao'])].join(' · ')),
+          onTap: () => Navigator.push(
+              context, MaterialPageRoute(builder: (_) => OcorrenciaAnimalPage(animal: f.a, ocorrencia: o))),
+        ),
+    ]);
   }
 
   Widget _secaoSanidade(BuildContext context, _Ficha f) {
@@ -1045,6 +1242,110 @@ class FichaAnimalPage extends StatelessWidget {
             ),
           ),
       ],
+    );
+  }
+}
+
+class _CartaoIatfVaca extends StatelessWidget {
+  const _CartaoIatfVaca(this.l);
+  final IatfDaVaca l;
+
+  Color get _cor => switch (l.situacao) {
+        SituacaoIatf.prenhe => Cores.sucesso,
+        SituacaoIatf.vazia => l.repasse != null ? Cores.sucesso : Cores.alerta,
+        SituacaoIatf.perda || SituacaoIatf.descartada => Cores.alerta,
+        SituacaoIatf.aguardando => Colors.orange.shade800,
+        SituacaoIatf.semIa => Cores.azul,
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final p = l.protocolo, s = l.servico, hoje = hojeIso();
+    final linhas = <(String, String)>[
+      for (final e in l.etapas) (e.nome, br(e.data)),
+      if (s != null) ...[
+        ('Inseminação', '${br(s['data'])} · ${txt(s['tipo'])}'),
+        if (txt(s['touro']).isNotEmpty)
+          ('Touro/sêmen', [txt(s['touro']), if (txt(s['partida']).isNotEmpty) 'partida ${s['partida']}'].join(' · ')),
+        if (txt(s['inseminador']).isNotEmpty) ('Inseminador', txt(s['inseminador'])),
+        if (s['ecc'] is num) ('ECC na IA', (s['ecc'] as num).toString().replaceAll('.', ',')),
+        if (txt(s['categoria_ia']).isNotEmpty) ('Categoria', txt(s['categoria_ia'])),
+      ],
+      if (s?['data_diagnostico'] != null)
+        ('DG', '${br(s!['data_diagnostico'])} · ${l.repasse != null ? 'vazia da IATF' : txt(s['diagnostico'])}')
+      else if (l.dgPrevisto != null && l.situacao != SituacaoIatf.descartada)
+        ('DG previsto', br(l.dgPrevisto)),
+      if (s?['data_confirmacao'] != null) ('2º DG', br(s!['data_confirmacao'])),
+      if (l.repasse != null) ('Repasse', '${txt(l.repasse!['touro'])} · prenhe no DG'),
+      if (txt((l.repasse ?? s)?['sexo_feto']).isNotEmpty) ('Sexo do feto', txt((l.repasse ?? s)!['sexo_feto'])),
+      if (l.partoPrevisto != null) ('Parto previsto', br(l.partoPrevisto)),
+    ];
+    final proxima = l.situacao == SituacaoIatf.semIa
+        ? l.etapas.where((e) => e.data.compareTo(hoje) >= 0).firstOrNull
+        : null;
+    return Card(
+      margin: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => Navigator.push(
+            context, MaterialPageRoute(builder: (_) => ProtocoloResultadoPage(p['id'] as int))),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Icon(Icons.vaccines_outlined, color: _cor),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(txt(p['nome']), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+                  Text('Estação ${l.estacao} · D0 ${br(p['inicio'])}',
+                      style: TextStyle(color: Colors.grey.shade700, fontSize: 13)),
+                ]),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(color: _cor.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(20)),
+                child: Text(l.rotulo, style: TextStyle(color: _cor, fontWeight: FontWeight.w700, fontSize: 13)),
+              ),
+            ]),
+            const SizedBox(height: 8),
+            for (final (rot, valor) in linhas)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 2),
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  SizedBox(
+                    width: 130,
+                    child: Text(rot,
+                        style: TextStyle(
+                            color: proxima != null && rot == proxima.nome ? _cor : Colors.grey.shade700,
+                            fontWeight: proxima != null && rot == proxima.nome ? FontWeight.w700 : null)),
+                  ),
+                  Expanded(child: Text(valor)),
+                ]),
+              ),
+            const SizedBox(height: 8),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(color: _cor.withValues(alpha: 0.08), borderRadius: BorderRadius.circular(8)),
+              child: Row(children: [
+                Icon(Icons.event_outlined, size: 18, color: _cor),
+                const SizedBox(width: 8),
+                Expanded(child: Text(l.proximo, style: const TextStyle(fontWeight: FontWeight.w600))),
+              ]),
+            ),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                icon: const Icon(Icons.groups_outlined, size: 18),
+                label: const Text('Ver o lote'),
+                onPressed: () => Navigator.push(
+                    context, MaterialPageRoute(builder: (_) => ProtocoloResultadoPage(p['id'] as int))),
+              ),
+            ),
+          ]),
+        ),
+      ),
     );
   }
 }

@@ -813,9 +813,9 @@ class Db {
       if (semLote && a0['lote_id'] != null) continue;
       final a = _completo(a0, ultimas);
       if (b.isNotEmpty) {
-        final alvo = [a['brinco'], a['nome'], a['lote_nome'], a['raca'], a['rfid'], a['sisbov']]
+        final alvo = [a['brinco'], a['nome'], a['lote_nome'], a['raca'], a['rfid'], a['sisbov'], ..._brincosAntigos(a)]
             .map((x) => '${x ?? ''}'.toLowerCase());
-        if (!alvo.any((x) => x.contains(b))) continue;
+        if (!alvo.any((x) => x.contains(b)) && !_brincosAntigos(a).any((x) => codigoBrinco(x) == codigoBrinco(b))) continue;
       }
       lista.add(a);
     }
@@ -859,11 +859,14 @@ class Db {
   static Future<Reg?> buscarPorCodigo(String codigo, {bool soDestaFazenda = false}) async {
     final c = codigo.trim().toLowerCase();
     if (c.isEmpty) return null;
+    final k = codigoBrinco(c);
     bool bate(Reg a) =>
         '${a['rfid'] ?? ''}'.trim().toLowerCase() == c ||
         '${a['sisbov'] ?? ''}'.trim().toLowerCase() == c ||
-        '${a['brinco'] ?? ''}'.trim().toLowerCase() == c;
-    final todos = _todos('animais').where(bate).toList();
+        codigoBrinco('${a['brinco'] ?? ''}') == k;
+    var todos = _todos('animais').where(bate).toList();
+    // Brinco que caiu e foi trocado: o número antigo ainda acha o animal.
+    if (todos.isEmpty) todos = _todos('animais').where((a) => _brincosAntigos(a).any((b) => codigoBrinco(b) == k)).toList();
     if (todos.isEmpty) return null;
     bool daqui(Reg a) => _int(a['propriedade_id']) == _int(prop.value?['id']);
     int peso(Reg a) => (a['status'] == 'Ativo' ? 0 : 1) + (daqui(a) ? 0 : 2);
@@ -871,6 +874,21 @@ class Db {
     if (soDestaFazenda && !daqui(todos.first)) return null;
     return animal(_int(todos.first['id'])!);
   }
+
+  /// Brinco para comparar: minúsculo, sem espaços, traços, pontos ou "nº" e
+  /// sem zeros à esquerda nos números ("01" e "1", "A-01" e "A1", "23.0" e "23"
+  /// são o mesmo animal).
+  static String codigoBrinco(String s) {
+    var k = s.trim().toLowerCase().replaceFirst(RegExp(r'^(n[º°o]\.?|rg|brinco)\s*'), '');
+    if (RegExp(r'^\d+[.,]0+$').hasMatch(k)) k = k.replaceFirst(RegExp(r'[.,]0+$'), '');
+    k = k.replaceAll(RegExp(r'[\s\-_./]'), '');
+    return k.replaceAllMapped(RegExp(r'(^|\D)0+(?=\d)'), (m) => m[1]!);
+  }
+
+  /// Brincos antigos do animal (trocados quando o brinco caiu).
+  static List<String> _brincosAntigos(Reg a) => [
+        for (final x in (a['brincos_antigos'] as List?) ?? const []) x is Map ? '${x['brinco'] ?? ''}' : '$x',
+      ];
 
   // ---------- Lotes ----------
 
@@ -1029,10 +1047,30 @@ class Db {
       }
     }
     for (final a in animais) {
-      m.mesclar('animais', a['id']!, mudancas);
+      m.mesclar('animais', a['id']!, {...mudancas, ...?_comMovimento(_reg('animais', a['id']) ?? a, mudancas, data)});
     }
     m.enviar();
   }
+
+  /// Histórico de lote e piquete do animal (campo movimentos): acrescenta a
+  /// mudança de [data] quando o lote ou o piquete muda.
+  static Reg? _comMovimento(Reg atual, Reg mudancas, String data) {
+    final lote = mudancas.containsKey('lote_id') ? mudancas['lote_id'] : atual['lote_id'];
+    final piq = mudancas.containsKey('piquete_id') ? mudancas['piquete_id'] : atual['piquete_id'];
+    if (_int(lote) == _int(atual['lote_id']) && _int(piq) == _int(atual['piquete_id'])) return null;
+    final hist = [for (final x in (atual['movimentos'] as List?) ?? const []) Map<String, Object?>.from(x as Map)];
+    if (hist.isEmpty && (atual['lote_id'] != null || atual['piquete_id'] != null)) {
+      // Primeiro registro: de onde ele veio (desde a entrada, se houver a data).
+      final desde = '${atual['data_entrada'] ?? atual['criado_em'] ?? ''}';
+      hist.add({'data': desde.length >= 10 ? desde.substring(0, 10) : data, 'lote_id': atual['lote_id'], 'piquete_id': atual['piquete_id']});
+    }
+    hist.removeWhere((x) => x['data'] == data);
+    hist.add({'data': data, 'lote_id': lote, 'piquete_id': piq});
+    return {'movimentos': hist};
+  }
+
+  /// O mesmo histórico, para quem edita o animal pela ficha.
+  static Reg? movimentoAoEditar(Reg atual, Reg mudancas, String data) => _comMovimento(atual, mudancas, data);
 
   /// Muda a categoria dos animais ativos do lote (ex.: Bezerra → Novilha).
   /// Opcionalmente leva todos para outro lote ou para um lote novo. Retorna quantos mudaram.

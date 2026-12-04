@@ -129,6 +129,15 @@ Reg? animalPorBrinco(String codigo) {
     for (final a in Db.registros('animais'))
       if (_int(a['propriedade_id']) == Db.pid && codigoBrinco(_t(a['brinco'])) == k) a,
   ]..sort((x, y) => (x['status'] == 'Ativo' ? 0 : 1).compareTo(y['status'] == 'Ativo' ? 0 : 1));
+  if (achados.isEmpty) {
+    // Brinco trocado: o número antigo ainda acha a vaca.
+    for (final a in Db.registros('animais')) {
+      if (_int(a['propriedade_id']) == Db.pid &&
+          ((a['brincos_antigos'] as List?) ?? const []).any((b) => codigoBrinco(_t(b is Map ? b['brinco'] : b)) == k)) {
+        return Map.of(a);
+      }
+    }
+  }
   return achados.isEmpty ? null : Map.of(achados.first);
 }
 

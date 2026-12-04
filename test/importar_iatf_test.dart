@@ -136,7 +136,7 @@ void main() {
     final v01 = await vaca('01');
     expect(codigoBrinco(' 007 '), '7');
     expect(codigoBrinco('0'), '0');
-    expect(codigoBrinco('A01'), 'a01');
+    expect(codigoBrinco('A01'), 'a1');
     final c = conferirIatf('RG;DATA D0;SERVIÇO D0\n1;03/12/2026;IMPLANTADA\n');
     expect(c.novos, 0);
     expect(c.boas.single.animalId, v01);
@@ -175,5 +175,41 @@ void main() {
     expect(ia['custo_dose'], 38.5);
     expect(ia['partida'], '0042');
     expect(Db.registro('semens', semen)!['doses'], 10); // estoque não muda na importação
+  });
+
+  test('vaca já cadastrada recebe os dados da planilha e reimportar completa o que faltou', () async {
+    final v = await Db.inserir('animais', {'propriedade_id': pid, 'brinco': 'A-07', 'sexo': 'F', 'status': 'Ativo'});
+    final lote = await Db.inserir('lotes', {'propriedade_id': pid, 'nome': 'Retiro'});
+    await pumpEventQueue();
+    expect(codigoBrinco('a07'), codigoBrinco('A-07'));
+    expect(codigoBrinco('23.0'), '23');
+    expect(codigoBrinco('Nº 015'), '15');
+    const d0 = 'RG;CATEGORIA;RAÇA;LOTE;ECC;DATA D0;SERVIÇO D0\nA07;Multípara;Nelore;Retiro;3,5;03/12/2026;IMPLANTADA\n';
+    final c = conferirIatf(d0);
+    expect(c.boas.single.novoAnimal, isNull);
+    await gravarIatf(c);
+    await pumpEventQueue();
+    final a = Db.registro('animais', v)!;
+    expect((a['raca'], a['categoria'], a['lote_id']), ('Nelore', 'Vaca', lote));
+    expect(Db.registros('escores').where((e) => e['animal_id'] == v).single['ecc'], 3.5);
+    expect(conferirIatf(d0).jaNoEito, hasLength(1)); // nada repetido
+
+    // Inseminação lançada sem touro: a planilha completa.
+    await Db.inserir('reproducoes', {'femea_id': v, 'tipo': 'IATF', 'data': '2026-12-13', 'diagnostico': 'Pendente'});
+    await pumpEventQueue();
+    await gravarIatf(conferirIatf('RG;DATA D0;DATA IATF;TOURO;INSEMINADOR\nA07;03/12/2026;13/12/2026;Bravo;Igor\n'));
+    await pumpEventQueue();
+    expect((servicos(v).single['touro'], servicos(v).single['inseminador']), ('Bravo', 'Igor'));
+  });
+
+  test('juntar duplicada passa a raça e o lote para a original', () async {
+    final o = await vaca('01');
+    final d = await Db.inserir('animais', {'propriedade_id': pid, 'brinco': '1', 'sexo': 'F', 'status': 'Ativo',
+      'categoria': 'Vaca', 'raca': 'Nelore', 'origem': origemImportacaoIatf});
+    await pumpEventQueue();
+    expect(await juntarDuplicadas(), 1);
+    await pumpEventQueue();
+    expect(Db.registro('animais', d), isNull);
+    expect(Db.registro('animais', o)!['raca'], 'Nelore');
   });
 }

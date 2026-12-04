@@ -51,6 +51,19 @@ class ItemCustoIatf {
   double total(int animais) => (porAnimal ? animais : qtd) * valor;
 }
 
+/// Preço médio da dose dos sêmens desta propriedade (os com estoque primeiro).
+(double, String)? precoDoseMedio() {
+  final semens = [
+    for (final s in Db.registros('semens'))
+      if (_int(s['propriedade_id']) == Db.pid && s['preco_dose'] is num && (s['preco_dose'] as num) > 0) s,
+  ];
+  if (semens.isEmpty) return null;
+  final comEstoque = semens.where((s) => (_int(s['doses']) ?? 0) > 0).toList();
+  final usar = comEstoque.isEmpty ? semens : comEstoque;
+  final media = usar.fold<double>(0, (a, s) => a + _d(s['preco_dose'])) / usar.length;
+  return (double.parse(media.toStringAsFixed(2)), usar.map((s) => _t(s['touro'])).where((t) => t.isNotEmpty).join(', '));
+}
+
 /// Orçamento modelo para [animais] vacas, com base no pedido de um
 /// veterinário para 50 cabeças (quantidades proporcionais, arredondadas para cima).
 List<ItemCustoIatf> orcamentoModelo(int animais) {
@@ -62,6 +75,12 @@ List<ItemCustoIatf> orcamentoModelo(int animais) {
     ItemCustoIatf(fase: 'D8', tipo: 'Deslocamento', descricao: 'Deslocamento do veterinário', valor: 250),
     ItemCustoIatf(fase: 'D10', tipo: 'Serviço veterinário', descricao: 'Inseminação (por animal inseminado)', valor: 40, porAnimal: true),
     ItemCustoIatf(fase: 'D10', tipo: 'Deslocamento', descricao: 'Deslocamento do veterinário', valor: 250),
+    ItemCustoIatf(
+        fase: 'D10',
+        tipo: 'Sêmen',
+        descricao: precoDoseMedio() == null ? 'Dose de sêmen (por animal)' : 'Dose de sêmen (${precoDoseMedio()!.$2})',
+        valor: precoDoseMedio()?.$1 ?? 0,
+        porAnimal: true),
     ItemCustoIatf(fase: 'D0', tipo: 'Hormônios', descricao: 'Pacote de implante Prime monodose', qtd: q(5).toDouble()),
     ItemCustoIatf(fase: 'D0', tipo: 'Hormônios', descricao: 'RIC BE (benzoato de estradiol)', qtd: q(2).toDouble()),
     ItemCustoIatf(fase: 'D8', tipo: 'Hormônios', descricao: 'Estron (PGF)', qtd: q(2).toDouble()),
@@ -103,7 +122,8 @@ Future<int> lancarOrcamento(Reg p, {required String data}) async {
   final inseminadas = resultadoProtocolo(p).inseminadas;
   final novas = [
     for (final i in itens)
-      if (i.valor > 0)
+      // O sêmen entra pelas doses usadas na inseminação (touro e preço de cada uma).
+      if (i.valor > 0 && i.tipo != 'Sêmen')
         ItemCustoIatf(
           fase: i.fase,
           tipo: i.tipo,
@@ -157,6 +177,19 @@ CustosIatf custosDoProtocolo(Reg p) {
   final (animais, itens) = orcamentoDo(p);
   final orcado = itens.fold<double>(0, (s, i) => s + i.total(animais));
   return CustosIatf(porTipo, porFase, orcado, animais);
+}
+
+/// Doses de sêmen usadas no protocolo, por touro: (touro, doses, valor).
+List<(String, int, double)> semenUsado(Reg p) {
+  final por = <String, (int, double)>{};
+  for (final v in resultadoProtocolo(p).vacas) {
+    final s = v.servico;
+    if (s == null) continue;
+    final touro = _t(s['touro']).isEmpty ? 'Sem touro informado' : _t(s['touro']);
+    final atual = por[touro] ?? (0, 0.0);
+    por[touro] = (atual.$1 + 1, atual.$2 + _d(s['custo_dose']));
+  }
+  return [for (final e in por.entries) (e.key, e.value.$1, e.value.$2)]..sort((a, b) => b.$2.compareTo(a.$2));
 }
 
 String _reais(double v) {

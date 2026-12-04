@@ -99,6 +99,7 @@ void main() {
     expect(p['inicio'], '2026-11-01');
     expect((p['femeas'] as List), hasLength(3)); // 101, 102 e 105
     final ia = servicos(v101).single;
+    expect(ia['custo_dose'], isNull); // touro Bravo não cadastrado em Sêmen
     expect(ia['tipo'], 'IATF');
     expect(ia['touro'], 'Bravo');
     expect(ia['partida'], '0042');
@@ -161,5 +162,18 @@ void main() {
     expect(servicos(v01).single['data'], '2026-12-13');
     expect(Db.registro('animais', v02)!['descarte'], true);
     expect(duplicadasDaImportacao(), isEmpty);
+  });
+
+  test('touro cadastrado em Sêmen puxa o preço da dose na importação', () async {
+    final v = await vaca('07');
+    final semen = await Db.salvarSemen({'touro': 'Bravo', 'partida': '0042', 'preco_dose': 38.5, 'doses': 10});
+    await pumpEventQueue();
+    const csv = 'RG;DATA D0;SERVIÇO D0;DATA IATF;TOURO\n7;01/11/2026;IMPLANTADA;11/11/2026;bravo\n';
+    await gravarIatf(conferirIatf(csv));
+    final ia = servicos(v).single;
+    expect(ia['semen_id'], semen);
+    expect(ia['custo_dose'], 38.5);
+    expect(ia['partida'], '0042');
+    expect(Db.registro('semens', semen)!['doses'], 10); // estoque não muda na importação
   });
 }

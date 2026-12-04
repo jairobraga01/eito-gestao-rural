@@ -355,6 +355,26 @@ class _DespesasIatfPageState extends State<DespesasIatfPage> {
             ]),
           ),
         ),
+        if (semenUsado(p).isNotEmpty) ...[
+          const Padding(
+            padding: EdgeInsets.only(top: 8),
+            child: Text('Sêmen das doses usadas', style: TextStyle(fontWeight: FontWeight.w800, color: Cores.oliva)),
+          ),
+          Text(
+              lista.any((d) => d.tipo == 'Sêmen')
+                  ? 'Você lançou despesa de sêmen à mão: ela vale no lugar das doses abaixo.'
+                  : 'Entra sozinho nos custos, pelo preço da dose cadastrado em Sêmen e touros.',
+              style: const TextStyle(color: Colors.black54)),
+          for (final (touro, doses, valor) in semenUsado(p))
+            ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.science_outlined),
+              title: Text(touro),
+              subtitle: Text('$doses ${doses == 1 ? 'dose' : 'doses'}${valor == 0 ? ' · sem preço da dose' : ''}'),
+              trailing: Text(valor == 0 ? '-' : moeda(valor), style: const TextStyle(fontWeight: FontWeight.w700)),
+            ),
+        ],
         if (lista.isEmpty)
           const Padding(
             padding: EdgeInsets.all(16),

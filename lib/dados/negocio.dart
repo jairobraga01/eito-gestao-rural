@@ -102,7 +102,10 @@ Map<int, double> custoPorAnimal({String? hoje}) {
     final id = _int(a['id'])!;
     final e = Db.registro('entradas', a['entrada_id']);
     final q = _int(e?['quantidade']) ?? 0;
-    custo[id] = e != null && e['tipo'] == 'Compra' && q > 0 ? (_num(e['valor_total']) ?? 0) / q : 0;
+    custo[id] = e != null && e['tipo'] == 'Compra' && q > 0
+        ? (_num(e['valor_total']) ?? 0) / q
+        // Sem a entrada lançada: o valor de compra escrito no cadastro do animal.
+        : (_num(a['valor_entrada']) ?? 0);
   }
   for (final r in Db.registros('reproducoes')) {
     final f = _int(r['femea_id']);

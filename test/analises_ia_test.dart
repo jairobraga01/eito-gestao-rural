@@ -92,4 +92,23 @@ void main() {
     expect(iatf.custo, 100 * 130 + 2 * 4000);
     expect(iatf.receita, (50 * 220 + 35 * 200) * 13);
   });
+
+  test('inseminação na ficha da vaca', () async {
+    final (p, ids) = await lote('2026-12-03', 2);
+    var l = iatfDaVaca(ids[0], '2026-12-04').single;
+    expect((l.situacao, l.estacao, l.etapas.length), (SituacaoIatf.semIa, '2026/27', 3));
+    expect(l.proximo, contains('D8 · Retirada em 11/12/2026 (em 7 dias)'));
+    await inseminarComFicha(femeaId: ids[0], data: '2026-12-13', tipo: 'IATF');
+    await descartarDoProtocolo(p, ids[1]);
+    await pumpEventQueue();
+    l = iatfDaVaca(ids[0], '2026-12-20').single;
+    expect((l.situacao, l.dgPrevisto), (SituacaoIatf.aguardando, '2027-01-12'));
+    expect(l.proximo, contains('12/01/2027'));
+    expect(iatfDaVaca(ids[1], '2026-12-20').single.situacao, SituacaoIatf.descartada);
+    final s = (await Db.reproducaoAberta(ids[0]))!;
+    await Db.lancarDiagnostico(s['id'] as int, 'Prenhe', '2027-01-12');
+    await pumpEventQueue();
+    l = iatfDaVaca(ids[0], '2027-01-12').single;
+    expect((l.rotulo, l.partoPrevisto), ('Prenhe', Db.partoPrevisto('2026-12-13')));
+  });
 }

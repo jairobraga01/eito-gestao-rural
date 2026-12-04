@@ -7,6 +7,7 @@ import 'db.dart';
 import 'iatf.dart' show descartarDoProtocolo;
 import 'importar_animais.dart' show brincoPadrao, lerCsv;
 import 'importar_historico.dart' show dataHistorico;
+import 'indicadores.dart' show lancarEcc;
 import 'manejo.dart' show protocolosIatf;
 
 int? _int(Object? v) => v is num ? v.toInt() : int.tryParse('${v ?? ''}');
@@ -24,12 +25,8 @@ String _chave(String s) {
   return b.toString().replaceAll(RegExp(r'\s+'), ' ');
 }
 
-/// Brinco para comparar: sem espaços, minúsculo e sem zeros à esquerda
-/// quando é só número ("01" e "1" são o mesmo animal).
-String codigoBrinco(String s) {
-  final k = s.trim().toLowerCase();
-  return RegExp(r'^\d+$').hasMatch(k) ? k.replaceFirst(RegExp(r'^0+(?=\d)'), '') : k;
-}
+/// Brinco para comparar (veja Db.codigoBrinco): "01" = "1", "A-07" = "A7".
+String codigoBrinco(String s) => Db.codigoBrinco(s);
 
 /// Origem gravada nas fêmeas cadastradas pela importação.
 const origemImportacaoIatf = 'Importado da planilha de IATF';
@@ -159,6 +156,15 @@ class LinhaIatf {
   Reg? inseminacao;
   int? inseminacaoExistente;
   Reg? diagnostico;
+
+  /// Dados da planilha que faltam no cadastro da vaca que já existia (raça, categoria, lote).
+  Reg? completarAnimal;
+
+  /// Campos em branco da inseminação já lançada que a planilha preenche (touro, ECC...).
+  Reg? completarServico;
+
+  /// ECC medido no D0 (sem data de IATF ainda): (data, ecc).
+  (String, double)? eccD0;
   bool get ok => erros.isEmpty && acoes.isNotEmpty;
 }
 
@@ -228,12 +234,18 @@ ConferenciaIatf conferirIatf(String texto, {String protocolo = 'D0-D8-D10', int 
   final porCodigo = <String, Reg>{};
   for (final a in Db.registros('animais')) {
     if (_int(a['propriedade_id']) != Db.pid) continue;
-    for (final c in [a['sisbov'], a['rfid'], a['brinco']]) {
+    for (final c in [a['sisbov'], a['rfid'], a['brinco'], for (final b in (a['brincos_antigos'] as List?) ?? const []) b is Map ? b['brinco'] : b]) {
       final k = codigoBrinco(_t(c));
       if (k.isEmpty) continue;
       final atual = porCodigo[k];
       if (atual == null || (atual['status'] != 'Ativo' && a['status'] == 'Ativo')) porCodigo[k] = a;
     }
+  }
+  // Vaca cadastrada só pelo nome (sem brinco): o RG da planilha pode ser o nome.
+  for (final a in Db.registros('animais')) {
+    if (_int(a['propriedade_id']) != Db.pid || a['status'] != 'Ativo' || _t(a['brinco']).trim().isNotEmpty) continue;
+    final k = codigoBrinco(_t(a['nome']));
+    if (k.isNotEmpty) porCodigo.putIfAbsent(k, () => a);
   }
   final protocolos = [for (final p in Db.registros('protocolos')) if (_int(p['propriedade_id']) == Db.pid) p];
   bool jaNoProtocolo(int animal, String d0) => protocolos.any((p) =>
@@ -306,6 +318,32 @@ ConferenciaIatf conferirIatf(String texto, {String protocolo = 'D0-D8-D10', int 
     }
     final id = _int(a?['id']);
     l.animalId = id;
+
+    // Vaca que já existia: completa o cadastro com o que estiver em branco.
+    if (a != null) {
+      final lote = lotes[_chave(d['pasto'] ?? '')];
+      final cat = _categoria(d['categoria'] ?? '');
+      final notaPasto = 'Pasto/lote na planilha: ${d['pasto']}';
+      final novo = <String, Object?>{
+        if (_t(a['raca']).trim().isEmpty && (d['raca'] ?? '').isNotEmpty) 'raca': d['raca'],
+        if (_t(a['categoria']).trim().isEmpty && cat != null) 'categoria': cat,
+        if (a['lote_id'] == null && lote != null) 'lote_id': lote,
+        if (a['lote_id'] == null && lote == null && (d['pasto'] ?? '').isNotEmpty && !_t(a['obs']).contains(notaPasto))
+          'obs': [if (_t(a['obs']).trim().isNotEmpty) _t(a['obs']).trim(), notaPasto].join(' · '),
+      };
+      if (novo.isNotEmpty) {
+        l.completarAnimal = novo;
+        l.acoes.add('completa o cadastro (${[
+          if (novo['raca'] != null) 'raça ${novo['raca']}',
+          if (novo['categoria'] != null) 'categoria ${novo['categoria']}',
+          if (novo['lote_id'] != null) 'lote ${d['pasto']}',
+          if (novo['obs'] != null) 'pasto na observação',
+        ].join(', ')})');
+      }
+      if (cat != null && _t(a['categoria']).trim().isNotEmpty && _chave(_t(a['categoria'])) != _chave(cat)) {
+        l.avisos.add('categoria no Eito é ${a['categoria']}, na planilha ${d['categoria']}');
+      }
+    }
 
     final dgD0 = d['dg_d0'] ?? '';
     final diagD0 = diagnosticoIatf(dgD0);
@@ -391,6 +429,22 @@ ConferenciaIatf conferirIatf(String texto, {String protocolo = 'D0-D8-D10', int 
         l.acoes.add('${_tipoServico(d['tipo'] ?? '')} em ${_br(dataIa)}${(d['touro'] ?? '').isEmpty ? '' : ' · ${d['touro']}'}');
       } else {
         l.inseminacaoExistente = _int(existente['id']);
+        // Completa o que ficou em branco na inseminação já lançada.
+        final semen = semenDoTouro(d['touro'] ?? '', d['partida'] ?? '') ?? const {};
+        final falta = <String, Object?>{
+          for (final e in {
+            ...ficha,
+            if ((d['touro'] ?? '').isNotEmpty) 'touro': d['touro'],
+            if ((d['partida'] ?? '').isNotEmpty) 'partida': d['partida'],
+            if ((d['inseminador'] ?? '').isNotEmpty) 'inseminador': d['inseminador'],
+            if (existente['semen_id'] == null) ...semen,
+          }.entries)
+            if (_t(existente[e.key]).trim().isEmpty) e.key: e.value,
+        };
+        if (falta.isNotEmpty) {
+          l.completarServico = falta;
+          l.acoes.add('completa a inseminação (${falta.keys.where((k) => k != 'custo_dose' && k != 'semen_id').map((k) => k == 'escore_cio' ? 'cio' : k).join(', ')})');
+        }
       }
       final diag = <String, Object?>{};
       final atual = existente?['diagnostico'];
@@ -414,6 +468,13 @@ ConferenciaIatf conferirIatf(String texto, {String protocolo = 'D0-D8-D10', int 
       if (diag.isNotEmpty) l.diagnostico = diag;
     } else if (dg1 != null) {
       l.avisos.add('DG1 sem DATA IATF: não lançado');
+    }
+    // ECC tirado no D0, antes da IATF.
+    final eccD0 = lerNumero(d['ecc'] ?? '');
+    if (dataIa == null && eccD0 != null && d0 != null &&
+        !(id != null && Db.registros('escores').any((e) => _int(e['animal_id']) == id && _dia(e['data']) == d0))) {
+      l.eccD0 = (d0, eccD0);
+      l.acoes.add('ECC ${formatarMeses(eccD0)} no D0');
     }
 
     if (descarte && a?['descarte'] != true) {
@@ -478,6 +539,8 @@ Future<int> gravarIatf(ConferenciaIatf c) async {
   // 3. Prenhes de antes, inseminações, diagnósticos e descartes.
   for (final l in boas) {
     final id = l.animalId!;
+    if (l.completarAnimal case final c?) await Db.atualizar('animais', id, c);
+    if (l.eccD0 case (final data, final ecc)?) await lancarEcc(id, data, ecc);
     if (l.prenheAntes case final p?) {
       await Db.inserir('reproducoes', {...p, 'femea_id': id});
     }
@@ -489,6 +552,9 @@ Future<int> gravarIatf(ConferenciaIatf c) async {
         if (pid != null) 'protocolo_id': pid,
         if (pid != null) 'protocolo': Db.registro('protocolos', pid)?['nome'],
       });
+    }
+    if (l.completarServico case final c? when l.inseminacaoExistente != null) {
+      await Db.atualizar('reproducoes', l.inseminacaoExistente!, c);
     }
     if (l.diagnostico case final dg? when l.inseminacaoExistente != null) {
       await Db.atualizar('reproducoes', l.inseminacaoExistente!, dg);
@@ -554,6 +620,17 @@ Future<int> juntarDuplicadas() async {
       }
     }
     final a = Db.registro('animais', dup);
+    // O que a duplicada trouxe da planilha e falta na original (raça, categoria, lote...).
+    final o = Db.registro('animais', orig);
+    if (a != null && o != null) {
+      final falta = <String, Object?>{
+        for (final k in const ['raca', 'categoria', 'lote_id', 'piquete_id', 'nascimento'])
+          if (_t(o[k]).trim().isEmpty && _t(a[k]).trim().isNotEmpty) k: a[k],
+        if (_t(a['obs']).trim().isNotEmpty && !_t(o['obs']).contains(_t(a['obs']).trim()))
+          'obs': [if (_t(o['obs']).trim().isNotEmpty) _t(o['obs']).trim(), _t(a['obs']).trim()].join(' · '),
+      };
+      if (falta.isNotEmpty) await Db.atualizar('animais', orig, falta);
+    }
     if (a?['descarte'] == true) {
       await Db.atualizar('animais', orig, {'descarte': true, if (a?['descarte_motivo'] != null) 'descarte_motivo': a!['descarte_motivo']});
     }

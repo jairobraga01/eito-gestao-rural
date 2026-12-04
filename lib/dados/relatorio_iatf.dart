@@ -167,7 +167,7 @@ String htmlRelatorioIatf(Reg p, {required String hoje}) {
     }
     final lista = StringBuffer();
     for (final d in despesas) {
-      lista.write('<tr><td class="n">${_br(d.data)}</td><td>${_esc(d.fase)}</td><td>${_esc(d.tipo)}</td><td>${_esc(d.descricao)}</td>'
+      lista.write('<tr><td class="n">${_br(d.data)}</td><td>${_esc(d.fase)}</td><td>${_esc(d.tipo)}</td><td>${_esc(d.descricao)}${d.fornecedor.isEmpty ? '' : '<br><small>${_esc(d.fornecedor)}</small>'}</td>'
           '<td class="n">${_n(d.qtd, 2)}</td><td class="n">${_reais(d.valor)}</td><td class="n">${_reais(d.total(0))}</td></tr>');
     }
     final doses = semenUsado(p);
@@ -176,6 +176,14 @@ String htmlRelatorioIatf(Reg p, {required String hoje}) {
         ? ''
         : '<h3>Sêmen das doses usadas</h3><table><tr><th>Touro</th><th class="n">Doses</th><th class="n">Valor</th></tr>'
             '${doses.map((x) => '<tr><td>${_esc(x.$1)}</td><td class="n">${x.$2}</td><td class="n">${x.$3 == 0 ? 'sem preço' : _reais(x.$3)}</td></tr>').join()}</table>';
+    final porFornecedor = <String, double>{};
+    for (final d in despesas) {
+      if (d.fornecedor.isNotEmpty) porFornecedor[d.fornecedor] = (porFornecedor[d.fornecedor] ?? 0) + d.total(0);
+    }
+    final tabFornecedor = porFornecedor.isEmpty
+        ? ''
+        : '<h3>Por prestador/fornecedor</h3><table><tr><th>Prestador/fornecedor</th><th class="n">Valor</th><th class="n">%</th></tr>'
+            '${(porFornecedor.entries.toList()..sort((a, b) => b.value.compareTo(a.value))).map((e) => '<tr><td>${_esc(e.key)}</td><td class="n">${_reais(e.value)}</td><td class="n">${_pct(custo == 0 ? null : e.value / custo)}</td></tr>').join()}</table>';
     final tipos = cus.porTipo.entries.where((e) => e.value > 0).toList()..sort((a, b) => b.value.compareTo(a.value));
     secCustos = '''<h2>Custos da inseminação</h2>
 <div class="cols"><div>${graficoValores([for (final e in tipos) (e.key, e.value)])}</div>
@@ -183,6 +191,7 @@ String htmlRelatorioIatf(Reg p, {required String hoje}) {
 <tr><td><b>Total</b></td><td class="n"><b>${_reais(custo)}</b></td><td></td></tr>
 ${cus.orcado > 0 ? '<tr><td>Orçado (${cus.animaisOrcamento} animais)</td><td class="n">${_reais(cus.orcado)}</td><td class="n">${custo > cus.orcado ? '+' : ''}${_reais(custo - cus.orcado)}</td></tr>' : ''}</table></div></div>
 $tabSemen
+$tabFornecedor
 ${lista.isEmpty ? '<div class="sub">Sem despesas lançadas: o custo vem do preço das doses de sêmen e dos hormônios cadastrados nas etapas.</div>' : '<table><tr><th class="n">Data</th><th>Fase</th><th>Tipo</th><th>Descrição</th><th class="n">Qtd.</th><th class="n">Unit.</th><th class="n">Total</th></tr>$lista</table>'}''';
   }
 

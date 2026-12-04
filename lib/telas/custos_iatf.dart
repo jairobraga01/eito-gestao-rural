@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../dados/contatos.dart' show contatosPara;
 import '../dados/custos_iatf.dart';
 import '../dados/db.dart';
 import '../dados/importar_animais.dart' show lerCsv;
@@ -47,6 +48,8 @@ Future<void> escolherProtocoloEAbrir(BuildContext context, Widget Function(int i
 Future<ItemCustoIatf?> editarItem(BuildContext context, Reg p, ItemCustoIatf? item, {bool despesa = false}) {
   final i = item ?? ItemCustoIatf(fase: fasesIatf(p).first, data: despesa ? hojeIso() : null);
   final desc = TextEditingController(text: i.descricao);
+  final fornecedores = [for (final c in contatosPara('Fornecedor')) '${c['nome'] ?? ''}'].where((n) => n.isNotEmpty).toList();
+  var fornecedor = i.fornecedor;
   final qtd = TextEditingController(text: _q(i.qtd));
   final valor = TextEditingController(text: i.valor == 0 ? '' : i.valor.toStringAsFixed(2).replaceAll('.', ','));
   var fase = fasesIatf(p).contains(i.fase) ? i.fase : 'Geral';
@@ -61,6 +64,20 @@ Future<ItemCustoIatf?> editarItem(BuildContext context, Reg p, ItemCustoIatf? it
         content: SingleChildScrollView(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             TextField(controller: desc, decoration: const InputDecoration(labelText: 'Descrição'), autofocus: item == null),
+            Autocomplete<String>(
+              initialValue: TextEditingValue(text: fornecedor),
+              optionsBuilder: (v) {
+                final k = v.text.trim().toLowerCase();
+                return k.isEmpty ? fornecedores : fornecedores.where((n) => n.toLowerCase().contains(k));
+              },
+              onSelected: (v) => fornecedor = v,
+              fieldViewBuilder: (c, ctrl, foco, _) => TextField(
+                controller: ctrl,
+                focusNode: foco,
+                onChanged: (v) => fornecedor = v,
+                decoration: const InputDecoration(labelText: 'Prestador/fornecedor', hintText: 'Do Cadastro de Fornecedores ou outro'),
+              ),
+            ),
             DropdownButtonFormField<String>(
               initialValue: tipo,
               decoration: const InputDecoration(labelText: 'Tipo'),
@@ -120,6 +137,8 @@ Future<ItemCustoIatf?> editarItem(BuildContext context, Reg p, ItemCustoIatf? it
                     valor: lerNumero(valor.text) ?? 0,
                     porAnimal: !despesa && porAnimal,
                     data: despesa ? data : null,
+                    fornecedor: fornecedorDoCadastro(fornecedor).$1,
+                    contatoId: fornecedorDoCadastro(fornecedor).$2,
                   ));
             },
             child: const Text('OK'),
@@ -348,7 +367,7 @@ class _OrcamentoIatfPageState extends State<OrcamentoIatfPage> {
                   dense: true,
                   contentPadding: EdgeInsets.zero,
                   title: Text(itens[k].descricao),
-                  subtitle: Text('${itens[k].tipo} · ${itens[k].porAnimal ? '$animais animais' : _q(itens[k].qtd)} × '
+                  subtitle: Text('${itens[k].fornecedor.isEmpty ? '' : '${itens[k].fornecedor} · '}${itens[k].tipo} · ${itens[k].porAnimal ? '$animais animais' : _q(itens[k].qtd)} × '
                       '${itens[k].valor > 0 ? moeda(itens[k].valor) : 'a cotar'}'),
                   trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                     Text(itens[k].valor > 0 ? moeda(itens[k].total(animais)) : '-',
@@ -468,7 +487,8 @@ class _DespesasIatfPageState extends State<DespesasIatfPage> {
           ListTile(
             contentPadding: EdgeInsets.zero,
             title: Text(lista[k].descricao),
-            subtitle: Text('${br(lista[k].data)} · ${lista[k].fase} · ${lista[k].tipo} · ${_q(lista[k].qtd)} × ${moeda(lista[k].valor)}'),
+            subtitle: Text('${br(lista[k].data)} · ${lista[k].fase} · ${lista[k].tipo} · '
+                '${lista[k].fornecedor.isEmpty ? '' : '${lista[k].fornecedor} · '}${_q(lista[k].qtd)} × ${moeda(lista[k].valor)}'),
             trailing: Row(mainAxisSize: MainAxisSize.min, children: [
               Text(moeda(lista[k].total(0)), style: const TextStyle(fontWeight: FontWeight.w700)),
               IconButton(

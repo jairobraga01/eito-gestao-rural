@@ -54,20 +54,26 @@ void main() {
     }
 
     // Orçamento do veterinário (modelo para 50 cabeças) e despesas lançadas.
+    await Db.salvarSemen({'touro': 'Bravo', 'preco_dose': 30, 'doses': 20});
+    await Db.salvarSemen({'touro': 'Fortaleza', 'preco_dose': 40, 'doses': 20});
+    await pumpEventQueue();
     final modelo = orcamentoModelo(50);
+    final semenOrc = modelo.firstWhere((i) => i.tipo == 'Sêmen');
+    expect(semenOrc.valor, 35); // média das doses cadastradas
+    expect(semenOrc.porAnimal, true);
     expect(modelo.firstWhere((i) => i.descricao.startsWith('Seringa de 3')).qtd, 20);
     expect(orcamentoModelo(100).firstWhere((i) => i.descricao.startsWith('Pacote de implante')).qtd, 10);
     await salvarOrcamento(p, 50, modelo);
     await pumpEventQueue();
     final orc = Db.registro('protocolos', p)!;
     // Serviços: 700+250 + 300+250 + 40×50+250 = 3750; materiais 44+17+9+2,75+23 = 95,75.
-    expect(custosDoProtocolo(orc).orcado, closeTo(3845.75, 0.001));
-    expect(textoOrcamento(orc), contains('Total: R\$ 3.845,75'));
+    expect(custosDoProtocolo(orc).orcado, closeTo(3845.75 + 50 * 35, 0.001));
+    expect(textoOrcamento(orc), contains('Total: R\$ 5.595,75'));
     final orcHtml = htmlOrcamento(orc, hoje: '2026-12-01');
     expect(orcHtml, contains('a cotar'));
     final saidaOrc = Platform.environment['ORCAMENTO_IATF_HTML'];
     if (saidaOrc != null) File(saidaOrc).writeAsStringSync(orcHtml);
-    expect(await lancarOrcamento(orc, data: '2026-12-13'), 11); // só os com preço
+    expect(await lancarOrcamento(orc, data: '2026-12-13'), 11); // só os com preço, sem o sêmen (vem das doses)
     await pumpEventQueue();
     final d10 = despesasDo(Db.registro('protocolos', p)!).firstWhere((d) => d.descricao.startsWith('Inseminação'));
     expect(d10.qtd, 40); // vacas inseminadas, não as 50 do orçamento
@@ -80,6 +86,7 @@ void main() {
     // 3350 de serviços (D10 com 40 vacas) + 95,75 de materiais + 1850 de hormônios + 1400 de sêmen das doses.
     expect(c.total, closeTo(3350 + 95.75 + 1850 + 1400, 0.001));
     expect(c.porTipo['Sêmen'], 1400);
+    expect(semenUsado(Db.registro('protocolos', p)!).map((x) => (x.$1, x.$2)), [('Bravo', 20), ('Fortaleza', 20)]);
 
     final html = htmlRelatorioIatf(Db.registro('protocolos', p)!, hoje: '2027-02-25');
     expect(html, contains('Fazenda Exemplo'));
@@ -90,6 +97,7 @@ void main() {
     expect(html, contains('Custo por prenhe'));
     expect(html, contains('Custos da inseminação'));
     expect(html, contains('Deslocamento'));
+    expect(html, contains('Sêmen das doses usadas'));
     expect('<svg'.allMatches(html).length, greaterThan(5));
     final saida = Platform.environment['RELATORIO_IATF_HTML'];
     if (saida != null) File(saida).writeAsStringSync(html);

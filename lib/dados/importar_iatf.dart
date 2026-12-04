@@ -380,6 +380,8 @@ ConferenciaIatf conferirIatf(String texto, {String protocolo = 'D0-D8-D10', int 
           'data': dataIa,
           if ((d['touro'] ?? '').isNotEmpty) 'touro': d['touro'],
           if ((d['partida'] ?? '').isNotEmpty) 'partida': d['partida'],
+          // Touro cadastrado em Sêmen: liga a dose e puxa o preço (o estoque não muda).
+          ...?semenDoTouro(d['touro'] ?? '', d['partida'] ?? ''),
           if ((d['inseminador'] ?? '').isNotEmpty) 'inseminador': d['inseminador'],
           'diagnostico': 'Pendente',
           'data_diagnostico': null,
@@ -558,4 +560,22 @@ Future<int> juntarDuplicadas() async {
     await Db.excluir('animais', dup);
   }
   return pares.length;
+}
+
+/// Sêmen cadastrado nesta propriedade com o nome do [touro] (e a [partida],
+/// se informada): {semen_id, partida, custo_dose}. Null se não achar.
+Reg? semenDoTouro(String touro, String partida) {
+  if (touro.trim().isEmpty) return null;
+  final candidatos = [
+    for (final s in Db.registros('semens'))
+      if (_int(s['propriedade_id']) == Db.pid && _chave(_t(s['touro'])) == _chave(touro)) s,
+  ];
+  if (candidatos.isEmpty) return null;
+  final s = candidatos.where((s) => partida.isNotEmpty && _chave(_t(s['partida'])) == _chave(partida)).firstOrNull ??
+      candidatos.first;
+  return {
+    'semen_id': s['id'],
+    if (_t(s['partida']).isNotEmpty && partida.isEmpty) 'partida': s['partida'],
+    if (s['preco_dose'] is num) 'custo_dose': s['preco_dose'],
+  };
 }

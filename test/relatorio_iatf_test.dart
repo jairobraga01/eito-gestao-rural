@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:eito_gestao_rural/dados/custos_iatf.dart';
 import 'package:eito_gestao_rural/dados/db.dart';
+import 'package:eito_gestao_rural/dados/importar_animais.dart' show lerCsv;
+import 'package:eito_gestao_rural/util/planilha.dart';
 import 'package:eito_gestao_rural/dados/iatf.dart';
 import 'package:eito_gestao_rural/dados/relatorio_iatf.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
@@ -101,5 +103,31 @@ void main() {
     expect('<svg'.allMatches(html).length, greaterThan(5));
     final saida = Platform.environment['RELATORIO_IATF_HTML'];
     if (saida != null) File(saida).writeAsStringSync(html);
+  });
+
+  test('planilha modelo de despesas: lê, vira orçamento e despesas', () async {
+    final v = await Db.inserir('animais', {'propriedade_id': Db.pid, 'brinco': '01', 'sexo': 'F', 'status': 'Ativo'});
+    final p = await Db.salvarProtocolo(nome: 'D0-D8-D10', inicio: '2026-12-03', etapas: const [
+      {'dia': 0, 'nome': 'Implante'}, {'dia': 8, 'nome': 'Retirada'}, {'dia': 10, 'nome': 'IATF'},
+    ], femeas: [v]);
+    await Db.inserir('reproducoes', {'femea_id': v, 'data': '2026-12-13', 'tipo': 'IATF', 'protocolo_id': p, 'diagnostico': 'Pendente'});
+    await pumpEventQueue();
+    final csv = planilhaParaCsv(File('web/modelos/modelo-despesas-iatf-eito.xlsx').readAsBytesSync())!;
+    final prot = Db.registro('protocolos', p)!;
+    final (itens, avisos) = lerPlanilhaCustos(prot, lerCsv(csv), hoje: '2026-12-04');
+    expect(itens, hasLength(17));
+    expect(itens.where((i) => i.valor == 0), hasLength(6)); // 5 hormônios e o sêmen, a cotar
+    expect(avisos, hasLength(6));
+    final ia = itens.firstWhere((i) => i.descricao.startsWith('Inseminação'));
+    expect((ia.fase, ia.tipo, ia.porAnimal, ia.valor, ia.data), ('D10', 'Serviço veterinário', true, 40, '2026-12-13'));
+    expect(itens.firstWhere((i) => i.descricao.startsWith('Seringa de 3')).total(0), closeTo(6.75, 0.001));
+    final desp = comoDespesas(prot, itens);
+    expect(desp, hasLength(11));
+    expect(desp.firstWhere((i) => i.descricao.startsWith('Inseminação')).qtd, 1); // 1 vaca inseminada
+    // CSV com vírgula decimal, milhar e só o total.
+    final (outros, _) = lerPlanilhaCustos(prot, lerCsv('Descrição;Fase;Qtd;Total\nNota da revenda;iatf;1;"1.850,00"\nTOTAL;;;1850\n'));
+    expect(outros.single.valor, 1850);
+    expect(outros.single.fase, 'D10');
+    expect(outros.single.tipo, 'Outros');
   });
 }

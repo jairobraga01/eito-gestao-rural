@@ -1,6 +1,7 @@
 // Orçamento e despesas do protocolo de IATF: materiais, hormônios, sêmen,
 // serviço do veterinário por fase e deslocamento. Ficam no próprio protocolo
 // (campos 'orcamento' e 'despesas') e entram nos custos do relatório.
+import 'contatos.dart' show contatosPara;
 import 'db.dart';
 import 'iatf.dart';
 
@@ -17,12 +18,15 @@ List<String> fasesIatf(Reg p) => [
       'Geral',
     ];
 
-/// Item do orçamento ou despesa: {fase, tipo, descricao, qtd, valor, por_animal}.
+/// Item do orçamento ou despesa: {fase, tipo, descricao, qtd, valor, por_animal, fornecedor}.
 /// [porAnimal]: o valor é por vaca inseminada (a quantidade é o nº de vacas).
 class ItemCustoIatf {
   ItemCustoIatf({this.fase = 'Geral', this.tipo = 'Materiais', this.descricao = '', this.qtd = 1, this.valor = 0,
-      this.porAnimal = false, this.data});
+      this.porAnimal = false, this.data, this.fornecedor = '', this.contatoId});
   String fase, tipo, descricao;
+  /// Prestador do serviço ou fornecedor; [contatoId] liga ao Cadastro de Fornecedores.
+  String fornecedor;
+  int? contatoId;
   double qtd, valor;
   bool porAnimal;
   String? data;
@@ -35,6 +39,8 @@ class ItemCustoIatf {
         valor: _d(m['valor']),
         porAnimal: m['por_animal'] == true,
         data: m['data'] as String?,
+        fornecedor: _t(m['fornecedor']),
+        contatoId: _int(m['contato_id']),
       );
 
   Map<String, Object?> get mapa => {
@@ -45,7 +51,14 @@ class ItemCustoIatf {
         'valor': valor,
         if (porAnimal) 'por_animal': true,
         if (data != null) 'data': data,
+        if (fornecedor.isNotEmpty) 'fornecedor': fornecedor,
+        if (contatoId != null) 'contato_id': contatoId,
       };
+
+  /// Cópia com outra quantidade e data (orçamento que vira despesa).
+  ItemCustoIatf copia({double? qtd, String? data}) => ItemCustoIatf(
+      fase: fase, tipo: tipo, descricao: descricao, qtd: qtd ?? this.qtd, valor: valor,
+      data: data ?? this.data, fornecedor: fornecedor, contatoId: contatoId);
 
   /// Total do item; [animais] vale para os itens por animal.
   double total(int animais) => (porAnimal ? animais : qtd) * valor;
@@ -124,14 +137,7 @@ Future<int> lancarOrcamento(Reg p, {required String data}) async {
     for (final i in itens)
       // O sêmen entra pelas doses usadas na inseminação (touro e preço de cada uma).
       if (i.valor > 0 && i.tipo != 'Sêmen')
-        ItemCustoIatf(
-          fase: i.fase,
-          tipo: i.tipo,
-          descricao: i.descricao,
-          qtd: i.porAnimal ? inseminadas.toDouble() : i.qtd,
-          valor: i.valor,
-          data: data,
-        ),
+        i.copia(qtd: i.porAnimal ? inseminadas.toDouble() : i.qtd, data: data),
   ];
   await salvarDespesas(_int(p['id'])!, [...despesasDo(p), ...novas]);
   return novas.length;
@@ -251,7 +257,7 @@ String htmlOrcamento(Reg p, {required String hoje}) {
         '${dia == null || p['inicio'] == null ? '' : ' · ${_br(Db.dataEtapa(p['inicio'], dia))}'}</td>'
         '<td class="n">${_reais(sub)}</td></tr>');
     for (final i in doFase) {
-      linhas.write('<tr><td>${_esc(i.descricao)}</td><td>${_esc(i.tipo)}</td>'
+      linhas.write('<tr><td>${_esc(i.descricao)}${i.fornecedor.isEmpty ? '' : '<br><small>${_esc(i.fornecedor)}</small>'}</td><td>${_esc(i.tipo)}</td>'
           '<td class="n">${i.porAnimal ? '$animais animais' : _q(i.qtd)}</td>'
           '<td class="n">${i.valor > 0 ? _reais(i.valor) : 'a cotar'}</td>'
           '<td class="n">${i.valor > 0 ? _reais(i.total(animais)) : '-'}</td></tr>');
@@ -313,7 +319,25 @@ const _colunasCustos = <String, List<String>>{
   'valor': ['valor unit.', 'valor unitario', 'valor unit', 'preco', 'preco unitario', 'unitario', 'valor'],
   'total': ['total', 'valor total'],
   'por_animal': ['por animal', 'valor por animal'],
+  'fornecedor': ['prestador/fornecedor', 'fornecedor/prestador', 'prestador / fornecedor', 'fornecedor', 'prestador',
+    'fornecedor ou prestador', 'prestador de servico', 'loja', 'revenda', 'empresa'],
 };
+
+/// Acha o fornecedor no Cadastro de Fornecedores pelo nome (sem acento e sem
+/// diferença de maiúsculas; também aceita nome que começa igual).
+(String, int?) fornecedorDoCadastro(String nome) {
+  final k = _chave(nome);
+  if (k.isEmpty) return ('', null);
+  final cadastro = contatosPara('Fornecedor');
+  for (final exato in [true, false]) {
+    for (final c in cadastro) {
+      final n = _chave(_t(c['nome']));
+      if (n.isEmpty) continue;
+      if (exato ? n == k : (n.startsWith(k) || k.startsWith(n))) return (_t(c['nome']), _int(c['id']));
+    }
+  }
+  return (nome.trim(), null);
+}
 
 String _tipoCusto(String s) {
   final k = _chave(s);
@@ -381,7 +405,10 @@ String _faseCusto(Reg p, String s) {
     } else if (!RegExp(r'^\d{4}-\d{2}-\d{2}').hasMatch(data)) {
       data = '';
     }
+    final (fornecedor, contatoId) = fornecedorDoCadastro(d['fornecedor'] ?? '');
     itens.add(ItemCustoIatf(
+      fornecedor: fornecedor,
+      contatoId: contatoId,
       fase: _faseCusto(p, d['fase'] ?? ''),
       tipo: _tipoCusto(d['tipo'] ?? desc),
       descricao: desc,
@@ -400,6 +427,6 @@ List<ItemCustoIatf> comoDespesas(Reg p, List<ItemCustoIatf> itens) {
   return [
     for (final i in itens)
       if (i.valor > 0)
-        ItemCustoIatf(fase: i.fase, tipo: i.tipo, descricao: i.descricao, qtd: i.porAnimal ? n.toDouble() : i.qtd, valor: i.valor, data: i.data),
+        i.copia(qtd: i.porAnimal ? n.toDouble() : i.qtd),
   ];
 }

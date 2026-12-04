@@ -129,5 +129,16 @@ void main() {
     expect(outros.single.valor, 1850);
     expect(outros.single.fase, 'D10');
     expect(outros.single.tipo, 'Outros');
+    // Prestador/fornecedor: liga ao Cadastro de Fornecedores pelo nome.
+    expect(ia.fornecedor, 'Médico veterinário');
+    final lageado = await Db.inserir('contatos', {'propriedade_id': Db.pid, 'nome': 'Lageado Agropecuária', 'tipo': 'Fornecedor'});
+    await pumpEventQueue();
+    final (nf, _) = lerPlanilhaCustos(prot, lerCsv('Descrição;Prestador/Fornecedor;Qtd;Valor unit.\nDIB 0,5;lageado;50;11,01\nECP;Outra loja;2;14,8\n'));
+    expect((nf.first.fornecedor, nf.first.contatoId), ('Lageado Agropecuária', lageado));
+    expect((nf.last.fornecedor, nf.last.contatoId), ('Outra loja', null));
+    await salvarDespesas(p, comoDespesas(prot, nf));
+    await pumpEventQueue();
+    expect(despesasDo(Db.registro('protocolos', p)!).first.contatoId, lageado);
+    expect(htmlRelatorioIatf(Db.registro('protocolos', p)!, hoje: '2026-12-20'), contains('Por prestador/fornecedor'));
   });
 }

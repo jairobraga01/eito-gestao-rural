@@ -2,18 +2,25 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../dados/analises_ia.dart';
+import '../dados/andrologico.dart' show situacaoTouros;
 import '../dados/db.dart';
 import '../dados/gestao.dart' show alertaConsanguinidade;
 import '../dados/iatf.dart';
 import '../dados/importar_iatf.dart' show codigoBrinco;
 import '../dados/indicadores.dart' show notasEcc;
 import '../dados/modo_ia.dart';
+import '../dados/relatorio_iatf.dart' show htmlRelatorioIatf;
+import '../dispositivos/arquivo_stub.dart' if (dart.library.js_interop) '../dispositivos/arquivo_web.dart' show imprimirHtml;
 import '../dispositivos/leitor_teclado.dart';
 import '../dispositivos/voz_stub.dart' if (dart.library.js_interop) '../dispositivos/voz_web.dart';
 import '../tema.dart';
 import '../util/util.dart';
 import '../widgets/teclado_grande.dart';
+import 'analises_ia.dart';
 import 'custos_iatf.dart';
+import 'estacao_monta.dart' show EstacoesPage;
+import 'vacas_problema.dart' show VacasProblemaPage;
 import 'protocolos.dart';
 import 'semens.dart';
 
@@ -27,15 +34,18 @@ enum EtapaIa { inseminar, diagnostico }
 /// marca prenhe ou vazia; prenhe já mostra o parto previsto. Prenhe com 2º
 /// diagnóstico pendente abre a confirmação (perdeu = perda embrionária).
 class ModoInseminacao extends StatefulWidget {
-  const ModoInseminacao({super.key, this.etapa = EtapaIa.inseminar});
-  final EtapaIa etapa;
+  const ModoInseminacao({super.key, this.etapa});
+  /// Abre direto na tela de trabalho desta etapa; null abre a página inicial com os atalhos.
+  final EtapaIa? etapa;
 
   @override
   State<ModoInseminacao> createState() => _ModoInseminacaoState();
 }
 
 class _ModoInseminacaoState extends State<ModoInseminacao> {
-  late EtapaIa _etapa = widget.etapa;
+  late EtapaIa _etapa = widget.etapa ?? EtapaIa.inseminar;
+  /// false: página inicial (atalhos e os botões Inseminar/Diagnóstico); true: tela de trabalho.
+  late bool _trabalhando = widget.etapa != null;
   final Set<int> _feitos = {};
   VoidCallback? _cancelarLeitor;
   String _tipo = 'IATF';
@@ -89,6 +99,7 @@ class _ModoInseminacaoState extends State<ModoInseminacao> {
   void _aoLer(String leitura) {
     if (!(ModalRoute.of(context)?.isCurrent ?? false)) return;
     if (parecePeso(leitura)) return; // leitura da balança
+    if (!_trabalhando) setState(() => _trabalhando = true); // leu um brinco na página inicial: vai inseminar
     _receberBrinco(leitura);
   }
 
@@ -419,6 +430,128 @@ class _ModoInseminacaoState extends State<ModoInseminacao> {
     );
   }
 
+  /// Atalhos no topo da tela, com ícone e nome: 6 numa linha ou 3 por linha no celular.
+  Widget _atalhos(Reg? lote) {
+    void abrir(Widget Function(int) pagina) => lote == null
+        ? escolherProtocoloEAbrir(context, pagina)
+        : Navigator.push(context, MaterialPageRoute(builder: (_) => pagina(lote['id'] as int)));
+    final itens = <(IconData, String, Color, VoidCallback)>[
+      (Icons.picture_as_pdf_outlined, 'Relatório IATF', const Color(0xFFC0392B), () => _relatorioPdf(lote)),
+      (Icons.request_quote_outlined, 'Orçamento', const Color(0xFF6A3FA0), () => abrir((id) => OrcamentoIatfPage(id))),
+      (Icons.receipt_long_outlined, 'Despesas', const Color(0xFF8E5A1F), () => abrir((id) => DespesasIatfPage(id))),
+      (Icons.share, 'Resumo do dia', const Color(0xFF25A244), () => _resumo(lote)),
+      (Icons.event_note, 'Protocolos', Cores.oliva,
+          () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ProtocolosPage()))),
+      (Icons.science_outlined, 'Sêmen e touros', const Color(0xFF2E6DA4),
+          () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SemensPage()))),
+    ];
+    return _grade(itens);
+  }
+
+  /// Análises da estação: indicadores, comparação, partos, descarte, touros e simulador.
+  Widget _analises() {
+    void ir(Widget p) => Navigator.push(context, MaterialPageRoute(builder: (_) => p));
+    return _grade([
+      (Icons.date_range, 'Estação de monta', const Color(0xFF00796B), () => ir(const EstacoesPage())),
+      (Icons.compare_arrows, 'Comparar estações', const Color(0xFF1F4E79), () => ir(const CompararEstacoesPage())),
+      (Icons.child_friendly_outlined, 'Partos e bezerros', const Color(0xFFB0367C), () => ir(const PartosBezerrosPage())),
+      (Icons.block, 'Descarte sugerido', Cores.alerta, () => ir(const VacasProblemaPage())),
+      (Icons.emoji_events_outlined, 'Ranking touros', const Color(0xFFB45F06), () => ir(const TourosIaPage())),
+      (Icons.calculate_outlined, 'IATF × monta', const Color(0xFF6A3FA0), () => ir(const SimuladorIatfPage())),
+    ]);
+  }
+
+  Widget _grade(List<(IconData, String, Color, VoidCallback)> itens) {
+    return LayoutBuilder(builder: (context, c) {
+      final colunas = c.maxWidth < 560 ? 3 : 6;
+      final largura = (c.maxWidth - 8 * (colunas - 1)) / colunas;
+      return Wrap(spacing: 8, runSpacing: 8, children: [
+        for (final (icone, nome, cor, acao) in itens)
+          SizedBox(
+            width: largura,
+            child: Material(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(14),
+              elevation: 1,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(14),
+                onTap: acao,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+                  child: Column(children: [
+                    CircleAvatar(
+                        radius: 20, backgroundColor: cor.withValues(alpha: 0.12), child: Icon(icone, color: cor, size: 24)),
+                    const SizedBox(height: 6),
+                    SizedBox(
+                      height: 30,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(nome.replaceFirst(' ', '\n'),
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, height: 1.15)),
+                      ),
+                    ),
+                  ]),
+                ),
+              ),
+            ),
+          ),
+      ]);
+    });
+  }
+
+  /// Botão grande da página inicial que leva para a tela de trabalho.
+  Widget _botaoEtapa(EtapaIa e) {
+    final insem = e == EtapaIa.inseminar;
+    final lotes = protocolosEmAndamento(_data, diagnostico: !insem);
+    final pend = lotes.isEmpty ? null : pendenciasLote(lotes.first, _data, diagnostico: !insem);
+    return Material(
+      color: insem ? Cores.olivaEscuro : const Color(0xFF1F4E79),
+      borderRadius: BorderRadius.circular(20),
+      elevation: 2,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: () => setState(() {
+          _trocarEtapa(e);
+          _trabalhando = true;
+        }),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 22, horizontal: 20),
+          child: Row(children: [
+            CircleAvatar(
+              radius: 32,
+              backgroundColor: Cores.laranja,
+              child: Icon(insem ? Icons.favorite : Icons.search, size: 36, color: Cores.azul),
+            ),
+            const SizedBox(width: 18),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(insem ? 'INSEMINAR' : 'DIAGNÓSTICO',
+                    style: const TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w900)),
+                Text(
+                  pend == null
+                      ? (insem ? 'IA, IATF e TE no tronco' : 'Prenhe ou vazia, com sexagem')
+                      : 'Lote ${pend.protocolo['nome']} · faltam ${pend.faltam.length} de ${pend.total}',
+                  style: const TextStyle(color: Colors.white70, fontSize: 16),
+                ),
+              ]),
+            ),
+            const Icon(Icons.chevron_right, color: Colors.white, size: 36),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  /// Relatório completo do lote em PDF; sem lote em andamento, escolhe o protocolo.
+  void _relatorioPdf(Reg? lote) {
+    if (lote == null) {
+      escolherProtocoloEAbrir(context, (id) => ProtocoloResultadoPage(id));
+      return;
+    }
+    if (!imprimirHtml(htmlRelatorioIatf(lote, hoje: hojeIso()))) avisar(context, 'Não deu para abrir a impressão neste aparelho.');
+  }
+
   /// Novo protocolo com as vazias do lote, começando no D0 escolhido.
   Future<void> _ressincronizar(Reg lote) async {
     final n = vaziasParaRessinc(lote).length;
@@ -453,7 +586,19 @@ class _ModoInseminacaoState extends State<ModoInseminacao> {
     if (escolhido != null && !lotes.any((l) => l['id'] == escolhido['id'])) lotes.insert(0, escolhido);
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Modo Inseminação'),
+        title: Text(!_trabalhando ? 'Modo Inseminação' : (_inseminar ? 'Inseminar' : 'Diagnóstico')),
+        leading: _trabalhando
+            ? IconButton(
+                tooltip: 'Voltar aos atalhos',
+                icon: const Icon(Icons.arrow_back),
+                onPressed: () => setState(() {
+                  _trabalhando = false;
+                  _atual = null;
+                  _servico = null;
+                  _mensagem = null;
+                }),
+              )
+            : null,
         actions: [
           if (vozDisponivel)
             IconButton(
@@ -466,22 +611,6 @@ class _ModoInseminacaoState extends State<ModoInseminacao> {
             icon: const Icon(Icons.undo),
             onPressed: _historico.isEmpty ? null : _desfazer,
           ),
-          PopupMenuButton<String>(
-            tooltip: 'Mais',
-            onSelected: (v) => switch (v) {
-              'resumo' => _resumo(lote),
-              'protocolos' => Navigator.push(context, MaterialPageRoute(builder: (_) => const ProtocolosPage())),
-              'despesas' => escolherProtocoloEAbrir(context, (id) => DespesasIatfPage(id)),
-              _ => Navigator.push(context, MaterialPageRoute(builder: (_) => const SemensPage())),
-            },
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: 'resumo', child: ListTile(leading: Icon(Icons.share), title: Text('Resumo do dia (WhatsApp)'))),
-              PopupMenuItem(value: 'protocolos', child: ListTile(leading: Icon(Icons.event_note), title: Text('Protocolos de IATF'))),
-              PopupMenuItem(
-                  value: 'despesas', child: ListTile(leading: Icon(Icons.receipt_long_outlined), title: Text('Despesas e orçamento'))),
-              PopupMenuItem(value: 'semens', child: ListTile(leading: Icon(Icons.science_outlined), title: Text('Sêmen e touros'))),
-            ],
-          ),
           Center(
             child: Padding(
               padding: const EdgeInsets.only(right: 16),
@@ -492,34 +621,47 @@ class _ModoInseminacaoState extends State<ModoInseminacao> {
         ],
       ),
       body: SafeArea(
-        child: ListView(padding: const EdgeInsets.all(16), children: [
-          SegmentedButton<EtapaIa>(
-            segments: const [
-              ButtonSegment(value: EtapaIa.inseminar, label: Text('INSEMINAR'), icon: Icon(Icons.favorite_border)),
-              ButtonSegment(value: EtapaIa.diagnostico, label: Text('DIAGNÓSTICO'), icon: Icon(Icons.search)),
-            ],
-            selected: {_etapa},
-            onSelectionChanged: (s) => _trocarEtapa(s.first),
-          ),
-          const SizedBox(height: 12),
-          if (_inseminar) _ajustesInseminacao() else _ajustesDiagnostico(),
-          if (lote != null) _cartaoLote(lote, lotes),
-          if (_mensagem != null)
-            Container(
-              margin: const EdgeInsets.symmetric(vertical: 8),
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(color: _corMensagem, borderRadius: BorderRadius.circular(14)),
-              child: Text(_mensagem!,
-                  style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800)),
-            ),
-          const SizedBox(height: 8),
-          if (!_inseminar && _atual != null)
-            _servico!['diagnostico'] == 'Prenhe' ? _painelConfirmacao(_atual!, _servico!) : _painelDiagnostico(_atual!, _servico!)
-          else if (_inseminar && _atual != null)
-            _painelFicha(_atual!)
-          else
-            _painelEspera(),
-        ]),
+        child: !_trabalhando
+            ? ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 32), children: [
+                const TituloSecaoIa('Relatórios e cadastros', Icons.folder_open),
+                _atalhos(lote),
+                const TituloSecaoIa('Análises da estação', Icons.insights),
+                _analises(),
+                const TituloSecaoIa('No curral', Icons.agriculture),
+                _botaoEtapa(EtapaIa.inseminar),
+                const SizedBox(height: 12),
+                _botaoEtapa(EtapaIa.diagnostico),
+                if (lote != null) ...[const SizedBox(height: 12), _cartaoLote(lote, lotes)],
+                ..._lembretes(),
+              ])
+            : ListView(padding: const EdgeInsets.all(16), children: [
+              SegmentedButton<EtapaIa>(
+                segments: const [
+                  ButtonSegment(value: EtapaIa.inseminar, label: Text('INSEMINAR'), icon: Icon(Icons.favorite_border)),
+                  ButtonSegment(value: EtapaIa.diagnostico, label: Text('DIAGNÓSTICO'), icon: Icon(Icons.search)),
+                ],
+                selected: {_etapa},
+                onSelectionChanged: (s) => _trocarEtapa(s.first),
+              ),
+              const SizedBox(height: 12),
+              if (_inseminar) _ajustesInseminacao() else _ajustesDiagnostico(),
+              if (_mensagem != null)
+                Container(
+                  margin: const EdgeInsets.symmetric(vertical: 8),
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(color: _corMensagem, borderRadius: BorderRadius.circular(14)),
+                  child: Text(_mensagem!,
+                      style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800)),
+                ),
+              const SizedBox(height: 8),
+              if (!_inseminar && _atual != null)
+                _servico!['diagnostico'] == 'Prenhe' ? _painelConfirmacao(_atual!, _servico!) : _painelDiagnostico(_atual!, _servico!)
+              else if (_inseminar && _atual != null)
+                _painelFicha(_atual!)
+              else
+                _painelEspera(),
+              if (lote != null) ...[const SizedBox(height: 12), _cartaoLote(lote, lotes)],
+            ]),
       ),
     );
   }
@@ -594,6 +736,9 @@ class _ModoInseminacaoState extends State<ModoInseminacao> {
     final ia = dataIaProtocolo(lote);
     final vazias = _inseminar ? 0 : vaziasParaRessinc(lote).length;
     final r = resultadoProtocolo(lote);
+    final ids = {for (final a in pend.faltam) a['id']};
+    final segundoDg =
+        _inseminar ? 0 : r.vacas.where((v) => ids.contains(v.animal['id']) && v.situacao == SituacaoIatf.prenhe).length;
     String pct(double? v) => v == null ? '-' : '${(v * 100).round()}%';
     Widget taxas(String fator) {
       final linhas = concepcaoPorFator(fator, protocoloId: lote['id'] as int)
@@ -637,11 +782,16 @@ class _ModoInseminacaoState extends State<ModoInseminacao> {
             pend.faltam.isEmpty
                 ? (_inseminar ? 'Todas inseminadas (${pend.total}).' : 'Todas diagnosticadas (${pend.total}).')
                 : 'Faltam ${pend.faltam.length} de ${pend.total}'
-                    '${_inseminar && ia != null ? ' · IATF ${br(ia)}' : ''}',
-            style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: pend.faltam.isEmpty ? Cores.sucesso : Cores.laranja),
+                    '${_inseminar && ia != null ? ' · IATF ${br(ia)}' : ''}'
+                    '${segundoDg > 0 ? ' · $segundoDg no 2º DG' : ''}',
+            style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: pend.faltam.isEmpty ? Cores.sucesso : const Color(0xFFB45F06)),
           ),
           const SizedBox(height: 6),
-          LinearProgressIndicator(value: pend.total == 0 ? 0 : pend.feitas / pend.total, minHeight: 8),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(6),
+            child: LinearProgressIndicator(value: pend.total == 0 ? 0 : pend.feitas / pend.total, minHeight: 10),
+          ),
+          if (_inseminar && pend.faltam.isNotEmpty) _avisoDoses(lote),
           if (pend.faltam.isNotEmpty)
             ExpansionTile(
               tilePadding: EdgeInsets.zero,
@@ -651,7 +801,10 @@ class _ModoInseminacaoState extends State<ModoInseminacao> {
                   for (final a in pend.faltam)
                     ActionChip(
                       label: Text(txt(a['brinco']), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-                      onPressed: () => _receberBrinco(txt(a['brinco']), animalId: a['id'] as int),
+                      onPressed: () {
+                        setState(() => _trabalhando = true);
+                        _receberBrinco(txt(a['brinco']), animalId: a['id'] as int);
+                      },
                     ),
                 ]),
               ],
@@ -662,7 +815,18 @@ class _ModoInseminacaoState extends State<ModoInseminacao> {
                 style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: Cores.oliva)),
             taxas('Touro'),
             taxas('Inseminador'),
+            () {
+              final (total, prenhes, porPrenhe) = custoPorPrenhe(lote);
+              if (porPrenhe == null) return const SizedBox.shrink();
+              return Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text('Custo por prenhe até agora: ${moeda(porPrenhe)} (${moeda(total)} ÷ $prenhes)',
+                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Color(0xFF8E5A1F))),
+              );
+            }(),
           ],
+          const Divider(),
+          _linhaRepasse(lote),
           if (vazias > 0) ...[
             const SizedBox(height: 8),
             OutlinedButton.icon(
@@ -674,6 +838,155 @@ class _ModoInseminacaoState extends State<ModoInseminacao> {
         ]),
       ),
     );
+  }
+
+  /// Aviso de doses de sêmen em estoque para as vacas que faltam.
+  Widget _avisoDoses(Reg lote) {
+    final d = dosesParaLote(lote, _data);
+    final ok = d.falta == 0;
+    return Container(
+      margin: const EdgeInsets.only(top: 10),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: ok ? const Color(0xFFEAF5EC) : const Color(0xFFFDECEA),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(children: [
+        Icon(ok ? Icons.check_circle : Icons.warning_amber, color: ok ? Cores.sucesso : Cores.alerta),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            d.estoque == 0
+                ? 'Nenhuma dose de sêmen em estoque para ${d.faltam} vacas.'
+                : '${d.estoque} doses em estoque para ${d.faltam} vacas'
+                    '${ok ? '' : ': faltam ${d.falta} doses'} (${d.porTouro.entries.map((e) => '${e.key} ${e.value}').join(', ')})',
+            style: const TextStyle(fontWeight: FontWeight.w700),
+          ),
+        ),
+      ]),
+    );
+  }
+
+  /// Touro de repasse do lote (com aviso do exame andrológico).
+  Widget _linhaRepasse(Reg lote) {
+    final touro = repasseDo(lote);
+    final aviso = touro == null ? null : avisoAndrologicoRepasse(lote);
+    final prenhes = prenhesDoRepasse(lote);
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Row(children: [
+        const Icon(Icons.male, color: Cores.azul),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(
+            touro == null
+                ? 'Sem touro de repasse'
+                : 'Repasse: $touro desde ${br(lote['repasse_inicio'])}${prenhes > 0 ? ' · $prenhes prenhes dele' : ''}',
+            style: const TextStyle(fontWeight: FontWeight.w700),
+          ),
+        ),
+        TextButton(onPressed: () => _definirRepasse(lote), child: Text(touro == null ? 'INFORMAR' : 'MUDAR')),
+      ]),
+      if (aviso != null)
+        Text('⚠ $aviso', style: const TextStyle(color: Cores.alerta, fontWeight: FontWeight.w700)),
+    ]);
+  }
+
+  Future<void> _definirRepasse(Reg lote) async {
+    final touros = situacaoTouros();
+    final nome = TextEditingController(text: repasseDo(lote) ?? '');
+    int? touroId = lote['repasse_touro_id'] as int?;
+    var inicio = txt(lote['repasse_inicio']).isNotEmpty
+        ? txt(lote['repasse_inicio'])
+        : Db.dataEtapa(dataIaProtocolo(lote) ?? _data, 10);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => StatefulBuilder(
+        builder: (c, set) => AlertDialog(
+          title: const Text('Touro de repasse'),
+          content: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              if (touros.isNotEmpty)
+                Wrap(spacing: 6, runSpacing: 6, children: [
+                  for (final t in touros)
+                    ChoiceChip(
+                      label: Text('${txt(t.touro['brinco'])}${txt(t.touro['nome']).isEmpty ? '' : ' ${t.touro['nome']}'}'),
+                      selected: touroId == t.touro['id'],
+                      onSelected: (_) => set(() {
+                        touroId = t.touro['id'] as int;
+                        nome.text = txt(t.touro['nome']).isEmpty ? 'Touro ${t.touro['brinco']}' : txt(t.touro['nome']);
+                      }),
+                    ),
+                ]),
+              TextField(
+                controller: nome,
+                decoration: const InputDecoration(labelText: 'Nome do touro'),
+                onChanged: (_) => touroId = null,
+              ),
+              DateField(label: 'Entrou com as vacas em', value: inicio, obrigatorio: true, onChanged: (v) => set(() => inicio = v!)),
+            ]),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancelar')),
+            FilledButton(onPressed: () => Navigator.pop(c, nome.text.trim().isNotEmpty), child: const Text('SALVAR')),
+          ],
+        ),
+      ),
+    );
+    if (ok != true) return;
+    await salvarRepasse(lote['id'] as int, touro: nome.text.trim(), touroId: touroId, inicio: inicio);
+    if (mounted) setState(() {});
+  }
+
+  /// Etapas de hoje até depois de amanhã, com envio pelo WhatsApp.
+  List<Widget> _lembretes() {
+    final lista = proximasEtapas(_data);
+    if (lista.isEmpty) return const [];
+    return [
+      const TituloSecaoIa('Próximas etapas', Icons.notifications_active_outlined, cor: Color(0xFFB45F06)),
+      for (final l in lista)
+        Container(
+          margin: const EdgeInsets.only(bottom: 8),
+          padding: const EdgeInsets.fromLTRB(14, 10, 6, 10),
+          decoration: BoxDecoration(
+            color: const Color(0xFFFFF8D6),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: const Color(0xFFF2D36B)),
+          ),
+          child: Row(children: [
+            Column(children: [
+              Text(l.data == _data ? 'HOJE' : (l.data == Db.dataEtapa(_data, 1) ? 'AMANHÃ' : br(l.data).substring(0, 5)),
+                  style: const TextStyle(fontWeight: FontWeight.w900, color: Color(0xFFB45F06))),
+            ]),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(l.etapa, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
+                Text('Lote ${l.protocolo['nome']} · ${l.vacas.length} vacas'),
+              ]),
+            ),
+            IconButton(
+              tooltip: 'Mandar no WhatsApp',
+              icon: const Icon(Icons.send, color: Color(0xFF25A244)),
+              onPressed: () => launchUrl(Uri.parse('https://wa.me/?text=${Uri.encodeComponent(textoLembrete(l))}'),
+                  mode: LaunchMode.externalApplication),
+            ),
+          ]),
+        ),
+    ];
+  }
+
+  /// Vaca prenhe do touro de repasse, não da IATF.
+  Future<void> _prenheRepasse(Reg a, Reg s, Reg lote) async {
+    final foto = fotoIa();
+    await prenheDoRepasse(s, lote, _data, sexoFeto: _sexoFeto);
+    _feitos.add(a['id'] as int);
+    _guardar('prenhez do repasse do brinco ${a['brinco']}', foto, a['id'] as int);
+    if (!mounted) return;
+    setState(() {
+      _atual = null;
+      _servico = null;
+    });
+    _avisar('✔ Brinco ${a['brinco']}: PRENHE DO REPASSE (${repasseDo(lote)})');
   }
 
   Widget _ajustesDiagnostico() => Card(
@@ -749,6 +1062,16 @@ class _ModoInseminacaoState extends State<ModoInseminacao> {
         icon: const Icon(Icons.close, size: 34),
         label: const Text('VAZIA'),
       ),
+      if (Db.registro('protocolos', s['protocolo_id']) case final lote? when repasseDo(lote) != null) ...[
+        const SizedBox(height: 12),
+        OutlinedButton.icon(
+          style: OutlinedButton.styleFrom(
+              foregroundColor: Cores.azul, minimumSize: const Size.fromHeight(64), side: const BorderSide(color: Cores.azul, width: 2)),
+          onPressed: () => _prenheRepasse(a, s, lote),
+          icon: const Icon(Icons.male, size: 30),
+          label: Text('PRENHE DO REPASSE · ${repasseDo(lote)}'),
+        ),
+      ],
     ]);
   }
 

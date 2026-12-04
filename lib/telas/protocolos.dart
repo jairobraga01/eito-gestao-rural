@@ -13,6 +13,7 @@ import '../util/util.dart';
 import '../widgets/teclado_grande.dart';
 import 'concepcao.dart';
 import 'financeiro.dart' show entregarArquivo;
+import 'importar_iatf.dart';
 
 String _pct(double? v) => v == null ? '-' : '${(v * 100).round()}%';
 
@@ -34,6 +35,11 @@ class ProtocolosPage extends StatelessWidget {
       appBar: AppBar(
         title: const Text('Protocolos de IATF'),
         actions: [
+          IconButton(
+            tooltip: 'Importar planilha da IATF',
+            icon: const Icon(Icons.upload_file),
+            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ImportarIatfPage())),
+          ),
           IconButton(
             tooltip: 'Concepção por fator',
             icon: const Icon(Icons.insights),

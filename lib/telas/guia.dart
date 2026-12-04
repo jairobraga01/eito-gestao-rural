@@ -67,6 +67,7 @@ const _assuntos = <_Assunto>[
     'No Painel, abra o Modo Inseminação, leia o brinco e registre IA, IATF ou TE com sêmen, inseminador e protocolo.',
     'Depois, use o diagnóstico em série para marcar prenhe ou vazia. O parto previsto aparece sozinho.',
     'Nas vazias, use a ressincronização ou o repasse com touro.',
+    'Usa planilha no curral? Em Protocolos de IATF, toque no ícone de planilha, baixe o modelo (D0, retirada, IATF, DG1, DG2 e descarte) e importe de novo a cada manejo.',
   ]),
   (Icons.vaccines_outlined, 'Sanidade e carência', 'Vacinas, tratamentos e prazos.', [
     'Menu › Rebanho › Sanidade › novo manejo (vacina, vermífugo, tratamento).',

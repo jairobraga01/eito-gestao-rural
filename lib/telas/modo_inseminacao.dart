@@ -8,6 +8,7 @@ import '../dispositivos/leitor_teclado.dart';
 import '../tema.dart';
 import '../util/util.dart';
 import '../widgets/teclado_grande.dart';
+import 'custos_iatf.dart';
 import 'protocolos.dart';
 import 'semens.dart';
 
@@ -313,6 +314,11 @@ class _ModoInseminacaoState extends State<ModoInseminacao> {
             tooltip: 'Protocolos de IATF',
             icon: const Icon(Icons.event_note),
             onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ProtocolosPage())),
+          ),
+          IconButton(
+            tooltip: 'Despesas e orçamento da IATF',
+            icon: const Icon(Icons.receipt_long_outlined),
+            onPressed: () => escolherProtocoloEAbrir(context, (id) => DespesasIatfPage(id)),
           ),
           IconButton(
             tooltip: 'Sêmen e touros',

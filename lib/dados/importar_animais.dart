@@ -45,6 +45,13 @@ String _semAcento(String s) {
 
 String _chave(String s) => _semAcento(s.trim().toLowerCase()).replaceAll(RegExp(r'\s+'), ' ');
 
+/// Brinco de um dígito vindo da planilha ganha o zero à esquerda ("1" vira "01"),
+/// como o produtor cadastra no Eito.
+String brincoPadrao(String s) {
+  final t = s.trim();
+  return RegExp(r'^\d$').hasMatch(t) ? '0$t' : t;
+}
+
 /// Divide o texto em linhas e colunas, respeitando aspas.
 List<List<String>> lerCsv(String texto) {
   var t = texto.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
@@ -222,6 +229,9 @@ ConferenciaImportacao conferirImportacao(String texto, {required int propriedade
     final d = <String, String>{
       for (final e in mapa.entries) e.value: e.key < cel.length ? cel[e.key].trim() : '',
     };
+    for (final k in ['brinco', 'mae']) {
+      if (d[k] != null) d[k] = brincoPadrao(d[k]!);
+    }
     final l = LinhaImportacao(r + 1, d);
     final brinco = l.brinco;
     final bk = brinco.toLowerCase();

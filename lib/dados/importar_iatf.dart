@@ -5,7 +5,7 @@
 import '../util/formato.dart';
 import 'db.dart';
 import 'iatf.dart' show descartarDoProtocolo;
-import 'importar_animais.dart' show lerCsv;
+import 'importar_animais.dart' show brincoPadrao, lerCsv;
 import 'importar_historico.dart' show dataHistorico;
 import 'manejo.dart' show protocolosIatf;
 
@@ -23,6 +23,16 @@ String _chave(String s) {
   }
   return b.toString().replaceAll(RegExp(r'\s+'), ' ');
 }
+
+/// Brinco para comparar: sem espaços, minúsculo e sem zeros à esquerda
+/// quando é só número ("01" e "1" são o mesmo animal).
+String codigoBrinco(String s) {
+  final k = s.trim().toLowerCase();
+  return RegExp(r'^\d+$').hasMatch(k) ? k.replaceFirst(RegExp(r'^0+(?=\d)'), '') : k;
+}
+
+/// Origem gravada nas fêmeas cadastradas pela importação.
+const origemImportacaoIatf = 'Importado da planilha de IATF';
 
 /// Colunas aceitas (nomes sem acento e em minúsculas).
 const colunasIatf = <String, List<String>>{
@@ -219,7 +229,7 @@ ConferenciaIatf conferirIatf(String texto, {String protocolo = 'D0-D8-D10', int 
   for (final a in Db.registros('animais')) {
     if (_int(a['propriedade_id']) != Db.pid) continue;
     for (final c in [a['sisbov'], a['rfid'], a['brinco']]) {
-      final k = _t(c).trim().toLowerCase();
+      final k = codigoBrinco(_t(c));
       if (k.isEmpty) continue;
       final atual = porCodigo[k];
       if (atual == null || (atual['status'] != 'Ativo' && a['status'] == 'Ativo')) porCodigo[k] = a;
@@ -273,7 +283,7 @@ ConferenciaIatf conferirIatf(String texto, {String protocolo = 'D0-D8-D10', int 
     l.d0 = d0;
 
     // Animal.
-    var a = porCodigo[brinco.toLowerCase()];
+    var a = porCodigo[codigoBrinco(brinco)];
     if (a != null && a['sexo'] != 'F') {
       l.erros.add('o animal $brinco não é fêmea');
       continue;
@@ -284,11 +294,11 @@ ConferenciaIatf conferirIatf(String texto, {String protocolo = 'D0-D8-D10', int 
     }
     if (a == null) {
       l.novoAnimal = {
-        'brinco': brinco,
+        'brinco': brincoPadrao(brinco),
         'sexo': 'F',
         'categoria': _categoria(d['categoria'] ?? '') ?? 'Vaca',
         if ((d['raca'] ?? '').isNotEmpty) 'raca': d['raca'],
-        'origem': 'Importado da planilha de IATF',
+        'origem': origemImportacaoIatf,
         if (lotes[_chave(d['pasto'] ?? '')] case final lote?) 'lote_id': lote,
         if ((d['pasto'] ?? '').isNotEmpty) 'obs': 'Pasto/lote na planilha: ${d['pasto']}',
       };
@@ -491,4 +501,61 @@ Future<int> gravarIatf(ConferenciaIatf c) async {
     }
   }
   return boas.length;
+}
+
+// ---------- Duplicadas de importação ----------
+
+/// Fêmeas que a importação cadastrou de novo porque o brinco veio sem os zeros
+/// ("1" na planilha, "01" no Eito): {duplicada: original}.
+Map<int, int> duplicadasDaImportacao() {
+  final animais = [
+    for (final a in Db.registros('animais'))
+      if (_int(a['propriedade_id']) == Db.pid && (a['status'] ?? 'Ativo') == 'Ativo' && a['sexo'] == 'F') a,
+  ];
+  final originais = <String, int>{
+    for (final a in animais)
+      if (a['origem'] != origemImportacaoIatf) codigoBrinco(_t(a['brinco'])): _int(a['id'])!,
+  };
+  return {
+    for (final a in animais)
+      if (a['origem'] == origemImportacaoIatf)
+        if (originais[codigoBrinco(_t(a['brinco']))] case final o? when o != _int(a['id'])) _int(a['id'])!: o,
+  };
+}
+
+/// Passa para a vaca original o que foi lançado na duplicada (serviços,
+/// lote de IATF e descarte) e apaga a duplicada. Devolve quantas juntou.
+Future<int> juntarDuplicadas() async {
+  final pares = duplicadasDaImportacao();
+  for (final e in pares.entries) {
+    final dup = e.key, orig = e.value;
+    final daOriginal = [for (final r in Db.registros('reproducoes')) if (_int(r['femea_id']) == orig) r];
+    final prenheAberta = daOriginal.any((r) => r['diagnostico'] == 'Prenhe' && r['parto_data'] == null);
+    for (final r in [for (final r in Db.registros('reproducoes')) if (_int(r['femea_id']) == dup) r]) {
+      final repetido = daOriginal.any((x) => _dia(x['data']) == _dia(r['data'])) ||
+          (r['data_estimada'] == true && prenheAberta);
+      if (repetido) {
+        await Db.excluir('reproducoes', _int(r['id'])!);
+      } else {
+        await Db.atualizar('reproducoes', _int(r['id'])!, {'femea_id': orig});
+      }
+    }
+    for (final p in Db.registros('protocolos')) {
+      List<int>? troca(Object? lista) {
+        final l = [for (final x in (lista as List?) ?? const []) _int(x)];
+        if (!l.contains(dup)) return null;
+        return {for (final x in l) if (x != null) x == dup ? orig : x}.toList();
+      }
+      final f = troca(p['femeas']), d = troca(p['descartes']);
+      if (f != null || d != null) {
+        await Db.atualizar('protocolos', _int(p['id'])!, {if (f != null) 'femeas': f, if (d != null) 'descartes': d});
+      }
+    }
+    final a = Db.registro('animais', dup);
+    if (a?['descarte'] == true) {
+      await Db.atualizar('animais', orig, {'descarte': true, if (a?['descarte_motivo'] != null) 'descarte_motivo': a!['descarte_motivo']});
+    }
+    await Db.excluir('animais', dup);
+  }
+  return pares.length;
 }

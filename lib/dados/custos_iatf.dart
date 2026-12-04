@@ -290,3 +290,116 @@ ${semPreco > 0 ? '<div class="sub" style="margin-top:8px">$semPreco item(ns) a c
 <div class="rod">Orçamento gerado pelo Eito. Itens "por animal" usam o número de animais do orçamento; no lançamento das despesas, vale o número de vacas inseminadas.</div>
 </body></html>''';
 }
+
+// ---------- Planilha de custos ----------
+
+String _chave(String s) {
+  const de = 'áàâãäéèêëíìîïóòôõöúùûüç';
+  const para = 'aaaaaeeeeiiiiooooouuuuc';
+  final b = StringBuffer();
+  for (final ch in s.trim().toLowerCase().split('')) {
+    final i = de.indexOf(ch);
+    b.write(i < 0 ? ch : para[i]);
+  }
+  return b.toString().replaceAll(RegExp(r'\s+'), ' ');
+}
+
+const _colunasCustos = <String, List<String>>{
+  'data': ['data', 'dia'],
+  'fase': ['fase', 'etapa', 'manejo'],
+  'tipo': ['tipo', 'categoria'],
+  'descricao': ['descricao', 'item', 'produto', 'servico', 'despesa'],
+  'qtd': ['qtd', 'qtd.', 'quantidade', 'qtde'],
+  'valor': ['valor unit.', 'valor unitario', 'valor unit', 'preco', 'preco unitario', 'unitario', 'valor'],
+  'total': ['total', 'valor total'],
+  'por_animal': ['por animal', 'valor por animal'],
+};
+
+String _tipoCusto(String s) {
+  final k = _chave(s);
+  if (k.startsWith('horm')) return 'Hormônios';
+  if (k.startsWith('mater')) return 'Materiais';
+  if (k.startsWith('seme')) return 'Sêmen';
+  if (k.contains('desloc') || k.contains('frete') || k.contains('viagem')) return 'Deslocamento';
+  if (k.contains('servi') || k.contains('veterin') || k.contains('mao de obra')) return 'Serviço veterinário';
+  return 'Outros';
+}
+
+String _faseCusto(Reg p, String s) {
+  final k = _chave(s).replaceAll(' ', '');
+  final fases = fasesIatf(p);
+  for (final f in fases) {
+    if (_chave(f) == k) return f;
+  }
+  if (k.contains('iatf') || k == 'ia') return fases.length > 2 ? fases[fases.length - 3] : 'Geral';
+  if (k.startsWith('dg') || k.contains('diagn')) return 'DG';
+  final dia = RegExp(r'^d(\d+)').firstMatch(k);
+  if (dia != null) return 'D${dia[1]}';
+  return 'Geral';
+}
+
+/// Linhas da planilha de custos da IATF: itens lidos e avisos por linha.
+(List<ItemCustoIatf>, List<String>) lerPlanilhaCustos(Reg p, List<List<String>> tab, {String? hoje}) {
+  var h = 0;
+  for (var i = 0; i < tab.length && i < 30; i++) {
+    if (tab[i].any((c) => _colunasCustos['descricao']!.contains(_chave(c)))) {
+      h = i;
+      break;
+    }
+  }
+  final mapa = <int, String>{};
+  if (tab.isEmpty) return (const [], const ['A planilha está vazia.']);
+  for (var i = 0; i < tab[h].length; i++) {
+    final k = _chave(tab[h][i]);
+    for (final e in _colunasCustos.entries) {
+      if (e.value.contains(k) && !mapa.containsValue(e.key)) {
+        mapa[i] = e.key;
+        break;
+      }
+    }
+  }
+  if (!mapa.containsValue('descricao')) return (const [], const ['Não achei a coluna DESCRIÇÃO no cabeçalho.']);
+  final itens = <ItemCustoIatf>[];
+  final avisos = <String>[];
+  for (var r = h + 1; r < tab.length; r++) {
+    final cel = tab[r];
+    final d = {for (final e in mapa.entries) e.value: e.key < cel.length ? cel[e.key].trim() : ''};
+    final desc = d['descricao'] ?? '';
+    if (desc.isEmpty || RegExp(r'^(sub)?total').hasMatch(_chave(desc))) continue;
+    double? num(String? v) => (v ?? '').isEmpty ? null : double.tryParse(v!.replaceAll('R\$', '').replaceAll(' ', '').replaceAll(RegExp(r'\.(?=\d{3}(\D|$))'), '').replaceAll(',', '.'));
+    final qtd = num(d['qtd']) ?? 1;
+    var valor = num(d['valor']);
+    final total = num(d['total']);
+    if (valor == null && total != null && qtd > 0) valor = total / qtd;
+    if (valor == null) avisos.add('Linha ${r + 1} (${desc.length > 30 ? desc.substring(0, 30) : desc}): sem valor, entra a cotar.');
+    final porAnimal = RegExp(r'^(s|x|1)').hasMatch(_chave(d['por_animal'] ?? ''));
+    var data = (d['data'] ?? '').trim();
+    final m = RegExp(r'^(\d{1,2})/(\d{1,2})/(\d{2,4})$').firstMatch(data);
+    if (m != null) {
+      final a = int.parse(m[3]!) < 100 ? 2000 + int.parse(m[3]!) : int.parse(m[3]!);
+      data = '$a-${m[2]!.padLeft(2, '0')}-${m[1]!.padLeft(2, '0')}';
+    } else if (!RegExp(r'^\d{4}-\d{2}-\d{2}').hasMatch(data)) {
+      data = '';
+    }
+    itens.add(ItemCustoIatf(
+      fase: _faseCusto(p, d['fase'] ?? ''),
+      tipo: _tipoCusto(d['tipo'] ?? desc),
+      descricao: desc,
+      qtd: qtd,
+      valor: valor ?? 0,
+      porAnimal: porAnimal,
+      data: data.isEmpty ? hoje : data.substring(0, 10),
+    ));
+  }
+  return (itens, avisos);
+}
+
+/// Despesas a partir dos itens da planilha: item por animal usa as vacas inseminadas.
+List<ItemCustoIatf> comoDespesas(Reg p, List<ItemCustoIatf> itens) {
+  final n = resultadoProtocolo(p).inseminadas;
+  return [
+    for (final i in itens)
+      if (i.valor > 0)
+        ItemCustoIatf(fase: i.fase, tipo: i.tipo, descricao: i.descricao, qtd: i.porAnimal ? n.toDouble() : i.qtd, valor: i.valor, data: i.data),
+  ];
+}

@@ -3,8 +3,11 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../dados/custos_iatf.dart';
 import '../dados/db.dart';
+import '../dados/importar_animais.dart' show lerCsv;
 import '../dados/iatf.dart' show resultadoProtocolo;
-import '../dispositivos/arquivo_stub.dart' if (dart.library.js_interop) '../dispositivos/arquivo_web.dart' show imprimirHtml;
+import '../dispositivos/arquivo_stub.dart' if (dart.library.js_interop) '../dispositivos/arquivo_web.dart'
+    show escolherArquivoTexto, imprimirHtml;
+import '../util/planilha.dart' show aceitarPlanilha;
 import '../tema.dart';
 import '../util/util.dart';
 
@@ -127,6 +130,63 @@ Future<ItemCustoIatf?> editarItem(BuildContext context, Reg p, ItemCustoIatf? it
   );
 }
 
+/// Planilha modelo de custos, servida junto com o app (web/modelos).
+const modeloCustosIatfUrl = 'modelos/modelo-despesas-iatf-eito.xlsx';
+
+/// Lê a planilha de custos e pergunta se entra como despesas ou como orçamento.
+Future<void> importarPlanilhaCustos(BuildContext context, int protocoloId) async {
+  final String? texto;
+  try {
+    texto = await escolherArquivoTexto(aceitar: aceitarPlanilha);
+  } on FormatException catch (e) {
+    if (context.mounted) avisar(context, e.message);
+    return;
+  }
+  if (texto == null || !context.mounted) return;
+  final p = Db.registro('protocolos', protocoloId)!;
+  final (itens, avisos) = lerPlanilhaCustos(p, lerCsv(texto), hoje: hojeIso());
+  if (itens.isEmpty) {
+    avisar(context, avisos.isEmpty ? 'Nenhum item na planilha.' : avisos.first);
+    return;
+  }
+  final animais = ((p['femeas'] as List?) ?? const []).length;
+  final total = itens.fold<double>(0, (s, i) => s + i.total(animais));
+  final escolha = await showDialog<String>(
+    context: context,
+    builder: (c) => AlertDialog(
+      title: Text('${itens.length} itens · ${moeda(total)}'),
+      content: SingleChildScrollView(
+        child: Text([
+          for (final i in itens.take(40)) '• ${i.fase} · ${i.descricao}: ${i.valor > 0 ? moeda(i.total(animais)) : 'a cotar'}',
+          if (itens.length > 40) '… e mais ${itens.length - 40}',
+          ...avisos.take(10),
+        ].join('\n')),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancelar')),
+        OutlinedButton(onPressed: () => Navigator.pop(c, 'orcamento'), child: const Text('Usar como orçamento')),
+        FilledButton(onPressed: () => Navigator.pop(c, 'despesas'), child: const Text('Lançar despesas')),
+      ],
+    ),
+  );
+  if (escolha == null || !context.mounted) return;
+  if (escolha == 'orcamento') {
+    final (n, _) = orcamentoDo(p);
+    await salvarOrcamento(protocoloId, n > 0 ? n : animais, itens);
+    if (context.mounted) avisar(context, 'Orçamento trocado pelos ${itens.length} itens da planilha.');
+  } else {
+    final novas = comoDespesas(p, itens);
+    await salvarDespesas(protocoloId, [...despesasDo(p), ...novas]);
+    if (context.mounted) avisar(context, '${novas.length} despesa(s) lançada(s).');
+  }
+}
+
+Widget botaoModeloCustos(BuildContext context) => IconButton(
+      tooltip: 'Baixar planilha modelo',
+      icon: const Icon(Icons.download),
+      onPressed: () => launchUrl(Uri.base.resolve(modeloCustosIatfUrl), mode: LaunchMode.externalApplication),
+    );
+
 /// Orçamento do protocolo: materiais, hormônios, serviço do veterinário por fase e deslocamento.
 class OrcamentoIatfPage extends StatefulWidget {
   const OrcamentoIatfPage(this.id, {super.key});
@@ -198,6 +258,22 @@ class _OrcamentoIatfPageState extends State<OrcamentoIatfPage> {
       appBar: AppBar(
         title: const Text('Orçamento da IATF'),
         actions: [
+          IconButton(
+            tooltip: 'Importar planilha',
+            icon: const Icon(Icons.upload_file),
+            onPressed: () async {
+              await importarPlanilhaCustos(context, widget.id);
+              final (n, salvos) = orcamentoDo(Db.registro('protocolos', widget.id)!);
+              setState(() {
+                p = Db.registro('protocolos', widget.id)!;
+                itens = [...salvos];
+                if (n > 0) {
+                  animais = n;
+                  nAnimais.text = '$n';
+                }
+              });
+            },
+          ),
           IconButton(
             tooltip: 'Orçamento em PDF',
             icon: const Icon(Icons.picture_as_pdf_outlined),
@@ -325,6 +401,12 @@ class _DespesasIatfPageState extends State<DespesasIatfPage> {
         title: const Text('Despesas da IATF'),
         actions: [
           IconButton(
+            tooltip: 'Importar planilha de despesas',
+            icon: const Icon(Icons.upload_file),
+            onPressed: () => importarPlanilhaCustos(context, widget.id).then((_) => setState(() {})),
+          ),
+          botaoModeloCustos(context),
+          IconButton(
             tooltip: 'Orçamento',
             icon: const Icon(Icons.request_quote_outlined),
             onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => OrcamentoIatfPage(widget.id)))
@@ -379,7 +461,8 @@ class _DespesasIatfPageState extends State<DespesasIatfPage> {
           const Padding(
             padding: EdgeInsets.all(16),
             child: Text('Lance cada gasto da inseminação: hormônios, materiais, sêmen, serviço do veterinário e deslocamento. '
-                'Se já fez o orçamento, abra ele e toque em "Lançar despesas".'),
+                'Se já fez o orçamento, abra ele e toque em "Lançar despesas". Também dá para importar a planilha '
+                'modelo (ícone de download para baixar, ícone de envio para importar).'),
           ),
         for (var k = lista.length - 1; k >= 0; k--)
           ListTile(

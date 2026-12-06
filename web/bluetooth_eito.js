@@ -97,3 +97,87 @@
     }
   };
 })();
+
+// Conexão por porta serial (Web Serial do Chrome): Bluetooth clássico (perfil
+// SPP, o "COM" dos bastões e indicadores de balança) no Android (Chrome 137+)
+// e no computador (Chrome 117+), e também cabo USB-serial no computador.
+// O aparelho precisa estar pareado antes, nos Ajustes do Bluetooth.
+(function () {
+  var SPP = '00001101-0000-1000-8000-00805f9b34fb';
+  var porta = null;
+  var leitor = null;
+  var aoLer = null;
+  var aoEstado = null;
+  var parar = false;
+
+  function avisar(t) { try { if (aoEstado) aoEstado(t); } catch (e) {} }
+  function entregar(t) { try { if (aoLer) aoLer(t); } catch (e) {} }
+
+  function nomeDa(p) {
+    try {
+      var i = p.getInfo ? p.getInfo() : {};
+      if (i.bluetoothServiceClassId) return 'Bluetooth (porta serial)';
+      if (i.usbVendorId) return 'Cabo USB (porta serial)';
+    } catch (e) {}
+    return 'Porta serial';
+  }
+
+  async function lerSempre() {
+    var decodificador = new TextDecoder('latin1');
+    var resto = '';
+    var ultimo = Date.now();
+    while (porta && porta.readable && !parar) {
+      leitor = porta.readable.getReader();
+      try {
+        while (true) {
+          var r = await leitor.read();
+          if (r.done) break;
+          resto += decodificador.decode(r.value, { stream: true });
+          var partes = resto.split(/[\r\n\x02\x03]+/);
+          resto = partes.pop();
+          partes.forEach(function (p) { if (p.trim()) entregar(p); });
+          if (resto.length > 64) { entregar(resto); resto = ''; }
+          ultimo = Date.now();
+        }
+      } catch (e) {
+        // Erro de leitura (ruído no cabo): tenta de novo enquanto a porta existir.
+      } finally {
+        try { leitor.releaseLock(); } catch (e) {}
+        leitor = null;
+      }
+      if (Date.now() - ultimo > 2000 && resto.trim()) { entregar(resto); resto = ''; }
+    }
+    if (!parar) avisar('desconectado');
+  }
+
+  window.eitoSerial = {
+    disponivel: function () { return !!(navigator.serial && navigator.serial.requestPort); },
+    conectado: function () { return !!(porta && porta.readable); },
+    // Abre a lista do navegador (aparelhos pareados e cabos). Devolve o nome.
+    conectar: async function (baud, leitura, estado) {
+      aoLer = leitura;
+      aoEstado = estado;
+      if (!navigator.serial) throw new Error('Este navegador não tem porta serial. Use o Chrome atualizado no Android ou no computador.');
+      var p = await navigator.serial.requestPort({ allowedBluetoothServiceClassIds: [SPP] });
+      avisar('conectando');
+      await p.open({ baudRate: baud || 9600 });
+      porta = p;
+      parar = false;
+      lerSempre();
+      avisar('conectado');
+      return nomeDa(p);
+    },
+    desconectar: async function () {
+      parar = true;
+      try { if (leitor) await leitor.cancel(); } catch (e) {}
+      try { if (porta) await porta.close(); } catch (e) {}
+      porta = null;
+      avisar('desconectado');
+    }
+  };
+  if (navigator.serial && navigator.serial.addEventListener) {
+    navigator.serial.addEventListener('disconnect', function (ev) {
+      if (porta && ev.target === porta) { porta = null; avisar('desconectado'); }
+    });
+  }
+})();

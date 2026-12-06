@@ -28,6 +28,27 @@ bool baixarArquivo(String nome, String conteudo, {String tipo = 'text/plain'}) {
   }
 }
 
+/// Baixa um arquivo binário (planilha .xlsx/.ods) pelo navegador. Retorna false se não der.
+bool baixarBytes(String nome, Uint8List bytes, String tipo) {
+  try {
+    final opcoes = JSObject()..['type'] = tipo.toJS;
+    final blob = (globalContext['Blob'] as JSFunction).callAsConstructor<JSObject>([bytes.toJS].toJS, opcoes);
+    final url = globalContext['URL'] as JSObject;
+    final endereco = url.callMethod<JSString>('createObjectURL'.toJS, blob);
+    final doc = globalContext['document'] as JSObject;
+    final a = doc.callMethod<JSObject>('createElement'.toJS, 'a'.toJS);
+    a['href'] = endereco;
+    a['download'] = nome.toJS;
+    (doc['body'] as JSObject).callMethod<JSAny?>('appendChild'.toJS, a);
+    a.callMethod<JSAny?>('click'.toJS);
+    a.callMethod<JSAny?>('remove'.toJS);
+    Timer(const Duration(minutes: 1), () => url.callMethod<JSAny?>('revokeObjectURL'.toJS, endereco));
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
 /// Abre a janela de escolher arquivo e devolve o texto dele (null se cancelar).
 /// Planilha do Excel (.xlsx) ou do LibreOffice (.ods) chega como CSV separado por ";".
 /// Lança [FormatException] (com a mensagem para a pessoa) se for .xls antigo.

@@ -4,6 +4,7 @@
 import 'contatos.dart' show contatosPara;
 import 'db.dart';
 import 'iatf.dart';
+import '../util/planilha_escrita.dart' show TabelaPlanilha;
 
 int? _int(Object? v) => v is num ? v.toInt() : int.tryParse('${v ?? ''}');
 double _d(Object? v) => v is num ? v.toDouble() : double.tryParse('${v ?? ''}'.replaceAll(',', '.')) ?? 0;
@@ -429,4 +430,38 @@ List<ItemCustoIatf> comoDespesas(Reg p, List<ItemCustoIatf> itens) {
       if (i.valor > 0)
         i.copia(qtd: i.porAnimal ? n.toDouble() : i.qtd),
   ];
+}
+
+// ---------- Orçamento e despesas em planilha ----------
+
+/// Orçamento ou despesas do protocolo para baixar em Excel ou Calc, nas mesmas
+/// colunas da planilha modelo (dá para editar e importar de volta).
+TabelaPlanilha tabelaCustosIatf(Reg p, {required bool orcamento}) {
+  final (animaisOrc, itensOrc) = orcamentoDo(p);
+  final itens = orcamento ? itensOrc : despesasDo(p);
+  final animais = orcamento ? animaisOrc : resultadoProtocolo(p).inseminadas;
+  var soma = 0.0;
+  final linhas = <List<Object?>>[
+    for (final i in itens)
+      () {
+        final total = i.total(animais);
+        soma += total;
+        return <Object?>[
+          _br(i.data), i.fase, i.tipo, i.descricao, i.fornecedor,
+          i.porAnimal ? animais : i.qtd, i.valor, i.porAnimal ? 'SIM' : '', double.parse(total.toStringAsFixed(2)),
+        ];
+      }(),
+  ];
+  if (itens.isNotEmpty) linhas.add(['', '', '', 'TOTAL', '', '', '', '', double.parse(soma.toStringAsFixed(2))]);
+  if (itens.isNotEmpty && animais > 0) {
+    linhas.add(['', '', '', 'TOTAL POR ANIMAL ($animais)', '', '', '', '', double.parse((soma / animais).toStringAsFixed(2))]);
+  }
+  return TabelaPlanilha(
+    aba: orcamento ? 'Orçamento' : 'Despesas',
+    titulo: '${orcamento ? 'ORÇAMENTO' : 'DESPESAS'} DA IATF · ${_t(p['nome'])} · D0 ${_br(p['inicio'])}'
+        '${animais > 0 ? ' · $animais animais' : ''} · EITO GESTÃO RURAL',
+    cabecalho: const ['DATA', 'FASE', 'TIPO', 'DESCRIÇÃO', 'PRESTADOR/FORNECEDOR', 'QTD', 'VALOR UNIT.', 'POR ANIMAL', 'TOTAL'],
+    larguras: const [11, 8, 18, 44, 24, 7, 12, 11, 12],
+    linhas: linhas,
+  );
 }

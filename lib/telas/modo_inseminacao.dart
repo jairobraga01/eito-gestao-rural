@@ -19,6 +19,8 @@ import '../util/util.dart';
 import '../widgets/teclado_grande.dart';
 import 'analises_ia.dart';
 import 'custos_iatf.dart';
+import 'importar_iatf.dart' show ImportarIatfPage;
+import 'planilhas_iatf.dart' show PlanilhasIatfPage;
 import 'estacao_monta.dart' show EstacoesPage;
 import 'vacas_problema.dart' show VacasProblemaPage;
 import 'protocolos.dart';
@@ -430,7 +432,7 @@ class _ModoInseminacaoState extends State<ModoInseminacao> {
     );
   }
 
-  /// Atalhos no topo da tela, com ícone e nome: 6 numa linha ou 3 por linha no celular.
+  /// Atalhos no topo da tela, com ícone e nome: 3 por linha no celular.
   Widget _atalhos(Reg? lote) {
     void abrir(Widget Function(int) pagina) => lote == null
         ? escolherProtocoloEAbrir(context, pagina)
@@ -439,6 +441,11 @@ class _ModoInseminacaoState extends State<ModoInseminacao> {
       (Icons.picture_as_pdf_outlined, 'Relatório IATF', const Color(0xFFC0392B), () => _relatorioPdf(lote)),
       (Icons.request_quote_outlined, 'Orçamento', const Color(0xFF6A3FA0), () => abrir((id) => OrcamentoIatfPage(id))),
       (Icons.receipt_long_outlined, 'Despesas', const Color(0xFF8E5A1F), () => abrir((id) => DespesasIatfPage(id))),
+      (Icons.table_view_outlined, 'Vacas do lote', const Color(0xFF7A5C00), () => abrir((id) => ProtocoloResultadoPage(id))),
+      (Icons.table_chart_outlined, 'Planilhas Excel/Calc', const Color(0xFF1D6F42),
+          () => Navigator.push(context, MaterialPageRoute(builder: (_) => PlanilhasIatfPage(protocoloId: lote?['id'] as int?)))),
+      (Icons.upload_file, 'Importar planilha', const Color(0xFF0369A3),
+          () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ImportarIatfPage()))),
       (Icons.share, 'Resumo do dia', const Color(0xFF25A244), () => _resumo(lote)),
       (Icons.event_note, 'Protocolos', Cores.oliva,
           () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ProtocolosPage()))),

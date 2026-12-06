@@ -11,6 +11,7 @@ import '../dispositivos/arquivo_stub.dart' if (dart.library.js_interop) '../disp
 import '../util/planilha.dart' show aceitarPlanilha;
 import '../tema.dart';
 import '../util/util.dart';
+import 'planilhas_iatf.dart' show PlanilhasIatfPage;
 
 String _q(double v) => v % 1 == 0 ? '${v.toInt()}' : v.toStringAsFixed(2).replaceAll('.', ',');
 
@@ -150,7 +151,6 @@ Future<ItemCustoIatf?> editarItem(BuildContext context, Reg p, ItemCustoIatf? it
 }
 
 /// Planilha modelo de custos, servida junto com o app (web/modelos).
-const modeloCustosIatfUrl = 'modelos/modelo-despesas-iatf-eito.xlsx';
 
 /// Lê a planilha de custos e pergunta se entra como despesas ou como orçamento.
 Future<void> importarPlanilhaCustos(BuildContext context, int protocoloId) async {
@@ -200,10 +200,19 @@ Future<void> importarPlanilhaCustos(BuildContext context, int protocoloId) async
   }
 }
 
-Widget botaoModeloCustos(BuildContext context) => IconButton(
-      tooltip: 'Baixar planilha modelo',
-      icon: const Icon(Icons.download),
-      onPressed: () => launchUrl(Uri.base.resolve(modeloCustosIatfUrl), mode: LaunchMode.externalApplication),
+/// Botões com legenda no topo do orçamento e das despesas: importar e baixar planilhas (Excel/Calc).
+Widget barraPlanilhasCustos(BuildContext context, int protocoloId, Future<void> Function() importar) => Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        OutlinedButton.icon(onPressed: importar, icon: const Icon(Icons.upload_file), label: const Text('Importar planilha')),
+        OutlinedButton.icon(
+          onPressed: () => Navigator.push(
+              context, MaterialPageRoute(builder: (_) => PlanilhasIatfPage(protocoloId: protocoloId))),
+          icon: const Icon(Icons.download),
+          label: const Text('Planilhas (Excel/Calc)'),
+        ),
+      ],
     );
 
 /// Orçamento do protocolo: materiais, hormônios, serviço do veterinário por fase e deslocamento.
@@ -234,6 +243,20 @@ class _OrcamentoIatfPageState extends State<OrcamentoIatfPage> {
   void dispose() {
     nAnimais.dispose();
     super.dispose();
+  }
+
+  Future<void> _importar() async {
+    await importarPlanilhaCustos(context, widget.id);
+    if (!mounted) return;
+    final (n, salvos) = orcamentoDo(Db.registro('protocolos', widget.id)!);
+    setState(() {
+      p = Db.registro('protocolos', widget.id)!;
+      itens = [...salvos];
+      if (n > 0) {
+        animais = n;
+        nAnimais.text = '$n';
+      }
+    });
   }
 
   Future<void> _salvar() async {
@@ -278,22 +301,6 @@ class _OrcamentoIatfPageState extends State<OrcamentoIatfPage> {
         title: const Text('Orçamento da IATF'),
         actions: [
           IconButton(
-            tooltip: 'Importar planilha',
-            icon: const Icon(Icons.upload_file),
-            onPressed: () async {
-              await importarPlanilhaCustos(context, widget.id);
-              final (n, salvos) = orcamentoDo(Db.registro('protocolos', widget.id)!);
-              setState(() {
-                p = Db.registro('protocolos', widget.id)!;
-                itens = [...salvos];
-                if (n > 0) {
-                  animais = n;
-                  nAnimais.text = '$n';
-                }
-              });
-            },
-          ),
-          IconButton(
             tooltip: 'Orçamento em PDF',
             icon: const Icon(Icons.picture_as_pdf_outlined),
             onPressed: itens.isEmpty
@@ -326,6 +333,8 @@ class _OrcamentoIatfPageState extends State<OrcamentoIatfPage> {
       ),
       body: ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 96), children: [
         Text('${p['nome']} · D0 ${br(p['inicio'])}', style: const TextStyle(color: Colors.black54)),
+        gap,
+        barraPlanilhasCustos(context, widget.id, _importar),
         gap,
         Row(children: [
           Expanded(
@@ -420,12 +429,6 @@ class _DespesasIatfPageState extends State<DespesasIatfPage> {
         title: const Text('Despesas da IATF'),
         actions: [
           IconButton(
-            tooltip: 'Importar planilha de despesas',
-            icon: const Icon(Icons.upload_file),
-            onPressed: () => importarPlanilhaCustos(context, widget.id).then((_) => setState(() {})),
-          ),
-          botaoModeloCustos(context),
-          IconButton(
             tooltip: 'Orçamento',
             icon: const Icon(Icons.request_quote_outlined),
             onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => OrcamentoIatfPage(widget.id)))
@@ -441,6 +444,9 @@ class _DespesasIatfPageState extends State<DespesasIatfPage> {
       ),
       body: ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 96), children: [
         Text('${p['nome']} · D0 ${br(p['inicio'])}', style: const TextStyle(color: Colors.black54)),
+        gap,
+        barraPlanilhasCustos(
+            context, widget.id, () => importarPlanilhaCustos(context, widget.id).then((_) => setState(() {}))),
         gap,
         Card(
           color: const Color(0xFFE8F3EA),

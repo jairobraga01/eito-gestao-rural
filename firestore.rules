@@ -56,7 +56,7 @@ service cloud.firestore {
     }
     // Financeiro: o peão e o veterinário não leem.
     function semFinanceiro(t) {
-      return t in ['contas', 'dividas', 'custos', 'funcionarios', 'pagamentos_func', 'contratos'];
+      return t in ['contas', 'dividas', 'custos', 'funcionarios', 'pagamentos_func', 'contratos', 'config_fin'];
     }
     // Quem administra os códigos de indicação (admins/{uid}, criado no console).
     function admin() {
@@ -71,11 +71,19 @@ service cloud.firestore {
     }
     // Tabelas que o contador grava: só o financeiro.
     function contadorGrava(t) {
-      return t in ['contas', 'dividas', 'custos', 'contatos', 'cotacoes', 'config', 'funcionarios', 'pagamentos_func', 'abates', 'contratos'];
+      return t in ['contas', 'dividas', 'custos', 'contatos', 'cotacoes', 'config', 'config_fin', 'funcionarios', 'pagamentos_func', 'abates', 'contratos'];
     }
     function campoGrava(p, t) {
       return (p == 'peao' && peaoGrava(t)) || (p == 'veterinario' && vetGrava(t))
         || (p == 'zootecnista' && zootGrava(t)) || (p == 'contador' && contadorGrava(t));
+    }
+    // CPF/contas do LCDPR, patrimônio e negócio: só em config_fin. Em config,
+    // a equipe de campo não cria nem muda esses documentos (contas antigas).
+    function configFinanceiraEmConfig(t, d) {
+      return t == 'config' && d in ['lcdpr', 'patrimonio', 'negocio'];
+    }
+    function grava(p, t, d) {
+      return campoGrava(p, t) && !(p in ['peao', 'veterinario', 'zootecnista'] && configFinanceiraEmConfig(t, d));
     }
 
     // O dono: tudo dentro da própria conta.
@@ -101,11 +109,11 @@ service cloud.firestore {
       allow read: if tabela != 'equipe' && membro(u)
         && !(papel(u) in ['peao', 'veterinario', 'zootecnista'] && semFinanceiro(tabela));
       allow write: if tabela != 'equipe' && membro(u) && papel(u) == 'gerente';
-      allow create: if tabela != 'equipe' && membro(u) && campoGrava(papel(u), tabela);
+      allow create: if tabela != 'equipe' && membro(u) && grava(papel(u), tabela, doc);
       // Quem lançou não muda: senão bastaria trocar o criado_por para poder apagar.
-      allow update: if tabela != 'equipe' && membro(u) && campoGrava(papel(u), tabela)
+      allow update: if tabela != 'equipe' && membro(u) && grava(papel(u), tabela, doc)
         && request.resource.data.get('criado_por', '') == resource.data.get('criado_por', '');
-      allow delete: if tabela != 'equipe' && membro(u) && campoGrava(papel(u), tabela)
+      allow delete: if tabela != 'equipe' && membro(u) && grava(papel(u), tabela, doc)
         && resource.data.get('criado_por', '') == request.auth.uid;
     }
 
@@ -242,6 +250,8 @@ service cloud.firestore {
     // login (não dá para listar); só o dono e a equipe dele publicam e tiram do ar.
     match /rastreio/{codigo} {
       allow get: if true;
+      // O dono lista as próprias fichas (para tirar do ar ao excluir a conta).
+      allow list: if donoDaCotacao(resource.data);
       allow create: if donoDaCotacao(request.resource.data) && codigo.size() >= 20;
       allow update: if donoDaCotacao(resource.data) && request.resource.data.dono == resource.data.dono;
       allow delete: if donoDaCotacao(resource.data);

@@ -171,13 +171,11 @@ class Plataforma {
     final email = u.email;
     if (email == null || email.isEmpty) return;
     try {
+      // Texto fixo, sem o nome: as regras só aceitam este e-mail exato, para
+      // ninguém usar o remetente do Eito para mandar outra coisa.
       await _db.collection('mail').doc(u.uid).set({
         'to': email,
-        'message': {
-          'subject': 'Bem-vindo ao Eito Gestão',
-          'text': textoBoasVindas(u.displayName ?? ''),
-          'html': htmlBoasVindas(u.displayName ?? ''),
-        },
+        'message': {'subject': assuntoBoasVindas, 'text': textoEmailBoasVindas, 'html': htmlEmailBoasVindas},
       });
     } catch (e) {
       debugPrint('Eito: e-mail de boas-vindas: $e');
@@ -306,6 +304,17 @@ class Plataforma {
 const _site = 'https://eitogestao.com.br';
 
 String _primeiroNome(String nome) => nome.trim().isEmpty ? '' : ', ${nome.trim()}';
+
+/// Assunto do e-mail de boas-vindas (igual em firestore.rules, match /mail).
+const assuntoBoasVindas = 'Bem-vindo ao Eito Gestão';
+
+/// Texto e HTML do e-mail de boas-vindas, sem o nome (iguais em firestore.rules).
+String get textoEmailBoasVindas => textoBoasVindas('');
+String get htmlEmailBoasVindas => htmlBoasVindas('');
+
+/// Escreve [t] como texto entre aspas simples das regras do Firestore.
+String textoParaRegras(String t) =>
+    "'${t.replaceAll('\\', r'\\').replaceAll("'", r"\'").replaceAll('\n', r'\n')}'";
 
 /// Mensagem de boas-vindas (WhatsApp e texto do e-mail).
 String textoBoasVindas(String nome) => 'Olá${_primeiroNome(nome)}! Sua conta no Eito Gestão está pronta. 🐂\n\n'

@@ -15,7 +15,7 @@ const tiposBem = ['Máquinas e implementos', 'Veículos', 'Benfeitorias e constr
 /// Categorias na ordem de exibição.
 const categoriasRebanho = [...categoriasF, ...categoriasM];
 
-Reg configPatrimonio() => Db.registro('config', 'patrimonio') ?? {};
+Reg configPatrimonio() => Db.configFin('patrimonio') ?? {};
 
 Map<String, double> precosCategoria([Reg? cfg]) {
   final m = (cfg ?? configPatrimonio())['precos'];

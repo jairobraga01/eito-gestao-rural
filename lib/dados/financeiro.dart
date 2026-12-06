@@ -406,7 +406,7 @@ String planilhaRebanho(String data, {List<Reg>? animais}) {
 /// Cada propriedade guarda o seu imóvel: lcdpr_cod_itr, lcdpr_caepf, lcdpr_ie,
 /// lcdpr_endereco, lcdpr_num, lcdpr_bairro, lcdpr_uf, lcdpr_cod_mun, lcdpr_cep,
 /// lcdpr_exploracao (1 a 6) e lcdpr_participacao (%).
-Reg dadosLcdpr() => Db.registro('config', 'lcdpr') ?? const {};
+Reg dadosLcdpr() => Db.configFin('lcdpr') ?? const {};
 
 Future<void> salvarDadosLcdpr(Reg v) => Db.salvarConfig('lcdpr', v);
 

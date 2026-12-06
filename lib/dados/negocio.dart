@@ -51,7 +51,7 @@ class ContaVenda {
 }
 
 /// Últimos percentuais usados (comissão, Funrural, rendimento da venda).
-Reg ajustesNegocio() => Db.registro('config', 'negocio') ?? const {};
+Reg ajustesNegocio() => Db.configFin('negocio') ?? const {};
 
 Future<void> lembrarAjustesNegocio(Reg v) => Db.salvarConfig('negocio', {...ajustesNegocio(), ...v});
 

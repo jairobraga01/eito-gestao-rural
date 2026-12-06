@@ -218,7 +218,7 @@ void main() {
     expect(await Db.foto(a), 'Zm90bw==');
   });
 
-  test('backup leva patrimônio e dados do LCDPR (config)', () async {
+  test('backup leva patrimônio e dados do LCDPR (config_fin)', () async {
     await animal('6');
     await Db.salvarConfig('patrimonio', {'valor_cabeca': 3000});
     await Db.salvarConfig('fila', {'dia': '2026-10-20'});
@@ -227,7 +227,8 @@ void main() {
     await Db.salvarConfig('patrimonio', {'valor_cabeca': 0});
     await Db.importarJson(texto);
     await pumpEventQueue();
-    expect(Db.registro('config', 'patrimonio')!['valor_cabeca'], 3000);
+    expect(Db.registro('config_fin', 'patrimonio')!['valor_cabeca'], 3000);
+    expect(Db.registro('config', 'patrimonio'), isNull);
     expect(texto, isNot(contains('2026-10-20')));
   });
 }

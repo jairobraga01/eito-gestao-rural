@@ -1,7 +1,7 @@
 // Patrimônio da conta: rebanho (cabeças × valor de referência por categoria),
 // terra (hectares × valor do hectare de cada propriedade), bens (máquinas,
 // benfeitorias, veículos...) e, descontadas as dívidas em aberto, o
-// patrimônio líquido. Os valores de referência ficam em config/patrimonio.
+// patrimônio líquido. Os valores de referência ficam em config_fin/patrimonio (antes em config).
 import '../util/util.dart' show categoriasF, categoriasM, sugerirCategoria;
 import 'db.dart';
 import 'dividas.dart' show saldoDevedor;
@@ -15,7 +15,7 @@ const tiposBem = ['Máquinas e implementos', 'Veículos', 'Benfeitorias e constr
 /// Categorias na ordem de exibição.
 const categoriasRebanho = [...categoriasF, ...categoriasM];
 
-Reg configPatrimonio() => Db.registro('config', 'patrimonio') ?? {};
+Reg configPatrimonio() => Db.configFin('patrimonio') ?? {};
 
 Map<String, double> precosCategoria([Reg? cfg]) {
   final m = (cfg ?? configPatrimonio())['precos'];

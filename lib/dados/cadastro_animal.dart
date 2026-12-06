@@ -622,7 +622,17 @@ List<EventoAnimal> linhaDoTempo(Reg a, String hoje) {
 
 // ---------- Ficha para PDF e WhatsApp ----------
 
-String _esc(Object? v) => _t(v).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+String _esc(Object? v) => _t(v)
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+
+/// Só aceita foto em base64 puro (letras, números, + / =). Qualquer outra coisa
+/// poderia fechar o atributo src e pôr código na ficha impressa.
+bool fotoBase64Valida(String? foto) =>
+    foto != null && foto.isNotEmpty && RegExp(r'^[A-Za-z0-9+/=\s]+$').hasMatch(foto);
 
 /// Texto curto da ficha para o WhatsApp.
 String textoFichaAnimal(Reg a, String hoje) {
@@ -683,10 +693,10 @@ String fichaAnimalHtml(Reg a, String hoje, {String? foto}) {
 table{border-collapse:collapse;width:100%;margin-top:12px}td{border-bottom:1px solid #ddd;padding:6px 4px;font-size:13px;vertical-align:top}
 td:first-child{color:#555;width:38%}.foto{float:right;max-width:220px;max-height:180px;border-radius:8px;margin-left:16px}
 h2{color:#00602A;font-size:16px;margin-top:22px}</style></head><body>
-${foto == null ? '' : '<img class="foto" src="data:image/jpeg;base64,$foto">'}
+${fotoBase64Valida(foto) ? '<img class="foto" src="data:image/jpeg;base64,$foto">' : ''}
 <h1>${_esc(_t(a['nome']).isEmpty ? 'Animal ${a['brinco']}' : '${a['nome']} · ${a['brinco']}')}</h1>
-<small>Ficha emitida em ${_br(hoje)} · Eito Gestão Rural</small>
+<small>Ficha emitida em ${_esc(_br(hoje))} · Eito Gestão Rural</small>
 <table>${linhas.map((l) => '<tr><td>${_esc(l.$1)}</td><td>${_esc(l.$2)}</td></tr>').join()}</table>
-${ev.isEmpty ? '' : '<h2>Histórico</h2><table>${ev.map((e) => '<tr><td>${_br(e.data)}</td><td>${_esc(e.titulo)}${e.detalhe.isEmpty ? '' : ' <small>${_esc(e.detalhe)}</small>'}</td></tr>').join()}</table>'}
+${ev.isEmpty ? '' : '<h2>Histórico</h2><table>${ev.map((e) => '<tr><td>${_esc(_br(e.data))}</td><td>${_esc(e.titulo)}${e.detalhe.isEmpty ? '' : ' <small>${_esc(e.detalhe)}</small>'}</td></tr>').join()}</table>'}
 </body></html>''';
 }

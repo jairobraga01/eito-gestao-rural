@@ -24,7 +24,12 @@ typedef Reg = Map<String, Object?>;
 const diasGestacao = 290;
 
 /// Tabelas que o contador grava (o financeiro).
-const tabelasContador = {'contas', 'dividas', 'custos', 'contatos', 'cotacoes', 'config', 'funcionarios', 'pagamentos_func', 'abates', 'contratos'};
+const tabelasContador = {'contas', 'dividas', 'custos', 'contatos', 'cotacoes', 'config', 'config_fin', 'funcionarios', 'pagamentos_func', 'abates', 'contratos'};
+
+/// Ajustes com dados pessoais e financeiros do dono (CPF e contas do LCDPR,
+/// patrimônio, negócio). Ficam em config_fin, que o peão, o veterinário e o
+/// zootecnista não leem nem gravam (antes ficavam em config).
+const configFinanceira = {'lcdpr', 'patrimonio', 'negocio'};
 
 /// O que cada papel da equipe grava. Espelha campoGrava em firestore.rules:
 /// mudou lá, muda aqui.
@@ -48,6 +53,7 @@ const _nomeTabela = {
   'piquetes': 'piquetes',
   'custos': 'custos',
   'contas': 'contas',
+  'config_fin': 'dados fiscais, do LCDPR e do patrimônio',
 };
 
 /// Situação do animal conforme o tipo de saída.
@@ -269,6 +275,7 @@ class Db {
     'ordenhas',
     'pesagens_avulsas',
     'exames_androl',
+    'config_fin',
     'config',
   ];
 
@@ -306,12 +313,12 @@ class Db {
   static ({String uid, String nome})? autor;
 
   /// Tabelas que o peão e o veterinário não leem (financeiro). As regras do Firestore bloqueiam.
-  static const tabelasSemPeao = {'contas', 'dividas', 'custos', 'funcionarios', 'pagamentos_func', 'contratos'};
+  static const tabelasSemPeao = {'contas', 'dividas', 'custos', 'funcionarios', 'pagamentos_func', 'contratos', 'config_fin'};
 
   /// Marca quem lançou (registro novo) ou quem alterou (registro existente).
   static Reg _carimbar(String tabela, Reg? atual, Reg v, {bool mesclando = false}) {
     final a = autor;
-    if (a == null || tabela == 'config') return v;
+    if (a == null || tabela == 'config' || tabela == 'config_fin') return v;
     final agora = DateTime.now().toIso8601String();
     if (atual == null && !mesclando) {
       return {...v, 'criado_por': a.uid, 'criado_nome': a.nome, 'criado_em': agora};
@@ -410,8 +417,31 @@ class Db {
     }
     await Future.wait(prontos).timeout(const Duration(seconds: 15), onTimeout: () => const <void>[]);
     await _carregarPropriedade();
+    _moverConfigFinanceira();
     _avisar();
   }
+
+  /// Leva o LCDPR, o patrimônio e o negócio de config para config_fin
+  /// (contas antigas). Só quem lê o financeiro faz a mudança.
+  static void _moverConfigFinanceira() {
+    // O contador não pode apagar o que não lançou (regras): fica para o dono ou o gerente.
+    if (!podeApagarConfig) return;
+    final m = _Mudancas();
+    var mudou = false;
+    for (final chave in configFinanceira) {
+      final velho = _reg('config', chave);
+      if (velho == null) continue;
+      if (_reg('config_fin', chave) == null) m.gravar('config_fin', {...velho, 'id': chave});
+      m.apagar('config', chave);
+      mudou = true;
+    }
+    if (mudou) m.enviar();
+  }
+
+  static bool get podeApagarConfig => ehDono || papel.value == 'gerente';
+
+  /// Lê um ajuste financeiro (config_fin), caindo no config antigo se ainda não mudou.
+  static Reg? configFin(String chave) => registro('config_fin', chave) ?? registro('config', chave);
 
   static Future<void> encerrar() async {
     for (final s in _subs) {
@@ -1346,8 +1376,15 @@ class Db {
   }
 
   /// Grava um ajuste do app (ex.: valores da projeção de abate) em config/[chave].
-  static Future<void> salvarConfig(String chave, Reg valores) async =>
-      (_Mudancas()..gravar('config', {...valores, 'id': chave})).enviar();
+  /// LCDPR, patrimônio e negócio vão para config_fin (ver [configFinanceira]).
+  static Future<void> salvarConfig(String chave, Reg valores) async {
+    if (!configFinanceira.contains(chave)) {
+      return (_Mudancas()..gravar('config', {...valores, 'id': chave})).enviar();
+    }
+    final m = _Mudancas()..gravar('config_fin', {...valores, 'id': chave});
+    if (podeApagarConfig && _reg('config', chave) != null) m.apagar('config', chave);
+    return m.enviar();
+  }
 
   // ---------- Fila do dia ----------
 
@@ -1761,7 +1798,9 @@ class Db {
       final linhas = (tabelasBackup[t] as List? ?? const [])
           .map((l) => _normalizar(Map<String, dynamic>.from(l as Map)))
           .toList();
-      if (t == 'config') {
+      // config_fin tem chaves de texto como o config (backups antigos trazem
+      // o LCDPR e o patrimônio no config): os dois vão para a mesma lista.
+      if (t == 'config' || t == 'config_fin') {
         for (final l in linhas) {
           if (l['chave'] == 'propriedade') {
             propriedadeEscolhida = _int(l['valor']);
@@ -1801,7 +1840,7 @@ class Db {
 
     final m = _Mudancas();
     for (final t in tabelas) {
-      if (t == 'config') continue;
+      if (t == 'config' || t == 'config_fin') continue;
       final ficam = {for (final l in novos[t]!) '${_int(l['id'])}'};
       for (final antigo in _todos(t)) {
         if (!ficam.contains('${antigo['id']}')) m.apagar(t, antigo['id']!);
@@ -1811,7 +1850,9 @@ class Db {
       }
     }
     for (final c in configs) {
-      m.gravar('config', c);
+      final fin = configFinanceira.contains(c['id']);
+      m.gravar(fin ? 'config_fin' : 'config', c);
+      if (fin && podeApagarConfig && _reg('config', c['id']!) != null) m.apagar('config', c['id']!);
     }
     m.enviar();
 

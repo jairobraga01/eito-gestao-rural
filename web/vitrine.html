@@ -44,37 +44,42 @@ const db = getFirestore(app);
 const tela = document.getElementById('tela');
 const codigo = new URLSearchParams(location.search).get('c') || '';
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const data = (iso) => (iso && iso.length >= 10) ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '-';
+const data = (iso) => (typeof iso === 'string' && iso.length >= 10) ? esc(`${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`) : '-';
+// dataTexto: sem escape, para quem já escapa (campo).
+const dataTexto = (iso) => (typeof iso === 'string' && iso.length >= 10) ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '-';
 const moeda = (v) => Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const num = (v, c = 1) => Number(v).toLocaleString('pt-BR', { maximumFractionDigits: c });
-function campo(r, v) { return v ? `<div><span>${esc(r)}</span><b>${v}</b></div>` : ''; }
+// Tudo o que vem do anúncio é escapado aqui (o texto é gravado pelo produtor).
+function campo(r, v) { return v ? `<div><span>${esc(r)}</span><b>${esc(v)}</b></div>` : ''; }
+const inteiro = (v) => Number.isFinite(Number(v)) ? Math.round(Number(v)) : 0;
 
 function mostrar(v) {
-  const cats = Object.entries(v.categorias || {}).map(([k, n]) => `${n} ${esc(k.toLowerCase())}`).join(', ');
+  const cats = Object.entries(v.categorias || {}).map(([k, n]) => `${inteiro(n)} ${String(k).toLowerCase()}`).join(', ');
   const preco = v.preco_arroba ? `${moeda(v.preco_arroba)} por arroba` : (v.preco_cabeca ? `${moeda(v.preco_cabeca)} por cabeça` : '');
   const san = v.sanidade || [];
-  const zap = v.contato ? `https://wa.me/${v.contato.length <= 11 ? '55' + v.contato : v.contato}?text=${encodeURIComponent('Vi o anúncio: ' + (v.titulo || ''))}` : '';
+  const fone = String(v.contato || '').replace(/\D/g, '');
+  const zap = fone ? `https://wa.me/${fone.length <= 11 ? '55' + fone : fone}?text=${encodeURIComponent('Vi o anúncio: ' + (v.titulo || ''))}` : '';
   tela.innerHTML = `
   <div class="cartao">
     <h1>${esc(v.titulo)}</h1>
     ${preco ? `<div class="preco">${preco}</div>` : ''}
     <div class="grade" style="margin-top:12px">
-      ${campo('Cabeças', v.cabecas)}
+      ${campo('Cabeças', inteiro(v.cabecas) || '')}
       ${campo('Categorias', cats)}
-      ${campo('Raça', esc(v.raca))}
-      ${campo('Idade média', v.idade_media_meses != null ? v.idade_media_meses + ' meses' : '')}
-      ${campo('Peso médio', v.peso_medio != null ? num(v.peso_medio) + ' kg' + (v.pesados < v.cabecas ? ` (${v.pesados} pesados)` : '') : '')}
-      ${campo('Última pesagem', v.data_pesagem ? data(v.data_pesagem) : '')}
-      ${campo('Estado', esc(v.uf))}
-      ${campo('Carência', v.em_carencia ? `${v.em_carencia} em carência até ${data(v.libera_carencia)}` : 'Todos fora da carência')}
+      ${campo('Raça', v.raca)}
+      ${campo('Idade média', v.idade_media_meses != null ? inteiro(v.idade_media_meses) + ' meses' : '')}
+      ${campo('Peso médio', v.peso_medio != null ? num(v.peso_medio) + ' kg' + (inteiro(v.pesados) < inteiro(v.cabecas) ? ` (${inteiro(v.pesados)} pesados)` : '') : '')}
+      ${campo('Última pesagem', v.data_pesagem ? dataTexto(v.data_pesagem) : '')}
+      ${campo('Estado', v.uf)}
+      ${campo('Carência', v.em_carencia ? `${inteiro(v.em_carencia)} em carência até ${dataTexto(v.libera_carencia)}` : 'Todos fora da carência')}
     </div>
     ${v.obs ? `<p>${esc(v.obs)}</p>` : ''}
   </div>
   <div class="cartao"><h2>Vacinas e tratamentos (12 meses)</h2>
   ${san.length ? `<table><tr><th>Produto</th><th>Última aplicação</th><th>Animais</th></tr>${san.map((s) =>
-    `<tr><td>${esc(s.produto)}</td><td>${data(s.data)}</td><td>${s.animais}</td></tr>`).join('')}</table>` : '<p class="suave">Nenhuma aplicação lançada.</p>'}
+    `<tr><td>${esc(s.produto)}</td><td>${data(s.data)}</td><td>${inteiro(s.animais)}</td></tr>`).join('')}</table>` : '<p class="suave">Nenhuma aplicação lançada.</p>'}
   </div>
-  ${zap ? `<a class="botao" href="${zap}">Falar com o vendedor no WhatsApp</a>` : ''}`;
+  ${zap ? `<a class="botao" href="${esc(zap)}">Falar com o vendedor no WhatsApp</a>` : ''}`;
 }
 
 (async () => {

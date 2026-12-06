@@ -56,7 +56,7 @@ service cloud.firestore {
     }
     // Financeiro: o peão e o veterinário não leem.
     function semFinanceiro(t) {
-      return t in ['contas', 'dividas', 'custos', 'funcionarios', 'pagamentos_func', 'contratos'];
+      return t in ['contas', 'dividas', 'custos', 'funcionarios', 'pagamentos_func', 'contratos', 'config_fin'];
     }
     // Quem administra os códigos de indicação (admins/{uid}, criado no console).
     function admin() {
@@ -71,11 +71,19 @@ service cloud.firestore {
     }
     // Tabelas que o contador grava: só o financeiro.
     function contadorGrava(t) {
-      return t in ['contas', 'dividas', 'custos', 'contatos', 'cotacoes', 'config', 'funcionarios', 'pagamentos_func', 'abates', 'contratos'];
+      return t in ['contas', 'dividas', 'custos', 'contatos', 'cotacoes', 'config', 'config_fin', 'funcionarios', 'pagamentos_func', 'abates', 'contratos'];
     }
     function campoGrava(p, t) {
       return (p == 'peao' && peaoGrava(t)) || (p == 'veterinario' && vetGrava(t))
         || (p == 'zootecnista' && zootGrava(t)) || (p == 'contador' && contadorGrava(t));
+    }
+    // CPF/contas do LCDPR, patrimônio e negócio: só em config_fin. Em config,
+    // a equipe de campo não cria nem muda esses documentos (contas antigas).
+    function configFinanceiraEmConfig(t, d) {
+      return t == 'config' && d in ['lcdpr', 'patrimonio', 'negocio'];
+    }
+    function grava(p, t, d) {
+      return campoGrava(p, t) && !(p in ['peao', 'veterinario', 'zootecnista'] && configFinanceiraEmConfig(t, d));
     }
 
     // O dono: tudo dentro da própria conta.
@@ -101,11 +109,11 @@ service cloud.firestore {
       allow read: if tabela != 'equipe' && membro(u)
         && !(papel(u) in ['peao', 'veterinario', 'zootecnista'] && semFinanceiro(tabela));
       allow write: if tabela != 'equipe' && membro(u) && papel(u) == 'gerente';
-      allow create: if tabela != 'equipe' && membro(u) && campoGrava(papel(u), tabela);
+      allow create: if tabela != 'equipe' && membro(u) && grava(papel(u), tabela, doc);
       // Quem lançou não muda: senão bastaria trocar o criado_por para poder apagar.
-      allow update: if tabela != 'equipe' && membro(u) && campoGrava(papel(u), tabela)
+      allow update: if tabela != 'equipe' && membro(u) && grava(papel(u), tabela, doc)
         && request.resource.data.get('criado_por', '') == resource.data.get('criado_por', '');
-      allow delete: if tabela != 'equipe' && membro(u) && campoGrava(papel(u), tabela)
+      allow delete: if tabela != 'equipe' && membro(u) && grava(papel(u), tabela, doc)
         && resource.data.get('criado_por', '') == request.auth.uid;
     }
 
@@ -234,7 +242,9 @@ service cloud.firestore {
       allow create, update: if logado() && request.auth.uid == uid
         && request.resource.data.keys().hasOnly(['ativo', 'email', 'atualizado_em'])
         && request.resource.data.email == request.auth.token.email
-        && request.resource.data.ativo is bool;
+        && request.resource.data.ativo is bool
+        // Ligar só com e-mail confirmado (senão daria para mandar avisos a um e-mail alheio).
+        && (request.resource.data.ativo == false || request.auth.token.email_verified == true);
     }
 
     // Rastreio por QR code: ficha pública de um animal, com código sorteado
@@ -242,6 +252,8 @@ service cloud.firestore {
     // login (não dá para listar); só o dono e a equipe dele publicam e tiram do ar.
     match /rastreio/{codigo} {
       allow get: if true;
+      // O dono lista as próprias fichas (para tirar do ar ao excluir a conta).
+      allow list: if donoDaCotacao(resource.data);
       allow create: if donoDaCotacao(request.resource.data) && codigo.size() >= 20;
       allow update: if donoDaCotacao(resource.data) && request.resource.data.dono == resource.data.dono;
       allow delete: if donoDaCotacao(resource.data);
@@ -259,11 +271,20 @@ service cloud.firestore {
     // E-mail de boas-vindas (extensão "Trigger Email" do Firebase lê esta
     // coleção e envia). A pessoa só cria o da própria conta, uma vez.
     match /mail/{uid} {
+      // O e-mail tem que ser exatamente o de boas-vindas do app (lib/dados/plataforma.dart,
+      // assuntoBoasVindas, textoEmailBoasVindas, htmlEmailBoasVindas; o teste
+      // plataforma_test confere). Assim ninguém manda outro texto pelo remetente do Eito.
+      function boasVindas(m) {
+        return m.keys().hasOnly(['subject', 'text', 'html'])
+          && m.subject == 'Bem-vindo ao Eito Gestão'
+          && m.text == 'Olá! Sua conta no Eito Gestão está pronta. 🐂\n\nVocê tem 30 dias com tudo liberado para testar.\n\nComece cadastrando a fazenda e os pastos; depois monte os lotes e lance o rebanho. Funciona no curral mesmo sem sinal.\n\nSe precisar, fale com a gente pela Ajuda dentro do app ou pelo e-mail eitogestaorural@gmail.com.\n\nAbrir o Eito: https://eitogestao.com.br'
+          && m.html == '<div style="background:#f3f5f0;padding:32px 16px;font-family:Arial,Helvetica,sans-serif;color:#0B1F14">\n<div style="max-width:560px;margin:0 auto">\n<div style="font-family:Georgia,serif;font-size:28px;font-weight:bold;color:#00602A;margin:0 0 20px">Eito Gestão</div>\n<div style="background:#fff;border:1px solid #dfe5da;border-radius:14px;padding:28px">\n<h1 style="font-size:24px;margin:0 0 16px">Sua conta está pronta</h1>\n<p style="font-size:16px;line-height:1.6">Olá. Você tem 30 dias com tudo liberado para testar.</p>\n<p style="font-size:16px;line-height:1.6">Comece cadastrando a fazenda e os pastos no mapa; depois monte os lotes do rebanho.\nSe precisar, fale com a gente pela Ajuda dentro do app.</p>\n<p style="margin:28px 0 8px"><a href="https://eitogestao.com.br" style="background:#00602A;color:#fff;text-decoration:none;font-weight:bold;font-size:17px;padding:14px 26px;border-radius:10px;display:inline-block">Abrir o Eito Gestão</a></p>\n</div>\n<p style="font-size:13px;color:#6b7468;margin:16px 4px">Você recebeu este e-mail porque tem uma conta no Eito Gestão. Dúvidas: <a href="mailto:eitogestaorural@gmail.com" style="color:#00602A">eitogestaorural@gmail.com</a></p>\n</div></div>';
+      }
       // Só o destinatário e a mensagem: sem cc, bcc, from ou replyTo (evita spam pelo remetente do app).
       allow create: if logado() && request.auth.uid == uid
         && request.resource.data.keys().hasOnly(['to', 'message'])
         && request.resource.data.to == request.auth.token.email
-        && request.resource.data.message.keys().hasOnly(['subject', 'text', 'html']);
+        && boasVindas(request.resource.data.message);
       allow read, update, delete: if admin();
     }
 

@@ -60,7 +60,10 @@ const tela = document.getElementById('tela');
 const codigo = new URLSearchParams(location.search).get('c') || '';
 
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const data = (iso) => (iso && iso.length >= 10) ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '-';
+// dataTexto: sem escape (campo() já escapa); data: escapada, para usar direto no HTML.
+const dataTexto = (iso) => (typeof iso === 'string' && iso.length >= 10) ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '-';
+const data = (iso) => esc(dataTexto(iso));
+const inteiro = (v) => Number.isFinite(Number(v)) ? Math.round(Number(v)) : 0;
 const kg = (v) => Number(v).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' kg';
 
 function idade(nasc) {
@@ -102,15 +105,15 @@ function mostrar(a) {
       ${campo('Sexo', a.sexo === 'F' ? 'Fêmea' : (a.sexo === 'M' ? 'Macho' : ''))}
       ${campo('Raça', a.raca)}
       ${campo('Categoria', a.categoria)}
-      ${campo('Nascimento', a.nascimento ? data(a.nascimento) : '')}
+      ${campo('Nascimento', a.nascimento ? dataTexto(a.nascimento) : '')}
       ${campo('Idade', ativo ? idade(a.nascimento) : '')}
       ${campo('SISBOV', a.sisbov)}
       ${campo('Origem', a.origem)}
       ${campo('Mãe (brinco)', a.mae)}
       ${campo('Pai', a.pai)}
       ${campo('Propriedade', [a.propriedade, a.uf].filter(Boolean).join(' · '))}
-      ${campo('Entrada', a.entrada ? data(a.entrada.data) + (a.entrada.gta ? ' · GTA ' + a.entrada.gta : '') : '')}
-      ${campo('Saída', a.saida ? `${a.saida.tipo || ''} em ${data(a.saida.data)}` + (a.saida.gta ? ' · GTA ' + a.saida.gta : '') : '')}
+      ${campo('Entrada', a.entrada ? dataTexto(a.entrada.data) + (a.entrada.gta ? ' · GTA ' + a.entrada.gta : '') : '')}
+      ${campo('Saída', a.saida ? `${a.saida.tipo || ''} em ${dataTexto(a.saida.data)}` + (a.saida.gta ? ' · GTA ' + a.saida.gta : '') : '')}
       ${campo('Ganho médio', gmd)}
     </div>
   </div>
@@ -123,7 +126,7 @@ function mostrar(a) {
   <div class="cartao">
     <h2>Vacinas e tratamentos</h2>
     ${san.length ? `<table><tr><th>Data</th><th>Produto</th><th>Tipo</th><th class="n">Carência</th></tr>${san.map((s) =>
-      `<tr><td>${data(s.data)}</td><td>${esc(s.produto)}</td><td>${esc(s.tipo)}</td><td class="n">${s.carencia ? s.carencia + ' dias' : '-'}</td></tr>`).join('')}</table>`
+      `<tr><td>${data(s.data)}</td><td>${esc(s.produto)}</td><td>${esc(s.tipo)}</td><td class="n">${s.carencia ? inteiro(s.carencia) + ' dias' : '-'}</td></tr>`).join('')}</table>`
       : '<p class="suave">Nenhuma aplicação lançada.</p>'}
   </div>
   <p class="suave" style="text-align:center">Atualizado em ${a.atualizado_em && a.atualizado_em.toDate ? a.atualizado_em.toDate().toLocaleDateString('pt-BR') : '-'}</p>`;

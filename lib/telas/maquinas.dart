@@ -143,6 +143,12 @@ class MaquinaPage extends StatelessWidget {
                 if (tipo == 'Abastecimento') ...[gap, campoTexto(litros, 'Litros', numero: true, sufixo: 'L')],
                 gap,
                 campoTexto(valor, 'Valor', numero: true, sufixo: 'R\$'),
+                if (!Db.podeGravar('custos'))
+                  const Padding(
+                    padding: EdgeInsets.only(top: 4),
+                    child: Text('O valor fica na máquina; o dono ou o gerente leva para os custos.',
+                        style: TextStyle(fontSize: 12, color: Colors.black54)),
+                  ),
                 gap,
                 campoTexto(obs, 'Observação'),
               ]),
@@ -178,6 +184,7 @@ class MaquinaPage extends StatelessWidget {
         if (m == null) return Scaffold(appBar: AppBar(), body: const Vazio('Máquina não encontrada.'));
         final s = situacaoMaquina(m, hojeIso());
         final l = manutencoesDa(id);
+        final semCusto = [for (final x in l) if (x['custo_id'] == null && x['valor'] is num && (x['valor'] as num) > 0) x];
         return Scaffold(
           appBar: AppBar(title: Text(txt(m['nome'])), actions: [
             IconButton(
@@ -246,6 +253,19 @@ class MaquinaPage extends StatelessWidget {
                   },
                 ),
               ),
+            // Lançado pelo peão (que não grava custos): o dono ou o gerente leva o valor.
+            if (Db.podeGravar('custos') && semCusto.isNotEmpty) ...[
+              const Secao('Valores lançados pelo campo, fora dos custos'),
+              for (final x in semCusto)
+                ListTile(
+                  dense: true,
+                  title: Text('${txt(x['tipo'])} · ${br(x['data'])} · ${moeda(x['valor'] as num)}'),
+                  trailing: TextButton(
+                    onPressed: () => levarParaCustos(m, x),
+                    child: const Text('LEVAR PARA OS CUSTOS'),
+                  ),
+                ),
+            ],
           ]),
         );
       },

@@ -145,37 +145,49 @@ Reg? animalPorBrinco(String codigo) {
 
 const _tabelasDesfazer = ['reproducoes', 'semens', 'escores', 'protocolos', 'animais'];
 
-/// Foto do que um registro do Modo Inseminação pode mudar.
-typedef FotoIa = Map<String, Map<int, Reg>>;
+/// Foto do que um registro do Modo Inseminação pode mudar, mais a lista do
+/// que este aparelho gravou depois dela. O "Desfazer" só volta o que está
+/// nessa lista: o que outro celular lançou no meio-tempo fica como está.
+class FotoIa {
+  FotoIa._(this.antes, this.mudados);
+  final Map<String, Map<int, Reg>> antes;
+  final Set<(String, String)> mudados;
 
-FotoIa fotoIa() => {
+  /// Para de anotar (o registro terminou).
+  void terminar() => Db.pararRegistro(mudados);
+}
+
+FotoIa fotoIa() => FotoIa._({
       for (final t in _tabelasDesfazer)
         t: {for (final r in Db.registros(t)) if (_int(r['id']) != null) _int(r['id'])!: Map.of(r)},
-    };
+    }, Db.comecarRegistro());
 
 bool _igual(Reg a, Reg b) => a.length == b.length && a.keys.every((k) => '${a[k]}' == '${b[k]}');
 
-/// Volta ao que estava na [antes]: apaga o que foi criado e devolve os campos
-/// mudados (inclusive as doses do sêmen). Devolve quantos registros mudou.
-Future<int> desfazerIa(FotoIa antes) async {
-  final agora = fotoIa();
+/// Volta ao que estava na foto só os registros que este aparelho mudou depois
+/// dela: apaga o que criou e devolve os campos mudados (inclusive as doses do
+/// sêmen). Devolve quantos registros mudou.
+Future<int> desfazerIa(FotoIa foto) async {
+  foto.terminar();
   var n = 0;
   for (final t in _tabelasDesfazer) {
-    final a = antes[t] ?? const {};
-    final d = agora[t] ?? const {};
-    for (final id in d.keys.where((id) => !a.containsKey(id)).toList()) {
-      await Db.excluir(t, id);
-      n++;
-    }
-    for (final e in a.entries) {
-      final atual = d[e.key];
-      if (atual == null) {
-        await Db.inserir(t, e.value);
+    final a = foto.antes[t] ?? const {};
+    final ids = [for (final (tab, id) in foto.mudados) if (tab == t) _int(id)].whereType<int>().toList();
+    for (final id in ids) {
+      final antes = a[id];
+      final atual = Db.registro(t, id);
+      if (antes == null) {
+        if (atual != null) {
+          await Db.excluir(t, id);
+          n++;
+        }
+      } else if (atual == null) {
+        await Db.inserir(t, antes);
         n++;
-      } else if (!_igual(atual, e.value)) {
-        await Db.atualizar(t, e.key, {
-          for (final k in atual.keys) if (k != 'id' && !e.value.containsKey(k)) k: null,
-          for (final k in e.value.keys) if (k != 'id') k: e.value[k],
+      } else if (!_igual(atual, antes)) {
+        await Db.atualizar(t, id, {
+          for (final k in atual.keys) if (k != 'id' && !antes.containsKey(k)) k: null,
+          for (final k in antes.keys) if (k != 'id') k: antes[k],
         });
         n++;
       }

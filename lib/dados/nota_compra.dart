@@ -258,6 +258,11 @@ Reg? insumoParecido(String descricao, {String? unidade}) {
 /// Devolve quantos itens foram lançados.
 Future<int> lancarNota(NotaCompra nota, {required String data}) async {
   var n = 0;
+  // Quem não grava insumos ou estoque não lança a nota (o estoque entraria
+  // sem o insumo, ou pela metade).
+  if (!Db.podeGravar('insumos') || !Db.podeGravar('estoque')) {
+    throw 'seu papel na equipe não lança notas de compra. Peça ao dono ou ao gerente.';
+  }
   final semTamanho = [for (final i in nota.itens) if (i.usar && i.qtd > 0 && i.embalagem <= 0) i.descricao];
   if (semTamanho.isNotEmpty) {
     throw 'informe quanto tem cada embalagem (toque em Corrigir): ${semTamanho.join(', ')}';
@@ -281,7 +286,7 @@ Future<int> lancarNota(NotaCompra nota, {required String data}) async {
     }
     await entradaEstoque(id, i.qtdEstoque,
         data: data, obs: nota.fornecedor.isEmpty ? 'Nota de compra' : 'Nota de compra: ${nota.fornecedor}');
-    if (i.valorUnit > 0 && i.embalagem > 0) {
+    if (i.valorUnit > 0 && i.embalagem > 0 && Db.podeGravar('precos_insumo')) {
       await lancarPrecoInsumo(id, data: data, precoEmbalagem: i.valorUnit, kgEmbalagem: i.embalagem);
     }
     n++;

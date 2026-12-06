@@ -16,7 +16,7 @@ import '../util/util.dart';
 import '../widgets/teclado_grande.dart';
 import 'concepcao.dart';
 import 'custos_iatf.dart';
-import 'financeiro.dart' show entregarArquivo;
+import 'planilhas_iatf.dart' show PlanilhasIatfPage;
 import 'importar_iatf.dart';
 
 String _pct(double? v) => v == null ? '-' : '${(v * 100).round()}%';
@@ -361,10 +361,10 @@ class ProtocoloResultadoPage extends StatelessWidget {
                   label: const Text('Concepção por fator'),
                 ),
                 OutlinedButton.icon(
-                  onPressed: () => entregarArquivo(
-                      context, 'iatf-${txt(p['nome']).replaceAll(RegExp(r'[^\w-]+'), '-')}.csv', planilhaProtocolo(p)),
+                  onPressed: () => Navigator.push(
+                      context, MaterialPageRoute(builder: (_) => PlanilhasIatfPage(protocoloId: id))),
                   icon: const Icon(Icons.table_view_outlined),
-                  label: const Text('Planilha (Excel)'),
+                  label: const Text('Planilhas (Excel/Calc)'),
                 ),
               ]),
             ),

@@ -1,15 +1,13 @@
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../dados/importar_iatf.dart';
 import '../dados/manejo.dart' show protocolosIatf;
 import '../dispositivos/arquivo_stub.dart' if (dart.library.js_interop) '../dispositivos/arquivo_web.dart';
 import '../tema.dart';
 import '../util/planilha.dart';
+import '../util/planilha_escrita.dart' show FormatoPlanilha;
 import '../util/util.dart';
-
-/// Planilha modelo, servida junto com o app (web/modelos).
-const modeloIatfUrl = 'modelos/modelo-inseminacao-eito.xlsx';
+import 'planilhas_iatf.dart';
 
 /// Importa a planilha da estação de monta: D0, retirada, IATF, DG1, DG2 e descarte.
 class ImportarIatfPage extends StatefulWidget {
@@ -129,15 +127,12 @@ class _ImportarIatfPageState extends State<ImportarIatfPage> {
           },
         ),
         gap,
-        Wrap(spacing: 12, runSpacing: 8, children: [
-          FilledButton.icon(
-              onPressed: gravando ? null : _escolher, icon: const Icon(Icons.upload_file), label: const Text('Escolher planilha')),
-          OutlinedButton.icon(
-            onPressed: () => launchUrl(Uri.base.resolve(modeloIatfUrl), mode: LaunchMode.externalApplication),
-            icon: const Icon(Icons.download),
-            label: const Text('Baixar modelo (Excel)'),
-          ),
-        ]),
+        FilledButton.icon(
+            onPressed: gravando ? null : _escolher, icon: const Icon(Icons.upload_file), label: const Text('Escolher planilha')),
+        gap,
+        const Text('Ainda não tem a planilha? Baixe o modelo em branco:', style: TextStyle(color: Colors.black54)),
+        const SizedBox(height: 6),
+        BotoesFormato(aoTocar: (FormatoPlanilha f) => baixarModelo(modeloInseminacaoBase, f)),
         if (x != null) ...[
           gap,
           if (x.erroGeral != null)

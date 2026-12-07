@@ -85,11 +85,18 @@ class SaudeEUso extends StatelessWidget {
     }
     final ufs = porUf.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
 
-    // Alertas de abuso.
-    final equipePorDono = <String, int>{};
+    // Alertas de abuso. Equipe: só quem entrou nos últimos 30 dias (quem saiu
+    // da equipe continua com dono na conta) e papel por papel, como no app.
+    final agora = DateTime.now();
+    final equipePorDono = <String, Map<String, int>>{};
     for (final c in contas) {
-      final dono = c.data()['dono'];
-      if ((c.data()['papel'] ?? 'dono') != 'dono' && dono is String) equipePorDono[dono] = (equipePorDono[dono] ?? 0) + 1;
+      final d = c.data();
+      final dono = d['dono'];
+      final papel = '${d['papel'] ?? 'dono'}';
+      final u = dataDe(d['ultimo_acesso']);
+      if (papel == 'dono' || dono is! String || u == null || agora.difference(u).inDays > 30) continue;
+      final m = equipePorDono.putIfAbsent(dono, () => {});
+      m[papel] = (m[papel] ?? 0) + 1;
     }
     final alertas = <(DocConta, String)>[];
     for (final c in donos) {
@@ -98,12 +105,12 @@ class SaudeEUso extends StatelessWidget {
       if (planosPagos.contains(d['plano']) && plano.situacao((d['animais'] as num?)?.toInt() ?? 0) == 'acima') {
         alertas.add((c, '${d['animais']} animais no plano ${plano.nome} (limite ${plano.maxAnimais})'));
       }
-      final aparelhos = (d['aparelhos'] as List?)?.length ?? 0;
-      if (aparelhos >= limiteAparelhos) alertas.add((c, 'Login usado em $aparelhos aparelhos'));
-      final equipe = equipePorDono[c.id] ?? 0;
-      final cabe = plano.maxPorPapel.values.fold<int>(0, (s, v) => s + v);
-      if (planosPagos.contains(d['plano']) && equipe > cabe) {
-        alertas.add((c, '$equipe pessoas na equipe; o plano ${plano.nome} permite $cabe'));
+      // Aparelhos: o Safari e o ícone do iPhone contam separado e o Safari
+      // apaga o id; fica só como informação na ficha, não é alerta.
+      if (!planosPagos.contains(d['plano'])) continue;
+      for (final e in (equipePorDono[c.id] ?? const <String, int>{}).entries) {
+        final cabe = plano.maxPorPapel[e.key] ?? 0;
+        if (e.value > cabe) alertas.add((c, '${e.value} ${e.key}(s) ativos na equipe; o plano ${plano.nome} permite $cabe'));
       }
     }
 
@@ -194,10 +201,16 @@ class CancelamentosDoMes extends StatelessWidget {
       stream: PainelCriador.historico.where('acao', isEqualTo: 'Cancelamento').snapshots(),
       builder: (context, s) {
         final agora = DateTime.now();
-        final mes = [
-          for (final d in s.data?.docs ?? const <DocConta>[])
-            if (dataDe(d.data()['em']) case final em? when em.year == agora.year && em.month == agora.month) d.data(),
-        ];
+        // No máximo um por conta no mês (o mais recente).
+        final porConta = <String, Map<String, dynamic>>{};
+        for (final d in s.data?.docs ?? const <DocConta>[]) {
+          final em = dataDe(d.data()['em']);
+          if (em == null || em.year != agora.year || em.month != agora.month) continue;
+          final uid = '${d.data()['uid'] ?? d.id}';
+          final antes = dataDe(porConta[uid]?['em']);
+          if (antes == null || em.isAfter(antes)) porConta[uid] = d.data();
+        }
+        final mes = porConta.values.toList();
         final motivos = <String, int>{};
         for (final m in mes) {
           final chave = '${m['motivo'] ?? 'Sem motivo'}'.split(':').first;
@@ -401,8 +414,12 @@ class PagamentosDaConta extends StatelessWidget {
               subtitle: Text('${_quando(d.data()['data'])} · ${d.data()['forma'] ?? ''} · vale até ${_quando(d.data()['vale_ate'])}'),
               onLongPress: () async {
                 if (await confirmar(context, 'Apagar este pagamento?', 'O vencimento do plano não muda sozinho.', ok: 'Apagar')) {
-                  await d.reference.delete();
-                  await PainelCriador.anotar(uid, 'Pagamento apagado', detalhe: _reais((d.data()['valor'] as num?) ?? 0));
+                  try {
+                    await Plataforma.comSinal(d.reference.delete());
+                    await PainelCriador.anotar(uid, 'Pagamento apagado', detalhe: _reais((d.data()['valor'] as num?) ?? 0));
+                  } catch (e) {
+                    if (context.mounted) avisar(context, 'Não foi possível apagar: $e');
+                  }
                 }
               },
             ),

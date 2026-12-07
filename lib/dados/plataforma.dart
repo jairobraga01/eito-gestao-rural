@@ -32,6 +32,15 @@ double precoMensal(Object? plano) =>
     planosPagos.contains(plano) ? double.parse(PlanoEito.de(plano).mes.replaceAll(',', '.')) : 0;
 
 /// Nome atual do plano (os antigos viram Simples, Média e Plus).
+/// Conta que paga de verdade: plano pago com pagamento lançado no Painel
+/// (plano_ate) ou plano dado pelo criador. Hoje o dono troca de plano
+/// sozinho em "Meu plano", sem cobrança: isso não é pagamento.
+bool contaPagante(Map<String, dynamic>? c) =>
+    c != null && planosPagos.contains(c['plano']) && (c['plano_ate'] != null || c['plano_concedido_em'] != null);
+
+/// Plano pago escolhido pelo dono, sem pagamento registrado.
+bool planoSemPagamento(Map<String, dynamic>? c) => c != null && planosPagos.contains(c['plano']) && !contaPagante(c);
+
 String nomePlano(Object? plano) => planosPagos.contains(plano) ? PlanoEito.de(plano).nome : '${plano ?? 'Teste'}';
 
 /// Link do cadastro da conta no console do Firebase (Firestore).
@@ -112,7 +121,9 @@ class Plataforma {
     final ref = contas.doc(u.uid);
     final resumo = <String, dynamic>{
       'email': (u.email ?? '').toLowerCase(),
-      'nome': u.displayName ?? '',
+      // Sem nome no login (o cadastro do dono não pede), não apaga o nome
+      // corrigido no Painel do criador.
+      if ((u.displayName ?? '').isNotEmpty) 'nome': u.displayName,
       'papel': papel,
       'dono': dono,
       'ultimo_acesso': FieldValue.serverTimestamp(),

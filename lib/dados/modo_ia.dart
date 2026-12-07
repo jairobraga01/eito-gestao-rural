@@ -267,7 +267,9 @@ String resumoDiaIa(String data, {Reg? lote, bool diagnostico = false}) {
   for (final r in Db.registros('reproducoes')) {
     if (r['tipo'] == 'Monta natural' || !_daFazenda(r['femea_id'])) continue;
     if (_dia(r['data']) == data) ias.add(r);
-    if (_dia(r['data_diagnostico']) == data && (r['diagnostico'] == 'Prenhe' || r['diagnostico'] == 'Vazia') && r['perda'] != true) {
+    // O serviço fechado sozinho pela nova IA não é diagnóstico.
+    if (_dia(r['data_diagnostico']) == data && (r['diagnostico'] == 'Prenhe' || r['diagnostico'] == 'Vazia') && r['perda'] != true
+        && r['vazia_por'] != 'reinseminacao') {
       dgs.add(r);
     }
     if (_dia(r['data_confirmacao']) == data) conf.add(r);

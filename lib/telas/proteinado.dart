@@ -200,7 +200,21 @@ class _FormulaPageState extends State<FormulaPage> {
           builder: (_) => FormulaPage(modelo: {..._dados, 'nome': '${nulo(nome.text) ?? 'Fórmula'} (cópia)'})));
 
   Future<void> _excluir() async {
-    if (!await confirmar(context, 'Excluir a fórmula?', txt(f!['nome']), ok: 'Excluir')) return;
+    // Mostra o que depende dela: as dietas saem junto e o curral fica sem trato com custo.
+    final id = f!['id'];
+    final dietas = Db.registros('dietas').where((d) => d['formula_id'] == id).length;
+    final currais = Db.registros('confinamentos').where((c) => c['formula_id'] == id && c['encerrado'] != true).length;
+    if (!await confirmar(
+        context,
+        'Excluir a fórmula?',
+        [
+          txt(f!['nome']),
+          if (dietas > 0) '$dietas dieta(s) de piquete usam esta fórmula e serão apagadas.',
+          if (currais > 0) '$currais curral(is) de confinamento aberto(s) usam esta fórmula: o trato ficará sem custo e sem baixa no estoque.',
+        ].join('\n\n'),
+        ok: 'Excluir')) {
+      return;
+    }
     await Db.excluir('formulas', f!['id'] as int);
     if (mounted) Navigator.pop(context);
   }

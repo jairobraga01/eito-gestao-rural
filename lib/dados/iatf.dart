@@ -450,6 +450,26 @@ List<int> vacasNoManejo(Reg p) {
   ];
 }
 
+/// Vacas que entram no custo do protocolo: as do lote sem as descartadas,
+/// mesmo as vendidas ou mortas depois do início (receberam o hormônio). Assim
+/// o custo de uma estação passada não muda quando vacas saem do rebanho.
+List<int> vacasNoCusto(Reg p) {
+  final descartes = {for (final d in (p['descartes'] as List?) ?? const []) _int(d)};
+  final inicio = _t(p['inicio']).length >= 10 ? _t(p['inicio']).substring(0, 10) : '';
+  return [
+    for (final f in (p['femeas'] as List?) ?? const [])
+      if (!descartes.contains(_int(f)) && _recebeu(Db.registro('animais', f), inicio)) _int(f)!,
+  ];
+}
+
+bool _recebeu(Reg? a, String inicio) {
+  if (a == null) return false;
+  if (a['status'] == 'Ativo') return true;
+  final s = Db.registro('saidas', a['saida_id']);
+  final saiu = _t(s?['data']);
+  return inicio.isNotEmpty && saiu.length >= 10 && saiu.substring(0, 10).compareTo(inicio) >= 0;
+}
+
 /// Custo dos produtos de uma etapa por vaca (preço do insumo × quantidade).
 double custoEtapaPorVaca(Map<String, Object?> etapa) => produtosDaEtapa(etapa).fold(0.0, (s, x) {
       final preco = precoKgInsumo(Db.registro('insumos', x['insumo_id']));
@@ -459,7 +479,7 @@ double custoEtapaPorVaca(Map<String, Object?> etapa) => produtosDaEtapa(etapa).f
 /// Custo dos hormônios do protocolo por vaca e no total do lote.
 (double porVaca, double total) custoHormonal(Reg p) {
   final porVaca = etapasDe(p).fold(0.0, (s, e) => s + custoEtapaPorVaca(e));
-  return (porVaca, porVaca * vacasNoManejo(p).length);
+  return (porVaca, porVaca * vacasNoCusto(p).length);
 }
 
 /// Etapas (pelo dia) que já tiveram baixa no estoque.

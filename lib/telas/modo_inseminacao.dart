@@ -721,7 +721,8 @@ class _ModoInseminacaoState extends State<ModoInseminacao> {
             Row(children: [
               Expanded(
                 child: DateField(
-                    label: 'Data da inseminação', value: _data, obrigatorio: true, onChanged: (v) => setState(() => _data = v!)),
+                    label: 'Data da inseminação', value: _data, obrigatorio: true, permitirFuturo: false,
+                    onChanged: (v) => setState(() => _data = v!)),
               ),
               const SizedBox(width: 12),
               OutlinedButton.icon(onPressed: _escolherHora, icon: const Icon(Icons.schedule), label: Text(_hora)),
@@ -1001,7 +1002,8 @@ class _ModoInseminacaoState extends State<ModoInseminacao> {
         child: Padding(
           padding: const EdgeInsets.all(12),
           child: DateField(
-              label: 'Data do diagnóstico', value: _data, obrigatorio: true, onChanged: (v) => setState(() => _data = v!)),
+              label: 'Data do diagnóstico', value: _data, obrigatorio: true, permitirFuturo: false,
+              onChanged: (v) => setState(() => _data = v!)),
         ),
       );
 

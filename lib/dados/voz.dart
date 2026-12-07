@@ -5,6 +5,7 @@
 // "brinco 45 piquete 3", "despesa 350 reais diesel", "entrada 20 sal mineral"
 // e "chuva 12 milímetros", e grava no módulo certo.
 import 'db.dart';
+import 'planos.dart' show bloqueioDeAnimais;
 import 'estoque.dart' show entradaEstoque;
 import 'gestao.dart' show categoriasCusto;
 import 'indicadores.dart' show lancarEcc;
@@ -372,6 +373,8 @@ Future<String> executarVoz(ComandoVoz c, {required String data}) async {
       }
     case TipoVoz.parto:
       if (a['sexo'] != 'F') throw StateError('O brinco ${c.brinco} não é fêmea.');
+      // O bezerro conta no limite do plano, como no cadastro.
+      if (bloqueioDeAnimais(data, novos: 1) case final trava?) throw StateError(trava);
       try {
         await Db.registrarNascimento(maeId: id, data: data, brinco: c.cria!, sexo: c.produto!);
       } on RegistroDuplicado catch (e) {

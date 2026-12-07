@@ -271,7 +271,15 @@ class _ReproducaoFormPageState extends State<ReproducaoFormPage> {
         return;
       }
       if (aberto != null && aberto['diagnostico'] == 'Pendente') {
-        await Db.atualizar('reproducoes', aberto['id'] as int, {'diagnostico': 'Vazia', 'data_diagnostico': data});
+        // Só um serviço mais novo fecha o anterior (como no Modo Inseminação).
+        if (data.compareTo('${aberto['data']}') <= 0) {
+          setState(() => salvando = false);
+          avisar(context, 'Já existe um serviço desta fêmea em ${br(aberto['data'])} esperando o diagnóstico. '
+              'Lance o diagnóstico dele ou use uma data depois.');
+          return;
+        }
+        await Db.atualizar('reproducoes', aberto['id'] as int,
+            {'diagnostico': 'Vazia', 'data_diagnostico': data, 'parto_previsto': null, 'vazia_por': 'reinseminacao'});
       }
     }
     final v = <String, Object?>{

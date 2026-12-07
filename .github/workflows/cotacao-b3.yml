@@ -4,11 +4,11 @@ name: Cotação do boi na B3
 
 on:
   schedule:
-    # De hora em hora de manhã (7h23 às 10h23) e à noite (18h23 às 20h23),
-    # em Brasília. O GitHub às vezes atrasa horas um agendamento; rodando
-    # várias vezes, um atraso não deixa o app com o preço velho.
-    - cron: '23 10-13 * * 1-5'
-    - cron: '23 21-23 * * 1-5'
+    # De manhã (7h17 às 10h47) e à noite (18h17 às 20h47), em Brasília, duas
+    # vezes por hora. O GitHub atrasa horas ou pula agendamentos (em 07/12 não
+    # rodou nenhum); por isso também os avisos e o resumo diários buscam a cotação.
+    - cron: '17,47 10-13 * * 1-5'
+    - cron: '17,47 21-23 * * 1-5'
   workflow_dispatch:
   push:
     branches: ['claude/**']

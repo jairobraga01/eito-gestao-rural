@@ -449,6 +449,13 @@ class _AnimalFormPageState extends State<AnimalFormPage> {
         // Brinco caiu e trocou: o número antigo fica guardado e continua achando o animal.
         final antigos = trocaDeBrinco(Db.registro('animais', a['id']) ?? a, brinco.text.trim(), hojeIso());
         if (antigos != null) v['brincos_antigos'] = antigos;
+        // Trocou de piquete: como Mover, registra a saída e a entrada no
+        // histórico de pastagem (rodízio, mapa de pastejo, "ocupado desde").
+        final atual = Db.registro('animais', a['id']) ?? a;
+        if ((atual['piquete_id'] as num?)?.toInt() != piqueteId) {
+          await Db.moverAnimais([atual], {'piquete_id': piqueteId}, hojeIso());
+          v.remove('piquete_id');
+        }
         v.addAll(Db.movimentoAoEditar(Db.registro('animais', a['id']) ?? a, v, hojeIso()) ?? const {});
         await Db.atualizar('animais', a['id'] as int, v);
       } else {
@@ -462,6 +469,15 @@ class _AnimalFormPageState extends State<AnimalFormPage> {
           v['movimentos'] = [{'data': dataEntrada ?? hojeIso(), 'lote_id': loteId, 'piquete_id': piqueteId}];
         }
         final id = await Db.inserir('animais', v);
+        if (piqueteId != null) {
+          await Db.inserir('pastagens', {
+            'piquete_id': piqueteId,
+            'data': dataEntrada ?? hojeIso(),
+            'tipo': 'Entrada de animais',
+            'quantidade': '1 cab.',
+            'descricao': brinco.text.trim(),
+          });
+        }
         final p = lerNumero(peso.text);
         if (p != null && p > 0 && p <= 2000) {
           await Db.inserir('pesagens', {
@@ -799,6 +815,11 @@ class _NascimentoFormPageState extends State<NascimentoFormPage> {
     }
     if (data.compareTo(hojeIso()) > 0) {
       avisar(context, 'A data do parto está no futuro.');
+      return;
+    }
+    final pn = lerNumero(peso.text);
+    if (pn != null && pn > 0 && (pn < 10 || pn > 80)) {
+      avisar(context, 'Peso ao nascer de ${numeroBr(pn)} kg fora do normal (10 a 80 kg). Confira a vírgula.');
       return;
     }
     setState(() => salvando = true);

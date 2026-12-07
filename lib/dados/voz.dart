@@ -391,8 +391,8 @@ Future<String> executarVoz(ComandoVoz c, {required String data}) async {
       final piquetes = [for (final p in Db.registros('piquetes')) if (p['propriedade_id'] == Db.pid) p];
       final p = piquetes.where((p) => semAcento('${p['nome'] ?? ''}') == nome).firstOrNull ??
           piquetes.where((p) => semAcento('${p['nome'] ?? ''}').endsWith(' $nome')).firstOrNull ??
-          piquetes.where((p) => semAcento('${p['nome'] ?? ''}').contains(nome)).firstOrNull;
-      if (p == null) throw StateError('Piquete "${c.produto}" não encontrado.');
+          _piquetePorNumero(piquetes, nome);
+      if (p == null) throw StateError('Piquete "${c.produto}" não encontrado ou ambíguo: fale o nome inteiro.');
       await Db.moverAnimais([a], {'piquete_id': p['id']}, data);
       return '${c.brinco} · para o piquete ${p['nome']}';
     case TipoVoz.chuva:
@@ -436,7 +436,13 @@ List<MensagemWhatsApp> lerConversaWhatsApp(String conversa, {List<String> insumo
     if (m != null) {
       var ano = int.parse(m[3]!);
       if (ano < 100) ano += 2000;
-      data = '$ano-${m[2]!.padLeft(2, '0')}-${m[1]!.padLeft(2, '0')}';
+      // Dia/mês do WhatsApp em português; data impossível (WhatsApp em inglês,
+      // 12/25/26) fica sem data e vale a da tela.
+      final dia = int.parse(m[1]!), mes = int.parse(m[2]!);
+      final d = DateTime.utc(ano, mes, dia);
+      data = mes >= 1 && mes <= 12 && d.month == mes && d.day == dia
+          ? '$ano-${m[2]!.padLeft(2, '0')}-${m[1]!.padLeft(2, '0')}'
+          : null;
       hora = m[4]!.padLeft(5, '0');
       autor = m[5]?.trim();
       linha = linha.substring(m.end).trim();
@@ -469,4 +475,18 @@ Future<void> guardarMensagensLancadas(Iterable<String> novas) async {
   final atual = [for (final x in (Db.registro('config', _chaveLancadas)?['marcas'] as List?) ?? const []) '$x'];
   final todas = [...atual, ...novas.where((n) => !atual.contains(n))];
   await Db.salvarConfig(_chaveLancadas, {'marcas': todas.length > 3000 ? todas.sublist(todas.length - 3000) : todas});
+}
+
+/// "piquete 2": o piquete cujo número no nome é exatamente 2 (P2, não P12).
+/// Sem número, só vale se um único nome contiver o que foi falado.
+Reg? _piquetePorNumero(List<Reg> piquetes, String nome) {
+  final n = RegExp(r'\d+').firstMatch(nome)?.group(0);
+  final candidatos = [
+    for (final p in piquetes)
+      if (n != null
+          ? RegExp(r'\d+').allMatches(semAcento('${p['nome'] ?? ''}')).any((x) => int.parse(x.group(0)!) == int.parse(n))
+          : semAcento('${p['nome'] ?? ''}').contains(nome))
+        p,
+  ];
+  return candidatos.length == 1 ? candidatos.single : null;
 }

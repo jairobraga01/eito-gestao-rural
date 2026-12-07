@@ -1223,7 +1223,9 @@ class Db {
       final desde = '${atual['data_entrada'] ?? atual['criado_em'] ?? ''}';
       hist.add({'data': desde.length >= 10 ? desde.substring(0, 10) : data, 'lote_id': atual['lote_id'], 'piquete_id': atual['piquete_id']});
     }
-    hist.removeWhere((x) => x['data'] == data);
+    // Mudança lançada com data antiga: os períodos depois dela deixam de valer
+    // (senão o lote antigo seguiria "até hoje" no histórico).
+    hist.removeWhere((x) => '${x['data']}'.compareTo(data) >= 0);
     hist.add({'data': data, 'lote_id': lote, 'piquete_id': piq});
     return {'movimentos': hist};
   }

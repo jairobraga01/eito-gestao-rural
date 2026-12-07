@@ -352,7 +352,15 @@ class Resultado {
 Future<int> registrarCocho(Ciclo c,
     {required String data, int? nota, required double kgPrevisto, required double kgFornecido, bool baixar = true, String? obs}) async {
   final antes = c.leituraDoDia(data);
-  if (antes != null) await Db.excluir('cocho', _int(antes['id'])!);
+  if (antes != null) {
+    // A equipe só apaga o que lançou: corrigir a leitura de outra pessoa
+    // seria recusado na nuvem e o trato novo entraria em dobro.
+    final p = Db.papel.value;
+    if (p != 'dono' && p != 'gerente' && antes['criado_por'] != null && antes['criado_por'] != Db.autor?.uid) {
+      throw StateError('O trato de hoje foi lançado por ${antes['criado_nome'] ?? 'outra pessoa'}. Peça ao dono ou ao gerente para corrigir.');
+    }
+    await Db.excluir('cocho', _int(antes['id'])!);
+  }
   int? custo;
   if (baixar && kgFornecido > 0) {
     custo = await baixarTrato(

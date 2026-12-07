@@ -20,7 +20,9 @@ String _br(Object? iso) {
 
 String _maisMeses(String iso, int meses) {
   final d = DateTime.parse(iso);
-  final r = DateTime(d.year, d.month + meses, d.day);
+  // Sem transbordar no fim do mês (30/06 + 8 meses = 28/02, não 02/03).
+  final ultimo = DateTime(d.year, d.month + meses + 1, 0).day;
+  final r = DateTime(d.year, d.month + meses, d.day > ultimo ? ultimo : d.day);
   return '${r.year}-${r.month.toString().padLeft(2, '0')}-${r.day.toString().padLeft(2, '0')}';
 }
 
@@ -75,7 +77,11 @@ List<LembreteEtapa> proximasEtapas(String hoje, {int dias = 2}) {
   for (final p in _protocolos()) {
     if (p['inicio'] == null) continue;
     final res = resultadoProtocolo(p);
-    final noLote = [for (final v in res.vacas) if (v.situacao != SituacaoIatf.descartada) v];
+    // Vendida ou morta depois do D0 não entra no lembrete.
+    final noLote = [
+      for (final v in res.vacas)
+        if (v.situacao != SituacaoIatf.descartada && (v.animal['status'] ?? 'Ativo') == 'Ativo') v,
+    ];
     final etapas = etapasDe(p);
     for (var i = 0; i < etapas.length; i++) {
       final e = etapas[i];
@@ -389,13 +395,14 @@ class LadoSimulador {
 /// (repasse), e os bezerros da IATF desmamam [kgExtraIatf] mais pesados
 /// (genética do sêmen e nascimento no início da estação).
 (LadoSimulador, LadoSimulador) simularIatfMonta(EntradaSimulador e) {
-  final tourosMonta = (e.vacas / e.vacasPorTouro).ceilToDouble();
+  // Vacas por touro 0 ou negativo: sem touro (sem dividir por zero).
+  final tourosMonta = e.vacasPorTouro <= 0 ? 0.0 : (e.vacas / e.vacasPorTouro).ceilToDouble();
   final bezMonta = e.vacas * e.taxaMonta;
   final monta = LadoSimulador(bezMonta, tourosMonta * e.custoTouroAno, bezMonta * e.pesoDesmama * e.precoKgBezerro, tourosMonta);
 
   final prenhesIatf = e.vacas * e.taxaIatf;
   final repasse = e.vacas - prenhesIatf;
-  final tourosRep = repasse <= 0 ? 0.0 : (repasse / e.vacasPorTouro).ceilToDouble();
+  final tourosRep = repasse <= 0 || e.vacasPorTouro <= 0 ? 0.0 : (repasse / e.vacasPorTouro).ceilToDouble();
   final prenhesRep = repasse * e.taxaRepasse;
   final iatf = LadoSimulador(
     prenhesIatf + prenhesRep,

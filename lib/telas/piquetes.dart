@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../dados/db.dart';
 import '../dados/mapa.dart';
+import '../dados/pastejo.dart' show ocupacoes;
 import '../util/util.dart';
 import 'animais.dart';
 import 'base.dart';
@@ -250,7 +251,11 @@ class PiqueteDetalhePage extends StatelessWidget {
         final cap = p['capacidade'] as num?;
         final lot = lotacaoPiquetes()[id];
         final rod = rodizio(hojeIso()).where((r) => r.piquete['id'] == id).firstOrNull;
-        final entrada = manejos.where((m) => m['tipo'] == 'Entrada de animais').firstOrNull;
+        // Início da ocupação atual: entrada parcial num piquete já ocupado
+        // não muda a data (ocupacoes fecha só quando o saldo zera).
+        final hoje = hojeIso();
+        final atual = ocupacoes(id, hoje).where((o) => o.$2 == hoje).lastOrNull;
+        final desde = atual?.$1 ?? manejos.where((m) => m['tipo'] == 'Entrada de animais').firstOrNull?['data'] as String?;
         return Scaffold(
           appBar: AppBar(
             title: Text(txt(p['nome']).toUpperCase()),
@@ -297,8 +302,8 @@ class PiqueteDetalhePage extends StatelessWidget {
                     Info('Forrageira', txt(p['forrageira'])),
                     Info('Capacidade', cap == null ? '' : '${num1(cap)} UA/ha'),
                     Info('Animais', '${animais.length}'),
-                    if (entrada != null && animais.isNotEmpty)
-                      Info('Ocupado desde', '${br(entrada['data'])} (${diasEntre(txt(entrada['data']), hojeIso())} dias)'),
+                    if (desde != null && animais.isNotEmpty)
+                      Info('Ocupado desde', '${br(desde)} (${diasEntre(desde, hoje)} dias)'),
                     if (lot?.uaHa != null)
                       Info('Lotação atual',
                           '${num1(lot!.uaHa!)} UA/ha (${num1(lot.ua)} UA)${lot.acima ? ' – acima da capacidade' : ''}'

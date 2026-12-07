@@ -37,7 +37,15 @@ class CotacaoArrobaPage extends StatelessWidget {
           actions: [
             if (c != null) TextButton(onPressed: () => Navigator.pop(ctx, 'excluir'), child: const Text('Excluir')),
             TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
-            FilledButton(onPressed: () => Navigator.pop(ctx, 'salvar'), child: const Text('Salvar')),
+            FilledButton(
+                onPressed: () {
+                  if ((lerNumero(valor.text) ?? 0) <= 0) {
+                    avisar(ctx, 'Informe o valor da arroba em reais (ex.: 320,50).');
+                    return;
+                  }
+                  Navigator.pop(ctx, 'salvar');
+                },
+                child: const Text('Salvar')),
           ],
         ),
       ),

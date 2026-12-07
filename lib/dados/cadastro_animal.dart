@@ -334,7 +334,12 @@ List<String> motivosDescarteSugerido(Reg a, String hoje) {
     vaziasPorEstacao[e] = (vaziasPorEstacao[e] ?? true) && !prenhe && situacaoServico(s) != SituacaoIatf.aguardando;
   }
   final estacoes = vaziasPorEstacao.keys.toList()..sort();
-  if (estacoes.length >= 2 && vaziasPorEstacao[estacoes.last]! && vaziasPorEstacao[estacoes[estacoes.length - 2]]!) {
+  // As duas estações precisam ser seguidas (2024/25 e 2025/26).
+  bool seguidas(String a, String b) => int.parse(b.substring(0, 4)) - int.parse(a.substring(0, 4)) == 1;
+  if (estacoes.length >= 2 &&
+      seguidas(estacoes[estacoes.length - 2], estacoes.last) &&
+      vaziasPorEstacao[estacoes.last]! &&
+      vaziasPorEstacao[estacoes[estacoes.length - 2]]!) {
     m.add('vazia em duas estações seguidas');
   }
   final iep = intervaloEntrePartos(id);

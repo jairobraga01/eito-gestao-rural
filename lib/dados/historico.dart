@@ -33,6 +33,18 @@ const nomesTabela = {
   'pesagens': 'Pesagem',
   'escores': 'Escore (ECC)',
   'ordenhas': 'Ordenha',
+  'precos_insumo': 'Preço de insumo',
+  'batidas': 'Batida',
+  'contatos': 'Contato',
+  'abates': 'Romaneio de abate',
+  'maquinas': 'Máquina',
+  'manutencoes': 'Manutenção',
+  'funcionarios': 'Funcionário',
+  'pagamentos_func': 'Pagamento de funcionário',
+  'volumosos': 'Volumoso',
+  'contratos': 'Contrato',
+  'pesagens_avulsas': 'Pesagem avulsa',
+  'exames_androl': 'Exame andrológico',
 };
 
 class Lancamento {
@@ -77,7 +89,8 @@ List<Lancamento> lancamentos({String? uid, int limite = 300}) {
       if (a['propriedade_id'] == pid) a['id'] as int,
   };
   final lista = <Lancamento>[];
-  for (final t in nomesTabela.keys) {
+  // Todas as tabelas que a equipe grava (menos os ajustes).
+  for (final t in Db.tabelas.where((t) => t != 'config' && t != 'config_fin')) {
     for (final r in Db.registros(t)) {
       final prop = r['propriedade_id'];
       final animal = r['animal_id'] ?? r['femea_id'];

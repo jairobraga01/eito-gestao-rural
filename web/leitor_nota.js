@@ -1,15 +1,22 @@
 // Lê o texto de uma nota de compra no próprio aparelho: XML da NF-e, PDF (pdf.js) e foto (Tesseract).
 // As bibliotecas só são baixadas quando a pessoa usa a leitura de nota.
 (function () {
-  var PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
-  var PDFJS_WORKER = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  // Do mesmo CDN do resto (fica guardado pelo app para usar sem sinal) e com
+  // a impressão digital (integrity) do arquivo publicado no npm.
+  var PDFJS = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js';
+  var PDFJS_WORKER = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
   var TESSERACT = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
+  var INTEGRIDADE = {};
+  INTEGRIDADE[PDFJS] = 'sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e';
+  INTEGRIDADE[TESSERACT] = 'sha384-GJqSu7vueQ9qN0E9yLPb3Wtpd7OrgK8KmYzC8T1IysG1bcvxvIO4qtYR/D3A991F';
   var carregados = {};
 
   function script(src) {
     if (!carregados[src]) {
       carregados[src] = new Promise(function (ok, erro) {
         var s = document.createElement('script');
+        // Se o CDN mudar o arquivo, o navegador não roda (integrity).
+        if (INTEGRIDADE[src]) { s.integrity = INTEGRIDADE[src]; s.crossOrigin = 'anonymous'; }
         s.src = src;
         s.onload = ok;
         // Falhou: esquece, para tentar de novo quando voltar o sinal.

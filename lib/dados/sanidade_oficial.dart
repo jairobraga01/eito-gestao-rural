@@ -21,7 +21,9 @@ int _dias(String de, String ate) {
 /// Data em que o animal nascido em [nascimento] completa [meses] meses.
 String completaMeses(String nascimento, int meses) {
   final n = DateTime.parse(nascimento);
-  return _iso(DateTime(n.year, n.month + meses, n.day));
+  // Sem transbordar no fim do mês (30/06 + 8 meses = 28/02, não 02/03).
+  final ultimo = DateTime(n.year, n.month + meses + 1, 0).day;
+  return _iso(DateTime(n.year, n.month + meses, n.day > ultimo ? ultimo : n.day));
 }
 
 /// Produto de vacina contra brucelose (B19, RB51 ou o item "Brucelose").

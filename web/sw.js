@@ -79,7 +79,8 @@ self.addEventListener('fetch', (e) => {
     e.respondWith(
       caches.match(req).then(
         (guardado) =>
-          guardado ||
+          // Guardado sem CORS (opaco) não serve a script com integrity: baixa de novo.
+          (guardado && !(guardado.type === 'opaque' && req.mode === 'cors') ? guardado : null) ||
           fetch(req).then((r) => {
             if (r.ok || r.type === 'opaque') {
               const copia = r.clone();

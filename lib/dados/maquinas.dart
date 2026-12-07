@@ -120,6 +120,20 @@ Future<void> lancarManutencao(Reg maquina, Reg v) async {
   await Db.inserir('manutencoes', {...v, 'maquina_id': maquina['id'], 'propriedade_id': Db.pid, 'custo_id': custo});
 }
 
+/// Cria o custo de um lançamento que entrou sem ele (feito por quem não grava custos).
+Future<void> levarParaCustos(Reg maquina, Reg x) async {
+  final valor = _num(x['valor']);
+  if (valor == null || valor <= 0 || x['custo_id'] != null || !Db.podeGravar('custos')) return;
+  final custo = await Db.inserir('custos', {
+    'propriedade_id': Db.pid,
+    'categoria': 'Combustível e máquinas',
+    'descricao': '${x['tipo']} · ${maquina['nome']}',
+    'valor': valor,
+    'data': x['data'],
+  });
+  await Db.atualizar('manutencoes', _int(x['id'])!, {'custo_id': custo});
+}
+
 Future<void> excluirManutencao(Reg x) async {
   final c = _int(x['custo_id']);
   if (c != null && Db.registro('custos', c) != null && Db.podeGravar('custos')) await Db.excluir('custos', c);

@@ -73,6 +73,7 @@ class PiquetesPage extends StatelessWidget {
         child: const Icon(Icons.add),
       ),
       acoes: [
+        if (Db.podeGravar('piquetes'))
         IconButton(
           tooltip: 'Importar pastos do Google Earth (KML)',
           icon: const Icon(Icons.upload_file),

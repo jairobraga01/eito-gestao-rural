@@ -131,9 +131,10 @@ class _CarregarDadosState extends State<CarregarDados> {
     // Quem acabou de confirmar o e-mail precisa de um token novo para ler o convite.
     if (!peao && !u.emailVerified) {
       try {
-        await u.reload();
+        // Com limite de tempo: sem sinal, a abertura não pode ficar parada aqui.
+        await u.reload().timeout(const Duration(seconds: 5));
         u = FirebaseAuth.instance.currentUser ?? u;
-        if (u.emailVerified) await u.getIdToken(true);
+        if (u.emailVerified) await u.getIdToken(true).timeout(const Duration(seconds: 5));
       } catch (_) {}
     }
     final acesso = await Equipe.procurarAcesso(u.uid, u.email, aceitar: _aceitarConvite);

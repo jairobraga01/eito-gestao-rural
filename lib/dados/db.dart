@@ -167,12 +167,23 @@ class _Mudancas {
 
   final _recusadas = <String>{};
 
+  /// Como cada registro estava antes deste lote (null = não existia). Se uma
+  /// tabela for barrada, o lote inteiro volta atrás: nunca grava pela metade
+  /// (ex.: animais "Vendidos" sem a venda, contas apagadas com a venda de pé).
+  final _antes = <(String, String), Reg?>{};
+
+  void _guardar(String tabela, String id) {
+    final atual = Db._dados[tabela]?[id];
+    _antes.putIfAbsent((tabela, id), () => atual == null ? null : Map.of(atual));
+  }
+
   final _ops = <(String, String, Reg?, bool)>[]; // tabela, id do doc, valores (null = apagar), mesclar
 
   void gravar(String tabela, Reg v) {
     if (_barrado(tabela)) return;
     final id = '${v['id']}';
     v = Db._carimbar(tabela, Db._dados[tabela]?[id], v);
+    _guardar(tabela, id);
     Db._dados[tabela]?[id] = Map.of(v);
     _ops.add((tabela, id, Map.of(v), false));
   }
@@ -182,6 +193,7 @@ class _Mudancas {
     final atual = Db._dados[tabela]?['$id'];
     if (atual == null) return; // registro já não existe
     v = Db._carimbar(tabela, atual, v, mesclando: true);
+    _guardar(tabela, '$id');
     Db._dados[tabela]!['$id'] = {...atual, ...v};
     _ops.add((tabela, '$id', Map.of(v), true));
   }
@@ -192,17 +204,37 @@ class _Mudancas {
     if (_barrado(tabela)) return;
     final atual = Db._dados[tabela]?['$id'];
     if (atual == null) return;
+    _guardar(tabela, '$id');
     Db._dados[tabela]!['$id'] = {...atual, campo: (_int(atual[campo]) ?? 0) + delta};
     _ops.add((tabela, '$id', {campo: FieldValue.increment(delta)}, true));
   }
 
   void apagar(String tabela, Object id) {
     if (_barrado(tabela)) return;
+    _guardar(tabela, '$id');
     Db._dados[tabela]?.remove('$id');
     _ops.add((tabela, '$id', null, false));
   }
 
   void enviar() {
+    if (_recusadas.isNotEmpty) {
+      // Desfaz no aparelho o que este lote já tinha mudado e não manda nada.
+      for (final MapEntry(key: (t, id), value: v) in _antes.entries) {
+        if (v == null) {
+          Db._dados[t]?.remove(id);
+        } else {
+          Db._dados[t]?[id] = v;
+        }
+      }
+      _ops.clear();
+    }
+    _antes.clear();
+    final g = Db._gravando;
+    if (g != null) {
+      for (final (t, id, _, _) in _ops) {
+        g.add((t, id));
+      }
+    }
     const porLote = 450;
     for (var i = 0; i < _ops.length; i += porLote) {
       final b = Db._banco.batch();
@@ -221,7 +253,7 @@ class _Mudancas {
     _ops.clear();
     if (_recusadas.isNotEmpty) {
       final nomes = {for (final t in _recusadas) _nomeTabela[t] ?? t}.join(', ');
-      Db.recusado.value = 'Seu papel na equipe não pode lançar $nomes. Peça ao dono ou ao gerente.';
+      Db.recusado.value = 'Seu papel na equipe não pode lançar $nomes. Nada foi gravado. Peça ao dono ou ao gerente.';
       _recusadas.clear();
     }
     Db._avisar();
@@ -301,6 +333,16 @@ class Db {
     final p = papel.value;
     if (p == 'dono' || p == 'gerente') return true;
     return tabelasPorPapel[p]?.contains(tabela) ?? false;
+  }
+
+  /// Registros que este aparelho mudou desde [comecarRegistro] (o que veio da
+  /// nuvem, lançado por outras pessoas, não entra). Usado pelo "Desfazer".
+  static Set<(String, String)>? _gravando;
+
+  static Set<(String, String)> comecarRegistro() => _gravando = <(String, String)>{};
+
+  static void pararRegistro(Set<(String, String)> r) {
+    if (identical(_gravando, r)) _gravando = null;
   }
 
   /// Último lançamento barrado pelo papel (a tela mostra o aviso).

@@ -124,10 +124,16 @@ class Plataforma {
     Map<String, dynamic>? c;
     final fone = telefoneNovo;
     if (fone != null) resumo['telefone'] = fone;
+    // Sem sinal, a gravação no Firestore web só termina quando a nuvem
+    // confirma: não espera (fica na fila do aparelho) e lê a conta com limite
+    // de tempo, caindo na cópia do aparelho. Assim o app abre no curral.
     try {
-      final s = await ref.get();
-      if (!s.exists) {
-        await ref.set({
+      final s = await _lerConta(ref);
+      if (s == null || !s.exists) {
+        // Sem sinal e sem cópia, ou "não existe" vindo só do aparelho: não
+        // cria (poderia sobrescrever o plano de uma conta que existe na nuvem).
+        if (s == null || s.metadata.isFromCache) return null;
+        final nova = <String, dynamic>{
           ...resumo,
           'uid': u.uid,
           'criado_em': FieldValue.serverTimestamp(),
@@ -136,25 +142,27 @@ class Plataforma {
           'teste_ate': Timestamp.fromDate(DateTime.now().add(const Duration(days: diasDeTeste))),
           'status': 'ativa',
           'boas_vindas_whats': 'pendente',
-        });
+        };
+        _semEsperar(ref.set(nova), 'criar a conta');
         contaNova.value = papel == 'dono';
-        if (papel == 'dono') await _emailBoasVindas(u);
+        if (papel == 'dono') _semEsperar(_emailBoasVindas(u), 'e-mail de boas-vindas');
+        c = {...nova, 'criado_em': Timestamp.now(), 'ultimo_acesso': Timestamp.now()}..remove('aparelhos');
       } else {
-        await ref.update(resumo);
+        _semEsperar(ref.update(resumo), 'registrar o acesso');
+        c = {...?s.data(), for (final e in resumo.entries) if (e.value is! FieldValue) e.key: e.value};
       }
       telefoneNovo = null;
-      c = (await ref.get()).data();
     } catch (e) {
       debugPrint('Eito: não deu para registrar a conta: $e');
       return null;
     }
-    if (c?['status'] == 'suspensa') {
+    if (c['status'] == 'suspensa') {
       throw 'Esta conta está suspensa. Fale com o suporte do Eito.';
     }
     Db.planoDaFazenda.value = planoEfetivo(c, DateTime.now());
     if (dono != null && dono != u.uid) {
       try {
-        final d = (await contas.doc(dono).get()).data();
+        final d = (await _lerConta(contas.doc(dono)))?.data();
         if (d?['status'] == 'suspensa') throw 'A conta da fazenda está suspensa. Fale com o dono.';
         Db.planoDaFazenda.value = planoEfetivo(d, DateTime.now()); // a equipe segue o plano do dono
       } on FirebaseException catch (_) {
@@ -164,6 +172,23 @@ class Plataforma {
     conta.value = c;
     return c;
   }
+
+  /// Lê a conta da nuvem por até 5 s; sem resposta, usa a cópia do aparelho
+  /// (null se não houver nenhuma).
+  static Future<DocumentSnapshot<Map<String, dynamic>>?> _lerConta(DocumentReference<Map<String, dynamic>> ref) async {
+    try {
+      return await ref.get().timeout(const Duration(seconds: 5));
+    } catch (_) {
+      try {
+        return await ref.get(const GetOptions(source: Source.cache));
+      } catch (_) {
+        return null;
+      }
+    }
+  }
+
+  static void _semEsperar(Future<void> f, String oque) =>
+      f.catchError((Object e) => debugPrint('Eito: $oque: $e'));
 
   /// Põe o e-mail de boas-vindas na fila mail/{uid}: a extensão "Trigger Email"
   /// do Firebase envia (sem ela instalada, fica só guardado).

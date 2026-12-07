@@ -227,14 +227,17 @@ class ParaDescartePage extends StatelessWidget {
         builder: (context, lista) {
           if (lista.isEmpty) return const Vazio('Nenhum animal marcado para descarte.', icone: Icons.outbox_outlined);
           return ListView(padding: const EdgeInsets.only(bottom: 90), children: [
-            Padding(
-              padding: const EdgeInsets.all(12),
-              child: FilledButton.icon(
-                icon: const Icon(Icons.sell_outlined),
-                label: Text('Vender os ${lista.length}'),
-                onPressed: () => vender(context, lista),
+            // Só quem lança vendas vê o botão (o peão marcaria os animais como
+            // vendidos sem a venda).
+            if (Db.podeGravar('saidas'))
+              Padding(
+                padding: const EdgeInsets.all(12),
+                child: FilledButton.icon(
+                  icon: const Icon(Icons.sell_outlined),
+                  label: Text('Vender os ${lista.length}'),
+                  onPressed: () => vender(context, lista),
+                ),
               ),
-            ),
             for (final a in lista)
               ListTile(
                 leading: const Icon(Icons.outbox_outlined, color: Cores.alerta),

@@ -98,4 +98,31 @@ void main() {
     expect(() => Db.moverAnimais([Db.registro('animais', a)!], {'propriedade_id': b}, '2026-10-20'),
         throwsA(isA<RegistroDuplicado>()));
   });
+
+  group('papel sem permissão não grava pela metade', () {
+    tearDown(() => Db.papel.value = 'dono');
+
+    test('peão "vende" e nada muda nos animais', () async {
+      final a = await animal('900');
+      await pumpEventQueue();
+      Db.papel.value = 'peao';
+      await Db.registrarSaida({'propriedade_id': pid, 'tipo': 'Venda', 'data': '2026-12-06'}, [a]);
+      await pumpEventQueue();
+      expect(Db.registro('animais', a)!['status'], 'Ativo');
+      expect(Db.registros('saidas'), isEmpty);
+      expect(Db.recusado.value, contains('Nada foi gravado'));
+    });
+
+    test('veterinário não cria lote nem tira as vacas do lote', () async {
+      final l = await Db.salvarLote({'nome': 'Matrizes'});
+      final a = await animal('901');
+      await Db.definirLote([a], l);
+      await pumpEventQueue();
+      Db.papel.value = 'veterinario';
+      await Db.salvarLote({'nome': 'Parição'}, animais: [a]);
+      await pumpEventQueue();
+      expect(Db.registro('animais', a)!['lote_id'], l);
+      expect(Db.registros('lotes'), hasLength(1));
+    });
+  });
 }

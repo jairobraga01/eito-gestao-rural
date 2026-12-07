@@ -85,7 +85,7 @@ void main() {
   test('modelo do Eito: todas as fases e reimportação com o DG', () async {
     final v101 = await vaca('101');
     final v102 = await vaca('102');
-    final bytes = File('web/modelos/modelo-inseminacao-eito.xlsx').readAsBytesSync();
+    final bytes = File('test/arquivos/iatf-exemplo.xlsx').readAsBytesSync();
     final csv = planilhaParaCsv(bytes)!;
     final c = conferirIatf(csv);
     expect(c.erroGeral, isNull);

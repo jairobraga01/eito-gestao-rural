@@ -112,7 +112,7 @@ void main() {
     ], femeas: [v]);
     await Db.inserir('reproducoes', {'femea_id': v, 'data': '2026-12-13', 'tipo': 'IATF', 'protocolo_id': p, 'diagnostico': 'Pendente'});
     await pumpEventQueue();
-    final csv = planilhaParaCsv(File('web/modelos/modelo-despesas-iatf-eito.xlsx').readAsBytesSync())!;
+    final csv = planilhaParaCsv(File('test/arquivos/despesas-iatf-exemplo.xlsx').readAsBytesSync())!;
     final prot = Db.registro('protocolos', p)!;
     final (itens, avisos) = lerPlanilhaCustos(prot, lerCsv(csv), hoje: '2026-12-04');
     expect(itens, hasLength(17));

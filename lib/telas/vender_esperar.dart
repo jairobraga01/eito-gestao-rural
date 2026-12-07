@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../dados/db.dart';
@@ -25,18 +27,32 @@ class _VenderEsperarPageState extends State<VenderEsperarPage> {
 
   @override
   void dispose() {
+    if (_espera != null) {
+      _espera!.cancel();
+      _gravar();
+    }
     for (final c in [arroba, custoFixo, variacao]) {
       c.dispose();
     }
     super.dispose();
   }
 
+  Timer? _espera;
+
+  /// Atualiza a tela a cada letra e grava só depois de parar de digitar
+  /// (cada gravação refaz a projeção de todo o rebanho). Campo vazio não apaga o valor salvo.
   void _mudou() {
     setState(() {});
+    _espera?.cancel();
+    _espera = Timer(const Duration(milliseconds: 800), _gravar);
+  }
+
+  void _gravar() {
+    _espera = null;
     Db.salvarConfig('abate', {
       ...?Db.registro('config', 'abate'),
-      'custo_fixo_dia': lerNumero(custoFixo.text),
-      'variacao_arroba': lerNumero(variacao.text),
+      if (lerNumero(custoFixo.text) != null) 'custo_fixo_dia': lerNumero(custoFixo.text),
+      if (lerNumero(variacao.text) != null) 'variacao_arroba': lerNumero(variacao.text),
     }..remove('id'));
   }
 

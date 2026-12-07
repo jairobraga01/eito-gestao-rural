@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../dados/db.dart';
 import '../tema.dart';
+import '../dados/plataforma.dart';
 import '../util/util.dart';
 
 /// Liga e desliga o e-mail diário com partos, vacinas, parcelas e tarefas.
@@ -65,7 +66,7 @@ class _AvisosEmailPageState extends State<AvisosEmailPage> {
       }
     }
     try {
-      await _doc.set({'ativo': v, 'email': email, 'atualizado_em': FieldValue.serverTimestamp()});
+      await Plataforma.comSinal(_doc.set({'ativo': v, 'email': email, 'atualizado_em': FieldValue.serverTimestamp()}));
       ativo = v;
     } catch (e) {
       erro = 'Não deu para salvar agora (precisa de internet).';

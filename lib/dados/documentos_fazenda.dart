@@ -3,6 +3,7 @@
 // em base64, em pedaços, na coleção `documentos` do dono (fora das tabelas
 // sincronizadas: só é lido quando a pessoa abre o cadastro).
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -186,11 +187,14 @@ Future<String> guardarDocumentoAnimal(int animalId, String campo,
   final id = 'a${animalId}_${campo}_${agora.microsecondsSinceEpoch}';
   final b64 = base64Encode(bytes);
   final partes = (b64.length / _pedaco).ceil();
+  // Sem esperar a nuvem peça por peça (na web o await só termina com sinal):
+  // grava tudo no aparelho e espera a confirmação no máximo 15 s.
+  final envios = <Future<void>>[];
   for (var i = 0; i < partes; i++) {
     final fim = (i + 1) * _pedaco;
-    await _col.doc('${id}_p$i').set({'b64': b64.substring(i * _pedaco, fim > b64.length ? b64.length : fim)});
+    envios.add(_col.doc('${id}_p$i').set({'b64': b64.substring(i * _pedaco, fim > b64.length ? b64.length : fim)}));
   }
-  await _col.doc(id).set({
+  envios.add(_col.doc(id).set({
     'animal_id': animalId,
     'campo': campo,
     'ano': agora.year,
@@ -200,6 +204,18 @@ Future<String> guardarDocumentoAnimal(int animalId, String campo,
     'partes': partes,
     'data': agora.toIso8601String().substring(0, 10),
     'criado': agora.toIso8601String(),
-  });
+  }));
+  final todos = Future.wait(envios);
+  try {
+    await todos.timeout(const Duration(seconds: 15));
+  } on TimeoutException {
+    todos.ignore(); // sobe quando o sinal voltar
+    throw const SemSinalAnexo();
+  }
   return id;
+}
+
+/// O anexo ficou no aparelho e sobe quando houver sinal.
+class SemSinalAnexo implements Exception {
+  const SemSinalAnexo();
 }

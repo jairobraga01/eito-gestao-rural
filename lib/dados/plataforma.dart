@@ -240,8 +240,26 @@ class Plataforma {
   }
 
   /// No teste, o dono troca a versão do app (simples ou completa).
+  /// Espera a nuvem confirmar por até 10 s. Sem sinal, a gravação fica na fila
+  /// do aparelho e devolve false (na web o await só termina com a nuvem).
+  static Future<bool> semTravar(Future<void> f) async {
+    try {
+      await f.timeout(const Duration(seconds: 10));
+      return true;
+    } on TimeoutException {
+      f.ignore();
+      return false;
+    }
+  }
+
+  /// Como [semTravar], mas sem sinal lança erro (troca de plano e de versão
+  /// precisam da nuvem para valer).
+  static Future<void> comSinal(Future<void> f) async {
+    if (!await semTravar(f)) throw 'sem internet agora';
+  }
+
   static Future<void> trocarVersaoDoTeste(String uid, String versao) async {
-    await contas.doc(uid).update({'versao': versao});
+    await comSinal(contas.doc(uid).update({'versao': versao}));
     final c = {...?conta.value, 'versao': versao};
     conta.value = c;
     if (Equipe.atual == null) Db.planoDaFazenda.value = planoEfetivo(c, DateTime.now());
@@ -249,7 +267,7 @@ class Plataforma {
 
   /// O dono muda o plano da conta (por enquanto livre, sem cobrança).
   static Future<void> mudarPlano(String uid, String plano) async {
-    await contas.doc(uid).update({'plano': plano, 'plano_mudado_em': FieldValue.serverTimestamp()});
+    await comSinal(contas.doc(uid).update({'plano': plano, 'plano_mudado_em': FieldValue.serverTimestamp()}));
     final c = {...?conta.value, 'plano': plano};
     conta.value = c;
     if (Equipe.atual == null) Db.planoDaFazenda.value = planoEfetivo(c, DateTime.now());
@@ -320,9 +338,11 @@ class Plataforma {
         'em': DateTime.now().toIso8601String(),
       };
 
-  static Future<String> abrirChamado(User u, {required String assunto, required String categoria, required String texto}) async {
+  /// Devolve o id e se a nuvem já recebeu (sem sinal, vai quando voltar).
+  static Future<(String, bool)> abrirChamado(User u, {required String assunto, required String categoria, required String texto}) async {
     final plano = '${conta.value?['plano'] ?? 'Teste'}';
-    final ref = await chamados.add({
+    final ref = chamados.doc();
+    final enviado = await semTravar(ref.set({
       'uid': u.uid,
       'email': (u.email ?? '').toLowerCase(),
       'nome': u.displayName ?? u.email ?? '',
@@ -335,19 +355,19 @@ class Plataforma {
       'mensagens': [mensagem('cliente', u.displayName ?? u.email ?? 'Cliente', texto)],
       'lido_cliente': true,
       'lido_equipe': false,
-    });
-    return ref.id;
+    }));
+    return (ref.id, enviado);
   }
 
   /// Resposta na conversa. [equipe] = resposta do criador.
-  static Future<void> responder(String id, String texto, {required bool equipe, required String nome}) =>
-      chamados.doc(id).update({
+  static Future<bool> responder(String id, String texto, {required bool equipe, required String nome}) =>
+      semTravar(chamados.doc(id).update({
         'mensagens': FieldValue.arrayUnion([mensagem(equipe ? 'equipe' : 'cliente', nome, texto)]),
         'atualizado_em': FieldValue.serverTimestamp(),
         'status': equipe ? 'respondido' : 'aberto',
         'lido_cliente': !equipe,
         'lido_equipe': equipe,
-      });
+      }));
 
   static Future<void> marcarLido(String id, {required bool equipe}) =>
       chamados.doc(id).update({equipe ? 'lido_equipe' : 'lido_cliente': true});

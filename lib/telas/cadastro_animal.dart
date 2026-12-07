@@ -711,6 +711,8 @@ class _DocumentosAnimalPageState extends State<DocumentosAnimalPage> {
       await guardarDocumentoAnimal(widget.animal['id'] as int, campo, nome: f.nome, tipo: f.tipo, bytes: f.bytes);
     } on FormatException catch (e) {
       if (mounted) avisar(context, e.message);
+    } on SemSinalAnexo {
+      if (mounted) avisar(context, 'Sem sinal agora: o anexo fica no aparelho e sobe quando a internet voltar.');
     } catch (_) {
       if (mounted) avisar(context, 'Não deu para guardar. Confira a internet e tente de novo.');
     }
@@ -731,7 +733,8 @@ class _DocumentosAnimalPageState extends State<DocumentosAnimalPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: Text('Fotos e documentos · ${rotulo(widget.animal)}')),
-      floatingActionButton: FloatingActionButton.extended(
+      // Quem não grava documentos (peão) não vê o Anexar: a nuvem recusaria.
+      floatingActionButton: !Db.podeGravar('documentos') ? null : FloatingActionButton.extended(
         onPressed: ocupado ? null : _anexar,
         icon: ocupado ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.attach_file),
         label: const Text('Anexar'),

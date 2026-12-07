@@ -168,7 +168,7 @@ class CotacoesCompraPage extends StatelessWidget {
                                   const Icon(Icons.emoji_events, color: _corAguardando, size: 20),
                                   const SizedBox(width: 6),
                                   Expanded(
-                                    child: Text('${g.melhor!.fornecedor} · ${moeda(g.melhor!.total)}',
+                                    child: Text('${g.melhor!.fornecedor} · ${moeda(g.melhor!.total)} ${g.melhor!.nomeModo}',
                                         style: const TextStyle(color: _corCompleta, fontWeight: FontWeight.w800)),
                                   ),
                                 ]),
@@ -570,7 +570,7 @@ class _GrupoCotacaoPageState extends State<GrupoCotacaoPage> {
             title: Text('Melhor preço final: ${melhor.fornecedor}',
                 style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
             subtitle: Text(
-                '${moeda(melhor.total)} · ${melhor.cotados} de ${g.itens.length} itens'
+                '${moeda(melhor.total)} ${melhor.nomeModo} · ${melhor.cotados} de ${g.itens.length} itens'
                 '${melhor.frete > 0 ? ' · frete incluso' : ''}',
                 style: const TextStyle(color: Colors.white70)),
           ),

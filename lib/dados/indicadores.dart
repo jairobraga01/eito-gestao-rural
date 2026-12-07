@@ -103,15 +103,22 @@ Declaracao declaracaoRebanho(String data) {
   return d;
 }
 
-/// Saldo do SIDAGO digitado pelo produtor, para conferir com o Eito.
+/// Saldo do SIDAGO digitado pelo produtor, para conferir com o Eito. Cada
+/// propriedade tem a sua inscrição: fica em config/sidago_<propriedade>.
+/// O documento antigo (config/sidago, da conta inteira) vale até salvar o novo.
+Reg? _sidago() => Db.registro('config', 'sidago_${Db.pid}') ?? Db.registro('config', 'sidago');
+
 Map<String, int>? saldoSidago() {
-  final c = Db.registro('config', 'sidago');
+  final c = _sidago();
   if (c == null) return null;
   return {for (final k in colunasSidago) k: _int(c[k]) ?? 0};
 }
 
+/// Data em que o saldo do SIDAGO foi digitado.
+String? dataSaldoSidago() => _sidago()?['data'] as String?;
+
 Future<void> salvarSaldoSidago(Map<String, int> saldo, String data) =>
-    Db.salvarConfig('sidago', {...saldo, 'data': data});
+    Db.salvarConfig('sidago_${Db.pid}', {...saldo, 'data': data});
 
 /// Texto da declaração para copiar ou mandar ao escritório.
 String textoDeclaracao(Declaracao d) {

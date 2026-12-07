@@ -40,12 +40,38 @@ class ItemNota {
 }
 
 class NotaCompra {
-  NotaCompra({required this.itens, this.fornecedor = '', this.data});
+  NotaCompra({required this.itens, this.fornecedor = '', this.data, this.chave});
   final List<ItemNota> itens;
   final String fornecedor;
 
   /// Data da nota em AAAA-MM-DD.
   final String? data;
+
+  /// Chave de acesso da NF-e (44 dígitos), quando veio do XML ou do DANFE.
+  final String? chave;
+
+  /// Marca da nota para não lançar duas vezes: a chave da NF-e ou
+  /// fornecedor, data e total.
+  String get marca {
+    if (chave != null && chave!.isNotEmpty) return 'NFe$chave';
+    final total = itens.fold(0.0, (s, i) => s + i.qtd * i.valorUnit);
+    return '${_semAcento(fornecedor).toUpperCase().trim()}|${data ?? ''}|${total.toStringAsFixed(2)}';
+  }
+}
+
+/// A mesma nota já entrou no estoque.
+class NotaRepetida implements Exception {
+  NotaRepetida(this.data);
+  final String data;
+}
+
+/// Data em que a nota com esta marca já foi lançada no estoque (ou null).
+String? notaJaLancada(NotaCompra nota) {
+  final m = nota.marca;
+  for (final e in Db.registros('estoque')) {
+    if (e['nota'] == m && e['propriedade_id'] == Db.pid) return '${e['data'] ?? ''}';
+  }
+  return null;
 }
 
 String _semAcento(String s) {
@@ -193,7 +219,12 @@ NotaCompra? lerNotaXml(String xml) {
   if (itens.isEmpty) return null;
   final emit = RegExp(r'<emit>(.*?)</emit>', dotAll: true).firstMatch(xml)?[1] ?? '';
   final data = _tag(xml, 'dhEmi') ?? _tag(xml, 'dEmi');
-  return NotaCompra(itens: itens, fornecedor: _desfazerEntidades(_tag(emit, 'xNome') ?? ''), data: data == null ? null : _dataIso(data));
+  final chave = RegExp(r'Id="NFe(\d{44})"').firstMatch(xml)?[1] ?? _tag(xml, 'chNFe')?.trim();
+  return NotaCompra(
+      itens: itens,
+      fornecedor: _desfazerEntidades(_tag(emit, 'xNome') ?? ''),
+      data: data == null ? null : _dataIso(data),
+      chave: chave);
 }
 
 const _unidades = r'KG|UN|UND|UNID|PC|PÇ|SC|SACO|SACA|L|LT|ML|DS|DOSE|DOSES|FR|FRASCO|CX|CAIXA|G|PCT|BD|GL';
@@ -230,7 +261,9 @@ NotaCompra lerNotaTexto(String texto) {
   }
   final data = _dataIso(texto);
   final forn = RegExp(r'^[A-ZÀ-Ú0-9 .&\-]{6,}(LTDA|S/?A|ME|EPP|EIRELI)\b.*$', multiLine: true).firstMatch(texto)?[0]?.trim() ?? '';
-  return NotaCompra(itens: itens, fornecedor: forn, data: data);
+  // Chave de acesso do DANFE: 44 dígitos, às vezes em grupos de 4.
+  final chave = RegExp(r'(?<!\d)(\d{4}(?:\s?\d{4}){10})(?!\d)').firstMatch(texto)?[1]?.replaceAll(' ', '');
+  return NotaCompra(itens: itens, fornecedor: forn, data: data, chave: chave);
 }
 
 /// Confere se quantidade × preço bate com o total da linha (tolerando arredondamento).
@@ -256,7 +289,8 @@ Reg? insumoParecido(String descricao, {String? unidade}) {
 
 /// Lança a nota: cria o insumo que ainda não existe, dá entrada no estoque e registra o preço.
 /// Devolve quantos itens foram lançados.
-Future<int> lancarNota(NotaCompra nota, {required String data}) async {
+/// Com [repetir] falso, recusa a nota já lançada ([NotaRepetida]).
+Future<int> lancarNota(NotaCompra nota, {required String data, bool repetir = false}) async {
   var n = 0;
   // Quem não grava insumos ou estoque não lança a nota (o estoque entraria
   // sem o insumo, ou pela metade).
@@ -267,6 +301,8 @@ Future<int> lancarNota(NotaCompra nota, {required String data}) async {
   if (semTamanho.isNotEmpty) {
     throw 'informe quanto tem cada embalagem (toque em Corrigir): ${semTamanho.join(', ')}';
   }
+  final ja = notaJaLancada(nota);
+  if (ja != null && !repetir) throw NotaRepetida(ja);
   for (final i in nota.itens.where((x) => x.usar && x.qtd > 0)) {
     final nome = i.descricao.trim();
     if (nome.isEmpty) continue;
@@ -285,7 +321,7 @@ Future<int> lancarNota(NotaCompra nota, {required String data}) async {
       });
     }
     await entradaEstoque(id, i.qtdEstoque,
-        data: data, obs: nota.fornecedor.isEmpty ? 'Nota de compra' : 'Nota de compra: ${nota.fornecedor}');
+        data: data, obs: nota.fornecedor.isEmpty ? 'Nota de compra' : 'Nota de compra: ${nota.fornecedor}', nota: nota.marca);
     if (i.valorUnit > 0 && i.embalagem > 0 && Db.podeGravar('precos_insumo')) {
       await lancarPrecoInsumo(id, data: data, precoEmbalagem: i.valorUnit, kgEmbalagem: i.embalagem);
     }

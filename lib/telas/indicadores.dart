@@ -95,6 +95,11 @@ class _DeclaracaoRebanhoPageState extends State<DeclaracaoRebanhoPage> {
             for (final c in colunasSidago) linha(c, d.saldo[c]!, sidago?[c]),
             const Divider(),
             linha('Total', d.total, totalSidago, total: true),
+            if (sidago != null && dataSaldoSidago() != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text('Saldo do SIDAGO digitado em ${br(dataSaldoSidago())}.', style: const TextStyle(fontSize: 12)),
+              ),
             if (sidago != null && totalSidago != d.total)
               const Padding(
                 padding: EdgeInsets.only(top: 8),

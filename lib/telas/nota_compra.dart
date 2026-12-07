@@ -119,15 +119,22 @@ class _NotaCompraPageState extends State<NotaCompraPage> {
     });
   }
 
-  Future<void> _lancar() async {
+  Future<void> _lancar({bool repetir = false}) async {
     final n = nota;
     if (n == null) return;
     setState(() => salvando = true);
     try {
-      final qtd = await lancarNota(n, data: data);
+      final qtd = await lancarNota(n, data: data, repetir: repetir);
       if (!mounted) return;
       avisar(context, qtd == 1 ? '1 item lançado no estoque.' : '$qtd itens lançados no estoque.');
       Navigator.pop(context);
+    } on NotaRepetida catch (r) {
+      if (!mounted) return;
+      setState(() => salvando = false);
+      if (await confirmar(context, 'Esta nota já foi lançada', 'Ela entrou no estoque em ${br(r.data)}. Lançar de novo dobra o estoque.',
+          ok: 'Lançar de novo')) {
+        await _lancar(repetir: true);
+      }
     } catch (e) {
       if (mounted) {
         setState(() => salvando = false);

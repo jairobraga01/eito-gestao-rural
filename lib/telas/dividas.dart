@@ -53,7 +53,10 @@ class DividasPage extends StatelessWidget {
                 CheckboxListTile(
                   dense: true,
                   value: false,
-                  onChanged: (_) => pagarParcela(p.divida, p.indice, true, data: hoje),
+                  onChanged: (_) async {
+                    final data = await pedirDataPagamento(context, p.vencimento);
+                    if (data != null) await pagarParcela(p.divida, p.indice, true, data: data);
+                  },
                   title: Text('${moeda(p.valor)} · ${p.divida['credor'] ?? p.divida['tipo']}'),
                   subtitle: Text(p.vencimento.compareTo(hoje) < 0 ? 'Vencida em ${br(p.vencimento)}' : 'Vence em ${br(p.vencimento)}',
                       style: TextStyle(color: p.vencimento.compareTo(hoje) < 0 ? Cores.alerta : null)),
@@ -127,13 +130,28 @@ class _DividaFormPageState extends State<DividaFormPage> {
   late final taxa = TextEditingController(text: _n(d?['taxa']));
   late final qtd = TextEditingController(text: '${parcelas(d ?? const {}).isEmpty ? 1 : parcelas(d!).length}');
   late String? primeiro = parcelas(d ?? const {}).firstOrNull?['vencimento'] as String?;
-  int intervalo = 12;
+  late int intervalo = _intervaloInicial();
   late List<Map<String, Object?>> ps = parcelas(d ?? const {});
   late String onus = txt(d?['onus']).isEmpty ? 'Nenhum' : txt(d!['onus']);
   late final bem = TextEditingController(text: txt(d?['bem']));
   late final registro = TextEditingController(text: txt(d?['registro']));
   late bool baixado = d?['onus_baixado'] == true;
   late final obs = TextEditingController(text: txt(d?['obs']));
+
+  /// Periodicidade gravada na dívida; nas antigas, deduzida das duas primeiras parcelas.
+  int _intervaloInicial() {
+    final g = d?['intervalo_meses'];
+    if (g is num && g > 0) return g.toInt();
+    final l = parcelas(d ?? const {});
+    if (l.length >= 2) {
+      final a = parseIso('${l[0]['vencimento']}'), b = parseIso('${l[1]['vencimento']}');
+      if (a != null && b != null) {
+        final m = (b.year - a.year) * 12 + b.month - a.month;
+        if (m > 0) return m;
+      }
+    }
+    return 12;
+  }
 
   @override
   void dispose() {
@@ -151,8 +169,23 @@ class _DividaFormPageState extends State<DividaFormPage> {
           .showSnackBar(const SnackBar(content: Text('Informe o valor, o número de parcelas e o 1º vencimento.')));
       return;
     }
-    setState(() => ps = gerarParcelas(total, n, primeiro!, intervaloMeses: intervalo));
+    // As parcelas já pagas ficam; só o que falta pagar é dividido de novo.
+    final pagas = [for (final p in ps) if (p['pago'] == true) p];
+    final jaPago = pagas.fold<double>(0, (s, p) => s + ((p['valor'] as num?)?.toDouble() ?? 0));
+    if (pagas.isNotEmpty && (n <= pagas.length || total - jaPago <= 0)) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('Já há ${pagas.length} parcela(s) paga(s) (${moeda(jaPago)}). '
+              'O número de parcelas e o valor precisam ser maiores que isso.')));
+      return;
+    }
+    setState(() => ps = [
+          ...pagas,
+          ...gerarParcelas(double.parse((total - jaPago).toStringAsFixed(2)), n - pagas.length, primeiro!, intervaloMeses: intervalo),
+        ]);
   }
+
+  /// Data em que a parcela foi paga: o vencimento, se já passou; senão hoje.
+  Future<String?> _dataPagamento(String vencimento) => pedirDataPagamento(context, vencimento);
 
   Future<void> _salvar() async {
     final total = lerNumero(valor.text);
@@ -178,6 +211,7 @@ class _DividaFormPageState extends State<DividaFormPage> {
       'contrato': nulo(contrato.text),
       'data': data,
       'valor_total': total,
+      'intervalo_meses': intervalo,
       'taxa': lerNumero(taxa.text),
       'parcelas': parcelasFinais,
       'onus': onus,
@@ -202,7 +236,6 @@ class _DividaFormPageState extends State<DividaFormPage> {
 
   @override
   Widget build(BuildContext context) {
-    final hoje = hojeIso();
     return Scaffold(
       appBar: AppBar(
         title: Text(d == null ? 'Nova dívida' : 'Dívida'),
@@ -251,7 +284,11 @@ class _DividaFormPageState extends State<DividaFormPage> {
             dense: true,
             contentPadding: EdgeInsets.zero,
             value: ps[i]['pago'] == true,
-            onChanged: (v) => setState(() => ps[i] = {...ps[i], 'pago': v == true, 'pago_em': v == true ? hoje : null}),
+            onChanged: (v) async {
+              final pago = v == true ? await _dataPagamento('${ps[i]['vencimento']}') : null;
+              if (v == true && pago == null) return;
+              setState(() => ps[i] = {...ps[i], 'pago': v == true, 'pago_em': pago});
+            },
             title: Text('${i + 1}ª · ${moeda(ps[i]['valor'] as num?)} · vence ${br(ps[i]['vencimento'])}'),
             subtitle: ps[i]['pago'] == true && ps[i]['pago_em'] != null ? Text('Paga em ${br(ps[i]['pago_em'])}') : null,
           ),
@@ -276,4 +313,19 @@ class _DividaFormPageState extends State<DividaFormPage> {
       ]),
     );
   }
+}
+
+/// Pergunta a data em que a parcela foi paga: sugere o vencimento, se já passou.
+Future<String?> pedirDataPagamento(BuildContext context, String vencimento) async {
+  final agora = DateTime.now();
+  final hoje = DateTime(agora.year, agora.month, agora.day);
+  final venc = parseIso(vencimento);
+  final d = await showDatePicker(
+    context: context,
+    helpText: 'Pago em',
+    initialDate: venc != null && venc.isBefore(hoje) ? venc : hoje,
+    firstDate: DateTime(1990),
+    lastDate: hoje,
+  );
+  return d == null ? null : isoDe(d);
 }

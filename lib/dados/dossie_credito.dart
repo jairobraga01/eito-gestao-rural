@@ -5,7 +5,7 @@
 // zootécnicos. Os valores de referência são os informados no Patrimônio.
 import 'db.dart';
 import 'dividas.dart' show parcelasAVencer, saldoDevedor;
-import 'financeiro.dart' show PosicaoFinanceira, dadosLcdpr, relatorioFinanceiro;
+import 'financeiro.dart' show dadosLcdpr, relatorioFinanceiro;
 import 'indicadores.dart' show fluxoCaixa, indicadoresCria;
 import 'patrimonio.dart' show calcularPatrimonio;
 
@@ -62,7 +62,6 @@ class ResumoCredito {
 ResumoCredito resumoCredito(String hoje) {
   final ano = int.parse(hoje.substring(0, 4));
   final p = calcularPatrimonio();
-  final pos = PosicaoFinanceira(hoje);
   final faltando = <String>[
     if (_t(dadosLcdpr()['cpf']).trim().isEmpty) 'CPF e nome do produtor (Exportações › Dados do produtor)',
     if (p.semPreco.isNotEmpty) 'valor por cabeça de: ${p.semPreco.join(', ')} (Patrimônio)',
@@ -77,7 +76,7 @@ ResumoCredito resumoCredito(String hoje) {
     area: p.terra.fold(0.0, (s, t) => s + t.area),
     resultadoAno: relatorioFinanceiro(ano, todasPropriedades: true).resultado,
     resultadoAnterior: relatorioFinanceiro(ano - 1, todasPropriedades: true).resultado,
-    parcelas12: pos.parcelas12meses,
+    parcelas12: parcelasAVencer(hoje, dias: 365, todasPropriedades: true).fold(0.0, (s, x) => s + x.valor),
     faltando: faltando,
   );
 }
@@ -91,7 +90,7 @@ String htmlDossieCredito(String hoje, {String finalidade = '', double? valorPedi
   final anterior = relatorioFinanceiro(ano - 1, todasPropriedades: true);
   final cria = indicadoresCria(ano - 1);
   final fluxo = fluxoCaixa(hoje, quantos: 12);
-  final parcelas = parcelasAVencer(hoje, dias: 365);
+  final parcelas = parcelasAVencer(hoje, dias: 365, todasPropriedades: true);
   String cls(double v) => v < 0 ? ' class="n neg"' : ' class="n"';
 
   final props = StringBuffer();

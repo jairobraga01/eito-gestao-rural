@@ -101,14 +101,16 @@ List<ConciliacaoOfx> conciliar(List<TransacaoOfx> transacoes) {
 }
 
 /// Dá a conta como paga na data do banco e guarda o identificador do lançamento.
-Future<void> confirmarConciliacao(ConciliacaoOfx c) => Db.atualizar('contas', _int(c.conta!['id'])!, {
+/// [contaBanco] é o código da conta bancária do LCDPR de onde veio o extrato.
+Future<void> confirmarConciliacao(ConciliacaoOfx c, {int? contaBanco}) => Db.atualizar('contas', _int(c.conta!['id'])!, {
       'pago': true,
       'pago_em': c.transacao.data,
       'fitid': c.transacao.fitid,
+      if (contaBanco != null) 'conta_banco': contaBanco,
     });
 
 /// Cria a conta (já paga) para um lançamento do banco que não estava no Eito.
-Future<int> lancarDoExtrato(TransacaoOfx t, String categoria) => salvarConta({
+Future<int> lancarDoExtrato(TransacaoOfx t, String categoria, {int? contaBanco}) => salvarConta({
       'tipo': t.entrada ? 'Receita' : 'Despesa',
       'categoria': categoria,
       'descricao': t.descricao.isEmpty ? 'Lançamento do extrato' : t.descricao,
@@ -118,4 +120,5 @@ Future<int> lancarDoExtrato(TransacaoOfx t, String categoria) => salvarConta({
       'pago_em': t.data,
       'tipo_doc': 6,
       'fitid': t.fitid,
+      if (contaBanco != null) 'conta_banco': contaBanco,
     });

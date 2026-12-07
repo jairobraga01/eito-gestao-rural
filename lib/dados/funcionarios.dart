@@ -41,7 +41,18 @@ class MesFuncionario {
 /// Conta do mês: o que se deve (salário mensal ou diárias trabalhadas) e o que foi pago.
 MesFuncionario contaDoMes(Reg f, String mes) {
   final c = MesFuncionario(f, mes);
-  if (f['forma'] != 'Diária') c.devido = _num(f['salario']) ?? 0;
+  if (f['forma'] != 'Diária' && f['ativo'] != false) {
+    // Desligado não acumula salário; admitido no meio do mês recebe os dias trabalhados.
+    final salario = _num(f['salario']) ?? 0;
+    final adm = _dia(f['admissao']);
+    if (adm.length < 7 || adm.substring(0, 7).compareTo(mes) < 0) {
+      c.devido = salario;
+    } else if (adm.substring(0, 7) == mes && adm.length >= 10) {
+      final a = DateTime.parse(adm);
+      final diasMes = DateTime(a.year, a.month + 1, 0).day;
+      c.devido = double.parse((salario * (diasMes - a.day + 1) / diasMes).toStringAsFixed(2));
+    }
+  }
   for (final p in lancamentosDe(_int(f['id'])!)) {
     if (!_dia(p['data']).startsWith(mes)) continue;
     final v = _num(p['valor']) ?? 0;

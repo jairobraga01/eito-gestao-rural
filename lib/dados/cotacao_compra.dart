@@ -103,18 +103,24 @@ class PedidoCotacao {
   String get obs => _t(dados['obs']);
   String get respondidoPor => _t(dados['respondido_por']);
 
-  /// Itens com preço.
-  int get cotados => precos.whereType<double>().length;
+  /// Prazo em que o fornecedor cotou mais itens (empate: à vista primeiro).
+  /// Quem só informou 30/60/90 não fica com 0 itens e total igual ao frete.
+  int get modo {
+    var m = 0;
+    for (final x in [1, 2]) {
+      if (cotadosModo(x) > cotadosModo(m)) m = x;
+    }
+    return m;
+  }
+
+  /// Nome do prazo de [modo].
+  String get nomeModo => const ['à vista', '30/60/90 dias', '90 dias direto'][modo];
+
+  /// Itens com preço no prazo dele.
+  int get cotados => cotadosModo(modo);
 
   /// Preço final: soma de preço × quantidade dos itens cotados, mais o frete.
-  double get total {
-    final p = precos, it = itens;
-    var s = frete;
-    for (var i = 0; i < it.length; i++) {
-      if (p[i] != null) s += p[i]! * it[i].qtd;
-    }
-    return s;
-  }
+  double get total => totalModo(modo);
 
   String get link => '$siteCotacaoFornecedor?c=$codigo';
 

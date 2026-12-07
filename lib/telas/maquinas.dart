@@ -5,6 +5,7 @@ import '../dados/maquinas.dart';
 import '../tema.dart';
 import '../util/util.dart';
 import 'base.dart';
+import 'custos.dart' show oferecerApagarContasDoCusto;
 
 /// Máquinas e veículos: horímetro, abastecimento, óleo, revisão e gastos.
 class MaquinasPage extends StatelessWidget {
@@ -249,6 +250,7 @@ class MaquinaPage extends StatelessWidget {
                   onPressed: () async {
                     if (await confirmar(context, 'Excluir o lançamento?', 'O custo ligado a ele também sai.', ok: 'Excluir')) {
                       await excluirManutencao(x);
+                      if (context.mounted) await oferecerApagarContasDoCusto(context, (x['custo_id'] as num?)?.toInt());
                     }
                   },
                 ),

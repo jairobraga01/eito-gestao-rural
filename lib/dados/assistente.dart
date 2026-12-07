@@ -242,7 +242,9 @@ Resposta _animal(String codigo, String hoje) {
   Reg? a;
   for (final x in Db.registros('animais')) {
     if (_int(x['propriedade_id']) != Db.pid) continue;
-    if ([x['brinco'], x['rfid'], x['sisbov']].any((v) => _t(v).toLowerCase() == c)) {
+    // Brinco como na busca do app ("1" acha "01", "A-12" acha "A12").
+    if (Db.codigoBrinco(_t(x['brinco'])) == Db.codigoBrinco(codigo) ||
+        [x['rfid'], x['sisbov']].any((v) => _t(v).toLowerCase() == c)) {
       if (a == null || (x['status'] == 'Ativo' && a['status'] != 'Ativo')) a = x;
     }
   }

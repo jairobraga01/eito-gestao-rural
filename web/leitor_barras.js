@@ -10,6 +10,9 @@
     if (!carregando) {
       carregando = new Promise(function (ok, erro) {
         var s = document.createElement('script');
+        // Se o CDN mudar o arquivo, o navegador não roda (integrity).
+        s.integrity = 'sha384-BzBxP10ZE72aitqj5UMmUsbKFliP/DZqA8Wq+BNNhlIJDGoEd1tpkMYXOg9+n6sB';
+        s.crossOrigin = 'anonymous';
         s.src = ZXING;
         s.onload = ok;
         s.onerror = function () { carregando = null; s.remove(); erro(new Error('sem-internet')); };

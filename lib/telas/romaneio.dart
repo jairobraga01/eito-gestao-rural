@@ -188,11 +188,11 @@ class _RomaneioFormPageState extends State<RomaneioFormPage> {
         campoTexto(frigorifico, 'Frigorífico'),
         gap,
         Row(children: [
-          Expanded(child: campoTexto(preco, 'Preço da arroba', numero: true, sufixo: 'R\$/@')),
+          Expanded(child: campoTexto(preco, 'Preço da arroba', numero: true, sufixo: 'R\$/@', onChanged: (_) => setState(() {}))),
           const SizedBox(width: 8),
-          Expanded(child: campoTexto(bonus, 'Bônus', numero: true, sufixo: 'R\$')),
+          Expanded(child: campoTexto(bonus, 'Bônus', numero: true, sufixo: 'R\$', onChanged: (_) => setState(() {}))),
           const SizedBox(width: 8),
-          Expanded(child: campoTexto(descontos, 'Descontos', numero: true, sufixo: 'R\$')),
+          Expanded(child: campoTexto(descontos, 'Descontos', numero: true, sufixo: 'R\$', onChanged: (_) => setState(() {}))),
         ]),
         const SizedBox(height: 20),
         Container(
@@ -214,9 +214,9 @@ class _RomaneioFormPageState extends State<RomaneioFormPage> {
           const Text('Esta venda não tem animais ligados. Lance os totais do romaneio.'),
           gap,
           Row(children: [
-            Expanded(child: campoTexto(vivoTotal, 'Peso vivo total', numero: true, sufixo: 'kg')),
+            Expanded(child: campoTexto(vivoTotal, 'Peso vivo total', numero: true, sufixo: 'kg', onChanged: (_) => setState(() {}))),
             const SizedBox(width: 8),
-            Expanded(child: campoTexto(carcacaTotal, 'Carcaça total', numero: true, sufixo: 'kg')),
+            Expanded(child: campoTexto(carcacaTotal, 'Carcaça total', numero: true, sufixo: 'kg', onChanged: (_) => setState(() {}))),
           ]),
         ] else ...[
           const Secao('Por animal'),
@@ -268,9 +268,9 @@ class _RomaneioFormPageState extends State<RomaneioFormPage> {
             ),
           const Secao('Ou só os totais'),
           Row(children: [
-            Expanded(child: campoTexto(vivoTotal, 'Peso vivo total', numero: true, sufixo: 'kg')),
+            Expanded(child: campoTexto(vivoTotal, 'Peso vivo total', numero: true, sufixo: 'kg', onChanged: (_) => setState(() {}))),
             const SizedBox(width: 8),
-            Expanded(child: campoTexto(carcacaTotal, 'Carcaça total', numero: true, sufixo: 'kg')),
+            Expanded(child: campoTexto(carcacaTotal, 'Carcaça total', numero: true, sufixo: 'kg', onChanged: (_) => setState(() {}))),
           ]),
         ],
         const SizedBox(height: 24),

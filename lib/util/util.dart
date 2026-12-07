@@ -138,10 +138,11 @@ const ufs = ['AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MT', '
   'PE', 'PI', 'RJ', 'RN', 'RS', 'RO', 'RR', 'SC', 'SP', 'SE', 'TO'];
 
 Widget campoTexto(TextEditingController c, String label,
-    {bool numero = false, int linhas = 1, String? sufixo, bool foco = false}) {
+    {bool numero = false, int linhas = 1, String? sufixo, bool foco = false, ValueChanged<String>? onChanged}) {
   return TextField(
     controller: c,
     autofocus: foco,
+    onChanged: onChanged,
     maxLines: linhas,
     keyboardType: numero
         ? const TextInputType.numberWithOptions(decimal: true)

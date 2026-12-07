@@ -140,7 +140,8 @@ class _FormulaPageState extends State<FormulaPage> {
   late final maoObra = TextEditingController(text: _n(_base?['mao_obra']));
   late final itens = <(int?, TextEditingController)>[
     for (final it in (_base?['itens'] as List?) ?? const [])
-      (Map.of(it as Map)['insumo_id'] as int?, TextEditingController(text: _n(it['kg']))),
+      // 3 casas: 0,125 kg de premix não pode virar 0,13 ao salvar.
+      (Map.of(it as Map)['insumo_id'] as int?, TextEditingController(text: _n(it['kg'], 3))),
   ];
 
   List<TextEditingController> get _campos => [nome, consumo, cabecas, meses, sacos, precoSaco, maoObra, for (final i in itens) i.$2];

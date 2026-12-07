@@ -75,9 +75,19 @@ class SanidadeOficialPage extends StatelessWidget {
       String? mmdd(String t) {
         final m = RegExp(r'^(\d{1,2})/(\d{1,2})$').firstMatch(t.trim());
         if (m == null) return null;
+        final dia = int.parse(m[1]!), mes = int.parse(m[2]!);
+        if (mes < 1 || mes > 12 || dia < 1 || dia > DateTime(2024, mes + 1, 0).day) return null;
         return '${m[2]!.padLeft(2, '0')}-${m[1]!.padLeft(2, '0')}';
       }
 
+      // Prazo digitado que não é dia/mês: avisa em vez de voltar ao nacional calado.
+      final ruins = [for (final c in [p1, p2]) if (c.text.trim().isNotEmpty && mmdd(c.text) == null) c.text.trim()];
+      if (ruins.isNotEmpty) {
+        p1.dispose();
+        p2.dispose();
+        if (context.mounted) avisar(context, 'Prazo "${ruins.join('", "')}" não é dia/mês (ex.: 30/06). Nada foi salvo.');
+        return;
+      }
       await salvarConfigSanidadeOficial({
         'comprovacao_1': mmdd(p1.text),
         'comprovacao_2': mmdd(p2.text),

@@ -319,6 +319,14 @@ class _AparteCurralPageState extends State<AparteCurralPage> {
       });
       return;
     }
+    if ((a['status'] ?? 'Ativo') != 'Ativo') {
+      setState(() {
+        animal = null;
+        destino = null;
+        aviso = 'Brinco $codigo já saiu do rebanho (${a['status']}).';
+      });
+      return;
+    }
     final hoje = hojeIso();
     setState(() {
       animal = a;

@@ -513,6 +513,9 @@ class _LeituraCochoPageState extends State<LeituraCochoPage> {
     try {
       await registrarCocho(c,
           data: data, nota: _nota, kgPrevisto: c.trato(data, _nota), kgFornecido: kg, baixar: _baixar, obs: nulo(_obs.text));
+    } on StateError catch (e) {
+      if (mounted) avisar(context, e.message);
+      return;
     } finally {
       if (mounted) setState(() => _salvando = false);
     }

@@ -47,8 +47,32 @@ class _ChuvaPageState extends State<ChuvaPage> {
     mm.dispose();
     if (op == 'excluir') {
       await Db.excluir('chuvas', c!['id'] as int);
-    } else if (op == 'salvar' && v != null && v >= 0) {
+    } else if (op == 'salvar' && (v == null || v < 0)) {
+      if (mounted) avisar(context, 'Não entendi o valor da chuva. Digite só o número de milímetros (ex.: 32).');
+    } else if (op == 'salvar' && v != null) {
       if (c == null) {
+        // Já há chuva nesse dia (outra pessoa lançou): somar ou substituir.
+        final ja = Db.registros('chuvas')
+            .where((x) => x['propriedade_id'] == Db.pid && '${x['data']}'.startsWith(data))
+            .firstOrNull;
+        if (ja != null && mounted) {
+          final mmJa = (ja['mm'] as num?)?.toDouble() ?? 0;
+          final r = await showDialog<String>(
+            context: context,
+            builder: (d) => AlertDialog(
+              title: const Text('Já tem chuva nesse dia'),
+              content: Text('${br(data)}: ${numeroBr(mmJa)} mm já lançados${ja['criado_nome'] == null ? '' : ' por ${ja['criado_nome']}'}.'),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(d), child: const Text('Cancelar')),
+                TextButton(onPressed: () => Navigator.pop(d, 'substituir'), child: const Text('Substituir')),
+                FilledButton(onPressed: () => Navigator.pop(d, 'somar'), child: const Text('Somar')),
+              ],
+            ),
+          );
+          if (r == null) return;
+          await Db.atualizar('chuvas', ja['id'] as int, {'mm': r == 'somar' ? mmJa + v : v});
+          return;
+        }
         await Db.inserir('chuvas', {'propriedade_id': Db.pid, 'data': data, 'mm': v});
       } else {
         await Db.atualizar('chuvas', c['id'] as int, {'data': data, 'mm': v});

@@ -410,7 +410,7 @@ class _SimuladorIatfPageState extends State<SimuladorIatfPage> {
               decoration: InputDecoration(labelText: c.$1, suffixText: c.$2.isEmpty ? null : c.$2),
               onChanged: (t) {
                 final v = lerNumero(t);
-                if (v != null) setState(() => c.$4(v));
+                if (v != null && v.isFinite && v >= 0) setState(() => c.$4(v));
               },
             ),
           ),

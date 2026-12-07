@@ -5,6 +5,9 @@
 (function () {
   var TFJS = 'https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js';
   var COCO = 'https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js';
+  var INTEGRIDADE = {};
+  INTEGRIDADE[TFJS] = 'sha384-vE8hbVJ4lezako5rlvE7bY0BVzWlFhZncPlckrqNwcUQpVtgbENTgZ8TBbnPjZre';
+  INTEGRIDADE[COCO] = 'sha384-7qLdgfEQyO9ZQi9ArRHigK+IBto4XPk468jAqc+fnsXaZIcMAhQeLwzggRK7aESl';
   // O que o modelo pronto costuma confundir com boi visto de cima também conta.
   var CLASSES = { cow: 1, horse: 1, sheep: 1, bear: 1, dog: 1, elephant: 1 };
   var carregados = {};
@@ -14,6 +17,8 @@
     if (!carregados[src]) {
       carregados[src] = new Promise(function (ok, erro) {
         var s = document.createElement('script');
+        // Se o CDN mudar o arquivo, o navegador não roda (integrity).
+        if (INTEGRIDADE[src]) { s.integrity = INTEGRIDADE[src]; s.crossOrigin = 'anonymous'; }
         s.src = src;
         s.onload = ok;
         s.onerror = function () { delete carregados[src]; s.remove(); erro(new Error('sem-internet')); };

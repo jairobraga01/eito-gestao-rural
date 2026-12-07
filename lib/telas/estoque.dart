@@ -198,8 +198,13 @@ class _MovimentosEstoquePageState extends State<MovimentosEstoquePage> {
                           tooltip: 'Apagar',
                           icon: const Icon(Icons.close, size: 18),
                           onPressed: () async {
+                            if (!await confirmar(context, 'Apagar o movimento?',
+                                '${txt(i?['nome'])} ${qtd >= 0 ? '+' : ''}${_q(qtd)} $un em ${br(m['data'])}. O saldo muda.',
+                                ok: 'Apagar')) {
+                              return;
+                            }
                             await Db.excluir('estoque', m['id'] as int);
-                            setState(() {});
+                            if (mounted) setState(() {});
                           },
                         )
                       : null,
@@ -669,7 +674,11 @@ class _InsumoFormPageState extends State<InsumoFormPage> {
                   tooltip: 'Apagar',
                   icon: const Icon(Icons.close, size: 18),
                   onPressed: () async {
+                    if (!await confirmar(context, 'Apagar este preço?', '${br(p['data'])}: ${moeda(p['preco_saco'] as num?)}.', ok: 'Apagar')) {
+                      return;
+                    }
                     await apagarPrecoInsumo(p);
+                    if (!mounted) return;
                     final atual = Db.registro('insumos', i!['id']);
                     setState(() {
                       preco.text = _n(atual?['preco_saco']);
@@ -703,8 +712,13 @@ class _InsumoFormPageState extends State<InsumoFormPage> {
                       tooltip: 'Apagar',
                       icon: const Icon(Icons.close, size: 18),
                       onPressed: () async {
+                        if (!await confirmar(context, 'Apagar o movimento?',
+                            '${_q((m['qtd'] as num).toDouble())} $unidade em ${br(m['data'])}. O saldo muda.',
+                            ok: 'Apagar')) {
+                          return;
+                        }
                         await Db.excluir('estoque', m['id'] as int);
-                        setState(() {});
+                        if (mounted) setState(() {});
                       },
                     )
                   : null,

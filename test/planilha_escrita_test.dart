@@ -1,7 +1,10 @@
+import 'dart:io';
+
 import 'package:eito_gestao_rural/dados/custos_iatf.dart';
 import 'package:eito_gestao_rural/dados/db.dart';
 import 'package:eito_gestao_rural/dados/iatf.dart';
 import 'package:eito_gestao_rural/dados/importar_animais.dart' show lerCsv;
+import 'package:eito_gestao_rural/dados/importar_iatf.dart' show conferirIatf;
 import 'package:eito_gestao_rural/util/planilha.dart';
 import 'package:eito_gestao_rural/util/planilha_escrita.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
@@ -54,5 +57,18 @@ void main() {
       expect(lidos.last.fornecedor, 'Dr. Igor');
     }
     expect(tabelaProtocolo(p).cabecalho, isNotEmpty);
+  });
+
+  test('modelos em branco do site saem limpos, sem dados de exemplo', () async {
+    final id = await Db.inserir('protocolos', {'propriedade_id': Db.pid, 'nome': 'Lote 1', 'inicio': '2026-10-01'});
+    await pumpEventQueue();
+    for (final ext in ['xlsx', 'ods']) {
+      final ia = planilhaParaCsv(File('web/modelos/modelo-inseminacao-eito.$ext').readAsBytesSync())!;
+      expect(conferirIatf(ia).boas, isEmpty, reason: ext);
+      expect(ia, contains('DATA IATF'));
+      final custos = planilhaParaCsv(File('web/modelos/modelo-despesas-iatf-eito.$ext').readAsBytesSync())!;
+      expect(lerPlanilhaCustos(Db.registro('protocolos', id)!, lerCsv(custos)).$1, isEmpty, reason: ext);
+      expect(custos, contains('PRESTADOR/FORNECEDOR'));
+    }
   });
 }

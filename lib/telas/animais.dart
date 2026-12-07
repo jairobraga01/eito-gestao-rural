@@ -17,6 +17,7 @@ import 'ficha_animal.dart' show FichaCurral;
 import 'mover.dart';
 import 'andrologico.dart' show AndrologicoPage;
 import 'cadastro_animal.dart';
+import 'edicao_rapida.dart';
 import 'peso_fita.dart';
 import 'protocolos.dart' show ProtocoloResultadoPage;
 import 'rastreio.dart';
@@ -181,7 +182,7 @@ class _AnimaisPageState extends State<AnimaisPage> {
                             style: Theme.of(context).textTheme.labelMedium),
                       );
                     }
-                    return AnimalTile(lista[i - 1]);
+                    return AnimalTile(lista[i - 1], lista: lista);
                   },
                 );
               },
@@ -224,8 +225,11 @@ Future<void> menuNovoAnimal(BuildContext context) async {
 }
 
 class AnimalTile extends StatelessWidget {
-  const AnimalTile(this.a, {super.key});
+  const AnimalTile(this.a, {super.key, this.lista});
   final Reg a;
+
+  /// Lista mostrada na tela: a ficha aberta daqui passa para o próximo desta lista.
+  final List<Reg>? lista;
 
   @override
   Widget build(BuildContext context) {
@@ -256,7 +260,9 @@ class AnimalTile extends StatelessWidget {
       trailing: ativo ? const Icon(Icons.chevron_right) : Chip(label: Text(txt(a['status']))),
       onTap: () => Navigator.push(
         context,
-        MaterialPageRoute(builder: (_) => FichaAnimalPage(a['id'] as int)),
+        MaterialPageRoute(
+            builder: (_) => FichaAnimalPage(a['id'] as int,
+                ordem: lista == null ? null : [for (final x in lista!) x['id'] as int])),
       ),
     );
   }
@@ -721,7 +727,7 @@ class NascimentosPage extends StatelessWidget {
                     padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
                     child: Text('${lista.length} nascimento(s) · ${lista.length - machos} fêmea(s) · $machos macho(s)'),
                   )
-                : AnimalTile(lista[i - 1]),
+                : AnimalTile(lista[i - 1], lista: lista),
           );
         },
       ),
@@ -903,19 +909,49 @@ class _NascimentoFormPageState extends State<NascimentoFormPage> {
 // ======================= Ficha do animal =======================
 
 class _Ficha {
-  _Ficha(this.a, this.filhos, this.pesagens, this.reproducoes, this.sanidade, this.saida);
+  _Ficha(this.a, this.filhos, this.pesagens, this.reproducoes, this.sanidade, this.saida,
+      {this.anterior, this.proxima, this.posicao = 0, this.total = 0});
   final Reg a;
   final List<Reg> filhos, pesagens, reproducoes, sanidade;
   final Reg? saida;
+
+  /// Animais vizinhos na lista (mesma ordem da tela Animais: ativos por número).
+  final Reg? anterior, proxima;
+  final int posicao, total;
+}
+
+/// Acha o animal anterior e o próximo na ordem do número do brinco.
+/// Animal ativo navega entre os ativos; animal fora do rebanho navega entre todos.
+/// Com [ordem] (os ids da lista de onde a ficha foi aberta, já filtrada), segue essa lista.
+Future<({Reg? anterior, Reg? proxima, int posicao, int total})> vizinhosDoAnimal(Reg a, {List<int>? ordem}) async {
+  final daLista = ordem == null || !ordem.contains(a['id'])
+      ? null
+      : [for (final i in ordem) Db.registro('animais', i)].whereType<Reg>().toList();
+  final lista = daLista ?? await Db.animais(soAtivos: a['status'] == 'Ativo');
+  final i = lista.indexWhere((x) => x['id'] == a['id']);
+  if (i < 0) return (anterior: null, proxima: null, posicao: 0, total: 0);
+  return (
+    anterior: i > 0 ? lista[i - 1] : null,
+    proxima: i < lista.length - 1 ? lista[i + 1] : null,
+    posicao: i + 1,
+    total: lista.length,
+  );
 }
 
 class FichaAnimalPage extends StatelessWidget {
-  const FichaAnimalPage(this.id, {super.key});
+  const FichaAnimalPage(this.id, {super.key, this.ordem});
   final int id;
+
+  /// Ids da lista (filtrada) de onde a ficha foi aberta: a próxima segue essa lista.
+  final List<int>? ordem;
+
+  /// Seções da ficha que o usuário fechou (vale para as próximas fichas).
+  static final secoesFechadas = <String>{'Ocorrências', 'Genealogia', 'Crias', 'Sanidade'};
 
   Future<_Ficha?> _carregar() async {
     final a = await Db.animal(id);
     if (a == null) return null;
+    final v = await vizinhosDoAnimal(a, ordem: ordem);
     return _Ficha(
       a,
       await Db.filhos(id),
@@ -923,6 +959,10 @@ class FichaAnimalPage extends StatelessWidget {
       a['sexo'] == 'F' ? await Db.reproducoes(femeaId: id) : <Reg>[],
       await Db.sanidadeDoAnimal(id),
       a['saida_id'] == null ? null : await Db.saida(a['saida_id'] as int),
+      anterior: v.anterior,
+      proxima: v.proxima,
+      posicao: v.posicao,
+      total: v.total,
     );
   }
 
@@ -938,6 +978,8 @@ class FichaAnimalPage extends StatelessWidget {
         final femea = a['sexo'] == 'F';
         void ir(Widget w) => Navigator.push(context, MaterialPageRoute(builder: (_) => w));
         final ativo = a['status'] == 'Ativo';
+        // Tocar num dado da ficha altera só ele, sem abrir o cadastro inteiro.
+        final pode = Db.podeGravar('animais');
         final atalhos = <AtalhoAnimal>[
           if (ativo) AtalhoAnimal(Icons.contactless_outlined, 'Modo Curral', Colors.orange.shade800, () => ir(FichaCurral(animalId: id))),
           if (ativo && Db.podeGravar('pesagens')) AtalhoAnimal(Icons.monitor_weight_outlined, 'Pesar', Cores.oliva, () => ir(PesagemFormPage(animal: a))),
@@ -957,10 +999,85 @@ class FichaAnimalPage extends StatelessWidget {
           AtalhoAnimal(Icons.edit_outlined, 'Editar cadastro', Cores.olivaEscuro, () => ir(AnimalFormPage(animal: a))),
         ];
         final antigos = brincosAntigos(a);
+        // Troca a ficha pela do vizinho sem empilhar telas (voltar continua indo para a lista).
+        void irPara(Reg? outro) {
+          if (outro == null) return;
+          Navigator.pushReplacement(
+            context,
+            PageRouteBuilder(
+              pageBuilder: (_, __, ___) => FichaAnimalPage(outro['id'] as int, ordem: ordem),
+              transitionDuration: Duration.zero,
+              reverseTransitionDuration: Duration.zero,
+            ),
+          );
+        }
+
         return Scaffold(
+          bottomNavigationBar: f.total < 2
+              ? null
+              : SafeArea(
+                  child: Material(
+                    elevation: 4,
+                    color: Theme.of(context).colorScheme.surface,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      child: Row(children: [
+                        Expanded(
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            heightFactor: 1,
+                            child: TextButton.icon(
+                              key: const Key('ficha-anterior'),
+                              onPressed: f.anterior == null ? null : () => irPara(f.anterior),
+                              icon: const Icon(Icons.chevron_left),
+                              label: Text(f.anterior == null ? 'Anterior' : txt(f.anterior!['brinco']),
+                                  overflow: TextOverflow.ellipsis),
+                            ),
+                          ),
+                        ),
+                        Text('${f.posicao} de ${f.total}${ordem != null && ordem!.contains(id) ? '\nna lista' : ''}',
+                            textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall),
+                        Expanded(
+                          child: Align(
+                            alignment: Alignment.centerRight,
+                            heightFactor: 1,
+                            child: TextButton(
+                              key: const Key('ficha-proxima'),
+                              onPressed: f.proxima == null ? null : () => irPara(f.proxima),
+                              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                                Flexible(
+                                  child: Text(f.proxima == null ? 'Próxima' : txt(f.proxima!['brinco']),
+                                      overflow: TextOverflow.ellipsis),
+                                ),
+                                const Icon(Icons.chevron_right),
+                              ]),
+                            ),
+                          ),
+                        ),
+                      ]),
+                    ),
+                  ),
+                ),
           appBar: AppBar(
-            title: Text(rotulo(a)),
+            title: InkWell(
+              key: const Key('ficha-titulo'),
+              onTap: () => menuDoTitulo(context, a, podeEditar: pode, irPara: irPara),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Flexible(child: Text(rotulo(a), overflow: TextOverflow.ellipsis)),
+                const Icon(Icons.arrow_drop_down),
+              ]),
+            ),
             actions: [
+              if (f.total > 1) IconButton(
+                tooltip: f.anterior == null ? 'Sem animal anterior' : 'Anterior: ${txt(f.anterior!['brinco'])}',
+                icon: const Icon(Icons.chevron_left),
+                onPressed: f.anterior == null ? null : () => irPara(f.anterior),
+              ),
+              if (f.total > 1) IconButton(
+                tooltip: f.proxima == null ? 'Sem próximo animal' : 'Próxima: ${txt(f.proxima!['brinco'])}',
+                icon: const Icon(Icons.chevron_right),
+                onPressed: f.proxima == null ? null : () => irPara(f.proxima),
+              ),
               IconButton(
                 tooltip: 'Editar',
                 icon: const Icon(Icons.edit),
@@ -984,11 +1101,19 @@ class FichaAnimalPage extends StatelessWidget {
               ),
             ],
           ),
-          body: ListView(
+          body: GestureDetector(
+            // Deslizar o dedo para a esquerda vai para a próxima; para a direita, a anterior.
+            onHorizontalDragEnd: (d) {
+              final v = d.primaryVelocity ?? 0;
+              if (v < -300) irPara(f.proxima);
+              if (v > 300) irPara(f.anterior);
+            },
+            child: ListView(
             padding: const EdgeInsets.only(bottom: 32),
             children: [
               FotoAnimal(animalId: id),
               ResumoAnimalCard(a),
+              if (ativo) LancarESeguir(animal: a, reproducoes: f.reproducoes, proxima: f.proxima, irPara: irPara),
               AlertasAnimal(a, aoTocar: (al) async {
                 switch (al.acao) {
                   case 'categoria':
@@ -1011,23 +1136,43 @@ class FichaAnimalPage extends StatelessWidget {
                   padding: const EdgeInsets.all(16),
                   child: Column(
                     children: [
-                      Info('Situação', txt(a['status'])),
+                      InfoEditavel('Situação', txt(a['status']),
+                          onTap: !pode || (ativo && !Db.podeGravar('saidas'))
+                              ? null
+                              // Ativo: tirar do rebanho é pela saída (venda, morte), que tem data e valor.
+                              : () => ir(ativo ? SaidaFormPage(animais: [a]) : AnimalFormPage(animal: a))),
                       if (antigos.isNotEmpty) Info('Brincos antigos', antigos.map((b) => txt(b['brinco'])).join(', ')),
-                      Info('Brinco eletrônico', txt(a['rfid'])),
+                      if (txt(a['rfid']).isNotEmpty)
+                        InfoEditavel('Brinco eletrônico', txt(a['rfid']),
+                            onTap: !pode ? null : () => editarRapido(context, a, 'Brinco eletrônico', const [CampoRapido.texto('rfid', 'Brinco eletrônico (RFID)')])),
                       Info('Número oficial', txt(a['sisbov'])),
                       if (txt(a['pnib_dispositivo']).isNotEmpty)
                         Info('Identificação PNIB',
                             '${txt(a['pnib_dispositivo'])}${txt(a['pnib_data']).isEmpty ? '' : ' · ${br(a['pnib_data'])}'}'),
-                      Info('Sexo', femea ? 'Fêmea' : 'Macho'),
-                      Info('Categoria', txt(a['categoria'])),
-                      Info('Raça', [txt(a['raca']), txt(a['grau_sangue'])].where((x) => x.isNotEmpty).join(' · ')),
-                      Info('Pelagem', txt(a['pelagem'])),
-                      Info('Nascimento',
-                          a['nascimento'] == null ? '' : '${br(a['nascimento'])} (${idade(a['nascimento'])})'),
-                      if (txt(a['dentes']).isNotEmpty)
-                        Info('Dentição', '${a['dentes']} · ${idadePelosDentes(a['dentes'] as String?) ?? ''}'),
-                      Info('Lote', txt(a['lote_nome'])),
-                      Info('Piquete/Pasto', txt(a['piquete_nome'])),
+                      InfoEditavel('Sexo', femea ? 'Fêmea' : 'Macho', onTap: !pode ? null : () => editarSexoRapido(context, a)),
+                      InfoEditavel('Categoria', txt(a['categoria']),
+                          onTap: !pode ? null : () => editarRapido(context, a, 'Categoria', [CampoRapido.lista('categoria', 'Categoria', femea ? categoriasF : categoriasM)])),
+                      InfoEditavel('Raça', [txt(a['raca']), txt(a['grau_sangue'])].where((x) => x.isNotEmpty).join(' · '),
+                          onTap: !pode
+                              ? null
+                              : () => editarRapido(context, a, 'Raça', const [
+                                    CampoRapido.texto('raca', 'Raça'),
+                                    CampoRapido.lista('grau_sangue', 'Grau de sangue', grausSangue),
+                                  ])),
+                      InfoEditavel('Pelagem', txt(a['pelagem']),
+                          onTap: !pode ? null : () => editarRapido(context, a, 'Pelagem', const [CampoRapido.lista('pelagem', 'Pelagem', pelagens)])),
+                      InfoEditavel('Nascimento',
+                          a['nascimento'] == null ? '' : '${br(a['nascimento'])} (${idade(a['nascimento'])})',
+                          onTap: !pode ? null : () => editarRapido(context, a, 'Nascimento', const [CampoRapido.data('nascimento', 'Data de nascimento')])),
+                      InfoEditavel('Dentição',
+                          txt(a['dentes']).isEmpty ? '' : '${a['dentes']} · ${idadePelosDentes(a['dentes'] as String?) ?? ''}',
+                          onTap: !pode
+                              ? null
+                              : () => editarRapido(context, a, 'Dentição', [CampoRapido.lista('dentes', 'Dentição', [for (final d in denticoes) d.$1])])),
+                      InfoEditavel('Lote', txt(a['lote_nome']),
+                          onTap: !pode || !ativo ? null : () => editarLocalRapido(context, a, piquete: false)),
+                      InfoEditavel('Piquete/Pasto', txt(a['piquete_nome']),
+                          onTap: !pode || !ativo ? null : () => editarLocalRapido(context, a, piquete: true)),
                       Info(
                         'Mãe',
                         txt(a['mae_brinco']),
@@ -1036,10 +1181,20 @@ class FichaAnimalPage extends StatelessWidget {
                             : () => Navigator.push(context,
                                 MaterialPageRoute(builder: (_) => FichaAnimalPage(a['mae_id'] as int))),
                       ),
-                      Info('Pai', txt(a['pai'])),
-                      Info('Registro (ABCZ)', [if (txt(a['rgn']).isNotEmpty) 'RGN ${a['rgn']}', if (txt(a['rgd']).isNotEmpty) 'RGD ${a['rgd']}'].join(' · ')),
-                      Info('Marca a fogo', txt(a['marca'])),
-                      Info('Origem', txt(a['origem'])),
+                      InfoEditavel('Pai', txt(a['pai']),
+                          onTap: !pode ? null : () => editarRapido(context, a, 'Pai', const [CampoRapido.texto('pai', 'Pai (touro ou sêmen)')])),
+                      if (txt(a['rgn']).isNotEmpty || txt(a['rgd']).isNotEmpty)
+                        InfoEditavel('Registro (ABCZ)', [if (txt(a['rgn']).isNotEmpty) 'RGN ${a['rgn']}', if (txt(a['rgd']).isNotEmpty) 'RGD ${a['rgd']}'].join(' · '),
+                            onTap: !pode
+                                ? null
+                                : () => editarRapido(context, a, 'Registro (ABCZ)', const [
+                                      CampoRapido.texto('rgn', 'RGN (ABCZ)'),
+                                      CampoRapido.texto('rgd', 'RGD (ABCZ)'),
+                                    ])),
+                      InfoEditavel('Marca a fogo', txt(a['marca']),
+                          onTap: !pode ? null : () => editarRapido(context, a, 'Marca a fogo', const [CampoRapido.texto('marca', 'Marca a fogo / ferro')])),
+                      InfoEditavel('Origem', txt(a['origem']),
+                          onTap: !pode ? null : () => editarRapido(context, a, 'Origem', const [CampoRapido.lista('origem', 'Origem', ['Compra', 'Nascimento', 'Outro'])])),
                       if (a['data_entrada'] != null || a['peso_entrada'] != null || a['valor_entrada'] != null)
                         Info('Entrada', [
                           if (a['data_entrada'] != null) br(a['data_entrada']),
@@ -1055,22 +1210,26 @@ class FichaAnimalPage extends StatelessWidget {
                       if (f.saida != null)
                         Info('Saída',
                             '${f.saida!['tipo']} em ${br(f.saida!['data'])}${txt(f.saida!['destino']).isEmpty ? '' : ' – ${f.saida!['destino']}'}'),
-                      Info('Observações', txt(a['obs'])),
+                      InfoEditavel('Observações', txt(a['obs']),
+                          onTap: !pode ? null : () => editarRapido(context, a, 'Observações', const [CampoRapido.texto('obs', 'Observações', linhas: 3)])),
                     ],
                   ),
                 ),
               ),
               _secaoPesagens(context, f),
-              if (femea) ..._secaoIatf(context, f),
+              if (femea && _secaoIatf(context, f).isNotEmpty)
+                SecaoRecolhivel('Inseminação', fechadas: secoesFechadas, filhos: _secaoIatf(context, f)),
               if (femea) _secaoReproducao(context, f),
               _secaoOcorrencias(context, f),
               _secaoGenealogia(context, a),
-              if (f.filhos.isNotEmpty) ...[
-                Secao('Crias (${f.filhos.length})'),
-                for (final c in f.filhos) AnimalTile({...c, 'mae_brinco': a['brinco']}),
-              ],
+              if (f.filhos.isNotEmpty)
+                SecaoRecolhivel('Crias', fechadas: secoesFechadas, filhos: [
+                  Secao('Crias (${f.filhos.length})'),
+                  for (final c in f.filhos) AnimalTile({...c, 'mae_brinco': a['brinco']}),
+                ]),
               _secaoSanidade(context, f),
             ],
+          ),
           ),
         );
       },
@@ -1088,7 +1247,7 @@ class FichaAnimalPage extends StatelessWidget {
         );
     final parentes = g.tourosParentes;
     if (g.mae == null && parentes.isEmpty) return const SizedBox.shrink();
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+    return SecaoRecolhivel('Genealogia', fechadas: secoesFechadas, filhos: [
       const Secao('Genealogia'),
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -1123,11 +1282,12 @@ class FichaAnimalPage extends StatelessWidget {
       }
     }
     final desc = ps.reversed.toList();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
+    return SecaoRecolhivel(
+      'Pesagens',
+      fechadas: secoesFechadas,
+      filhos: [
         Secao(
-          'Pesagens',
+          'Pesagens (${desc.length})',
           acao: TextButton.icon(
             icon: const Icon(Icons.add),
             label: const Text('Pesar'),
@@ -1159,11 +1319,12 @@ class FichaAnimalPage extends StatelessWidget {
 
   Widget _secaoReproducao(BuildContext context, _Ficha f) {
     final aberta = f.reproducoes.where((r) => r['parto_data'] == null && r['diagnostico'] != 'Vazia');
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
+    return SecaoRecolhivel(
+      'Reprodução',
+      fechadas: secoesFechadas,
+      filhos: [
         Secao(
-          'Reprodução',
+          'Reprodução (${f.reproducoes.length})',
           acao: TextButton.icon(
             icon: const Icon(Icons.add),
             label: const Text('Serviço'),
@@ -1209,7 +1370,7 @@ class FichaAnimalPage extends StatelessWidget {
   Widget _secaoOcorrencias(BuildContext context, _Ficha f) {
     final lista = ocorrenciasDoAnimal(id);
     if (lista.isEmpty) return const SizedBox.shrink();
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+    return SecaoRecolhivel('Ocorrências', fechadas: secoesFechadas, filhos: [
       Secao('Ocorrências (${lista.length})',
           acao: TextButton.icon(
             icon: const Icon(Icons.add),
@@ -1229,11 +1390,12 @@ class FichaAnimalPage extends StatelessWidget {
   }
 
   Widget _secaoSanidade(BuildContext context, _Ficha f) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
+    return SecaoRecolhivel(
+      'Sanidade',
+      fechadas: secoesFechadas,
+      filhos: [
         Secao(
-          'Sanidade',
+          'Sanidade (${f.sanidade.length})',
           acao: TextButton.icon(
             icon: const Icon(Icons.add),
             label: const Text('Manejo'),

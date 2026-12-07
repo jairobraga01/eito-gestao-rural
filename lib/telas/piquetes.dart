@@ -361,7 +361,7 @@ class PiqueteDetalhePage extends StatelessWidget {
               Secao('Animais no piquete (${animais.length})'),
               if (animais.isEmpty)
                 const Padding(padding: EdgeInsets.symmetric(horizontal: 16), child: Text('Piquete vazio.')),
-              for (final a in animais) AnimalTile(a),
+              for (final a in animais) AnimalTile(a, lista: animais),
               Secao('Histórico de pastagem (${manejos.length})'),
               if (manejos.isEmpty)
                 const Padding(padding: EdgeInsets.symmetric(horizontal: 16), child: Text('Sem registros.')),

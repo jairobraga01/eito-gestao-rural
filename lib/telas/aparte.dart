@@ -328,18 +328,33 @@ class _AparteCurralPageState extends State<AparteCurralPage> {
     });
   }
 
-  Future<void> _pesar(double peso) async {
+  /// O peso fica no visor (a balança manda várias leituras enquanto o animal
+  /// se ajeita); só é gravado ao confirmar, uma vez por animal.
+  void _pesar(double peso) {
     final a = animal;
     if (a == null) return;
-    final id = a['id'] as int;
-    await Db.registrarPesagem(id, peso);
-    if (!mounted) return;
+    if (peso <= 0 || peso > 2000) {
+      setState(() => aviso = 'Peso de ${kg(peso)} fora do normal: confira a balança.');
+      return;
+    }
     final hoje = hojeIso();
     setState(() {
       pesoHoje = peso;
       destino = destinoAparte(a, regras, hoje, pesoAgora: peso);
-      aviso = 'Pesagem de ${kg(peso)} gravada.';
+      aviso = 'Peso ${kg(peso)}: grava ao confirmar.';
     });
+  }
+
+  /// Grava a pesagem do aparte; se o animal já foi pesado no aparte hoje, substitui.
+  Future<void> _gravarPeso(int id, double peso, String hoje) async {
+    final ja = Db.registros('pesagens')
+        .where((p) => p['animal_id'] == id && p['data'] == hoje && p['evento'] == 'Aparte')
+        .firstOrNull;
+    if (ja != null) {
+      await Db.atualizar('pesagens', ja['id'] as int, {'peso': peso});
+    } else {
+      await Db.registrarPesagem(id, peso, evento: 'Aparte', data: hoje);
+    }
   }
 
   Future<void> _confirmar({int? outroLote, bool usarOutro = false}) async {
@@ -351,6 +366,8 @@ class _AparteCurralPageState extends State<AparteCurralPage> {
     if (usarOutro) {
       d = DestinoAparte(-1, RegraAparte(criterio: 'todos', loteId: outroLote));
     }
+    final peso = pesoHoje;
+    if (peso != null) await _gravarPeso(a['id'] as int, peso, hoje);
     await apartar(a, d, hoje);
     if (!mounted) return;
     setState(() {
@@ -389,7 +406,7 @@ class _AparteCurralPageState extends State<AparteCurralPage> {
   Future<void> _digitarPeso() async {
     final c = await pedirNumero(context, titulo: 'Peso (kg)', decimal: true, sufixo: 'kg');
     final p = c == null ? null : lerNumero(c);
-    if (p != null && p > 0) await _pesar(p);
+    if (p != null) _pesar(p);
   }
 
   @override

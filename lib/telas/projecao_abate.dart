@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../dados/db.dart';
@@ -22,19 +24,33 @@ class _ProjecaoAbatePageState extends State<ProjecaoAbatePage> {
 
   @override
   void dispose() {
+    if (_espera != null) {
+      _espera!.cancel();
+      _gravar();
+    }
     for (final c in [alvo, rendimento, arroba]) {
       c.dispose();
     }
     super.dispose();
   }
 
+  Timer? _espera;
+
+  /// Atualiza a tela a cada letra e grava só depois de parar de digitar
+  /// (cada gravação refaz a projeção de todo o rebanho). Campo vazio não apaga o valor salvo.
   void _mudou() {
     setState(() {});
+    _espera?.cancel();
+    _espera = Timer(const Duration(milliseconds: 800), _gravar);
+  }
+
+  void _gravar() {
+    _espera = null;
     Db.salvarConfig('abate', {
       ...?Db.registro('config', 'abate'),
-      'alvo': lerNumero(alvo.text),
-      'rendimento': lerNumero(rendimento.text),
-      'arroba': lerNumero(arroba.text),
+      if (lerNumero(alvo.text) != null) 'alvo': lerNumero(alvo.text),
+      if (lerNumero(rendimento.text) != null) 'rendimento': lerNumero(rendimento.text),
+      if (lerNumero(arroba.text) != null) 'arroba': lerNumero(arroba.text),
     }..remove('id'));
   }
 

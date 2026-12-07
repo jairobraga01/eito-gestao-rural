@@ -58,14 +58,22 @@ Future<int> salvarVolumoso(Reg v, {int? id}) async {
   return id;
 }
 
-Future<void> retirarVolumoso(Volumoso v, String data, double toneladas) => Db.atualizar('volumosos', _int(v.reg['id'])!, {
-      'retiradas': [
-        ...v.retiradas,
-        {'data': data, 'toneladas': toneladas},
-      ],
+/// Cada retirada vai como item próprio da lista (arrayUnion), com uma marca
+/// única: dois aparelhos lançando sem sinal não apagam a retirada do outro.
+Future<void> retirarVolumoso(Volumoso v, String data, double toneladas) => Db.lista('volumosos', _int(v.reg['id'])!, 'retiradas', {
+      'data': data,
+      'toneladas': toneladas,
+      'marca': '${DateTime.now().microsecondsSinceEpoch}${Db.autor?.uid ?? ''}',
     });
 
+/// Tira a retirada exata (não pela posição, que pode ter mudado).
 Future<void> desfazerRetirada(Volumoso v, int indice) {
-  final l = v.retiradas..removeAt(indice);
-  return Db.atualizar('volumosos', _int(v.reg['id'])!, {'retiradas': l});
+  final l = v.retiradas;
+  if (indice < 0 || indice >= l.length) return Future.value();
+  final r = l[indice];
+  // Retirada antiga, sem marca: regrava a lista sem ela.
+  if (r['marca'] == null) {
+    return Db.atualizar('volumosos', _int(v.reg['id'])!, {'retiradas': l..removeAt(indice)});
+  }
+  return Db.lista('volumosos', _int(v.reg['id'])!, 'retiradas', r, tirar: true);
 }

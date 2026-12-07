@@ -90,8 +90,20 @@ class RegraAparte {
 }
 
 /// Regras salvas, na ordem: vale a primeira que o animal atender.
+/// Cada fazenda tem as suas (config/aparte_<propriedade>); a chave antiga, da
+/// conta toda, vale até salvar, e só na fazenda dona dos lotes dela.
 List<RegraAparte> regrasAparte() {
-  final l = Db.registro('config', 'aparte')?['regras'];
+  var l = Db.registro('config', 'aparte_${Db.pid}')?['regras'];
+  if (l == null) {
+    final antigo = Db.registro('config', 'aparte')?['regras'];
+    final lotes = [
+      if (antigo is List)
+        for (final m in antigo)
+          if (m is Map && _int(m['lote_id']) != null) _int(m['lote_id'])!,
+    ];
+    final daqui = lotes.every((id) => _int(Db.registro('lotes', id)?['propriedade_id']) == Db.pid);
+    if (daqui) l = antigo;
+  }
   return [
     if (l is List)
       for (final m in l)
@@ -100,7 +112,7 @@ List<RegraAparte> regrasAparte() {
 }
 
 Future<void> salvarRegrasAparte(List<RegraAparte> regras) =>
-    Db.salvarConfig('aparte', {'regras': [for (final r in regras) r.toMap()]});
+    Db.salvarConfig('aparte_${Db.pid}', {'regras': [for (final r in regras) r.toMap()]});
 
 /// Dados do animal usados pelas regras.
 class FichaAparte {
@@ -255,7 +267,7 @@ Map<int, List<Reg>> previaAparte(List<RegraAparte> regras, String hoje, {int? lo
 
 /// Animais já apartados hoje (id → índice da regra).
 Map<int, int> apartadosHoje(String hoje) {
-  final c = Db.registro('config', 'aparte_feitos');
+  final c = Db.registro('config', 'aparte_feitos_${Db.pid}');
   if (c == null || c['data'] != hoje) return {};
   final m = c['animais'];
   return {
@@ -269,14 +281,16 @@ Map<int, int> apartadosHoje(String hoje) {
 Future<void> apartar(Reg animal, DestinoAparte? destino, String hoje) async {
   final id = _int(animal['id'])!;
   final lote = destino?.loteId;
-  if (destino != null && lote != null && _int(animal['lote_id']) != lote) {
+  // Lote de outra fazenda (regra antiga): não muda.
+  final loteDaqui = lote != null && _int(Db.registro('lotes', lote)?['propriedade_id']) == Db.pid;
+  if (destino != null && lote != null && loteDaqui && _int(animal['lote_id']) != lote) {
     await Db.definirLote([id], lote);
   }
   final feitos = apartadosHoje(hoje)..[id] = destino?.indice ?? -1;
-  await Db.salvarConfig('aparte_feitos', {
+  await Db.salvarConfig('aparte_feitos_${Db.pid}', {
     'data': hoje,
     'animais': {for (final e in feitos.entries) '${e.key}': e.value},
   });
 }
 
-Future<void> zerarAparteDoDia(String hoje) => Db.salvarConfig('aparte_feitos', {'data': hoje, 'animais': <String, int>{}});
+Future<void> zerarAparteDoDia(String hoje) => Db.salvarConfig('aparte_feitos_${Db.pid}', {'data': hoje, 'animais': <String, int>{}});

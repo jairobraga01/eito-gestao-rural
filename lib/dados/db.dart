@@ -209,6 +209,28 @@ class _Mudancas {
     _ops.add((tabela, '$id', {campo: FieldValue.increment(delta)}, true));
   }
 
+  /// Acrescenta [item] à lista [campo] (ou tira, com [tirar]). Na nuvem vai
+  /// como arrayUnion/arrayRemove: dois aparelhos sem sinal não apagam o item
+  /// um do outro ao sincronizar.
+  void lista(String tabela, Object id, String campo, Reg item, {bool tirar = false}) {
+    if (_barrado(tabela)) return;
+    final atual = Db._dados[tabela]?['$id'];
+    if (atual == null) return;
+    final carimbo = Db._carimbar(tabela, atual, const {}, mesclando: true);
+    _guardar(tabela, '$id');
+    final l = [for (final x in (atual[campo] as List?) ?? const []) x];
+    if (tirar) {
+      final i = l.indexWhere((x) => x is Map && _mesmoMapa(x, item));
+      if (i >= 0) l.removeAt(i);
+    } else {
+      l.add(item);
+    }
+    Db._dados[tabela]!['$id'] = {...atual, ...carimbo, campo: l};
+    _ops.add((tabela, '$id', {...carimbo, campo: tirar ? FieldValue.arrayRemove([item]) : FieldValue.arrayUnion([item])}, true));
+  }
+
+  static bool _mesmoMapa(Map a, Map b) => a.length == b.length && a.keys.every((k) => b.containsKey(k) && '${a[k]}' == '${b[k]}');
+
   /// Lançamentos de outra pessoa que o papel de campo tentou apagar (as
   /// regras só deixam apagar o que a própria pessoa lançou).
   bool _alheio = false;
@@ -629,6 +651,12 @@ class Db {
     return id;
   }
 
+  /// Acrescenta ou tira um item de uma lista do registro (ver [_Mudancas.lista]).
+  static Future<void> lista(String tabela, int id, String campo, Reg item, {bool tirar = false}) async {
+    if (_reg(tabela, id) == null) return;
+    (_Mudancas()..lista(tabela, id, campo, item, tirar: tirar)).enviar();
+  }
+
   static Future<void> atualizar(String tabela, int id, Reg valores) async {
     final atual = _reg(tabela, id);
     if (atual == null) return;
@@ -678,10 +706,20 @@ class Db {
         for (final e in _todos('entradas').where((x) => _int(x['propriedade_id']) == id)) {
           m.apagar('entradas', e['id']!);
         }
-        for (final t in ['protocolos', 'estacoes', 'custos', 'chuvas', 'insumos', 'precos_insumo', 'batidas', 'formulas', 'dividas', 'estoque', 'dietas', 'confinamentos', 'cocho', 'pontos', 'contagens', 'contas', 'tarefas', 'contatos', 'pesagens_avulsas']) {
+        // Manutenções e pagamentos vão com a máquina e o funcionário.
+        final maqs = {for (final x in _todos('maquinas')) if (_int(x['propriedade_id']) == id) _int(x['id'])};
+        final funcs = {for (final x in _todos('funcionarios')) if (_int(x['propriedade_id']) == id) _int(x['id'])};
+        for (final t in ['protocolos', 'estacoes', 'custos', 'chuvas', 'insumos', 'precos_insumo', 'batidas', 'formulas', 'dividas', 'estoque', 'dietas', 'confinamentos', 'cocho', 'pontos', 'contagens', 'contas', 'tarefas', 'contatos', 'pesagens_avulsas',
+          'abates', 'volumosos', 'contratos', 'maquinas', 'funcionarios']) {
           for (final p in _todos(t).where((x) => _int(x['propriedade_id']) == id)) {
             m.apagar(t, p['id']!);
           }
+        }
+        for (final x in _todos('manutencoes')) {
+          if (_int(x['propriedade_id']) == id || maqs.contains(_int(x['maquina_id']))) m.apagar('manutencoes', x['id']!);
+        }
+        for (final x in _todos('pagamentos_func')) {
+          if (_int(x['propriedade_id']) == id || funcs.contains(_int(x['funcionario_id']))) m.apagar('pagamentos_func', x['id']!);
         }
         for (final s in _todos('semens').where((x) => _int(x['propriedade_id']) == id)) {
           m.apagar('semens', s['id']!);
@@ -1040,25 +1078,38 @@ class Db {
     }
     if (animais != null) {
       final novos = animais.toSet();
+      final hoje = DateTime.now().toIso8601String().substring(0, 10);
+      // O dia da troca: hoje, ou o início do lote novo se for antes.
+      final ini = '${v['data_inicial'] ?? ''}';
+      final data = id == null && ini.length >= 10 && ini.substring(0, 10).compareTo(hoje) < 0 ? ini.substring(0, 10) : hoje;
       for (final a in _todos('animais')) {
         final aid = _int(a['id'])!;
         if (novos.contains(aid)) continue;
-        if (_int(a['lote_id']) == lid && a['status'] == 'Ativo') m.mesclar('animais', aid, {'lote_id': null});
+        if (_int(a['lote_id']) == lid && a['status'] == 'Ativo') _mudarLote(m, aid, null, hoje);
       }
       for (final a in novos) {
-        m.mesclar('animais', a, {'lote_id': lid});
+        _mudarLote(m, a, lid, data);
       }
     }
     m.enviar();
     return lid;
   }
 
-  static Future<void> definirLote(List<int> animalIds, int? loteId) async {
+  static Future<void> definirLote(List<int> animalIds, int? loteId, {String? data}) async {
     final m = _Mudancas();
+    final d = data ?? DateTime.now().toIso8601String().substring(0, 10);
     for (final a in animalIds) {
-      m.mesclar('animais', a, {'lote_id': loteId});
+      _mudarLote(m, a, loteId, d);
     }
     m.enviar();
+  }
+
+  /// Troca o lote do animal e guarda no histórico (movimentos), como Mover.
+  static void _mudarLote(_Mudancas m, int animalId, int? loteId, String data) {
+    final atual = _reg('animais', animalId);
+    if (atual == null) return;
+    final mud = {'lote_id': loteId};
+    m.mesclar('animais', animalId, {...mud, ...?_comMovimento(atual, mud, data)});
   }
 
   // ---------- Piquetes e pastagem ----------
@@ -1209,7 +1260,8 @@ class Db {
               ? 'M'
               : null;
       if (sexoDaCategoria != null && a['sexo'] != null && a['sexo'] != sexoDaCategoria) continue;
-      m.mesclar('animais', a['id']!, {'categoria': paraCategoria, if (destino != null) 'lote_id': destino});
+      final mud = {'categoria': paraCategoria, if (destino != null) 'lote_id': destino};
+      m.mesclar('animais', a['id']!, {...mud, ...?_comMovimento(a, mud, data)});
       n++;
     }
     m.enviar();

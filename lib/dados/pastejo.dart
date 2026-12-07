@@ -19,25 +19,35 @@ List<String> mesesAte(String hoje, {int quantos = 12}) {
 
 /// Períodos de ocupação (início, fim) de um piquete pelas entradas e saídas.
 List<(String, String)> ocupacoes(int piqueteId, String hoje) {
+  // Saída de parte do gado não libera o piquete: o período só fecha quando o
+  // saldo de cabeças chega a zero, na vedação ou numa saída sem quantidade.
+  int? cab(Object? q) => int.tryParse(RegExp(r'\d+').firstMatch('${q ?? ''}')?.group(0) ?? '');
   final ev = [
     for (final p in Db.registros('pastagens'))
       if (_int(p['piquete_id']) == piqueteId && _dia(p['data']).length == 10)
-        (_dia(p['data']), switch (p['tipo']) {
-          'Entrada de animais' => true,
-          'Saída de animais' || 'Vedação (descanso)' => false,
-          _ => null,
-        }),
-  ].where((e) => e.$2 != null).toList()
+        (_dia(p['data']), p['tipo'], cab(p['quantidade'])),
+  ].where((e) => e.$2 == 'Entrada de animais' || e.$2 == 'Saída de animais' || e.$2 == 'Vedação (descanso)').toList()
     ..sort((a, b) => a.$1.compareTo(b.$1));
   final r = <(String, String)>[];
   String? aberto;
-  for (final (d, entrada) in ev) {
-    if (entrada == true) {
+  var saldo = 0;
+  var semConta = false; // alguma entrada sem quantidade: não dá para contar
+  for (final (d, tipo, q) in ev) {
+    if (tipo == 'Entrada de animais') {
       aberto ??= d;
-    } else if (aberto != null) {
-      r.add((aberto, d));
-      aberto = null;
+      if (q == null) semConta = true;
+      saldo += q ?? 0;
+      continue;
     }
+    if (aberto == null) continue;
+    if (tipo == 'Saída de animais' && q != null && !semConta) {
+      saldo -= q;
+      if (saldo > 0) continue;
+    }
+    r.add((aberto, d));
+    aberto = null;
+    saldo = 0;
+    semConta = false;
   }
   if (aberto != null) r.add((aberto, hoje));
   return r;

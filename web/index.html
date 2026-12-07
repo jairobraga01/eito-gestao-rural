@@ -84,13 +84,21 @@
         } catch (e) {}
         setTimeout(function () { location.reload(); }, 1500);
       };
-      // Versão nova instalada: recarrega uma vez para já abrir o app atualizado.
+      // Versão nova instalada: não recarrega com o app em uso (venda sendo
+      // digitada, pesagem em série). Recarrega quando o app volta depois de
+      // ficar 5 minutos fora da tela, ou pelo botão "Atualizar app".
       if (navigator.serviceWorker.controller) {
-        var recarregou = false;
+        var versaoNova = false, saiuEm = 0, recarregou = false;
         navigator.serviceWorker.addEventListener('controllerchange', function () {
-          if (recarregou) return;
-          recarregou = true;
-          location.reload();
+          versaoNova = true;
+        });
+        document.addEventListener('visibilitychange', function () {
+          if (document.visibilityState === 'hidden') {
+            saiuEm = Date.now();
+          } else if (versaoNova && !recarregou && saiuEm && Date.now() - saiuEm > 5 * 60 * 1000) {
+            recarregou = true;
+            location.reload();
+          }
         });
       }
     }

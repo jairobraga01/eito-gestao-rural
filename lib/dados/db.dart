@@ -686,8 +686,10 @@ class Db {
         }
       case 'cocho':
         // Leitura apagada: o custo do trato sai e o estoque volta.
+        // Pelo id, sem depender da memória: o zootecnista não baixa os custos
+        // e, sem isso, cada correção do trato deixava o custo e a baixa em dobro.
         final custo = _int(_reg('cocho', id)?['custo_id']);
-        if (custo != null && _reg('custos', custo) != null) _apagarCascata(m, 'custos', custo);
+        if (custo != null) _apagarCascata(m, 'custos', custo);
       case 'custos':
         // Batida ou trato apagado: o que saiu do estoque volta.
         for (final e in _todos('estoque').where((x) => '${x['grupo']}' == '$id')) {
@@ -1584,9 +1586,9 @@ class Db {
     final insumo = _todos('insumos').where((i) =>
         _int(i['propriedade_id']) == pid && '${i['nome'] ?? ''}'.trim().toLowerCase() == produto).firstOrNull;
     if (insumo == null) return;
-    // Dose digitada no manejo ("10 ml") vale mais que a cadastrada no insumo.
-    final digitada = RegExp(r'\d+(?:[.,]\d+)?').firstMatch('${valores['dose'] ?? ''}');
-    final doseForm = digitada == null ? null : double.tryParse(digitada[0]!.replaceAll(',', '.'));
+    // Dose digitada no manejo ("10 ml") vale mais que a cadastrada no insumo,
+    // convertida para a unidade do insumo (frasco em ml, sal em kg...).
+    final doseForm = doseNaUnidade('${valores['dose'] ?? ''}', '${insumo['unidade'] ?? ''}');
     final num? dose = doseForm != null && doseForm > 0
         ? doseForm
         : insumo['dose_animal'] is num && (insumo['dose_animal'] as num) > 0
@@ -1915,4 +1917,26 @@ class Db {
     _avisar();
     return novos['animais']!.length;
   }
+}
+
+/// Converte a dose digitada no manejo ("5 ml", "100 g", "2 doses", "5") para a
+/// [unidade] do insumo (kg, dose, ml ou un). Sem unidade escrita, vale a do
+/// insumo. Devolve null quando não dá para converter (ex.: "5 ml" de uma
+/// vacina contada em doses ou frascos): aí vale a dose cadastrada no insumo.
+double? doseNaUnidade(String texto, String unidade) {
+  final m = RegExp(r'(\d+(?:[.,]\d+)?)\s*([a-zA-Zµ]*)').firstMatch(texto.trim().toLowerCase());
+  if (m == null) return null;
+  final n = double.tryParse(m[1]!.replaceAll(',', '.'));
+  if (n == null) return null;
+  final u = m[2]!;
+  final volume = switch (u) { 'ml' || 'cc' || 'cm' => 1.0, 'l' || 'lt' || 'litro' || 'litros' => 1000.0, _ => null };
+  final massa = switch (u) { 'g' || 'gr' || 'grama' || 'gramas' => 0.001, 'kg' || 'quilo' || 'quilos' => 1.0, 'mg' => 0.000001, _ => null };
+  final doses = u.startsWith('dose');
+  if (u.isEmpty) return n;
+  return switch (unidade) {
+    'ml' => volume == null ? null : n * volume,
+    'kg' => massa == null ? null : n * massa,
+    'dose' => doses ? n : null,
+    _ => null,
+  };
 }

@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 
 import '../dados/imposto_renda.dart';
+import '../tema.dart';
 import '../util/util.dart';
 import 'financeiro.dart' show DadosLcdprPage, entregarArquivo;
 
@@ -127,6 +128,14 @@ class _ImpostoRendaPageState extends State<ImpostoRendaPage> {
             valor('Consumo e perdas', '${r.consumoPerdas}'),
             valor('Vendas no ano', '${r.vendas}'),
             valor('Estoque final', '${r.estoqueFinal}', forte: true),
+            if (r.semDataDeEntrada > 0)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Text(
+                    '${r.semDataDeEntrada} animal(is) com origem "Compra" sem data de entrada foram contados no estoque inicial. '
+                    'Se algum foi comprado neste ano, preencha a data de entrada no cadastro.',
+                    style: const TextStyle(color: Cores.alerta)),
+              ),
             const Secao('Bens da atividade rural'),
             if (a.bens.isEmpty)
               const ListTile(dense: true, title: Text('Nenhum bem lançado no Patrimônio.')),

@@ -525,7 +525,7 @@ class _DadosLcdprPageState extends State<DadosLcdprPage> {
         for (final (codigo, b) in bancos) {'codigo': codigo, for (final e in b.entries) e.key: nulo(e.value.text)},
       ],
     });
-    if (p['id'] != null) {
+    if (p['id'] != null && Db.podeGravar('propriedades')) {
       await Db.atualizar('propriedades', p['id'] as int, {
         for (final e in imovel.entries)
           e.key: e.key == 'lcdpr_participacao' ? lerNumero(e.value.text) : nulo(e.value.text),
@@ -554,14 +554,25 @@ class _DadosLcdprPageState extends State<DadosLcdprPage> {
           onChanged: (v) => setState(() => forma = v ?? 1),
         ),
         Secao('Imóvel: ${txt(p['nome'])}'),
-        const Text('Preencha em cada propriedade (troque a propriedade no topo do app).'),
+        // O contador vê, mas não muda o cadastro da propriedade (o que digitasse se perderia).
+        Text(Db.podeGravar('propriedades')
+            ? 'Preencha em cada propriedade (troque a propriedade no topo do app).'
+            : 'Só o dono ou o gerente muda os dados do imóvel. Mande para eles o NIRF/CIB, o CAEPF e a IE.'),
         gap,
-        for (final (k, rotulo) in _imovel) ...[campoTexto(imovel[k]!, rotulo, numero: k == 'lcdpr_participacao'), gap],
-        DropdownButtonFormField<int>(
-          initialValue: exploracao,
-          decoration: const InputDecoration(labelText: 'Tipo de exploração'),
-          items: [for (final e in _exploracoes.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
-          onChanged: (v) => setState(() => exploracao = v ?? 1),
+        AbsorbPointer(
+          absorbing: !Db.podeGravar('propriedades'),
+          child: Opacity(
+            opacity: Db.podeGravar('propriedades') ? 1 : 0.6,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              for (final (k, rotulo) in _imovel) ...[campoTexto(imovel[k]!, rotulo, numero: k == 'lcdpr_participacao'), gap],
+              DropdownButtonFormField<int>(
+                initialValue: exploracao,
+                decoration: const InputDecoration(labelText: 'Tipo de exploração'),
+                items: [for (final e in _exploracoes.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
+                onChanged: (v) => setState(() => exploracao = v ?? 1),
+              ),
+            ]),
+          ),
         ),
         Secao('Contas bancárias',
             acao: TextButton.icon(

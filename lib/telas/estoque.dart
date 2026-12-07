@@ -40,12 +40,14 @@ class EstoquePage extends StatelessWidget {
           onPressed: () => Navigator.push(context,
               MaterialPageRoute(builder: (_) => CotacoesCompraPage(tipo: medicamentos ? tipoMedicamentos : tipoInsumos))),
         ),
+        if (Db.podeGravar('insumos'))
         IconButton(
           tooltip: 'Lançar pela nota de compra',
           icon: const Icon(Icons.document_scanner_outlined),
           onPressed: () => Navigator.push(
               context, MaterialPageRoute(builder: (_) => NotaCompraPage(categorias: categorias))),
         ),
+        if (Db.podeGravar('insumos'))
         IconButton(
           tooltip: medicamentos ? 'Novo medicamento' : 'Novo insumo',
           icon: const Icon(Icons.playlist_add),
@@ -647,7 +649,9 @@ class _InsumoFormPageState extends State<InsumoFormPage> {
         BotaoSalvar(onPressed: _salvar),
         if (i != null) ...[
           Secao('Preços lançados',
-              acao: IconButton(tooltip: 'Lançar preço', icon: const Icon(Icons.attach_money), onPressed: _lancarPreco)),
+              acao: !Db.podeGravar('precos_insumo')
+                  ? null
+                  : IconButton(tooltip: 'Lançar preço', icon: const Icon(Icons.attach_money), onPressed: _lancarPreco)),
           if (historicoPrecos(i!['id'] as int).isEmpty) const ListTile(dense: true, title: Text('Nenhum preço lançado ainda.')),
           for (final (k, p) in historicoPrecos(i!['id'] as int).indexed)
             Builder(builder: (_) {

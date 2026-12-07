@@ -222,7 +222,7 @@ Resposta responder(String pergunta, String hoje) {
   if (RegExp(r'\bgmd\b|ganho|engord').hasMatch(q)) return _gmdResposta(q, local);
   if (RegExp(r'peso medio|pesam em media|media de peso|peso do lote|quanto pesa').hasMatch(q)) return _pesoMedio(q, local);
   // Peão, veterinário e zootecnista não veem o financeiro.
-  final financeiro = RegExp(r'gast|custo|despesa|paguei|vend|receita|fatur|parcela|divida|financiamento|emprestimo|quanto vale|patrimonio|valor do rebanho')
+  final financeiro = RegExp(r'gast|custo|despesa|paguei|vend|receita|fatur|parcela|divida|financiamento|emprestimo|quanto vale|\bvale\b|patrimonio|valor do rebanho')
       .hasMatch(q);
   if (financeiro && Db.ehCampo) return Resposta('O seu acesso na equipe não inclui o financeiro.');
   if (RegExp(r'gast|custo|despesa|paguei').hasMatch(q)) return _custos(q, hoje);

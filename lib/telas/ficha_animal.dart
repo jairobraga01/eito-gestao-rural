@@ -21,7 +21,17 @@ import 'vendas.dart';
 /// Abre a ficha rápida do animal com esse brinco (visual ou eletrônico).
 /// Se não existir, oferece o cadastro já com o número preenchido.
 Future<void> abrirPorCodigo(BuildContext context, String codigo) async {
-  final animal = await Db.buscarPorCodigo(codigo);
+  // Só da fazenda aberta: o mesmo brinco na outra fazenda abriria o animal
+  // errado (a pesagem e a venda iriam para ele).
+  final animal = await Db.buscarPorCodigo(codigo, soDestaFazenda: true);
+  if (!context.mounted) return;
+  if (animal == null) {
+    final deOutra = await Db.buscarPorCodigo(codigo);
+    if (deOutra != null && context.mounted) {
+      final nome = Db.registro('propriedades', deOutra['propriedade_id'])?['nome'] ?? 'outra propriedade';
+      avisar(context, 'O brinco $codigo é de um animal da $nome. Troque a propriedade para abrir a ficha dele.');
+    }
+  }
   if (!context.mounted) return;
   if (animal != null) {
     await Navigator.push(context, MaterialPageRoute(builder: (_) => FichaCurral(animalId: animal['id'] as int)));
@@ -70,7 +80,7 @@ class _FichaCurralState extends State<FichaCurral> {
     _cancelarLeitor = LeitorTeclado.instancia.assinar((codigo) async {
       if (!(ModalRoute.of(context)?.isCurrent ?? false)) return;
       if (parecePeso(codigo)) return;
-      final outro = await Db.buscarPorCodigo(codigo);
+      final outro = await Db.buscarPorCodigo(codigo, soDestaFazenda: true);
       if (!mounted) return;
       if (outro == null) {
         _aviso('Brinco $codigo não cadastrado.', cor: Cores.alerta);

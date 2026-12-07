@@ -86,9 +86,20 @@ service cloud.firestore {
       return campoGrava(p, t) && !(p in ['peao', 'veterinario', 'zootecnista'] && configFinanceiraEmConfig(t, d));
     }
 
-    // O dono: tudo dentro da própria conta.
-    match /usuarios/{u}/{document=**} {
+    // O dono: tudo dentro da própria conta (as tabelas).
+    match /usuarios/{u}/{tabela}/{document=**} {
       allow read, write: if logado() && request.auth.uid == u;
+    }
+    // Documento-raiz do perfil: só o código de indicação usado no cadastro,
+    // com o desconto fixo e um código que existe (o cliente não escolhe o número).
+    match /usuarios/{u} {
+      allow get: if logado() && request.auth.uid == u;
+      allow delete: if logado() && request.auth.uid == u;
+      allow create, update: if logado() && request.auth.uid == u
+        && request.resource.data.keys().hasOnly(['indicacao', 'indicacao_tipo', 'desconto', 'email', 'criadoEm'])
+        && request.resource.data.get('desconto', 20) == 20
+        && (!('indicacao' in request.resource.data)
+          || exists(/databases/$(database)/documents/indicacoes/$(request.resource.data.indicacao)));
     }
     // O criador vê a fazenda do cliente para dar suporte (só leitura).
     match /usuarios/{u}/{tabela}/{doc} {
@@ -120,7 +131,8 @@ service cloud.firestore {
     match /convites/{email} {
       allow read: if logado() && (resource.data.dono == request.auth.uid
         || (meuEmail() == email && conviteServe(resource.data)));
-      allow create: if logado() && request.resource.data.dono == request.auth.uid && email == email.lower();
+      allow create: if logado() && request.resource.data.dono == request.auth.uid && email == email.lower()
+        && request.resource.data.papel in ['gerente', 'peao', 'veterinario', 'zootecnista', 'contador'];
       allow update: if logado() && resource.data.dono == request.auth.uid
         && request.resource.data.dono == request.auth.uid;
       allow delete: if logado() && (resource.data.dono == request.auth.uid || meuEmail() == email);
@@ -156,7 +168,8 @@ service cloud.firestore {
         && request.resource.data.plano == 'Teste'
         && request.resource.data.get('versao', 'simples') in ['simples', 'completa']
         && request.resource.data.teste_ate is timestamp
-        && request.resource.data.teste_ate < request.time + duration.value(32, 'd');
+        // Folga para o relógio do celular adiantado (o teste é de 30 dias).
+        && request.resource.data.teste_ate < request.time + duration.value(40, 'd');
       allow update: if admin() || (logado() && request.auth.uid == uid && (
         request.resource.data.diff(resource.data).affectedKeys()
           .hasOnly(['email', 'nome', 'papel', 'dono', 'ultimo_acesso', 'animais', 'propriedades', 'telefone', 'uf', 'uso', 'aparelhos'])

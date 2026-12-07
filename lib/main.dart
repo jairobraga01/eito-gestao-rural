@@ -145,6 +145,7 @@ class _CarregarDadosState extends State<CarregarDados> {
         dono: acesso?.dono, papel: acesso?.papel ?? 'dono', nome: acesso?.nome ?? u.displayName ?? u.email ?? '');
     await Plataforma.registrarAcesso(u, dono: acesso?.dono, papel: acesso?.papel ?? 'dono');
     Plataforma.iniciarAvisos(u.uid);
+    if (Db.ehDono) Plataforma.acertarEmailDosAvisos(u);
     if (!Db.ehCampo) CotacoesCompra.iniciar();
     // O veterinário abre direto na reprodução.
     if (Db.ehVeterinario) Nav.secao.value = secReproducao;

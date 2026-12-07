@@ -115,7 +115,12 @@ class _TelaContaState extends State<TelaConta> {
   }
 
   Future<void> _duasEtapas() => _executar(() async {
-        final u = _usuario!;
+        // Lê a conta de novo: quem confirmou o e-mail com o app aberto ficaria
+        // preso no "confirme seu e-mail".
+        try {
+          await _usuario?.reload().timeout(const Duration(seconds: 5));
+        } catch (_) {}
+        final u = FirebaseAuth.instance.currentUser ?? _usuario!;
         if (_fatores.isNotEmpty) {
           if (!await confirmar(context, 'Desligar a verificação em duas etapas?',
               'A conta volta a entrar só com e-mail e senha.',

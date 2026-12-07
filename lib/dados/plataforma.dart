@@ -10,6 +10,7 @@ import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/foundation.dart';
 
 import '../marca.dart';
@@ -132,7 +133,7 @@ class Plataforma {
       if (s == null || !s.exists) {
         // Sem sinal e sem cópia, ou "não existe" vindo só do aparelho: não
         // cria (poderia sobrescrever o plano de uma conta que existe na nuvem).
-        if (s == null || s.metadata.isFromCache) return null;
+        if (s == null || s.metadata.isFromCache) return await _semConta(u.uid);
         final nova = <String, dynamic>{
           ...resumo,
           'uid': u.uid,
@@ -154,7 +155,7 @@ class Plataforma {
       telefoneNovo = null;
     } catch (e) {
       debugPrint('Eito: não deu para registrar a conta: $e');
-      return null;
+      return _semConta(u.uid);
     }
     if (c['status'] == 'suspensa') {
       throw 'Esta conta está suspensa. Fale com o suporte do Eito.';
@@ -170,7 +171,22 @@ class Plataforma {
       }
     }
     conta.value = c;
+    _guardarPlano(u.uid, Db.planoDaFazenda.value);
     return c;
+  }
+
+  /// Sem ler a conta (aparelho novo sem sinal): usa o último plano visto
+  /// neste aparelho, e não o "livre" (sem limite).
+  static Future<Map<String, dynamic>?> _semConta(String uid) async {
+    try {
+      final p = (await SharedPreferences.getInstance()).getString('plano_$uid');
+      if (p != null && p.isNotEmpty) Db.planoDaFazenda.value = p;
+    } catch (_) {}
+    return null;
+  }
+
+  static void _guardarPlano(String uid, String? plano) {
+    SharedPreferences.getInstance().then((p) => p.setString('plano_$uid', plano ?? '')).catchError((Object _) => false);
   }
 
   /// Lê a conta da nuvem por até 5 s; sem resposta, usa a cópia do aparelho
@@ -189,6 +205,22 @@ class Plataforma {
 
   static void _semEsperar(Future<void> f, String oque) =>
       f.catchError((Object e) => debugPrint('Eito: $oque: $e'));
+
+  /// Se o dono trocou o e-mail da conta, os avisos diários passam para o novo
+  /// (senão continuariam indo para o endereço antigo).
+  static Future<void> acertarEmailDosAvisos(User u) async {
+    final email = u.email;
+    if (email == null || email.isEmpty) return;
+    try {
+      final ref = _db.collection('avisos').doc(u.uid);
+      final d = (await ref.get().timeout(const Duration(seconds: 5))).data();
+      if (d == null || d['email'] == email) return;
+      // Sem o novo confirmado, as regras não deixam ligar: desliga.
+      await ref.set({'ativo': d['ativo'] == true && u.emailVerified, 'email': email, 'atualizado_em': FieldValue.serverTimestamp()});
+    } catch (e) {
+      debugPrint('Eito: e-mail dos avisos: $e');
+    }
+  }
 
   /// Põe o e-mail de boas-vindas na fila mail/{uid}: a extensão "Trigger Email"
   /// do Firebase envia (sem ela instalada, fica só guardado).

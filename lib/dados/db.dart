@@ -209,15 +209,25 @@ class _Mudancas {
     _ops.add((tabela, '$id', {campo: FieldValue.increment(delta)}, true));
   }
 
+  /// Lançamentos de outra pessoa que o papel de campo tentou apagar (as
+  /// regras só deixam apagar o que a própria pessoa lançou).
+  bool _alheio = false;
+
   void apagar(String tabela, Object id) {
     if (_barrado(tabela)) return;
+    final p = Db.papel.value;
+    final atual = Db._dados[tabela]?['$id'];
+    if (p != 'dono' && p != 'gerente' && atual != null && atual['criado_por'] != Db.autor?.uid) {
+      _alheio = true;
+      return;
+    }
     _guardar(tabela, '$id');
     Db._dados[tabela]?.remove('$id');
     _ops.add((tabela, '$id', null, false));
   }
 
   void enviar() {
-    if (_recusadas.isNotEmpty) {
+    if (_recusadas.isNotEmpty || _alheio) {
       // Desfaz no aparelho o que este lote já tinha mudado e não manda nada.
       for (final MapEntry(key: (t, id), value: v) in _antes.entries) {
         if (v == null) {
@@ -248,14 +258,23 @@ class _Mudancas {
       }
       // Sem await de propósito: sem sinal, o Future só termina quando a nuvem
       // confirmar. O dado já está gravado no aparelho.
-      b.commit().catchError((Object e) => debugPrint('Eito: falha ao gravar: $e'));
+      b.commit().catchError((Object e) {
+        debugPrint('Eito: falha ao gravar: $e');
+        // A nuvem recusou (o dado volta ao que era na próxima sincronização): avisa.
+        if ('$e'.contains('permission-denied')) {
+          Db.recusado.value = 'A nuvem não aceitou um lançamento (permissão do seu papel). Ele foi desfeito.';
+        }
+      });
     }
     _ops.clear();
     if (_recusadas.isNotEmpty) {
       final nomes = {for (final t in _recusadas) _nomeTabela[t] ?? t}.join(', ');
       Db.recusado.value = 'Seu papel na equipe não pode lançar $nomes. Nada foi gravado. Peça ao dono ou ao gerente.';
       _recusadas.clear();
+    } else if (_alheio) {
+      Db.recusado.value = 'Seu papel na equipe só apaga o que você mesmo lançou. Nada foi apagado. Peça ao dono ou ao gerente.';
     }
+    _alheio = false;
     Db._avisar();
   }
 }
@@ -625,6 +644,10 @@ class Db {
       for (final r in _todos(t).where((r) => r['criado_por'] == antigo).toList()) {
         m.mesclar(t, r['id']!, {'criado_por': novo, 'criado_nome': nome});
       }
+    }
+    // As tarefas atribuídas ao login antigo passam para o novo (senão somem da lista do peão).
+    for (final r in _todos('tarefas').where((r) => r['responsavel'] == antigo).toList()) {
+      m.mesclar('tarefas', r['id']!, {'responsavel': novo});
     }
     m.enviar();
   }

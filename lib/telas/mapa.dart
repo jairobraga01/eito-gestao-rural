@@ -122,6 +122,7 @@ class _MapaPageState extends State<MapaPage> {
     }
     await Db.atualizar('piquetes', p['id'] as int, v);
     if (!mounted) return;
+    if (!Db.podeGravar('piquetes')) return; // recusado: a faixa de aviso já explica
     avisar(context, 'Contorno de ${p['nome']} salvo (${num1(area)} ha).');
     _sair();
   }
@@ -384,12 +385,14 @@ class _MapaPageState extends State<MapaPage> {
   Widget _barra() {
     if (modo == _Modo.ver) {
       return Wrap(alignment: WrapAlignment.center, spacing: 8, runSpacing: 8, children: [
-        FilledButton.icon(
-            onPressed: _escolherPiqueteParaDesenhar, icon: const Icon(Icons.draw_outlined), label: const Text('Desenhar')),
-        FilledButton.icon(
-            onPressed: () => setState(() => modo = _Modo.ponto),
-            icon: const Icon(Icons.add_location_alt_outlined),
-            label: const Text('Ponto')),
+        if (Db.podeGravar('piquetes'))
+          FilledButton.icon(
+              onPressed: _escolherPiqueteParaDesenhar, icon: const Icon(Icons.draw_outlined), label: const Text('Desenhar')),
+        if (Db.podeGravar('pontos'))
+          FilledButton.icon(
+              onPressed: () => setState(() => modo = _Modo.ponto),
+              icon: const Icon(Icons.add_location_alt_outlined),
+              label: const Text('Ponto')),
         FilledButton.icon(
           style: FilledButton.styleFrom(backgroundColor: Colors.red.shade700),
           onPressed: () => setState(() => modo = _Modo.ocorrencia),

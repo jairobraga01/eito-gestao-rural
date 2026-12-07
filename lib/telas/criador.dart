@@ -845,7 +845,8 @@ class _FichaClienteState extends State<_FichaCliente> {
                     future: _indicacao,
                     builder: (context, u) {
                       final i = u.data?.data();
-                      final desconto = (i?['desconto'] as num?)?.toInt() ?? 0;
+                      // Desconto fixo da indicação (o número gravado pelo cliente não vale).
+                      final desconto = '${i?['indicacao'] ?? ''}'.isEmpty ? 0 : descontoIndicacao;
                       return Column(children: [
                         if (i != null && '${i['indicacao'] ?? ''}'.isNotEmpty)
                           ListTile(

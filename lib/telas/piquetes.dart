@@ -66,12 +66,15 @@ class PiquetesPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return Pagina(
       titulo: 'Piquete/Pasto',
-      fab: FloatingActionButton(
-        heroTag: null,
-        tooltip: 'Adicionar piquete',
-        onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PiqueteFormPage())),
-        child: const Icon(Icons.add),
-      ),
+      // Peão e zootecnista veem os piquetes, mas não criam nem mudam.
+      fab: !Db.podeGravar('piquetes')
+          ? null
+          : FloatingActionButton(
+              heroTag: null,
+              tooltip: 'Adicionar piquete',
+              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PiqueteFormPage())),
+              child: const Icon(Icons.add),
+            ),
       acoes: [
         if (Db.podeGravar('piquetes'))
         IconButton(
@@ -252,12 +255,14 @@ class PiqueteDetalhePage extends StatelessWidget {
           appBar: AppBar(
             title: Text(txt(p['nome']).toUpperCase()),
             actions: [
+              if (Db.podeGravar('piquetes'))
               IconButton(
                 tooltip: 'Editar',
                 icon: const Icon(Icons.edit),
                 onPressed: () =>
                     Navigator.push(context, MaterialPageRoute(builder: (_) => PiqueteFormPage(piquete: p))),
               ),
+              if (Db.podeGravar('piquetes'))
               IconButton(
                 tooltip: 'Excluir',
                 icon: const Icon(Icons.delete_outline),

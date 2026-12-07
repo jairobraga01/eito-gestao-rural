@@ -709,11 +709,18 @@ class _PesagemLotePageState extends State<PesagemLotePage> {
 
   Future<void> salvar() async {
     final linhas = <Reg>[];
+    final fora = <String>[];
     for (final a in animais) {
       final p = lerNumero(ctrls[a['id']]?.text ?? '');
-      if (p != null && p > 0) {
+      if (p != null && p > 2000) fora.add('${a['brinco']}');
+      if (p != null && p > 0 && p <= 2000) {
         linhas.add({'animal_id': a['id'], 'data': data, 'peso': p, 'evento': evento});
       }
+    }
+    // Mesma faixa da pesagem individual: um zero a mais não entra.
+    if (fora.isNotEmpty) {
+      avisar(context, 'Peso acima de 2.000 kg nos brincos ${fora.join(', ')}. Corrija antes de salvar.');
+      return;
     }
     if (linhas.isEmpty) {
       avisar(context, 'Nenhum peso preenchido.');

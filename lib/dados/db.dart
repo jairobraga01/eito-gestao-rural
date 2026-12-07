@@ -771,8 +771,19 @@ class Db {
         }
       case 'reproducoes':
         // Lançamento apagado (ex.: vaca errada): a dose volta para o estoque.
-        final semen = _reg('semens', _reg('reproducoes', id)?['semen_id']);
-        if (semen != null) m.somar('semens', semen['id']!, 'doses', 1);
+        // Só se a dose saiu do estoque (a IA importada da planilha não baixou).
+        final rep = _reg('reproducoes', id);
+        final semen = _reg('semens', rep?['semen_id']);
+        if (semen != null && rep?['dose_baixada'] != false) m.somar('semens', semen['id']!, 'doses', 1);
+        // O serviço anterior que esta IA fechou sozinha volta a esperar o diagnóstico.
+        if (rep != null) {
+          for (final x in _todos('reproducoes').where((x) =>
+              _int(x['femea_id']) == _int(rep['femea_id']) && x['vazia_por'] == 'reinseminacao' &&
+              '${x['data_diagnostico']}'.startsWith('${rep['data']}'.length >= 10 ? '${rep['data']}'.substring(0, 10) : '~') &&
+              '${x['id']}' != '$id')) {
+            m.mesclar('reproducoes', x['id']!, {'diagnostico': 'Pendente', 'data_diagnostico': null, 'vazia_por': null});
+          }
+        }
       case 'animais':
         for (final r in _todos('reproducoes').where((x) => _int(x['femea_id']) == id)) {
           m.apagar('reproducoes', r['id']!);

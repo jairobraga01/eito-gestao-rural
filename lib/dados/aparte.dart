@@ -120,6 +120,14 @@ List<Reg> _pesagensDe(int animalId) => [
         return c != 0 ? c : (_int(a['id']) ?? 0).compareTo(_int(b['id']) ?? 0);
       });
 
+/// No aparte, a vaca que já pariu está vazia (com bezerro ao pé), embora no
+/// relatório da IATF o serviço dela conte como prenhez.
+SituacaoIatf? _situacaoNoAparte(Reg? s) {
+  if (s == null) return null;
+  if (_t(s['parto_data']).isNotEmpty) return SituacaoIatf.vazia;
+  return situacaoServico(s);
+}
+
 /// Último serviço da fêmea (o mais recente).
 Reg? _ultimoServico(int femeaId) {
   Reg? r;
@@ -171,7 +179,7 @@ FichaAparte fichaAparte(Reg animal, String hoje, {double? pesoAgora}) {
     dataPeso: data,
     gmd: gmd,
     meses: _mesesEm(animal['nascimento'], hoje),
-    situacao: animal['sexo'] == 'F' ? situacaoServico(_ultimoServico(id)) : null,
+    situacao: animal['sexo'] == 'F' ? _situacaoNoAparte(_ultimoServico(id)) : null,
   );
 }
 

@@ -3,6 +3,7 @@
 import 'db.dart';
 import 'manejo.dart';
 import 'resumo_periodo.dart';
+import 'sanidade_oficial.dart' show ehVacinaBrucelose;
 
 int? _int(Object? v) => v is num ? v.toInt() : int.tryParse('${v ?? ''}');
 double? _num(Object? v) => v is num ? v.toDouble() : null;
@@ -161,7 +162,7 @@ List<(ItemCalendario, List<String>)> pendenciasCalendario(String hoje) {
       final bool falta;
       switch (item.id) {
         case 'brucelose':
-          falta = a['sexo'] == 'F' && idade != null && idade >= 3 && idade <= 8 && !ds.any((s) => produto(s, 'brucel'));
+          falta = a['sexo'] == 'F' && idade != null && idade >= 3 && idade <= 8 && !ds.any((s) => ehVacinaBrucelose(s['produto']));
         case 'raiva':
           falta = (idade == null || idade >= 3) &&
               !ds.any((s) => produto(s, 'raiva') && _dias(_dia(s['data']), hoje) < 365);

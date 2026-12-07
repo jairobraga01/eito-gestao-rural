@@ -232,13 +232,21 @@ ConferenciaIatf conferirIatf(String texto, {String protocolo = 'D0-D8-D10', int 
   final diaIa = etapasModelo.last.$1;
 
   final porCodigo = <String, Reg>{};
-  for (final a in Db.registros('animais')) {
-    if (_int(a['propriedade_id']) != Db.pid) continue;
-    for (final c in [a['sisbov'], a['rfid'], a['brinco'], for (final b in (a['brincos_antigos'] as List?) ?? const []) b is Map ? b['brinco'] : b]) {
-      final k = codigoBrinco(_t(c));
-      if (k.isEmpty) continue;
-      final atual = porCodigo[k];
-      if (atual == null || (atual['status'] != 'Ativo' && a['status'] == 'Ativo')) porCodigo[k] = a;
+  // Primeiro os códigos atuais; o brinco antigo de uma vaca não ganha do
+  // brinco atual de outra.
+  for (final antigos in [false, true]) {
+    for (final a in Db.registros('animais')) {
+      if (_int(a['propriedade_id']) != Db.pid) continue;
+      final codigos = antigos
+          ? [for (final b in (a['brincos_antigos'] as List?) ?? const []) b is Map ? b['brinco'] : b]
+          : [a['sisbov'], a['rfid'], a['brinco']];
+      for (final c in codigos) {
+        final k = codigoBrinco(_t(c));
+        if (k.isEmpty) continue;
+        final atual = porCodigo[k];
+        if (antigos && atual != null && atual['status'] == 'Ativo') continue;
+        if (atual == null || (atual['status'] != 'Ativo' && a['status'] == 'Ativo')) porCodigo[k] = a;
+      }
     }
   }
   // Vaca cadastrada só pelo nome (sem brinco): o RG da planilha pode ser o nome.
@@ -411,6 +419,13 @@ ConferenciaIatf conferirIatf(String texto, {String protocolo = 'D0-D8-D10', int 
         if (_implante(d['implante'] ?? '') case final i?) 'implante': i,
         if (_cio(d['cio'] ?? '') case final c?) 'escore_cio': c,
       };
+      // Já prenhe no Eito de um serviço anterior: a IA da planilha não entra.
+      final aberto = id == null ? null : Db.registros('reproducoes').where((x) =>
+          _int(x['femea_id']) == id && x['parto_data'] == null && x['diagnostico'] == 'Prenhe' &&
+          _dia(x['data']).compareTo(dataIa) < 0).firstOrNull;
+      if (existente == null && aberto != null) {
+        l.erros.add('já está prenhe no Eito (IA de ${_br(_dia(aberto['data']))})');
+      }
       if (existente == null) {
         l.inseminacao = {
           ...ficha,
@@ -420,6 +435,8 @@ ConferenciaIatf conferirIatf(String texto, {String protocolo = 'D0-D8-D10', int 
           if ((d['partida'] ?? '').isNotEmpty) 'partida': d['partida'],
           // Touro cadastrado em Sêmen: liga a dose e puxa o preço (o estoque não muda).
           ...?semenDoTouro(d['touro'] ?? '', d['partida'] ?? ''),
+          // A dose não saiu do estoque: apagar este serviço não a devolve.
+          'dose_baixada': false,
           if ((d['inseminador'] ?? '').isNotEmpty) 'inseminador': d['inseminador'],
           'diagnostico': 'Pendente',
           'data_diagnostico': null,
@@ -437,7 +454,7 @@ ConferenciaIatf conferirIatf(String texto, {String protocolo = 'D0-D8-D10', int 
             if ((d['touro'] ?? '').isNotEmpty) 'touro': d['touro'],
             if ((d['partida'] ?? '').isNotEmpty) 'partida': d['partida'],
             if ((d['inseminador'] ?? '').isNotEmpty) 'inseminador': d['inseminador'],
-            if (existente['semen_id'] == null) ...semen,
+            if (existente['semen_id'] == null && semen.isNotEmpty) ...{...semen, 'dose_baixada': false},
           }.entries)
             if (_t(existente[e.key]).trim().isEmpty) e.key: e.value,
         };
@@ -545,6 +562,13 @@ Future<int> gravarIatf(ConferenciaIatf c) async {
       await Db.inserir('reproducoes', {...p, 'femea_id': id});
     }
     if (l.inseminacao case final ia?) {
+      // Como no lançamento manual: o serviço anterior que esperava DG fecha como Vazia.
+      for (final x in Db.registros('reproducoes').where((x) =>
+          _int(x['femea_id']) == id && x['diagnostico'] == 'Pendente' && x['parto_data'] == null &&
+          _dia(x['data']).compareTo(_dia(ia['data'])) < 0).toList()) {
+        await Db.atualizar('reproducoes', _int(x['id'])!,
+            {'diagnostico': 'Vazia', 'data_diagnostico': ia['data'], 'parto_previsto': null, 'vazia_por': 'reinseminacao'});
+      }
       final pid = l.d0 == null ? null : protocoloDoD0[l.d0];
       l.inseminacaoExistente = await Db.inserir('reproducoes', {
         ...ia,

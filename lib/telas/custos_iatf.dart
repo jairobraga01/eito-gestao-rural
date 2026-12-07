@@ -283,9 +283,11 @@ class _OrcamentoIatfPageState extends State<OrcamentoIatfPage> {
   }
 
   Future<void> _lancar() async {
-    if (!await confirmar(context, 'Lançar como despesas?',
+    final ja = p['orcamento_lancado_em'] != null;
+    if (!await confirmar(context, ja ? 'Trocar as despesas do orçamento?' : 'Lançar como despesas?',
+        '${ja ? 'O orçamento já foi lançado em ${br(p['orcamento_lancado_em'])}: as despesas que vieram dele são trocadas por estas (as outras ficam). ' : ''}'
         'Os itens com preço viram despesas do protocolo. Itens por animal usam as ${resultadoProtocolo(p).inseminadas} vacas inseminadas.',
-        ok: 'Lançar')) {
+        ok: ja ? 'Trocar' : 'Lançar')) {
       return;
     }
     await _salvar();

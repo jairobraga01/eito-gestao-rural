@@ -1,6 +1,8 @@
 // Orçamento e despesas do protocolo de IATF: materiais, hormônios, sêmen,
 // serviço do veterinário por fase e deslocamento. Ficam no próprio protocolo
 // (campos 'orcamento' e 'despesas') e entram nos custos do relatório.
+import 'dart:convert';
+
 import 'contatos.dart' show contatosPara;
 import 'db.dart';
 import 'iatf.dart';
@@ -140,7 +142,15 @@ Future<int> lancarOrcamento(Reg p, {required String data}) async {
       if (i.valor > 0 && i.tipo != 'Sêmen')
         i.copia(qtd: i.porAnimal ? inseminadas.toDouble() : i.qtd, data: data),
   ];
-  await salvarDespesas(_int(p['id'])!, [...despesasDo(p), ...novas]);
+  // Lançado de novo: troca as despesas que vieram do orçamento anterior em
+  // vez de somar (senão os serviços entravam em dobro).
+  final antes = {for (final m in (p['orcamento_lancado'] as List?) ?? const []) jsonEncode(ItemCustoIatf.de(m as Map).mapa)};
+  final ficam = [for (final d in despesasDo(p)) if (!antes.remove(jsonEncode(d.mapa))) d];
+  await Db.atualizar('protocolos', _int(p['id'])!, {
+    'despesas': [for (final d in [...ficam, ...novas]) d.mapa],
+    'orcamento_lancado': [for (final d in novas) d.mapa],
+    'orcamento_lancado_em': data,
+  });
   return novas.length;
 }
 

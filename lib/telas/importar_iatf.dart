@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../dados/db.dart' show RegistroDuplicado;
 import '../dados/importar_iatf.dart';
+import '../dados/planos.dart' show bloqueioDeAnimais;
 import '../dados/manejo.dart' show protocolosIatf;
 import '../dispositivos/arquivo_stub.dart' if (dart.library.js_interop) '../dispositivos/arquivo_web.dart';
 import '../tema.dart';
@@ -45,12 +47,25 @@ class _ImportarIatfPageState extends State<ImportarIatfPage> {
   Future<void> _gravar() async {
     final x = c;
     if (x == null || x.boas.isEmpty) return;
+    // Vacas novas contam no limite do plano, como no cadastro.
+    final trava = x.novos == 0 ? null : bloqueioDeAnimais(hojeIso(), novos: x.novos);
+    if (trava != null) return avisar(context, trava);
     if (!await confirmar(context, 'Lançar ${x.boas.length} animal(is)?',
         'As linhas com erro, sem número ou que já estão no Eito ficam de fora.', ok: 'Lançar')) {
       return;
     }
     setState(() => gravando = true);
-    final n = await gravarIatf(x);
+    final int n;
+    try {
+      n = await gravarIatf(x);
+    } on RegistroDuplicado catch (e) {
+      // Brinco gravado em outro aparelho depois da conferência.
+      if (mounted) {
+        setState(() => gravando = false);
+        avisar(context, '${e.mensagem} Confira a planilha de novo.');
+      }
+      return;
+    }
     if (!mounted) return;
     setState(() {
       gravando = false;

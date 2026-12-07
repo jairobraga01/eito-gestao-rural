@@ -641,7 +641,24 @@ class _ProtocoloFormPageState extends State<ProtocoloFormPage> {
       avisar(context, 'Brinco ${a['brinco']} já está no protocolo.');
       return;
     }
+    if (_outroProtocolo(a['id'] as int) case final outro?) {
+      avisar(context, 'Brinco ${a['brinco']} já está no protocolo ${outro['nome']}, em andamento. Não entra neste.');
+      return;
+    }
     setState(() => vacas.add(a));
+  }
+
+  /// Outro protocolo em andamento (IA ainda não passou) com esta vaca.
+  Reg? _outroProtocolo(int vaca) {
+    final hoje = hojeIso();
+    for (final q in Db.registros('protocolos')) {
+      if (q['id'] == p?['id']) continue;
+      final descartes = {for (final d in (q['descartes'] as List?) ?? const []) '$d'};
+      if (!((q['femeas'] as List?) ?? const []).any((f) => '$f' == '$vaca') || descartes.contains('$vaca')) continue;
+      final ia = dataIaProtocolo(q);
+      if (ia != null && ia.compareTo(hoje) >= 0) return q;
+    }
+    return null;
   }
 
   Future<void> _digitar() async {
@@ -653,6 +670,7 @@ class _ProtocoloFormPageState extends State<ProtocoloFormPage> {
     final r = await pickAnimais(context, titulo: 'Vacas do protocolo', iniciais: [for (final v in vacas) v['id'] as int]);
     if (r == null) return;
     final prenhes = <String>[];
+    final emOutro = <String>[];
     final ok = <Reg>[];
     final ja = {for (final v in vacas) v['id']};
     // Vacas que já estavam e não aparecem no seletor (vendidas, mortas):
@@ -663,6 +681,8 @@ class _ProtocoloFormPageState extends State<ProtocoloFormPage> {
       // A prenhe que já estava no protocolo é o resultado dele: continua.
       if (ja.contains(a['id'])) {
         ok.add(a);
+      } else if (_outroProtocolo(a['id'] as int) != null) {
+        emOutro.add('${a['brinco']}');
       } else if ((await Db.reproducaoAberta(a['id'] as int))?['diagnostico'] == 'Prenhe') {
         prenhes.add('${a['brinco']}');
       } else {
@@ -673,7 +693,12 @@ class _ProtocoloFormPageState extends State<ProtocoloFormPage> {
     setState(() => vacas
       ..clear()
       ..addAll(ok));
-    if (prenhes.isNotEmpty) avisar(context, 'Ficaram de fora por estarem prenhes: ${prenhes.join(', ')}.');
+    if (prenhes.isNotEmpty || emOutro.isNotEmpty) {
+      avisar(context, [
+        if (prenhes.isNotEmpty) 'Ficaram de fora por estarem prenhes: ${prenhes.join(', ')}.',
+        if (emOutro.isNotEmpty) 'Ficaram de fora por estarem em outro protocolo em andamento: ${emOutro.join(', ')}.',
+      ].join(' '));
+    }
   }
 
   Future<void> _salvar() async {

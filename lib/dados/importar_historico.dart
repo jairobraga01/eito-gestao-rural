@@ -176,6 +176,12 @@ ConferenciaHistorico conferirHistorico(TipoHistorico tipo, String texto) {
     final data = dataHistorico(d['data'] ?? '');
     if (data == null) l.erros.add('data inválida');
     if (a == null || data == null) continue;
+    // Brinco reaproveitado: o histórico antigo é de outro animal.
+    final nasc = _dia(a['nascimento']);
+    if (nasc.length == 10 && data.compareTo(nasc) < 0) {
+      l.erros.add('data antes do nascimento do animal ${l.brinco} (${nasc.substring(8)}/${nasc.substring(5, 7)}/${nasc.substring(0, 4)}): brinco reaproveitado?');
+      continue;
+    }
     final id = _int(a['id'])!;
     String chave;
     switch (tipo) {

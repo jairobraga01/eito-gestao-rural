@@ -1,5 +1,7 @@
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:archive/archive.dart';
 import 'package:eito_gestao_rural/dados/db.dart';
 import 'package:eito_gestao_rural/dados/importar_iatf.dart';
 import 'package:eito_gestao_rural/util/planilha.dart';
@@ -30,6 +32,48 @@ void main() {
     expect(diagnosticoIatf('PRENHA 5/6'), 'Prenhe');
     expect(diagnosticoIatf('vazia'), 'Vazia');
     expect(diagnosticoIatf(' '), isNull);
+  });
+
+  test('DG no D0 com as opções do modelo: parto pelos meses de gestação', () async {
+    const opcoes = {'PRENHA 1/2': 1.5, 'PRENHA 3/4': 3.5, 'PRENHA 5/6': 5.5, 'PRENHA 7/8': 7.5, 'PRENHA 9': 9.0};
+    final ids = <String, int>{};
+    var n = 1;
+    for (final o in opcoes.keys) {
+      ids[o] = await vaca('${n++}');
+    }
+    final vazia = await vaca('$n');
+    await pumpEventQueue();
+    final linhas = [
+      'RG;DATA D0;SERVIÇO D0;DG NO D0',
+      for (final (i, o) in opcoes.keys.indexed) '${i + 1};01/12/2026;NÃO IMPLANTADA;$o',
+      '$n;01/12/2026;NÃO IMPLANTADA;VAZIA',
+    ];
+    final c = conferirIatf(linhas.join('\n'));
+    expect(c.erroGeral, isNull);
+    await gravarIatf(c);
+    await pumpEventQueue();
+    for (final MapEntry(key: o, value: meses) in opcoes.entries) {
+      expect(mesesGestacao(o), meses);
+      final s = servicos(ids[o]!).single;
+      final servico = DateTime(2026, 12, 1 - (meses * 30.4).round());
+      expect(s['diagnostico'], 'Prenhe', reason: o);
+      expect(s['parto_previsto'], Db.partoPrevisto(servico.toIso8601String().substring(0, 10)), reason: o);
+    }
+    // Prenha 9: parto em cerca de duas semanas; Prenha 1/2: uns 8 meses depois.
+    expect(DateTime.parse('${servicos(ids['PRENHA 9']!).single['parto_previsto']}').difference(DateTime(2026, 12, 1)).inDays,
+        inInclusiveRange(10, 20));
+    expect(servicos(vazia), isEmpty);
+  });
+
+  test('modelos (Excel e Calc) oferecem as opções de DG no D0', () {
+    for (final (arq, xml) in [('xlsx', 'xl/worksheets/sheet1.xml'), ('ods', 'content.xml')]) {
+      final zip = ZipDecoder().decodeBytes(File('web/modelos/modelo-inseminacao-eito.$arq').readAsBytesSync());
+      final texto = utf8.decode(zip.findFile(xml)!.content as List<int>);
+      for (final o in ['PRENHA 1/2', 'PRENHA 3/4', 'PRENHA 5/6', 'PRENHA 7/8', 'PRENHA 9', 'VAZIA']) {
+        expect(texto, contains(o), reason: '$arq: $o');
+      }
+      expect(texto, isNot(contains('PRENHA 6/7')), reason: arq);
+    }
   });
 
   test('planilha do manejo do D0 (formato do produtor)', () async {

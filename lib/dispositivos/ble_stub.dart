@@ -9,3 +9,10 @@ Future<String> conectarBle(void Function(String linha) aoLer, void Function(Stri
 Future<bool> reconectarBle() async => false;
 
 void desconectarBle() {}
+
+bool get serialDisponivel => false;
+
+Future<String> conectarSerial(int baud, void Function(String linha) aoLer, void Function(String estado) aoEstado) async =>
+    throw StateError('Porta serial indisponível neste aparelho.');
+
+void desconectarSerial() {}

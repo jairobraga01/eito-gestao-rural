@@ -338,6 +338,7 @@ class _ModoInseminacaoState extends State<ModoInseminacao> {
   }
 
   void _guardar(String rotulo, FotoIa foto, int vacaId) {
+    foto.terminar();
     _historico.add((rotulo, foto, vacaId));
     if (_historico.length > 20) _historico.removeAt(0);
   }

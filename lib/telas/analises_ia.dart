@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../dados/analises_ia.dart';
 import '../dados/andrologico.dart' show situacaoTouros;
+import '../dados/db.dart';
 import '../tema.dart';
 import '../util/util.dart';
 import 'andrologico.dart';
@@ -202,6 +203,7 @@ class PartosBezerrosPage extends StatelessWidget {
                     const SizedBox(height: 6),
                     Text('Brincos: ${[for (final p in m.partos) '${txt(p.vaca['brinco'])} (${br(p.parto).substring(0, 5)})'].join(', ')}',
                         style: const TextStyle(color: Colors.black87)),
+                    if (Db.podeGravar('lotes'))
                     Align(
                       alignment: Alignment.centerRight,
                       child: TextButton.icon(

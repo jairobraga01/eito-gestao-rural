@@ -141,12 +141,15 @@ class SaidasPage extends StatelessWidget {
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Excluir')),
+          // O contador vê as vendas mas não as apaga (sumiriam só as contas).
+          if (Db.podeGravar('saidas') && Db.podeGravar('animais'))
+            TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Excluir')),
           FilledButton(onPressed: () => Navigator.pop(c, false), child: const Text('Fechar')),
         ],
       ),
     );
     if (excluir != true || !context.mounted) return;
+    if (!Db.podeGravar('saidas') || !Db.podeGravar('animais')) return;
     if (await confirmar(context, 'Excluir saída?',
         'O registro será apagado e os animais voltarão a ficar ativos no rebanho.',
         ok: 'Excluir')) {

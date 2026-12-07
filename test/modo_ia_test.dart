@@ -84,6 +84,25 @@ void main() {
     expect((volta['diagnostico'], volta['data_diagnostico']), ('Pendente', null));
   });
 
+  test('desfazer não apaga o que outro celular lançou no meio-tempo', () async {
+    final v1 = await vaca('101'), v2 = await vaca('102');
+    final semen = await Db.salvarSemen({'touro': 'Bravo', 'doses': 10, 'preco_dose': 30});
+    await pumpEventQueue();
+    final foto = fotoIa();
+    await inseminarComFicha(femeaId: v1, data: '2026-12-13', tipo: 'IATF', semenId: semen);
+    // Enquanto isso, o veterinário (outro celular) lança a 102: chega pela nuvem.
+    final col = Db.banco.collection('usuarios').doc(Db.dono).collection('reproducoes');
+    await col.doc('777').set({'id': 777, 'femea_id': v2, 'data': '2026-12-13', 'tipo': 'IATF', 'diagnostico': 'Pendente'});
+    await pumpEventQueue();
+    expect(Db.registro('reproducoes', 777), isNotNull);
+    foto.terminar();
+    await desfazerIa(foto);
+    await pumpEventQueue();
+    expect(await Db.reproducaoAberta(v1), isNull);
+    expect(Db.registro('reproducoes', 777), isNotNull);
+    expect(Db.registro('semens', semen)!['doses'], 10);
+  });
+
   test('comando de voz', () {
     const touros = ['Bravo', 'Valor FIV V3 NEJA 1801'];
     var c = lerComandoVozIa('Brinco 23 prenhe macho', touros);

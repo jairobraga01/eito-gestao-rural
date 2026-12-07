@@ -402,8 +402,16 @@ Future<String> executarVoz(ComandoVoz c, {required String data}) async {
 
 /// Uma mensagem colada do WhatsApp, já interpretada.
 class MensagemWhatsApp {
-  MensagemWhatsApp(this.texto, this.data, this.autor, this.comando);
+  MensagemWhatsApp(this.texto, this.data, this.autor, this.comando, {this.hora});
   final String texto;
+
+  /// Hora do cabeçalho ("14:20"), quando veio.
+  final String? hora;
+
+  /// Marca da mensagem (data, hora, autor e texto), para não lançar duas vezes
+  /// a mesma mensagem quando a conversa é colada de novo. Só existe quando a
+  /// mensagem veio com o cabeçalho do WhatsApp.
+  String? get chave => data == null || hora == null ? null : marcaCurta('$data $hora|${autor ?? ''}|$texto');
 
   /// Data da mensagem (aaaa-mm-dd) quando veio no cabeçalho do WhatsApp.
   final String? data;
@@ -415,22 +423,47 @@ class MensagemWhatsApp {
 /// "[25/10/2026 14:20] Zé: brinco 45 peso 450", "25/10/2026 14:20 - Zé: ..."
 /// e frases soltas, uma por linha.
 List<MensagemWhatsApp> lerConversaWhatsApp(String conversa, {List<String> insumos = const []}) {
-  final cab = RegExp(r'^\[?(\d{1,2})/(\d{1,2})/(\d{2,4})[ ,]+\d{1,2}:\d{2}(?::\d{2})?\]?\s*-?\s*(?:([^:]{1,40}):\s*)?');
+  final cab = RegExp(r'^\[?(\d{1,2})/(\d{1,2})/(\d{2,4})[ ,]+(\d{1,2}:\d{2})(?::\d{2})?\]?\s*-?\s*(?:([^:]{1,40}):\s*)?');
   final r = <MensagemWhatsApp>[];
   for (var linha in conversa.split(RegExp(r'\r?\n'))) {
     linha = linha.replaceAll('‎', '').trim();
     if (linha.isEmpty) continue;
-    String? data, autor;
+    String? data, autor, hora;
     final m = cab.firstMatch(linha);
     if (m != null) {
       var ano = int.parse(m[3]!);
       if (ano < 100) ano += 2000;
       data = '$ano-${m[2]!.padLeft(2, '0')}-${m[1]!.padLeft(2, '0')}';
-      autor = m[4]?.trim();
+      hora = m[4]!.padLeft(5, '0');
+      autor = m[5]?.trim();
       linha = linha.substring(m.end).trim();
     }
     if (linha.isEmpty || linha.startsWith('<')) continue; // "<Mídia oculta>"
-    r.add(MensagemWhatsApp(linha, data, autor, interpretarVoz(linha, insumos: insumos)));
+    r.add(MensagemWhatsApp(linha, data, autor, interpretarVoz(linha, insumos: insumos), hora: hora));
   }
   return r;
+}
+
+/// Resumo curto de um texto (FNV-1a de 32 bits, em base 36): serve de marca
+/// das mensagens já lançadas sem guardar o texto inteiro.
+String marcaCurta(String t) {
+  var h = 0x811c9dc5;
+  for (final c in t.codeUnits) {
+    h ^= c;
+    h = (h * 0x01000193) & 0xffffffff;
+  }
+  return h.toRadixString(36);
+}
+
+const _chaveLancadas = 'whatsapp_lancadas';
+
+/// Marcas das mensagens do WhatsApp já lançadas (as 3.000 mais recentes).
+Set<String> mensagensJaLancadas() =>
+    {for (final x in (Db.registro('config', _chaveLancadas)?['marcas'] as List?) ?? const []) '$x'};
+
+Future<void> guardarMensagensLancadas(Iterable<String> novas) async {
+  if (novas.isEmpty) return;
+  final atual = [for (final x in (Db.registro('config', _chaveLancadas)?['marcas'] as List?) ?? const []) '$x'];
+  final todas = [...atual, ...novas.where((n) => !atual.contains(n))];
+  await Db.salvarConfig(_chaveLancadas, {'marcas': todas.length > 3000 ? todas.sublist(todas.length - 3000) : todas});
 }

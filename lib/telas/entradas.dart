@@ -134,12 +134,15 @@ class EntradasPage extends StatelessWidget {
             },
             child: const Text('Origem/GTA'),
           ),
-          TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Excluir')),
+          // O contador vê as compras mas não as apaga (sumiriam só as contas).
+          if (Db.podeGravar('entradas') && Db.podeGravar('animais'))
+            TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Excluir')),
           FilledButton(onPressed: () => Navigator.pop(c, false), child: const Text('Fechar')),
         ],
       ),
     );
     if (excluir != true || !context.mounted) return;
+    if (!Db.podeGravar('entradas') || !Db.podeGravar('animais')) return;
     final op = await showDialog<String>(
       context: context,
       builder: (c) => AlertDialog(

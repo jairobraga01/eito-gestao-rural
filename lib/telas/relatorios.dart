@@ -471,6 +471,8 @@ class _RelatoriosPageState extends State<RelatoriosPage> {
           trailing: const Icon(Icons.chevron_right),
           onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DossieCreditoPage())),
         ),
+      // O código fica no animal: quem não grava animais criaria fichas soltas.
+      if (Db.podeGravar('animais'))
       ListTile(
         leading: const Icon(Icons.qr_code_2),
         title: const Text('Etiquetas de rastreio (QR code)'),

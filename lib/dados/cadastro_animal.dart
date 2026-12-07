@@ -253,7 +253,9 @@ String? situacaoReprodutiva(Reg a, String hoje) {
     if (aberto['diagnostico'] == 'Prenhe') {
       final meses = (_dias(_dia(aberto['data']), hoje) / 30.4).floor();
       final parto = _t(aberto['parto_previsto']).isEmpty ? Db.partoPrevisto(aberto['data']) : _dia(aberto['parto_previsto']);
-      return 'Prenhe${meses > 0 ? ' de $meses ${meses == 1 ? 'mês' : 'meses'}' : ''}${parto == null ? '' : ' · parto ${_br(parto)}'}';
+      final faltam = parto == null ? null : _dias(hoje, parto);
+      final quando = faltam == null || faltam < 0 ? '' : (faltam == 0 ? ' (hoje)' : ' (faltam $faltam dias)');
+      return 'Prenhe${meses > 0 ? ' de $meses ${meses == 1 ? 'mês' : 'meses'}' : ''}${parto == null ? '' : ' · parto ${_br(parto)}$quando'}';
     }
     return 'Aguardando DG (${_t(aberto['tipo'])} em ${_br(aberto['data'])})';
   }

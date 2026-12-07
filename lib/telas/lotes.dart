@@ -319,7 +319,7 @@ class LoteDetalhePage extends StatelessWidget {
               Secao('Animais (${animais.length})'),
               if (animais.isEmpty)
                 const Padding(padding: EdgeInsets.all(24), child: Center(child: Text('Nenhum animal neste lote.'))),
-              for (final a in animais) AnimalTile(a),
+              for (final a in animais) AnimalTile(a, lista: animais),
             ],
           ),
         );

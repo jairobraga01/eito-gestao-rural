@@ -39,8 +39,14 @@ class ResumoAnimalCard extends StatelessWidget {
         );
     final itens = <Widget>[
       if (r.idade.isNotEmpty) item(Icons.cake_outlined, r.idade, r.idadeEstimada ? 'idade (pelos dentes)' : 'idade'),
-      if (r.peso != null) item(Icons.monitor_weight_outlined, '${_n(r.peso!)} kg', 'peso em ${br(r.dataPeso)}'),
+      if (r.peso != null)
+        item(Icons.monitor_weight_outlined, '${_n(r.peso!)} kg', 'peso em ${br(r.dataPeso)}')
+      else if (a['status'] == 'Ativo')
+        item(Icons.monitor_weight_outlined, 'Sem pesagem', 'último peso', cor: Colors.grey),
       if (r.gmd != null) item(Icons.trending_up, '${_n(r.gmd!, 3)} kg', 'GMD da última pesagem', cor: r.gmd! < 0 ? Cores.alerta : null),
+      if (txt(a['lote_nome']).isNotEmpty || txt(a['piquete_nome']).isNotEmpty)
+        item(Icons.place_outlined, txt(a['lote_nome']).isNotEmpty ? txt(a['lote_nome']) : txt(a['piquete_nome']),
+            txt(a['lote_nome']).isNotEmpty ? 'lote' : 'piquete/pasto', cor: Colors.brown),
       if (r.categoriaReprodutiva != null) item(Icons.female, r.categoriaReprodutiva!, 'categoria reprodutiva', cor: Colors.pink),
       if (r.valorHoje != null) item(Icons.attach_money, moeda(r.valorHoje), 'vale hoje (peso × @)', cor: Cores.azul),
       if (r.custo != null) item(Icons.receipt_long_outlined, moeda(r.custo), 'custo acumulado', cor: Colors.brown),

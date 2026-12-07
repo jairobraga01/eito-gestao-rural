@@ -138,7 +138,7 @@ class _InicioPageState extends State<InicioPage> {
           : ListView.separated(
               itemCount: lista.length,
               separatorBuilder: (_, __) => const Divider(height: 1),
-              itemBuilder: (c, i) => AnimalTile(lista[i]),
+              itemBuilder: (c, i) => AnimalTile(lista[i], lista: lista),
             ),
     );
   }

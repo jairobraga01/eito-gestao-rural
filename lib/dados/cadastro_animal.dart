@@ -137,15 +137,43 @@ List<Reg> brincosAntigos(Reg a) => [
         x is Map ? Map<String, Object?>.from(x) : {'brinco': '$x'},
     ];
 
+/// Motivos para trocar o brinco.
+const motivosTrocaBrinco = ['Perdido', 'Quebrado', 'Ilegível', 'Outro'];
+
 /// Lista nova de brincos antigos ao trocar o brinco de [a] para [novo].
-List<Reg>? trocaDeBrinco(Reg a, String novo, String data) {
+/// Guarda o antigo com a data, o número novo que ficou no lugar e o motivo.
+List<Reg>? trocaDeBrinco(Reg a, String novo, String data, {String? motivo}) {
   final velho = _t(a['brinco']).trim();
   if (velho.isEmpty || Db.codigoBrinco(velho) == Db.codigoBrinco(novo)) return null;
   return [
     for (final x in brincosAntigos(a))
-      if (Db.codigoBrinco(_t(x['brinco'])) != Db.codigoBrinco(novo)) x,
-    {'brinco': velho, 'ate': data},
+      if (x['tipo'] == 'chip' || Db.codigoBrinco(_t(x['brinco'])) != Db.codigoBrinco(novo)) x,
+    {'brinco': velho, 'ate': data, 'novo': novo.trim(), if (motivo != null) 'motivo': motivo},
   ];
+}
+
+/// O mesmo para o brinco eletrônico (chip/RFID): o antigo fica guardado com
+/// tipo 'chip' e continua achando o animal quando lido no bastão.
+List<Reg>? trocaDeChip(Reg a, String? novo, String data, {String? motivo}) {
+  final velho = _t(a['rfid']).trim();
+  final n = (novo ?? '').trim();
+  if (velho.isEmpty || velho.toLowerCase() == n.toLowerCase()) return null;
+  return [
+    for (final x in brincosAntigos(a))
+      if (x['tipo'] != 'chip' || _t(x['brinco']).toLowerCase() != n.toLowerCase()) x,
+    {'brinco': velho, 'ate': data, 'tipo': 'chip', if (n.isNotEmpty) 'novo': n, if (motivo != null) 'motivo': motivo},
+  ];
+}
+
+/// "07 → 120 (perdido em 07/12/2026)" ou "Chip 076… → 076… (quebrado em …)".
+String textoBrincoAntigo(Reg b) {
+  final quando = [
+    if (_t(b['motivo']).isNotEmpty) _t(b['motivo']).toLowerCase(),
+    if (_dia(b['ate']).length == 10) '${_t(b['motivo']).isEmpty ? 'até' : 'em'} ${_br(_dia(b['ate']))}',
+  ].join(' ');
+  return '${b['tipo'] == 'chip' ? 'Chip ' : ''}${_t(b['brinco'])}'
+      '${_t(b['novo']).isEmpty ? '' : ' → ${_t(b['novo'])}'}'
+      '${quando.isEmpty ? '' : ' ($quando)'}';
 }
 
 // ---------- Movimentações ----------
@@ -612,7 +640,11 @@ List<EventoAnimal> linhaDoTempo(Reg a, String hoje) {
         [if (av['dentes'] != null) '${av['dentes']}', if (_int(av['temperamento']) != null) 'temperamento ${av['temperamento']}'].join(' · ')));
   }
   for (final b in brincosAntigos(a)) {
-    if (_dia(b['ate']).length == 10) ev.add(EventoAnimal(_dia(b['ate']), 'brinco', 'Brinco ${b['brinco']} trocado'));
+    if (_dia(b['ate']).length == 10) {
+      ev.add(EventoAnimal(_dia(b['ate']), 'brinco',
+          '${b['tipo'] == 'chip' ? 'Chip' : 'Brinco'} ${b['brinco']} trocado${_t(b['novo']).isEmpty ? '' : ' por ${b['novo']}'}',
+          _t(b['motivo'])));
+    }
   }
   for (final m in movimentosDo(a, hoje)) {
     ev.add(EventoAnimal(m.de, 'movimento', 'Foi para ${[if (m.lote.isNotEmpty) 'lote ${m.lote}', if (m.piquete.isNotEmpty) 'pasto ${m.piquete}'].join(', ')}'));

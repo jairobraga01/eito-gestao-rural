@@ -33,16 +33,25 @@ class _ContasPageState extends State<ContasPage> {
   String filtro = 'pagar'; // pagar, receber, pagas
 
   Future<void> _trazer() async {
-    final ano = DateTime.now().year;
-    final ok = await confirmar(
-      context,
-      'Trazer vendas, compras e custos?',
-      'Cria contas já pagas com as vendas de gado, compras de gado e custos lançados em $ano que ainda não estão aqui. '
-          'O consumo de ração tirado do estoque não entra (a compra do insumo é que é o gasto).',
-      ok: 'Trazer',
+    // O ano anterior também: o que não foi trazido antes da virada ficaria
+    // fora do LCDPR e do livro caixa para sempre.
+    final atual = DateTime.now().year;
+    final ano = await showDialog<int>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Trazer vendas, compras e custos?'),
+        content: const Text('Cria contas já pagas com as vendas de gado, compras de gado e custos do ano escolhido, '
+            'de todas as propriedades, que ainda não estão aqui. '
+            'O consumo de ração tirado do estoque não entra (a compra do insumo é que é o gasto).'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancelar')),
+          TextButton(onPressed: () => Navigator.pop(c, atual - 1), child: Text('Trazer ${atual - 1}')),
+          FilledButton(onPressed: () => Navigator.pop(c, atual), child: Text('Trazer $atual')),
+        ],
+      ),
     );
-    if (!ok) return;
-    final n = await trazerDoRebanho(ano);
+    if (ano == null) return;
+    final n = await trazerDoRebanho(ano, todas: true);
     if (mounted) avisar(context, n == 0 ? 'Nada novo para trazer.' : '$n conta(s) criada(s).');
   }
 

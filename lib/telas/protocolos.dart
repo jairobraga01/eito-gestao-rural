@@ -654,8 +654,16 @@ class _ProtocoloFormPageState extends State<ProtocoloFormPage> {
     if (r == null) return;
     final prenhes = <String>[];
     final ok = <Reg>[];
+    final ja = {for (final v in vacas) v['id']};
+    // Vacas que já estavam e não aparecem no seletor (vendidas, mortas):
+    // ficam, senão o histórico e a taxa de prenhez do protocolo se perdem.
+    final escolhidos = {for (final a in r) a['id']};
+    ok.addAll(vacas.where((v) => !escolhidos.contains(v['id']) && v['status'] != 'Ativo'));
     for (final a in r.where((a) => a['sexo'] == 'F')) {
-      if ((await Db.reproducaoAberta(a['id'] as int))?['diagnostico'] == 'Prenhe') {
+      // A prenhe que já estava no protocolo é o resultado dele: continua.
+      if (ja.contains(a['id'])) {
+        ok.add(a);
+      } else if ((await Db.reproducaoAberta(a['id'] as int))?['diagnostico'] == 'Prenhe') {
         prenhes.add('${a['brinco']}');
       } else {
         ok.add(a);

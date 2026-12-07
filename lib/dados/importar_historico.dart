@@ -69,10 +69,12 @@ String? dataHistorico(String s) {
   return null;
 }
 
-String _diagnostico(String s) {
+String diagnosticoDaPlanilha(String s) {
   final k = _chave(s);
-  if (RegExp(r'^(p|prenhe|prenha|positivo|pos|\+|gestante|cheia|sim)').hasMatch(k)) return 'Prenhe';
-  if (RegExp(r'^(v|vazia|negativo|neg|-|nao|falhada)').hasMatch(k)) return 'Vazia';
+  // Palavra inteira: "Pendente", "Pariu" ou "Provável" não são "P" (prenhe).
+  if (RegExp(r'^(perda|perdeu|aborto|abortou)(?![a-z0-9])').hasMatch(k)) return 'Vazia';
+  if (RegExp(r'^(p|prenhe|prenha|positivo|positiva|pos|\+|gestante|cheia|sim)(?![a-z0-9])').hasMatch(k)) return 'Prenhe';
+  if (RegExp(r'^(v|vazia|vazio|negativo|negativa|neg|-|nao|falhada)(?![a-z0-9])').hasMatch(k)) return 'Vazia';
   return 'Pendente';
 }
 
@@ -207,7 +209,7 @@ ConferenciaHistorico conferirHistorico(TipoHistorico tipo, String texto) {
           l.erros.add('o animal ${l.brinco} não é fêmea');
           continue;
         }
-        final diag = _diagnostico(d['diagnostico'] ?? '');
+        final diag = diagnosticoDaPlanilha(d['diagnostico'] ?? '');
         final dataDiag = dataHistorico(d['data_diagnostico'] ?? '');
         l.valores.addAll({
           'femea_id': id,

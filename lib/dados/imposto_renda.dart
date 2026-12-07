@@ -38,6 +38,10 @@ class RebanhoIr {
   int estoqueInicial = 0, aquisicoes = 0, nascimentos = 0, outrasEntradas = 0;
   int vendas = 0, mortes = 0, consumo = 0, outrasSaidas = 0;
 
+  /// Animais "Compra" sem data de entrada (ex.: importados da planilha),
+  /// contados como estoque inicial e não como compra no ano.
+  int semDataDeEntrada = 0;
+
   /// Consumo e perdas, como o programa da Receita pede (mortes, consumo e outras baixas).
   int get consumoPerdas => mortes + consumo + outrasSaidas;
   int get estoqueFinal => estoqueInicial + aquisicoes + nascimentos + outrasEntradas - vendas - consumoPerdas;
@@ -111,7 +115,12 @@ double _saldoEm(Reg d, String data) {
     return (_dia(e['data']), e['tipo'] == 'Compra' ? 'Compra' : 'Outra');
   }
   if (a['origem'] == 'Nascimento') return (_dia(a['nascimento']), 'Nascimento');
-  if (a['origem'] == 'Compra') return (_dia(a['data_entrada'] ?? a['criado_em']), 'Compra');
+  if (a['origem'] == 'Compra') {
+    // Sem a data de entrada (planilha do rebanho que já existia, cadastro sem
+    // data) não dá para dizer que foi comprado no ano: estoque inicial.
+    final d = _dia(a['data_entrada']);
+    return d.isEmpty ? ('', 'Existente sem data') : (d, 'Compra');
+  }
   // Cadastrado sem entrada: nascido na fazenda se a data de nascimento for a do cadastro ou depois.
   final nasc = _dia(a['nascimento']);
   final cad = _dia(a['criado_em']);
@@ -134,6 +143,7 @@ RebanhoIr movimentacaoRebanho(int ano) {
     if (saiu.isNotEmpty && saiu.compareTo(inicio) < 0) continue;
     if (chegou.isEmpty || chegou.compareTo(inicio) < 0) {
       r.estoqueInicial++;
+      if (como == 'Existente sem data') r.semDataDeEntrada++;
     } else {
       switch (como) {
         case 'Compra':

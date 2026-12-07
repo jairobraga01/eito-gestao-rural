@@ -251,6 +251,13 @@ Future<void> menuDoTitulo(BuildContext context, Reg a,
             title: const Text('Alterar brinco e nome'),
             onTap: () => Navigator.pop(c, 2),
           ),
+        if (podeEditar && a['status'] == 'Ativo')
+          ListTile(
+            leading: const Icon(Icons.style_outlined),
+            title: const Text('Brinco novo (perdeu o anterior)'),
+            subtitle: const Text('Guarda o antigo ligado ao novo, com o motivo'),
+            onTap: () => Navigator.pop(c, 3),
+          ),
       ]),
     ),
   );
@@ -283,7 +290,98 @@ Future<void> menuDoTitulo(BuildContext context, Reg a,
     irPara(achado);
     return;
   }
+  if (op == 3) {
+    await trocarBrincoPerdido(context, a);
+    return;
+  }
   await editarBrincoRapido(context, a);
+}
+
+/// Brinco novo no lugar de um perdido, quebrado ou ilegível (visual ou chip).
+/// O antigo fica em brincos_antigos com a data, o motivo e o número novo,
+/// e a busca (e o bastão) pelo número antigo continua achando o animal.
+Future<bool> trocarBrincoPerdido(BuildContext context, Reg a, {bool chip = false}) async {
+  final numero = TextEditingController();
+  var ehChip = chip;
+  var motivo = 'Perdido';
+  var data = hojeIso();
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (d) => StatefulBuilder(
+      builder: (d, setState) {
+        final atual = txt(ehChip ? a['rfid'] : a['brinco']);
+        return AlertDialog(
+          title: Text('Brinco novo · ${txt(a['brinco'])}'),
+          content: SizedBox(
+            width: 420,
+            child: SingleChildScrollView(
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                SegmentedButton<bool>(
+                  segments: const [
+                    ButtonSegment(value: false, label: Text('Brinco visual')),
+                    ButtonSegment(value: true, label: Text('Chip (eletrônico)')),
+                  ],
+                  selected: {ehChip},
+                  onSelectionChanged: (v) => setState(() => ehChip = v.first),
+                ),
+                const SizedBox(height: 12),
+                Text(atual.isEmpty ? 'Sem ${ehChip ? 'chip' : 'brinco'} hoje.' : 'Atual: $atual'),
+                const SizedBox(height: 8),
+                TextField(
+                  key: const Key('brinco-novo-numero'),
+                  controller: numero,
+                  autofocus: true,
+                  decoration: InputDecoration(labelText: ehChip ? 'Número do chip novo' : 'Número do brinco novo'),
+                ),
+                const SizedBox(height: 12),
+                escolha('Motivo', motivo, motivosTrocaBrinco, (v) => setState(() => motivo = v ?? motivo)),
+                const SizedBox(height: 12),
+                DateField(label: 'Data da troca', value: data, obrigatorio: true, permitirFuturo: false,
+                    onChanged: (v) => setState(() => data = v ?? data)),
+              ]),
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Cancelar')),
+            FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('Salvar')),
+          ],
+        );
+      },
+    ),
+  );
+  final novo = numero.text.trim();
+  Future.delayed(const Duration(seconds: 1), numero.dispose);
+  if (ok != true || !context.mounted) return false;
+  if (novo.isEmpty && !ehChip) {
+    avisar(context, 'Informe o número do brinco novo.');
+    return false;
+  }
+  final reg = Db.registro('animais', a['id']) ?? a;
+  final outros = Db.registros('animais').where((x) => x['status'] == 'Ativo' && x['id'] != a['id']);
+  if (novo.isNotEmpty) {
+    final igual = ehChip
+        ? outros.where((x) => txt(x['rfid']).trim().toLowerCase() == novo.toLowerCase()).firstOrNull
+        : outros
+            .where((x) => x['propriedade_id'] == Db.pid && Db.codigoBrinco(txt(x['brinco'])) == Db.codigoBrinco(novo))
+            .firstOrNull;
+    if (igual != null) {
+      avisar(context, 'O ${ehChip ? 'chip' : 'brinco'} $novo já é do animal ${igual['brinco']}.');
+      return false;
+    }
+  }
+  final antigos = ehChip ? trocaDeChip(reg, novo, data, motivo: motivo) : trocaDeBrinco(reg, novo, data, motivo: motivo);
+  final mud = <String, Object?>{ehChip ? 'rfid' : 'brinco': ehChip ? nulo(novo) : novo};
+  if (antigos != null) mud['brincos_antigos'] = antigos;
+  try {
+    await Db.atualizar('animais', a['id'] as int, mud);
+    if (context.mounted) {
+      avisar(context, antigos == null ? 'Salvo.' : 'Salvo. O ${ehChip ? 'chip' : 'brinco'} antigo ficou guardado na ficha.');
+    }
+    return true;
+  } catch (e) {
+    if (context.mounted) avisar(context, 'Não foi possível salvar: $e');
+    return false;
+  }
 }
 
 /// Troca o brinco e o nome: o brinco antigo fica guardado (como no cadastro)

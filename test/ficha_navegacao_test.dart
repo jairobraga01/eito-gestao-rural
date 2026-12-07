@@ -1,3 +1,4 @@
+import 'package:eito_gestao_rural/dados/cadastro_animal.dart';
 import 'package:eito_gestao_rural/dados/db.dart';
 import 'package:eito_gestao_rural/telas/animais.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
@@ -169,5 +170,46 @@ void main() {
     await tester.tap(find.byKey(const Key('secao-Pesagens')));
     await tester.pump();
     expect(find.text('Sem pesagens.'), findsOneWidget);
+  });
+
+  test('brinco e chip novos guardam o antigo ligado ao novo, com o motivo', () async {
+    final v = await Db.inserir('animais', {'propriedade_id': Db.pid, 'status': 'Ativo', 'sexo': 'F', 'brinco': '07', 'rfid': '076000000000111'});
+    await pumpEventQueue();
+    var a = Db.registro('animais', v)!;
+    final l1 = trocaDeBrinco(a, '120', '2026-12-07', motivo: 'Perdido')!;
+    final l2 = trocaDeChip({...a, 'brincos_antigos': l1}, '076000000000222', '2026-12-07', motivo: 'Quebrado')!;
+    await Db.atualizar('animais', v, {'brinco': '120', 'rfid': '076000000000222', 'brincos_antigos': l2});
+    await pumpEventQueue();
+    a = Db.registro('animais', v)!;
+    expect(brincosAntigos(a).map(textoBrincoAntigo).toList(), [
+      '07 → 120 (perdido em 07/12/2026)',
+      'Chip 076000000000111 → 076000000000222 (quebrado em 07/12/2026)',
+    ]);
+    // O brinco antigo e o chip antigo continuam achando o animal.
+    expect((await Db.buscarPorCodigo('7'))!['id'], v);
+    expect((await Db.buscarPorCodigo('076000000000111'))!['id'], v);
+  });
+
+  testWidgets('botão Brinco novo troca e guarda o antigo', (tester) async {
+    late int v;
+    await tester.runAsync(() async {
+      v = await animal('07');
+      await pumpEventQueue();
+    });
+    await tester.binding.setSurfaceSize(const Size(800, 2400));
+    await tester.pumpWidget(MaterialApp(home: FichaAnimalPage(v)));
+    await esperar(tester);
+    await tester.tap(find.byKey(const Key('ficha-titulo')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Brinco novo (perdeu o anterior)'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('brinco-novo-numero')), '120');
+    await tester.tap(find.text('Salvar'));
+    await esperar(tester);
+    await tester.pump(const Duration(seconds: 1));
+    final a = Db.registro('animais', v)!;
+    expect(a['brinco'], '120');
+    expect(textoBrincoAntigo(brincosAntigos(a).single), startsWith('07 → 120 (perdido em'));
+    expect(titulo('120'), findsOneWidget);
   });
 }

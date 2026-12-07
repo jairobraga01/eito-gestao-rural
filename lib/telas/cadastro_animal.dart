@@ -492,9 +492,7 @@ class LinhaDoTempoPage extends StatelessWidget {
               const Secao('Brincos antigos'),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Text(brincosAntigos(a)
-                    .map((b) => '${b['brinco']}${b['ate'] == null ? '' : ' (até ${br(b['ate'])})'}')
-                    .join(' · ')),
+                child: Text(brincosAntigos(a).map(textoBrincoAntigo).join('\n')),
               ),
             ],
             Secao('Linha do tempo (${ev.length})'),

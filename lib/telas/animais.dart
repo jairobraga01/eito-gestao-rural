@@ -453,8 +453,11 @@ class _AnimalFormPageState extends State<AnimalFormPage> {
         if (status == 'Ativo') v['saida_id'] = null;
         final a = widget.animal!;
         // Brinco caiu e trocou: o número antigo fica guardado e continua achando o animal.
-        final antigos = trocaDeBrinco(Db.registro('animais', a['id']) ?? a, brinco.text.trim(), hojeIso());
-        if (antigos != null) v['brincos_antigos'] = antigos;
+        final reg = Db.registro('animais', a['id']) ?? a;
+        final antigos = trocaDeBrinco(reg, brinco.text.trim(), hojeIso());
+        // Chip trocado: o antigo também fica guardado (e continua achando o animal).
+        final comChip = trocaDeChip({...reg, if (antigos != null) 'brincos_antigos': antigos}, rfid.text, hojeIso());
+        if (comChip ?? antigos case final l?) v['brincos_antigos'] = l;
         // Trocou de piquete: como Mover, registra a saída e a entrada no
         // histórico de pastagem (rodízio, mapa de pastejo, "ocupado desde").
         final atual = Db.registro('animais', a['id']) ?? a;
@@ -995,6 +998,7 @@ class FichaAnimalPage extends StatelessWidget {
           if (ativo && Db.podeGravar('saidas')) AtalhoAnimal(Icons.sell_outlined, 'Vender / saída', Colors.green.shade800, () => ir(SaidaFormPage(animais: [a]))),
           if (ativo) AtalhoAnimal(Icons.outbox_outlined, a['descarte'] == true ? 'Descarte (${txt(a['descarte_motivo']).isEmpty ? 'marcado' : a['descarte_motivo']})' : 'Marcar descarte', Cores.alerta, () => escolherDescarte(context, a)),
           if (ativo && Db.podeGravar('pesagens')) AtalhoAnimal(Icons.straighten, 'Peso pela fita', Colors.orange, () => ir(PesoFitaPage(animal: a))),
+          if (ativo && pode) AtalhoAnimal(Icons.style_outlined, 'Brinco novo', Colors.deepOrange, () => trocarBrincoPerdido(context, a)),
           AtalhoAnimal(Icons.qr_code_2, 'Rastreio (QR)', Colors.black87, () => ir(RastreioAnimalPage(animalId: id))),
           AtalhoAnimal(Icons.edit_outlined, 'Editar cadastro', Cores.olivaEscuro, () => ir(AnimalFormPage(animal: a))),
         ];
@@ -1141,10 +1145,10 @@ class FichaAnimalPage extends StatelessWidget {
                               ? null
                               // Ativo: tirar do rebanho é pela saída (venda, morte), que tem data e valor.
                               : () => ir(ativo ? SaidaFormPage(animais: [a]) : AnimalFormPage(animal: a))),
-                      if (antigos.isNotEmpty) Info('Brincos antigos', antigos.map((b) => txt(b['brinco'])).join(', ')),
+                      if (antigos.isNotEmpty) Info('Brincos antigos', antigos.map(textoBrincoAntigo).join('\n')),
                       if (txt(a['rfid']).isNotEmpty)
                         InfoEditavel('Brinco eletrônico', txt(a['rfid']),
-                            onTap: !pode ? null : () => editarRapido(context, a, 'Brinco eletrônico', const [CampoRapido.texto('rfid', 'Brinco eletrônico (RFID)')])),
+                            onTap: !pode ? null : () => trocarBrincoPerdido(context, a, chip: true)),
                       Info('Número oficial', txt(a['sisbov'])),
                       if (txt(a['pnib_dispositivo']).isNotEmpty)
                         Info('Identificação PNIB',

@@ -61,8 +61,6 @@ class PainelCriador {
   }
 }
 
-/// Aparelhos diferentes no mesmo login a partir dos quais o painel avisa.
-const limiteAparelhos = 5;
 
 /// Nota de 0 a 100: quanto a conta usa o app (acesso recente, rebanho, fazenda, telas).
 int saudeConta(Map<String, dynamic> c, [DateTime? agora]) {

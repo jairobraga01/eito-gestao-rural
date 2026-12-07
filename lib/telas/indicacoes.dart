@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../dados/indicacoes.dart';
 import '../tema.dart';
+import '../dados/plataforma.dart';
 import '../util/util.dart';
 
 class IndicacoesPage extends StatefulWidget {
@@ -95,8 +96,13 @@ class _IndicacoesPageState extends State<IndicacoesPage> {
         ok: 'Apagar')) {
       return;
     }
-    await Indicacoes.apagar(i.codigo);
-    _recarregar();
+    try {
+      await Plataforma.comSinal(Indicacoes.apagar(i.codigo));
+    } catch (e) {
+      if (mounted) avisar(context, 'Não foi possível apagar: $e');
+      return;
+    }
+    if (mounted) _recarregar();
   }
 
   @override

@@ -63,9 +63,10 @@ class _ClimaPageState extends State<ClimaPage> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Localização da fazenda'),
+        title: const Text('Localização da sede'),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
-          const Text('Use o formato do Google Maps, ex.: -8.8458 e -48.5105'),
+          const Text('Use o formato do Google Maps, ex.: -15.3123, -49.1234 (pode colar os dois na latitude). '
+              'Fica salva no cadastro da propriedade.'),
           gap,
           TextField(
               controller: lat,
@@ -83,16 +84,18 @@ class _ClimaPageState extends State<ClimaPage> {
         ],
       ),
     );
-    final a = double.tryParse(lat.text.trim().replaceAll(',', '.'));
-    final b = double.tryParse(lng.text.trim().replaceAll(',', '.'));
+    // Aceita os dois números colados juntos no campo da latitude.
+    final junto = lerCoordenadas(lat.text);
+    final a = junto.$1;
+    final b = junto.$2 ?? lerCoordenadas(lng.text).$1;
     lat.dispose();
     lng.dispose();
     if (ok != true || !mounted) return;
-    if (a == null || b == null || a.abs() > 90 || b.abs() > 180) {
+    if (!coordenadaValida(a, b)) {
       avisar(context, 'Latitude ou longitude inválida.');
       return;
     }
-    await salvarLocal(Db.pid, (lat: a, lng: b));
+    await salvarLocal(Db.pid, (lat: a!, lng: b!));
     setState(_carregar);
   }
 
@@ -106,7 +109,7 @@ class _ClimaPageState extends State<ClimaPage> {
       corpo: ValueListenableBuilder<Reg?>(
         valueListenable: Db.prop,
         builder: (context, _, __) {
-          if (Db.pid != _pid) _carregar();
+          if (Db.pid != _pid || localDaFazenda(Db.pid) != _local) _carregar();
           final f = _f;
           if (f == null) return _semLocal();
           return FutureBuilder<Clima>(
@@ -129,8 +132,9 @@ class _ClimaPageState extends State<ClimaPage> {
         const Icon(Icons.location_off_outlined, size: 48, color: Cores.oliva),
         gap,
         const Text(
-          'Falta a localização desta propriedade. Marque agora (estando na fazenda) ou digite as coordenadas. '
-          'Se você desenhar os piquetes no Mapa, o Eito usa o centro deles.',
+          'Falta a localização desta propriedade. Preencha a latitude e a longitude da sede em Propriedades, '
+          'marque agora (estando na sede) ou digite as coordenadas. Também serve um ponto "Sede" '
+          'ou os piquetes desenhados no Mapa.',
           textAlign: TextAlign.center,
         ),
         gap,
@@ -189,7 +193,10 @@ class _ClimaPageState extends State<ClimaPage> {
       ListTile(
         leading: const Icon(Icons.place_outlined),
         title: const Text('Localização usada'),
-        subtitle: Text(_local == null ? '—' : '${_local!.lat.toStringAsFixed(4)}, ${_local!.lng.toStringAsFixed(4)}'),
+        subtitle: Text(_local == null
+            ? '—'
+            : '${_local!.lat.toStringAsFixed(4)}, ${_local!.lng.toStringAsFixed(4)}'
+                '${origemDoLocal(_pid) == null ? '' : '\n${origemDoLocal(_pid)}'}'),
         trailing: TextButton(onPressed: _digitar, child: const Text('Mudar')),
       ),
       const Padding(

@@ -167,8 +167,14 @@ def main():
         if av.get('ativo') is not True or not av.get('email'):
             continue
         uid = av['_id']
-        dados = {t: listar(s, f'usuarios/{uid}/{t}') for t in TABELAS}
-        blocos = montar(dados, hoje)
+        # Falha passageira ao ler um cliente (503) não pode parar os avisos
+        # dos demais: listar() encerra com SystemExit, que é pego aqui.
+        try:
+            dados = {t: listar(s, f'usuarios/{uid}/{t}') for t in TABELAS}
+            blocos = montar(dados, hoje)
+        except (Exception, SystemExit) as e:
+            print(f'Falha ao ler {uid}: {e}')
+            continue
         if not blocos:
             continue
         txt, htm = texto_e_html(blocos, hoje)

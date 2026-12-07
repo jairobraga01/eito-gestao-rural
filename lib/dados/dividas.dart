@@ -8,9 +8,10 @@ String _t(Object? v) => v == null ? '' : '$v';
 const tiposDivida = ['Custeio', 'Investimento', 'Comercialização', 'Empréstimo', 'Fornecedor', 'Arrendamento', 'Outra'];
 const tiposOnus = ['Nenhum', 'Hipoteca', 'Alienação fiduciária', 'Penhor rural', 'Penhor pecuário', 'Penhor de safra', 'Aval/fiança', 'Outro'];
 
-List<Reg> dividas() => [
+/// Dívidas da propriedade aberta ([todasPropriedades]: de todas, como no dossiê de crédito).
+List<Reg> dividas({bool todasPropriedades = false}) => [
       for (final d in Db.registros('dividas'))
-        if (_int(d['propriedade_id']) == Db.pid) d,
+        if (todasPropriedades || _int(d['propriedade_id']) == Db.pid) d,
     ]..sort((a, b) {
         final q = (quitada(a) ? 1 : 0).compareTo(quitada(b) ? 1 : 0);
         return q != 0 ? q : _t(proximaParcela(a)?['vencimento']).compareTo(_t(proximaParcela(b)?['vencimento']));
@@ -73,10 +74,10 @@ class ParcelaAberta {
 }
 
 /// Parcelas em aberto vencidas ou vencendo até [dias] dias depois de [hoje].
-List<ParcelaAberta> parcelasAVencer(String hoje, {int dias = 90}) {
+List<ParcelaAberta> parcelasAVencer(String hoje, {int dias = 90, bool todasPropriedades = false}) {
   final limite = _iso(DateTime.parse(hoje).add(Duration(days: dias)));
   final r = <ParcelaAberta>[];
-  for (final d in dividas()) {
+  for (final d in dividas(todasPropriedades: todasPropriedades)) {
     final ps = parcelas(d);
     for (var i = 0; i < ps.length; i++) {
       final v = _t(ps[i]['vencimento']);

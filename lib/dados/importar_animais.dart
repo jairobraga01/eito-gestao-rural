@@ -2,6 +2,7 @@
 // antes de gravar. Aceita o arquivo salvo pelo Excel (separado por ; ) ou
 // por vírgula, com ou sem acentos no cabeçalho.
 import '../util/formato.dart';
+import '../util/util.dart' show categoriasF, categoriasM, sugerirCategoria;
 import 'db.dart';
 
 int? _int(Object? v) => v is num ? v.toInt() : int.tryParse('${v ?? ''}');
@@ -44,6 +45,13 @@ String _semAcento(String s) {
 }
 
 String _chave(String s) => _semAcento(s.trim().toLowerCase()).replaceAll(RegExp(r'\s+'), ' ');
+
+/// Brinco de um dígito vindo da planilha ganha o zero à esquerda ("1" vira "01"),
+/// como o produtor cadastra no Eito.
+String brincoPadrao(String s) {
+  final t = s.trim();
+  return RegExp(r'^\d$').hasMatch(t) ? '0$t' : t;
+}
 
 /// Divide o texto em linhas e colunas, respeitando aspas.
 List<List<String>> lerCsv(String texto) {
@@ -222,6 +230,9 @@ ConferenciaImportacao conferirImportacao(String texto, {required int propriedade
     final d = <String, String>{
       for (final e in mapa.entries) e.value: e.key < cel.length ? cel[e.key].trim() : '',
     };
+    for (final k in ['brinco', 'mae']) {
+      if (d[k] != null) d[k] = brincoPadrao(d[k]!);
+    }
     final l = LinhaImportacao(r + 1, d);
     final brinco = l.brinco;
     final bk = brinco.toLowerCase();
@@ -283,7 +294,7 @@ ConferenciaImportacao conferirImportacao(String texto, {required int propriedade
       'nome': (d['nome'] ?? '').isEmpty ? null : d['nome'],
       'sexo': sexo,
       'raca': (d['raca'] ?? '').isEmpty ? null : d['raca'],
-      'categoria': (d['categoria'] ?? '').isEmpty ? null : d['categoria'],
+      'categoria': sexo == null ? null : categoriaDaPlanilha(d['categoria'] ?? '', sexo, nasc, l.avisos),
       'nascimento': nasc,
       'lote_id': loteId,
       'rfid': rfid.isEmpty ? null : rfid,
@@ -367,4 +378,26 @@ Future<int> gravarImportacao(ConferenciaImportacao c, {required int propriedadeI
     if (id != null) await Db.atualizar('animais', cria, {'mae_id': id, 'mae_brinco': null});
   }
   return n;
+}
+
+/// Ajusta a categoria da planilha à lista do app (Vaca, Novilha, Bezerra,
+/// Bezerro, Garrote, Boi, Touro). Sinônimos e plural viram o nome do app; o
+/// que não casar ou não for do sexo informado vira a sugestão pela idade,
+/// com aviso.
+String? categoriaDaPlanilha(String texto, String sexo, String? nascimento, List<String> avisos) {
+  final k = _chave(texto).replaceAll(RegExp(r's$'), '');
+  if (k.isEmpty) return null;
+  final mapa = <String, String>{
+    'vaca': 'Vaca', 'matriz': 'Vaca', 'multipara': 'Vaca', 'primipara': 'Vaca', 'vaca parida': 'Vaca', 'vaca solteira': 'Vaca',
+    'novilha': 'Novilha', 'bezerra': 'Bezerra', 'bezerro': 'Bezerro', 'garrote': 'Garrote', 'novilho': 'Garrote',
+    'boi': 'Boi', 'boi gordo': 'Boi', 'touro': 'Touro', 'reprodutor': 'Touro', 'tourinho': 'Garrote',
+  };
+  final cat = mapa[k] ?? mapa.entries.where((e) => k.startsWith(e.key)).firstOrNull?.value;
+  final doSexo = sexo == 'F' ? categoriasF : categoriasM;
+  if (cat != null && doSexo.contains(cat)) return cat;
+  final sugerida = sugerirCategoria(sexo == 'F' ? 'F' : 'M', nascimento);
+  avisos.add(cat == null
+      ? 'Categoria "$texto" não é do app: entra como $sugerida.'
+      : 'Categoria "$texto" não é de ${sexo == 'F' ? 'fêmea' : 'macho'}: entra como $sugerida.');
+  return sugerida;
 }

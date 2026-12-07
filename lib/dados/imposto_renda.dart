@@ -16,14 +16,16 @@ String _dia(Object? v) => _t(v).length >= 10 ? _t(v).substring(0, 10) : _t(v);
 /// Categoria de despesa que a Receita trata como investimento.
 const categoriaInvestimento = 'Investimento (máquinas, cercas, benfeitorias)';
 
-/// Condição de exploração do imóvel no programa do IRPF (mesmos códigos do LCDPR).
+/// Condição de exploração do imóvel no programa do IRPF, a partir do tipo de
+/// exploração do LCDPR (lcdpr_exploracao: 1 Própria, 2 Condomínio, 3 Arrendada,
+/// 4 Parceria, 5 Comodato, 6 Outros). Os códigos dos dois não são iguais.
 const condicoesExploracao = {
   1: 'Proprietário',
-  2: 'Arrendatário',
-  3: 'Parceiro',
-  4: 'Comodatário',
-  5: 'Ocupante',
-  6: 'Condômino',
+  2: 'Condômino',
+  3: 'Arrendatário',
+  4: 'Parceiro',
+  5: 'Comodatário',
+  6: 'Outros',
 };
 
 class MesIr {
@@ -37,6 +39,10 @@ class MesIr {
 class RebanhoIr {
   int estoqueInicial = 0, aquisicoes = 0, nascimentos = 0, outrasEntradas = 0;
   int vendas = 0, mortes = 0, consumo = 0, outrasSaidas = 0;
+
+  /// Animais "Compra" sem data de entrada (ex.: importados da planilha),
+  /// contados como estoque inicial e não como compra no ano.
+  int semDataDeEntrada = 0;
 
   /// Consumo e perdas, como o programa da Receita pede (mortes, consumo e outras baixas).
   int get consumoPerdas => mortes + consumo + outrasSaidas;
@@ -107,11 +113,23 @@ double _saldoEm(Reg d, String data) {
   final e = entradas[_int(a['entrada_id'])];
   if (e != null) {
     // Rebanho que já estava na fazenda quando começou a usar o app: estoque inicial.
-    if (e['tipo'] == 'Rebanho existente') return ('', 'Existente');
+    // Mas o bezerro nascido no próprio ano do cadastro entra como nascimento.
+    if (e['tipo'] == 'Rebanho existente') {
+      final n = _dia(a['nascimento']), ent = _dia(e['data']);
+      if (n.length == 10 && ent.length == 10 && n.substring(0, 4) == ent.substring(0, 4) && n.compareTo(ent) <= 0) {
+        return (n, 'Nascimento');
+      }
+      return ('', 'Existente');
+    }
     return (_dia(e['data']), e['tipo'] == 'Compra' ? 'Compra' : 'Outra');
   }
   if (a['origem'] == 'Nascimento') return (_dia(a['nascimento']), 'Nascimento');
-  if (a['origem'] == 'Compra') return (_dia(a['data_entrada'] ?? a['criado_em']), 'Compra');
+  if (a['origem'] == 'Compra') {
+    // Sem a data de entrada (planilha do rebanho que já existia, cadastro sem
+    // data) não dá para dizer que foi comprado no ano: estoque inicial.
+    final d = _dia(a['data_entrada']);
+    return d.isEmpty ? ('', 'Existente sem data') : (d, 'Compra');
+  }
   // Cadastrado sem entrada: nascido na fazenda se a data de nascimento for a do cadastro ou depois.
   final nasc = _dia(a['nascimento']);
   final cad = _dia(a['criado_em']);
@@ -134,6 +152,7 @@ RebanhoIr movimentacaoRebanho(int ano) {
     if (saiu.isNotEmpty && saiu.compareTo(inicio) < 0) continue;
     if (chegou.isEmpty || chegou.compareTo(inicio) < 0) {
       r.estoqueInicial++;
+      if (como == 'Existente sem data') r.semDataDeEntrada++;
     } else {
       switch (como) {
         case 'Compra':

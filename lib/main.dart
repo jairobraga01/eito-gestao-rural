@@ -131,9 +131,10 @@ class _CarregarDadosState extends State<CarregarDados> {
     // Quem acabou de confirmar o e-mail precisa de um token novo para ler o convite.
     if (!peao && !u.emailVerified) {
       try {
-        await u.reload();
+        // Com limite de tempo: sem sinal, a abertura não pode ficar parada aqui.
+        await u.reload().timeout(const Duration(seconds: 5));
         u = FirebaseAuth.instance.currentUser ?? u;
-        if (u.emailVerified) await u.getIdToken(true);
+        if (u.emailVerified) await u.getIdToken(true).timeout(const Duration(seconds: 5));
       } catch (_) {}
     }
     final acesso = await Equipe.procurarAcesso(u.uid, u.email, aceitar: _aceitarConvite);
@@ -144,6 +145,7 @@ class _CarregarDadosState extends State<CarregarDados> {
         dono: acesso?.dono, papel: acesso?.papel ?? 'dono', nome: acesso?.nome ?? u.displayName ?? u.email ?? '');
     await Plataforma.registrarAcesso(u, dono: acesso?.dono, papel: acesso?.papel ?? 'dono');
     Plataforma.iniciarAvisos(u.uid);
+    if (Db.ehDono) Plataforma.acertarEmailDosAvisos(u);
     if (!Db.ehCampo) CotacoesCompra.iniciar();
     // O veterinário abre direto na reprodução.
     if (Db.ehVeterinario) Nav.secao.value = secReproducao;

@@ -111,6 +111,24 @@ class Ciclo {
     return (cabecasEntrada - mortes).clamp(0, 1 << 30);
   }
 
+  /// Cabeças que saíram do ciclo ao encerrar: as que ainda estão no lote e as
+  /// vendidas (ou transferidas) depois da entrada. Quem vende antes de
+  /// encerrar não fica com "0 cabeças" e margem zero.
+  int get cabecasNaSaida {
+    if (loteId == null || !aberto) return cabecas;
+    var n = 0;
+    for (final a in _animaisDoLote) {
+      if (a['status'] == 'Ativo') {
+        n++;
+        continue;
+      }
+      if (a['status'] == 'Morto') continue;
+      final s = Db.registro('saidas', a['saida_id']);
+      if (s != null && _dia(s['data']).compareTo(entrada) >= 0) n++;
+    }
+    return n;
+  }
+
   /// Último dia do ciclo nas contas: a saída, se encerrado, ou [hoje].
   String fim(String hoje) => aberto ? hoje : (_dia(reg['data_saida']).isEmpty ? hoje : _dia(reg['data_saida']));
 
@@ -334,7 +352,15 @@ class Resultado {
 Future<int> registrarCocho(Ciclo c,
     {required String data, int? nota, required double kgPrevisto, required double kgFornecido, bool baixar = true, String? obs}) async {
   final antes = c.leituraDoDia(data);
-  if (antes != null) await Db.excluir('cocho', _int(antes['id'])!);
+  if (antes != null) {
+    // A equipe só apaga o que lançou: corrigir a leitura de outra pessoa
+    // seria recusado na nuvem e o trato novo entraria em dobro.
+    final p = Db.papel.value;
+    if (p != 'dono' && p != 'gerente' && antes['criado_por'] != null && antes['criado_por'] != Db.autor?.uid) {
+      throw StateError('O trato de hoje foi lançado por ${antes['criado_nome'] ?? 'outra pessoa'}. Peça ao dono ou ao gerente para corrigir.');
+    }
+    await Db.excluir('cocho', _int(antes['id'])!);
+  }
   int? custo;
   if (baixar && kgFornecido > 0) {
     custo = await baixarTrato(
@@ -365,7 +391,7 @@ Future<void> encerrarCiclo(Ciclo c, {required String data, double? pesoSaida, do
     Db.atualizar('confinamentos', c.id, {
       'encerrado': true,
       'data_saida': data,
-      'cabecas_saida': c.cabecas,
+      'cabecas_saida': c.cabecasNaSaida,
       if (c.loteId != null) 'mortes': c.mortes,
       'peso_saida': pesoSaida,
       'rend_real': rendReal,

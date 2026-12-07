@@ -187,7 +187,8 @@ class Equipe {
     String? usuario,
   }) async {
     final e = email.trim().toLowerCase();
-    await _convite(e).set({
+    try {
+      await _convite(e).set({
       'dono': dono,
       'dono_nome': donoNome,
       'email': e,
@@ -196,7 +197,14 @@ class Equipe {
       if (uid != null) 'uid': uid,
       if (usuario != null) 'usuario': usuario,
       'criado_em': DateTime.now().toIso8601String(),
-    });
+      });
+    } on FirebaseException catch (x) {
+      // O e-mail já tem convite de outra fazenda (só quem convidou ou a pessoa apagam).
+      if (x.code == 'permission-denied') {
+        throw 'Este e-mail já tem um convite de outra fazenda. Peça para a pessoa entrar no Eito com ele e recusar o convite; depois convide de novo.';
+      }
+      rethrow;
+    }
     // Login de peão: o dono já sabe o uid e põe a pessoa na equipe direto.
     if (uid != null) {
       await _equipe(dono).doc(uid).set({

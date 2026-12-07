@@ -13,6 +13,38 @@ class LeituraSerial {
   int _iguais = 0;
   double? _entregue;
 
+  /// Como [receber], mas entende também a linha dos indicadores que leem o
+  /// bastão e a balança juntos: brinco e peso no mesmo registro, separados
+  /// por vírgula, ponto e vírgula, tab ou barra ("982000412345678,450.5").
+  /// Devolve o que entregar ao app, na ordem: brinco e depois peso.
+  List<String> receberTodas(String linha) {
+    final l = linha.trim();
+    if (l.isEmpty) return const [];
+    final campos = l.split(RegExp(r'[,;\t|]'));
+    if (campos.length >= 2) {
+      String? brinco;
+      double? peso;
+      for (final c in campos) {
+        final d = c.trim().replaceAll(RegExp(r'[\s\-_]'), '').replaceAll(RegExp(r'^[A-Za-z]+'), '');
+        if (brinco == null && RegExp(r'^\d{15}$').hasMatch(d)) {
+          brinco = d;
+          continue;
+        }
+        final m = RegExp(r'^\s*\+?(\d{1,5}(?:[.,]\d{1,3})?)\s*(kg)?\s*$', caseSensitive: false).firstMatch(c);
+        if (peso == null && m != null && (m[2] != null || m[1]!.contains(RegExp(r'[.,]')))) {
+          final v = double.tryParse(m[1]!.replaceAll(',', '.'));
+          if (v != null && v > 5) peso = v;
+        }
+      }
+      if (brinco != null && peso != null) {
+        _zerarPeso();
+        return [brinco, peso % 1 == 0 ? peso.toInt().toString() : peso.toString()];
+      }
+    }
+    final r = receber(linha);
+    return r == null ? const [] : [r];
+  }
+
   /// Recebe uma linha do aparelho. Devolve o texto para o app (brinco ou
   /// peso, como se tivesse sido digitado) ou null se ainda não há o que entregar.
   String? receber(String linha) {

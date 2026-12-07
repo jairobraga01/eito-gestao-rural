@@ -16,6 +16,11 @@ void main() {
     expect(lerNumero('1.250,5'), 1250.5);
     expect(lerNumero('452.5'), 452.5);
     expect(lerNumero('0.75'), 0.75);
+    // Com letras ou sinal (auditoria 1.10).
+    expect(lerNumero('1.250,5 kg'), 1250.5);
+    expect(lerNumero('R\$ 1.500,00'), 1500);
+    expect(lerNumero('1.050 kg'), 1050);
+    expect(lerNumero('-1.500'), -1500);
   });
 
   test('separa peso de brinco eletrônico', () {

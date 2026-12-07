@@ -216,6 +216,19 @@ Future<void> convidarParaSubir(BuildContext context, String funcao) async {
   const pro = PlanoEito.simplesPro;
   final conta = Plataforma.conta.value;
   final teste = Db.ehDono && emTeste(conta, DateTime.now());
+  // Quem é da equipe não muda o plano: só avisa que é com o dono.
+  if (!Db.ehDono) {
+    await showDialog<void>(
+      context: context,
+      builder: (c) => AlertDialog(
+        icon: const Icon(Icons.lock_outline, color: Cores.oliva, size: 36),
+        title: Text('$funcao está na versão completa'),
+        content: const Text('O plano desta fazenda usa a versão simples. Para liberar, fale com o dono da fazenda.'),
+        actions: [FilledButton(onPressed: () => Navigator.pop(c), child: const Text('Entendi'))],
+      ),
+    );
+    return;
+  }
   final escolha = await showDialog<bool>(
     context: context,
     builder: (c) => AlertDialog(

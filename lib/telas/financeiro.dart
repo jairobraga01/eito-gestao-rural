@@ -33,16 +33,25 @@ class _ContasPageState extends State<ContasPage> {
   String filtro = 'pagar'; // pagar, receber, pagas
 
   Future<void> _trazer() async {
-    final ano = DateTime.now().year;
-    final ok = await confirmar(
-      context,
-      'Trazer vendas, compras e custos?',
-      'Cria contas já pagas com as vendas de gado, compras de gado e custos lançados em $ano que ainda não estão aqui. '
-          'O consumo de ração tirado do estoque não entra (a compra do insumo é que é o gasto).',
-      ok: 'Trazer',
+    // O ano anterior também: o que não foi trazido antes da virada ficaria
+    // fora do LCDPR e do livro caixa para sempre.
+    final atual = DateTime.now().year;
+    final ano = await showDialog<int>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Trazer vendas, compras e custos?'),
+        content: const Text('Cria contas já pagas com as vendas de gado, compras de gado e custos do ano escolhido, '
+            'de todas as propriedades, que ainda não estão aqui. '
+            'O consumo de ração tirado do estoque não entra (a compra do insumo é que é o gasto).'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancelar')),
+          TextButton(onPressed: () => Navigator.pop(c, atual - 1), child: Text('Trazer ${atual - 1}')),
+          FilledButton(onPressed: () => Navigator.pop(c, atual), child: Text('Trazer $atual')),
+        ],
+      ),
     );
-    if (!ok) return;
-    final n = await trazerDoRebanho(ano);
+    if (ano == null) return;
+    final n = await trazerDoRebanho(ano, todas: true);
     if (mounted) avisar(context, n == 0 ? 'Nada novo para trazer.' : '$n conta(s) criada(s).');
   }
 
@@ -499,6 +508,9 @@ class _DadosLcdprPageState extends State<DadosLcdprPage> {
         {for (final k in ['banco', 'nome_banco', 'agencia', 'numero']) k: TextEditingController(text: txt(b[k]))},
       ),
   ];
+  // Maior código já usado: conta nova nunca herda o código de uma apagada
+  // (os lançamentos da apagada passariam para ela no LCDPR).
+  late int ultimoCodigo = bancos.fold<int>((d['ultimo_codigo_banco'] as num?)?.toInt() ?? 0, (m, b) => b.$1 > m ? b.$1 : m);
 
   @override
   void dispose() {
@@ -512,11 +524,12 @@ class _DadosLcdprPageState extends State<DadosLcdprPage> {
     await salvarDadosLcdpr({
       for (final e in campos.entries) e.key: nulo(e.value.text),
       'forma_apur': forma,
+      'ultimo_codigo_banco': ultimoCodigo,
       'contas': [
         for (final (codigo, b) in bancos) {'codigo': codigo, for (final e in b.entries) e.key: nulo(e.value.text)},
       ],
     });
-    if (p['id'] != null) {
+    if (p['id'] != null && Db.podeGravar('propriedades')) {
       await Db.atualizar('propriedades', p['id'] as int, {
         for (final e in imovel.entries)
           e.key: e.key == 'lcdpr_participacao' ? lerNumero(e.value.text) : nulo(e.value.text),
@@ -545,21 +558,32 @@ class _DadosLcdprPageState extends State<DadosLcdprPage> {
           onChanged: (v) => setState(() => forma = v ?? 1),
         ),
         Secao('Imóvel: ${txt(p['nome'])}'),
-        const Text('Preencha em cada propriedade (troque a propriedade no topo do app).'),
+        // O contador vê, mas não muda o cadastro da propriedade (o que digitasse se perderia).
+        Text(Db.podeGravar('propriedades')
+            ? 'Preencha em cada propriedade (troque a propriedade no topo do app).'
+            : 'Só o dono ou o gerente muda os dados do imóvel. Mande para eles o NIRF/CIB, o CAEPF e a IE.'),
         gap,
-        for (final (k, rotulo) in _imovel) ...[campoTexto(imovel[k]!, rotulo, numero: k == 'lcdpr_participacao'), gap],
-        DropdownButtonFormField<int>(
-          initialValue: exploracao,
-          decoration: const InputDecoration(labelText: 'Tipo de exploração'),
-          items: [for (final e in _exploracoes.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
-          onChanged: (v) => setState(() => exploracao = v ?? 1),
+        AbsorbPointer(
+          absorbing: !Db.podeGravar('propriedades'),
+          child: Opacity(
+            opacity: Db.podeGravar('propriedades') ? 1 : 0.6,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              for (final (k, rotulo) in _imovel) ...[campoTexto(imovel[k]!, rotulo, numero: k == 'lcdpr_participacao'), gap],
+              DropdownButtonFormField<int>(
+                initialValue: exploracao,
+                decoration: const InputDecoration(labelText: 'Tipo de exploração'),
+                items: [for (final e in _exploracoes.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
+                onChanged: (v) => setState(() => exploracao = v ?? 1),
+              ),
+            ]),
+          ),
         ),
         Secao('Contas bancárias',
             acao: TextButton.icon(
               icon: const Icon(Icons.add),
               label: const Text('Conta'),
               onPressed: () => setState(() => bancos.add((
-                    bancos.fold(0, (m, b) => b.$1 > m ? b.$1 : m) + 1,
+                    ++ultimoCodigo,
                     {for (final k in ['banco', 'nome_banco', 'agencia', 'numero']) k: TextEditingController()},
                   ))),
             )),
@@ -573,7 +597,16 @@ class _DadosLcdprPageState extends State<DadosLcdprPage> {
                   const Spacer(),
                   IconButton(
                     icon: const Icon(Icons.delete_outline),
-                    onPressed: () => setState(() => bancos.removeAt(i)),
+                    onPressed: () async {
+                      final n = Db.registros('contas').where((c) => (c['conta_banco'] as num?)?.toInt() == codigo).length;
+                      if (n > 0 &&
+                          !await confirmar(context, 'Tirar a conta $codigo?',
+                              '$n lançamento(s) foram pagos por ela. Eles passam a sair como dinheiro no LCDPR.',
+                              ok: 'Tirar')) {
+                        return;
+                      }
+                      setState(() => bancos.removeAt(i));
+                    },
                   ),
                 ]),
                 Row(children: [

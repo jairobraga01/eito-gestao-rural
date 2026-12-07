@@ -7,12 +7,17 @@ import '../dados/iatf.dart';
 import '../dados/estoque.dart' show unidadeInsumo;
 import '../dados/manejo.dart';
 import '../dados/proteinado.dart' show insumos, precoKgInsumo;
+import '../dados/custos_iatf.dart' show custosDoProtocolo;
+import '../dados/relatorio_iatf.dart';
+import '../dispositivos/arquivo_stub.dart' if (dart.library.js_interop) '../dispositivos/arquivo_web.dart' show imprimirHtml;
 import '../dispositivos/leitor_teclado.dart';
 import '../tema.dart';
 import '../util/util.dart';
 import '../widgets/teclado_grande.dart';
 import 'concepcao.dart';
-import 'financeiro.dart' show entregarArquivo;
+import 'custos_iatf.dart';
+import 'planilhas_iatf.dart' show PlanilhasIatfPage;
+import 'importar_iatf.dart';
 
 String _pct(double? v) => v == null ? '-' : '${(v * 100).round()}%';
 
@@ -34,6 +39,11 @@ class ProtocolosPage extends StatelessWidget {
       appBar: AppBar(
         title: const Text('Protocolos de IATF'),
         actions: [
+          IconButton(
+            tooltip: 'Importar planilha da IATF',
+            icon: const Icon(Icons.upload_file),
+            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ImportarIatfPage())),
+          ),
           IconButton(
             tooltip: 'Concepção por fator',
             icon: const Icon(Icons.insights),
@@ -93,11 +103,22 @@ class ProtocoloResultadoPage extends StatelessWidget {
   final int id;
 
   Future<void> _relatorio(BuildContext context, Reg p) async {
-    final completo = await showModalBottomSheet<bool>(
+    final completo = await showModalBottomSheet<bool?>(
       context: context,
       showDragHandle: true,
       builder: (c) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(
+            leading: const Icon(Icons.picture_as_pdf_outlined),
+            title: const Text('Relatório completo em PDF'),
+            subtitle: const Text('Gráficos de resultado, concepção por fator, partos, custos e ficha das vacas'),
+            onTap: () {
+              Navigator.pop(c);
+              if (!imprimirHtml(htmlRelatorioIatf(p, hoje: hojeIso())) && context.mounted) {
+                avisar(context, 'Não deu para abrir a impressão neste aparelho.');
+              }
+            },
+          ),
           ListTile(
             leading: const Icon(Icons.medical_services_outlined),
             title: const Text('Relatório do veterinário'),
@@ -231,7 +252,7 @@ class ProtocoloResultadoPage extends StatelessWidget {
             title: Text(txt(p['nome'])),
             actions: [
               IconButton(
-                tooltip: 'Relatório (WhatsApp e Excel)',
+                tooltip: 'Relatório (PDF, WhatsApp e Excel)',
                 icon: const Icon(Icons.share),
                 onPressed: () => _relatorio(context, p),
               ),
@@ -273,6 +294,21 @@ class ProtocoloResultadoPage extends StatelessWidget {
                   style: const TextStyle(height: 1.5),
                 ),
               ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+              child: Wrap(spacing: 8, runSpacing: 8, children: [
+                OutlinedButton.icon(
+                  onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => OrcamentoIatfPage(id))),
+                  icon: const Icon(Icons.request_quote_outlined),
+                  label: const Text('Orçamento'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => DespesasIatfPage(id))),
+                  icon: const Icon(Icons.receipt_long_outlined),
+                  label: Text('Despesas · ${moeda(custosDoProtocolo(p).total)}'),
+                ),
+              ]),
             ),
             if (etapasDe(p).any((e) => produtosDaEtapa(e).isNotEmpty)) ...[
               const Padding(
@@ -325,10 +361,10 @@ class ProtocoloResultadoPage extends StatelessWidget {
                   label: const Text('Concepção por fator'),
                 ),
                 OutlinedButton.icon(
-                  onPressed: () => entregarArquivo(
-                      context, 'iatf-${txt(p['nome']).replaceAll(RegExp(r'[^\w-]+'), '-')}.csv', planilhaProtocolo(p)),
+                  onPressed: () => Navigator.push(
+                      context, MaterialPageRoute(builder: (_) => PlanilhasIatfPage(protocoloId: id))),
                   icon: const Icon(Icons.table_view_outlined),
-                  label: const Text('Planilha (Excel)'),
+                  label: const Text('Planilhas (Excel/Calc)'),
                 ),
               ]),
             ),
@@ -605,7 +641,24 @@ class _ProtocoloFormPageState extends State<ProtocoloFormPage> {
       avisar(context, 'Brinco ${a['brinco']} já está no protocolo.');
       return;
     }
+    if (_outroProtocolo(a['id'] as int) case final outro?) {
+      avisar(context, 'Brinco ${a['brinco']} já está no protocolo ${outro['nome']}, em andamento. Não entra neste.');
+      return;
+    }
     setState(() => vacas.add(a));
+  }
+
+  /// Outro protocolo em andamento (IA ainda não passou) com esta vaca.
+  Reg? _outroProtocolo(int vaca) {
+    final hoje = hojeIso();
+    for (final q in Db.registros('protocolos')) {
+      if (q['id'] == p?['id']) continue;
+      final descartes = {for (final d in (q['descartes'] as List?) ?? const []) '$d'};
+      if (!((q['femeas'] as List?) ?? const []).any((f) => '$f' == '$vaca') || descartes.contains('$vaca')) continue;
+      final ia = dataIaProtocolo(q);
+      if (ia != null && ia.compareTo(hoje) >= 0) return q;
+    }
+    return null;
   }
 
   Future<void> _digitar() async {
@@ -617,9 +670,20 @@ class _ProtocoloFormPageState extends State<ProtocoloFormPage> {
     final r = await pickAnimais(context, titulo: 'Vacas do protocolo', iniciais: [for (final v in vacas) v['id'] as int]);
     if (r == null) return;
     final prenhes = <String>[];
+    final emOutro = <String>[];
     final ok = <Reg>[];
+    final ja = {for (final v in vacas) v['id']};
+    // Vacas que já estavam e não aparecem no seletor (vendidas, mortas):
+    // ficam, senão o histórico e a taxa de prenhez do protocolo se perdem.
+    final escolhidos = {for (final a in r) a['id']};
+    ok.addAll(vacas.where((v) => !escolhidos.contains(v['id']) && v['status'] != 'Ativo'));
     for (final a in r.where((a) => a['sexo'] == 'F')) {
-      if ((await Db.reproducaoAberta(a['id'] as int))?['diagnostico'] == 'Prenhe') {
+      // A prenhe que já estava no protocolo é o resultado dele: continua.
+      if (ja.contains(a['id'])) {
+        ok.add(a);
+      } else if (_outroProtocolo(a['id'] as int) != null) {
+        emOutro.add('${a['brinco']}');
+      } else if ((await Db.reproducaoAberta(a['id'] as int))?['diagnostico'] == 'Prenhe') {
         prenhes.add('${a['brinco']}');
       } else {
         ok.add(a);
@@ -629,7 +693,12 @@ class _ProtocoloFormPageState extends State<ProtocoloFormPage> {
     setState(() => vacas
       ..clear()
       ..addAll(ok));
-    if (prenhes.isNotEmpty) avisar(context, 'Ficaram de fora por estarem prenhes: ${prenhes.join(', ')}.');
+    if (prenhes.isNotEmpty || emOutro.isNotEmpty) {
+      avisar(context, [
+        if (prenhes.isNotEmpty) 'Ficaram de fora por estarem prenhes: ${prenhes.join(', ')}.',
+        if (emOutro.isNotEmpty) 'Ficaram de fora por estarem em outro protocolo em andamento: ${emOutro.join(', ')}.',
+      ].join(' '));
+    }
   }
 
   Future<void> _salvar() async {

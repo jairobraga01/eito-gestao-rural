@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../dados/db.dart';
 import '../dados/volumoso.dart';
-import '../tema.dart';
 import '../util/util.dart';
 import 'base.dart';
 import 'forragem.dart';
@@ -75,7 +74,7 @@ class VolumosoPage extends StatelessWidget {
         builder: (c, set) => AlertDialog(
           title: Text('Retirada · ${v.nome}'),
           content: Column(mainAxisSize: MainAxisSize.min, children: [
-            DateField(label: 'Data', value: data, onChanged: (x) => set(() => data = x ?? data)),
+            DateField(label: 'Data', value: data, permitirFuturo: false, onChanged: (x) => set(() => data = x ?? data)),
             gap,
             campoTexto(t, 'Quanto saiu (matéria verde)', numero: true, sufixo: 't', foco: true),
           ]),
@@ -88,7 +87,19 @@ class VolumosoPage extends StatelessWidget {
     );
     final n = lerNumero(t.text);
     t.dispose();
-    if (ok == true && n != null && n > 0) await retirarVolumoso(v, data, n);
+    if (ok != true) return;
+    if (n == null || n <= 0) {
+      if (context.mounted) avisar(context, 'Informe quantas toneladas saíram.');
+      return;
+    }
+    if (n > v.saldo &&
+        !(context.mounted &&
+            await confirmar(context, 'Mais do que o saldo?',
+                'O saldo é de ${numeroBr(v.saldo)} t e a retirada é de ${numeroBr(n)} t. Confira a vírgula.',
+                ok: 'Lançar assim'))) {
+      return;
+    }
+    await retirarVolumoso(v, data, n);
   }
 
   @override
@@ -161,7 +172,13 @@ class VolumosoPage extends StatelessWidget {
                             title: Text('${br(r['data'])} · ${numeroBr((r['toneladas'] as num).toDouble())} t'),
                             trailing: IconButton(
                               icon: const Icon(Icons.undo),
-                              onPressed: () => desfazerRetirada(v, i),
+                              onPressed: () async {
+                                if (await confirmar(context, 'Desfazer a retirada?',
+                                    '${br(r['data'])}: ${numeroBr((r['toneladas'] as num).toDouble())} t voltam para o saldo.',
+                                    ok: 'Desfazer')) {
+                                  await desfazerRetirada(v, i);
+                                }
+                              },
                             ),
                           ),
                       ],

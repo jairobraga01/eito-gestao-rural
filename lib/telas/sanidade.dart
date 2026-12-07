@@ -188,6 +188,10 @@ class _SanidadeFormPageState extends State<SanidadeFormPage> {
   final dose = TextEditingController();
   final carencia = TextEditingController();
   final obs = TextEditingController();
+
+  /// Dose e carência de cada produto lido pelo código de barras: com vários
+  /// produtos no mesmo manejo, cada um fica com a sua (não a do primeiro).
+  final porProduto = <String, (String?, int?)>{};
   String? proxima;
   bool detalhes = false;
   bool salvando = false;
@@ -229,7 +233,7 @@ class _SanidadeFormPageState extends State<SanidadeFormPage> {
       nome.dispose();
       if (ok != true || n.isEmpty) return;
       await guardarCodigo(codigo, tipo: categoria, produto: n, dose: nulo(dose.text), carencia: lerNumero(carencia.text)?.round());
-      p = {'tipo': categoria, 'produto': n};
+      p = {'tipo': categoria, 'produto': n, 'dose': nulo(dose.text), 'carencia': lerNumero(carencia.text)?.round()};
     }
     if (!mounted) return;
     final prod = p;
@@ -243,6 +247,7 @@ class _SanidadeFormPageState extends State<SanidadeFormPage> {
         marcados[cat]!.add('Outros');
         outros[cat]!.text = produto;
       }
+      porProduto[produto] = (nulo(txt(prod['dose'])), (prod['carencia'] as num?)?.round());
       if (dose.text.trim().isEmpty && txt(prod['dose']).isNotEmpty) dose.text = txt(prod['dose']);
       if (carencia.text.trim().isEmpty && prod['carencia'] is num) carencia.text = '${prod['carencia']}';
     });
@@ -330,6 +335,15 @@ class _SanidadeFormPageState extends State<SanidadeFormPage> {
       avisar(context, 'A próxima aplicação precisa ser depois da data do manejo.');
       return;
     }
+    // Um campo só de dose e de carência não serve para produtos diferentes
+    // (o antibiótico ficaria com a carência da vacina). Lidos pelo código,
+    // cada um tem a sua; digitados, vão um por vez.
+    final semDados = [for (final (_, item) in itens) if (!porProduto.containsKey(item)) item];
+    if (itens.length > 1 && semDados.isNotEmpty && (nulo(dose.text) != null || nulo(carencia.text) != null)) {
+      avisar(context, 'Com mais de um produto, a dose e a carência não podem ser as mesmas para todos. '
+          'Lance um produto por vez ou leia o código de cada frasco.');
+      return;
+    }
     setState(() => salvando = true);
     final nota = [
       if (porLote) 'Aplicado em $porcentagem% ${modo == 1 ? 'do lote' : 'do pasto/piquete'}',
@@ -340,8 +354,7 @@ class _SanidadeFormPageState extends State<SanidadeFormPage> {
         'data': data,
         'tipo': cat,
         'produto': item,
-        'dose': nulo(dose.text),
-        'carencia': lerNumero(carencia.text)?.round(),
+        ...doseECarencia(item, itens.length, porProduto, dose: nulo(dose.text), carencia: lerNumero(carencia.text)?.round()),
         'proxima': proxima,
         'obs': nota.isEmpty ? null : nota,
       });
@@ -696,11 +709,18 @@ class _PesagemLotePageState extends State<PesagemLotePage> {
 
   Future<void> salvar() async {
     final linhas = <Reg>[];
+    final fora = <String>[];
     for (final a in animais) {
       final p = lerNumero(ctrls[a['id']]?.text ?? '');
-      if (p != null && p > 0) {
+      if (p != null && p > 2000) fora.add('${a['brinco']}');
+      if (p != null && p > 0 && p <= 2000) {
         linhas.add({'animal_id': a['id'], 'data': data, 'peso': p, 'evento': evento});
       }
+    }
+    // Mesma faixa da pesagem individual: um zero a mais não entra.
+    if (fora.isNotEmpty) {
+      avisar(context, 'Peso acima de 2.000 kg nos brincos ${fora.join(', ')}. Corrija antes de salvar.');
+      return;
     }
     if (linhas.isEmpty) {
       avisar(context, 'Nenhum peso preenchido.');
@@ -853,4 +873,13 @@ class Segmentos extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Dose e carência gravadas para [item]: com um produto só, valem os campos;
+/// com vários, a do código de barras de cada um.
+Map<String, Object?> doseECarencia(String item, int itens, Map<String, (String?, int?)> porProduto,
+    {String? dose, int? carencia}) {
+  if (itens == 1) return {'dose': dose, 'carencia': carencia};
+  final p = porProduto[item];
+  return {'dose': p?.$1, 'carencia': p?.$2};
 }

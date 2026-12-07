@@ -17,7 +17,9 @@ int validadeMesesAndrologico() => _int(Db.registro('config', 'andrologico')?['va
 
 String _maisMeses(String iso, int meses) {
   final d = DateTime.parse(iso);
-  final r = DateTime(d.year, d.month + meses, d.day);
+  // Sem transbordar no fim do mês (30/06 + 8 meses = 28/02, não 02/03).
+  final ultimo = DateTime(d.year, d.month + meses + 1, 0).day;
+  final r = DateTime(d.year, d.month + meses, d.day > ultimo ? ultimo : d.day);
   return '${r.year}-${_dois(r.month)}-${_dois(r.day)}';
 }
 

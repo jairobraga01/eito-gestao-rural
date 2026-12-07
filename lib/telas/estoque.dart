@@ -40,12 +40,14 @@ class EstoquePage extends StatelessWidget {
           onPressed: () => Navigator.push(context,
               MaterialPageRoute(builder: (_) => CotacoesCompraPage(tipo: medicamentos ? tipoMedicamentos : tipoInsumos))),
         ),
+        if (Db.podeGravar('insumos'))
         IconButton(
           tooltip: 'Lançar pela nota de compra',
           icon: const Icon(Icons.document_scanner_outlined),
           onPressed: () => Navigator.push(
               context, MaterialPageRoute(builder: (_) => NotaCompraPage(categorias: categorias))),
         ),
+        if (Db.podeGravar('insumos'))
         IconButton(
           tooltip: medicamentos ? 'Novo medicamento' : 'Novo insumo',
           icon: const Icon(Icons.playlist_add),
@@ -196,8 +198,13 @@ class _MovimentosEstoquePageState extends State<MovimentosEstoquePage> {
                           tooltip: 'Apagar',
                           icon: const Icon(Icons.close, size: 18),
                           onPressed: () async {
+                            if (!await confirmar(context, 'Apagar o movimento?',
+                                '${txt(i?['nome'])} ${qtd >= 0 ? '+' : ''}${_q(qtd)} $un em ${br(m['data'])}. O saldo muda.',
+                                ok: 'Apagar')) {
+                              return;
+                            }
                             await Db.excluir('estoque', m['id'] as int);
-                            setState(() {});
+                            if (mounted) setState(() {});
                           },
                         )
                       : null,
@@ -647,7 +654,9 @@ class _InsumoFormPageState extends State<InsumoFormPage> {
         BotaoSalvar(onPressed: _salvar),
         if (i != null) ...[
           Secao('Preços lançados',
-              acao: IconButton(tooltip: 'Lançar preço', icon: const Icon(Icons.attach_money), onPressed: _lancarPreco)),
+              acao: !Db.podeGravar('precos_insumo')
+                  ? null
+                  : IconButton(tooltip: 'Lançar preço', icon: const Icon(Icons.attach_money), onPressed: _lancarPreco)),
           if (historicoPrecos(i!['id'] as int).isEmpty) const ListTile(dense: true, title: Text('Nenhum preço lançado ainda.')),
           for (final (k, p) in historicoPrecos(i!['id'] as int).indexed)
             Builder(builder: (_) {
@@ -665,7 +674,11 @@ class _InsumoFormPageState extends State<InsumoFormPage> {
                   tooltip: 'Apagar',
                   icon: const Icon(Icons.close, size: 18),
                   onPressed: () async {
+                    if (!await confirmar(context, 'Apagar este preço?', '${br(p['data'])}: ${moeda(p['preco_saco'] as num?)}.', ok: 'Apagar')) {
+                      return;
+                    }
                     await apagarPrecoInsumo(p);
+                    if (!mounted) return;
                     final atual = Db.registro('insumos', i!['id']);
                     setState(() {
                       preco.text = _n(atual?['preco_saco']);
@@ -699,8 +712,13 @@ class _InsumoFormPageState extends State<InsumoFormPage> {
                       tooltip: 'Apagar',
                       icon: const Icon(Icons.close, size: 18),
                       onPressed: () async {
+                        if (!await confirmar(context, 'Apagar o movimento?',
+                            '${_q((m['qtd'] as num).toDouble())} $unidade em ${br(m['data'])}. O saldo muda.',
+                            ok: 'Apagar')) {
+                          return;
+                        }
                         await Db.excluir('estoque', m['id'] as int);
-                        setState(() {});
+                        if (mounted) setState(() {});
                       },
                     )
                   : null,

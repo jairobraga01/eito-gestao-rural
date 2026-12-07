@@ -79,7 +79,8 @@ self.addEventListener('fetch', (e) => {
     e.respondWith(
       caches.match(req).then(
         (guardado) =>
-          guardado ||
+          // Guardado sem CORS (opaco) não serve a script com integrity: baixa de novo.
+          (guardado && !(guardado.type === 'opaque' && req.mode === 'cors') ? guardado : null) ||
           fetch(req).then((r) => {
             if (r.ok || r.type === 'opaque') {
               const copia = r.clone();
@@ -99,8 +100,9 @@ self.addEventListener('fetch', (e) => {
   // Abrir o app: tenta a rede (versão nova); sem sinal, usa a guardada.
   if (req.mode === 'navigate') {
     e.respondWith(
-      fetch(req)
-        .then((r) => {
+      (async () => {
+        const guardado = await caches.match('index.html');
+        const daRede = fetch(req).then((r) => {
           // Só guarda o app de verdade: nada de erro, redirecionamento ou portal de Wi-Fi.
           const tipo = r.headers.get('content-type') || '';
           if (r.ok && !r.redirected && tipo.includes('text/html')) {
@@ -108,8 +110,12 @@ self.addEventListener('fetch', (e) => {
             caches.open(CACHE).then((c) => c.put('index.html', copia));
           }
           return r;
-        })
-        .catch(() => caches.match('index.html'))
+        });
+        if (!guardado) return daRede;
+        // Sinal fraco (a rede não cai, só não responde): abre a guardada em 4 s.
+        const espera = new Promise((ok) => setTimeout(() => ok(guardado), 4000));
+        return Promise.race([daRede.catch(() => guardado), espera]);
+      })()
     );
     return;
   }
@@ -128,28 +134,6 @@ self.addEventListener('fetch', (e) => {
           return r;
         });
         if (!guardado) return daRede;
-        const espera = new Promise((ok) => setTimeout(() => ok(guardado), 4000));
-        return Promise.race([daRede.catch(() => guardado), espera]);
-      })()
-    );
-    return;
-  }
-
-  // Código do app (main.dart.js e o arranque): com sinal, sempre a versão do
-  // servidor, para abrir já atualizado; sem sinal (ou se demorar), a guardada.
-  if (ESSENCIAIS.some((x) => x !== './' && url.pathname.endsWith('/' + x))) {
-    e.respondWith(
-      (async () => {
-        const guardado = await caches.match(req);
-        const daRede = fetch(req, { cache: 'no-cache' }).then((r) => {
-          if (r.ok) {
-            const copia = r.clone();
-            caches.open(CACHE).then((c) => c.put(req, copia));
-          }
-          return r;
-        });
-        if (!guardado) return daRede;
-        // Sinal fraco no curral: espera até 4 segundos e abre a guardada.
         const espera = new Promise((ok) => setTimeout(() => ok(guardado), 4000));
         return Promise.race([daRede.catch(() => guardado), espera]);
       })()

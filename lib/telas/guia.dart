@@ -67,6 +67,7 @@ const _assuntos = <_Assunto>[
     'No Painel, abra o Modo Inseminação, leia o brinco e registre IA, IATF ou TE com sêmen, inseminador e protocolo.',
     'Depois, use o diagnóstico em série para marcar prenhe ou vazia. O parto previsto aparece sozinho.',
     'Nas vazias, use a ressincronização ou o repasse com touro.',
+    'Usa planilha no curral? Em Protocolos de IATF, toque no ícone de planilha, baixe o modelo (D0, retirada, IATF, DG1, DG2 e descarte) e importe de novo a cada manejo.',
   ]),
   (Icons.vaccines_outlined, 'Sanidade e carência', 'Vacinas, tratamentos e prazos.', [
     'Menu › Rebanho › Sanidade › novo manejo (vacina, vermífugo, tratamento).',
@@ -143,7 +144,7 @@ const _assuntos = <_Assunto>[
     'Em Relatório financeiro (só o dono), veja o resultado do ano e compare anos; use o botão de PDF para imprimir.',
   ]),
   (Icons.trending_up, 'Análise e Previsões de Mercado', 'Arroba do dia e hora de vender.', [
-    'Menu › Análise e Previsões de Mercado › Cotação da arroba: a arroba atualiza sozinha duas vezes por dia útil, com o histórico.',
+    'Menu › Análise e Previsões de Mercado › Cotação da arroba: o quadro da B3 atualiza sozinho nos dias úteis; a arroba da sua praça você lança aqui e é ela que vale nos custos.',
     'Em Vender ou esperar, compare o preço de hoje com o ganho do lote para decidir a hora da venda.',
   ]),
   (Icons.bar_chart, 'Relatórios e documentos', 'Para o veterinário, o contador e a Agrodefesa.', [
@@ -160,7 +161,7 @@ const _assuntos = <_Assunto>[
     'Em Quem lançou o quê, veja tudo o que cada pessoa registrou.',
   ]),
   (Icons.backup_outlined, 'Backup e segurança', 'Seus dados protegidos.', [
-    'Menu › Backup: baixe o arquivo com todo o rebanho, lançamentos e fotos.',
+    'Menu › Backup: toque em "Copiar backup" e cole no WhatsApp ou no e-mail para guardar todo o rebanho e os lançamentos.',
     'Em Minha conta, troque senha e e-mail e ative a verificação em duas etapas com um aplicativo autenticador.',
     'O app funciona sem sinal e envia sozinho quando a internet volta. A faixa no topo mostra o que ainda espera.',
     'Quando sai versão nova, o app se atualiza sozinho.',

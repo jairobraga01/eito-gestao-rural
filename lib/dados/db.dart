@@ -24,7 +24,12 @@ typedef Reg = Map<String, Object?>;
 const diasGestacao = 290;
 
 /// Tabelas que o contador grava (o financeiro).
-const tabelasContador = {'contas', 'dividas', 'custos', 'contatos', 'cotacoes', 'config', 'funcionarios', 'pagamentos_func', 'abates', 'contratos'};
+const tabelasContador = {'contas', 'dividas', 'custos', 'contatos', 'cotacoes', 'config', 'config_fin', 'funcionarios', 'pagamentos_func', 'abates', 'contratos'};
+
+/// Ajustes com dados pessoais e financeiros do dono (CPF e contas do LCDPR,
+/// patrimônio, negócio). Ficam em config_fin, que o peão, o veterinário e o
+/// zootecnista não leem nem gravam (antes ficavam em config).
+const configFinanceira = {'lcdpr', 'patrimonio', 'negocio'};
 
 /// O que cada papel da equipe grava. Espelha campoGrava em firestore.rules:
 /// mudou lá, muda aqui.
@@ -48,6 +53,7 @@ const _nomeTabela = {
   'piquetes': 'piquetes',
   'custos': 'custos',
   'contas': 'contas',
+  'config_fin': 'dados fiscais, do LCDPR e do patrimônio',
 };
 
 /// Situação do animal conforme o tipo de saída.
@@ -161,12 +167,23 @@ class _Mudancas {
 
   final _recusadas = <String>{};
 
+  /// Como cada registro estava antes deste lote (null = não existia). Se uma
+  /// tabela for barrada, o lote inteiro volta atrás: nunca grava pela metade
+  /// (ex.: animais "Vendidos" sem a venda, contas apagadas com a venda de pé).
+  final _antes = <(String, String), Reg?>{};
+
+  void _guardar(String tabela, String id) {
+    final atual = Db._dados[tabela]?[id];
+    _antes.putIfAbsent((tabela, id), () => atual == null ? null : Map.of(atual));
+  }
+
   final _ops = <(String, String, Reg?, bool)>[]; // tabela, id do doc, valores (null = apagar), mesclar
 
   void gravar(String tabela, Reg v) {
     if (_barrado(tabela)) return;
     final id = '${v['id']}';
     v = Db._carimbar(tabela, Db._dados[tabela]?[id], v);
+    _guardar(tabela, id);
     Db._dados[tabela]?[id] = Map.of(v);
     _ops.add((tabela, id, Map.of(v), false));
   }
@@ -176,6 +193,7 @@ class _Mudancas {
     final atual = Db._dados[tabela]?['$id'];
     if (atual == null) return; // registro já não existe
     v = Db._carimbar(tabela, atual, v, mesclando: true);
+    _guardar(tabela, '$id');
     Db._dados[tabela]!['$id'] = {...atual, ...v};
     _ops.add((tabela, '$id', Map.of(v), true));
   }
@@ -186,17 +204,69 @@ class _Mudancas {
     if (_barrado(tabela)) return;
     final atual = Db._dados[tabela]?['$id'];
     if (atual == null) return;
+    _guardar(tabela, '$id');
     Db._dados[tabela]!['$id'] = {...atual, campo: (_int(atual[campo]) ?? 0) + delta};
     _ops.add((tabela, '$id', {campo: FieldValue.increment(delta)}, true));
   }
 
+  /// Acrescenta [item] à lista [campo] (ou tira, com [tirar]). Na nuvem vai
+  /// como arrayUnion/arrayRemove: dois aparelhos sem sinal não apagam o item
+  /// um do outro ao sincronizar.
+  void lista(String tabela, Object id, String campo, Reg item, {bool tirar = false}) {
+    if (_barrado(tabela)) return;
+    final atual = Db._dados[tabela]?['$id'];
+    if (atual == null) return;
+    final carimbo = Db._carimbar(tabela, atual, const {}, mesclando: true);
+    _guardar(tabela, '$id');
+    final l = [for (final x in (atual[campo] as List?) ?? const []) x];
+    if (tirar) {
+      final i = l.indexWhere((x) => x is Map && _mesmoMapa(x, item));
+      if (i >= 0) l.removeAt(i);
+    } else {
+      l.add(item);
+    }
+    Db._dados[tabela]!['$id'] = {...atual, ...carimbo, campo: l};
+    _ops.add((tabela, '$id', {...carimbo, campo: tirar ? FieldValue.arrayRemove([item]) : FieldValue.arrayUnion([item])}, true));
+  }
+
+  static bool _mesmoMapa(Map a, Map b) => a.length == b.length && a.keys.every((k) => b.containsKey(k) && '${a[k]}' == '${b[k]}');
+
+  /// Lançamentos de outra pessoa que o papel de campo tentou apagar (as
+  /// regras só deixam apagar o que a própria pessoa lançou).
+  bool _alheio = false;
+
   void apagar(String tabela, Object id) {
     if (_barrado(tabela)) return;
+    final p = Db.papel.value;
+    final atual = Db._dados[tabela]?['$id'];
+    if (p != 'dono' && p != 'gerente' && atual != null && atual['criado_por'] != Db.autor?.uid) {
+      _alheio = true;
+      return;
+    }
+    _guardar(tabela, '$id');
     Db._dados[tabela]?.remove('$id');
     _ops.add((tabela, '$id', null, false));
   }
 
   void enviar() {
+    if (_recusadas.isNotEmpty || _alheio) {
+      // Desfaz no aparelho o que este lote já tinha mudado e não manda nada.
+      for (final MapEntry(key: (t, id), value: v) in _antes.entries) {
+        if (v == null) {
+          Db._dados[t]?.remove(id);
+        } else {
+          Db._dados[t]?[id] = v;
+        }
+      }
+      _ops.clear();
+    }
+    _antes.clear();
+    final g = Db._gravando;
+    if (g != null) {
+      for (final (t, id, _, _) in _ops) {
+        g.add((t, id));
+      }
+    }
     const porLote = 450;
     for (var i = 0; i < _ops.length; i += porLote) {
       final b = Db._banco.batch();
@@ -210,14 +280,23 @@ class _Mudancas {
       }
       // Sem await de propósito: sem sinal, o Future só termina quando a nuvem
       // confirmar. O dado já está gravado no aparelho.
-      b.commit().catchError((Object e) => debugPrint('Eito: falha ao gravar: $e'));
+      b.commit().catchError((Object e) {
+        debugPrint('Eito: falha ao gravar: $e');
+        // A nuvem recusou (o dado volta ao que era na próxima sincronização): avisa.
+        if ('$e'.contains('permission-denied')) {
+          Db.recusado.value = 'A nuvem não aceitou um lançamento (permissão do seu papel). Ele foi desfeito.';
+        }
+      });
     }
     _ops.clear();
     if (_recusadas.isNotEmpty) {
       final nomes = {for (final t in _recusadas) _nomeTabela[t] ?? t}.join(', ');
-      Db.recusado.value = 'Seu papel na equipe não pode lançar $nomes. Peça ao dono ou ao gerente.';
+      Db.recusado.value = 'Seu papel na equipe não pode lançar $nomes. Nada foi gravado. Peça ao dono ou ao gerente.';
       _recusadas.clear();
+    } else if (_alheio) {
+      Db.recusado.value = 'Seu papel na equipe só apaga o que você mesmo lançou. Nada foi apagado. Peça ao dono ou ao gerente.';
     }
+    _alheio = false;
     Db._avisar();
   }
 }
@@ -269,6 +348,7 @@ class Db {
     'ordenhas',
     'pesagens_avulsas',
     'exames_androl',
+    'config_fin',
     'config',
   ];
 
@@ -296,6 +376,16 @@ class Db {
     return tabelasPorPapel[p]?.contains(tabela) ?? false;
   }
 
+  /// Registros que este aparelho mudou desde [comecarRegistro] (o que veio da
+  /// nuvem, lançado por outras pessoas, não entra). Usado pelo "Desfazer".
+  static Set<(String, String)>? _gravando;
+
+  static Set<(String, String)> comecarRegistro() => _gravando = <(String, String)>{};
+
+  static void pararRegistro(Set<(String, String)> r) {
+    if (identical(_gravando, r)) _gravando = null;
+  }
+
   /// Último lançamento barrado pelo papel (a tela mostra o aviso).
   static final recusado = ValueNotifier<String?>(null);
 
@@ -306,12 +396,12 @@ class Db {
   static ({String uid, String nome})? autor;
 
   /// Tabelas que o peão e o veterinário não leem (financeiro). As regras do Firestore bloqueiam.
-  static const tabelasSemPeao = {'contas', 'dividas', 'custos', 'funcionarios', 'pagamentos_func', 'contratos'};
+  static const tabelasSemPeao = {'contas', 'dividas', 'custos', 'funcionarios', 'pagamentos_func', 'contratos', 'config_fin'};
 
   /// Marca quem lançou (registro novo) ou quem alterou (registro existente).
   static Reg _carimbar(String tabela, Reg? atual, Reg v, {bool mesclando = false}) {
     final a = autor;
-    if (a == null || tabela == 'config') return v;
+    if (a == null || tabela == 'config' || tabela == 'config_fin') return v;
     final agora = DateTime.now().toIso8601String();
     if (atual == null && !mesclando) {
       return {...v, 'criado_por': a.uid, 'criado_nome': a.nome, 'criado_em': agora};
@@ -410,8 +500,31 @@ class Db {
     }
     await Future.wait(prontos).timeout(const Duration(seconds: 15), onTimeout: () => const <void>[]);
     await _carregarPropriedade();
+    _moverConfigFinanceira();
     _avisar();
   }
+
+  /// Leva o LCDPR, o patrimônio e o negócio de config para config_fin
+  /// (contas antigas). Só quem lê o financeiro faz a mudança.
+  static void _moverConfigFinanceira() {
+    // O contador não pode apagar o que não lançou (regras): fica para o dono ou o gerente.
+    if (!podeApagarConfig) return;
+    final m = _Mudancas();
+    var mudou = false;
+    for (final chave in configFinanceira) {
+      final velho = _reg('config', chave);
+      if (velho == null) continue;
+      if (_reg('config_fin', chave) == null) m.gravar('config_fin', {...velho, 'id': chave});
+      m.apagar('config', chave);
+      mudou = true;
+    }
+    if (mudou) m.enviar();
+  }
+
+  static bool get podeApagarConfig => ehDono || papel.value == 'gerente';
+
+  /// Lê um ajuste financeiro (config_fin), caindo no config antigo se ainda não mudou.
+  static Reg? configFin(String chave) => registro('config_fin', chave) ?? registro('config', chave);
 
   static Future<void> encerrar() async {
     for (final s in _subs) {
@@ -538,6 +651,12 @@ class Db {
     return id;
   }
 
+  /// Acrescenta ou tira um item de uma lista do registro (ver [_Mudancas.lista]).
+  static Future<void> lista(String tabela, int id, String campo, Reg item, {bool tirar = false}) async {
+    if (_reg(tabela, id) == null) return;
+    (_Mudancas()..lista(tabela, id, campo, item, tirar: tirar)).enviar();
+  }
+
   static Future<void> atualizar(String tabela, int id, Reg valores) async {
     final atual = _reg(tabela, id);
     if (atual == null) return;
@@ -553,6 +672,10 @@ class Db {
       for (final r in _todos(t).where((r) => r['criado_por'] == antigo).toList()) {
         m.mesclar(t, r['id']!, {'criado_por': novo, 'criado_nome': nome});
       }
+    }
+    // As tarefas atribuídas ao login antigo passam para o novo (senão somem da lista do peão).
+    for (final r in _todos('tarefas').where((r) => r['responsavel'] == antigo).toList()) {
+      m.mesclar('tarefas', r['id']!, {'responsavel': novo});
     }
     m.enviar();
   }
@@ -583,10 +706,20 @@ class Db {
         for (final e in _todos('entradas').where((x) => _int(x['propriedade_id']) == id)) {
           m.apagar('entradas', e['id']!);
         }
-        for (final t in ['protocolos', 'estacoes', 'custos', 'chuvas', 'insumos', 'precos_insumo', 'batidas', 'formulas', 'dividas', 'estoque', 'dietas', 'confinamentos', 'cocho', 'pontos', 'contagens', 'contas', 'tarefas', 'contatos', 'pesagens_avulsas']) {
+        // Manutenções e pagamentos vão com a máquina e o funcionário.
+        final maqs = {for (final x in _todos('maquinas')) if (_int(x['propriedade_id']) == id) _int(x['id'])};
+        final funcs = {for (final x in _todos('funcionarios')) if (_int(x['propriedade_id']) == id) _int(x['id'])};
+        for (final t in ['protocolos', 'estacoes', 'custos', 'chuvas', 'insumos', 'precos_insumo', 'batidas', 'formulas', 'dividas', 'estoque', 'dietas', 'confinamentos', 'cocho', 'pontos', 'contagens', 'contas', 'tarefas', 'contatos', 'pesagens_avulsas',
+          'abates', 'volumosos', 'contratos', 'maquinas', 'funcionarios']) {
           for (final p in _todos(t).where((x) => _int(x['propriedade_id']) == id)) {
             m.apagar(t, p['id']!);
           }
+        }
+        for (final x in _todos('manutencoes')) {
+          if (_int(x['propriedade_id']) == id || maqs.contains(_int(x['maquina_id']))) m.apagar('manutencoes', x['id']!);
+        }
+        for (final x in _todos('pagamentos_func')) {
+          if (_int(x['propriedade_id']) == id || funcs.contains(_int(x['funcionario_id']))) m.apagar('pagamentos_func', x['id']!);
         }
         for (final s in _todos('semens').where((x) => _int(x['propriedade_id']) == id)) {
           m.apagar('semens', s['id']!);
@@ -614,8 +747,10 @@ class Db {
         }
       case 'cocho':
         // Leitura apagada: o custo do trato sai e o estoque volta.
+        // Pelo id, sem depender da memória: o zootecnista não baixa os custos
+        // e, sem isso, cada correção do trato deixava o custo e a baixa em dobro.
         final custo = _int(_reg('cocho', id)?['custo_id']);
-        if (custo != null && _reg('custos', custo) != null) _apagarCascata(m, 'custos', custo);
+        if (custo != null) _apagarCascata(m, 'custos', custo);
       case 'custos':
         // Batida ou trato apagado: o que saiu do estoque volta.
         for (final e in _todos('estoque').where((x) => '${x['grupo']}' == '$id')) {
@@ -674,8 +809,19 @@ class Db {
         }
       case 'reproducoes':
         // Lançamento apagado (ex.: vaca errada): a dose volta para o estoque.
-        final semen = _reg('semens', _reg('reproducoes', id)?['semen_id']);
-        if (semen != null) m.somar('semens', semen['id']!, 'doses', 1);
+        // Só se a dose saiu do estoque (a IA importada da planilha não baixou).
+        final rep = _reg('reproducoes', id);
+        final semen = _reg('semens', rep?['semen_id']);
+        if (semen != null && rep?['dose_baixada'] != false) m.somar('semens', semen['id']!, 'doses', 1);
+        // O serviço anterior que esta IA fechou sozinha volta a esperar o diagnóstico.
+        if (rep != null) {
+          for (final x in _todos('reproducoes').where((x) =>
+              _int(x['femea_id']) == _int(rep['femea_id']) && x['vazia_por'] == 'reinseminacao' &&
+              '${x['data_diagnostico']}'.startsWith('${rep['data']}'.length >= 10 ? '${rep['data']}'.substring(0, 10) : '~') &&
+              '${x['id']}' != '$id')) {
+            m.mesclar('reproducoes', x['id']!, {'diagnostico': 'Pendente', 'data_diagnostico': null, 'vazia_por': null});
+          }
+        }
       case 'animais':
         for (final r in _todos('reproducoes').where((x) => _int(x['femea_id']) == id)) {
           m.apagar('reproducoes', r['id']!);
@@ -813,9 +959,9 @@ class Db {
       if (semLote && a0['lote_id'] != null) continue;
       final a = _completo(a0, ultimas);
       if (b.isNotEmpty) {
-        final alvo = [a['brinco'], a['nome'], a['lote_nome'], a['raca'], a['rfid'], a['sisbov']]
+        final alvo = [a['brinco'], a['nome'], a['lote_nome'], a['raca'], a['rfid'], a['sisbov'], ..._brincosAntigos(a)]
             .map((x) => '${x ?? ''}'.toLowerCase());
-        if (!alvo.any((x) => x.contains(b))) continue;
+        if (!alvo.any((x) => x.contains(b)) && !_brincosAntigos(a).any((x) => codigoBrinco(x) == codigoBrinco(b))) continue;
       }
       lista.add(a);
     }
@@ -859,11 +1005,14 @@ class Db {
   static Future<Reg?> buscarPorCodigo(String codigo, {bool soDestaFazenda = false}) async {
     final c = codigo.trim().toLowerCase();
     if (c.isEmpty) return null;
+    final k = codigoBrinco(c);
     bool bate(Reg a) =>
         '${a['rfid'] ?? ''}'.trim().toLowerCase() == c ||
         '${a['sisbov'] ?? ''}'.trim().toLowerCase() == c ||
-        '${a['brinco'] ?? ''}'.trim().toLowerCase() == c;
-    final todos = _todos('animais').where(bate).toList();
+        codigoBrinco('${a['brinco'] ?? ''}') == k;
+    var todos = _todos('animais').where(bate).toList();
+    // Brinco que caiu e foi trocado: o número antigo ainda acha o animal.
+    if (todos.isEmpty) todos = _todos('animais').where((a) => _brincosAntigos(a).any((b) => codigoBrinco(b) == k)).toList();
     if (todos.isEmpty) return null;
     bool daqui(Reg a) => _int(a['propriedade_id']) == _int(prop.value?['id']);
     int peso(Reg a) => (a['status'] == 'Ativo' ? 0 : 1) + (daqui(a) ? 0 : 2);
@@ -871,6 +1020,21 @@ class Db {
     if (soDestaFazenda && !daqui(todos.first)) return null;
     return animal(_int(todos.first['id'])!);
   }
+
+  /// Brinco para comparar: minúsculo, sem espaços, traços, pontos ou "nº" e
+  /// sem zeros à esquerda nos números ("01" e "1", "A-01" e "A1", "23.0" e "23"
+  /// são o mesmo animal).
+  static String codigoBrinco(String s) {
+    var k = s.trim().toLowerCase().replaceFirst(RegExp(r'^(n[º°o]\.?|rg|brinco)\s*'), '');
+    if (RegExp(r'^\d+[.,]0+$').hasMatch(k)) k = k.replaceFirst(RegExp(r'[.,]0+$'), '');
+    k = k.replaceAll(RegExp(r'[\s\-_./]'), '');
+    return k.replaceAllMapped(RegExp(r'(^|\D)0+(?=\d)'), (m) => m[1]!);
+  }
+
+  /// Brincos antigos do animal (trocados quando o brinco caiu).
+  static List<String> _brincosAntigos(Reg a) => [
+        for (final x in (a['brincos_antigos'] as List?) ?? const []) x is Map ? '${x['brinco'] ?? ''}' : '$x',
+      ];
 
   // ---------- Lotes ----------
 
@@ -914,25 +1078,38 @@ class Db {
     }
     if (animais != null) {
       final novos = animais.toSet();
+      final hoje = DateTime.now().toIso8601String().substring(0, 10);
+      // O dia da troca: hoje, ou o início do lote novo se for antes.
+      final ini = '${v['data_inicial'] ?? ''}';
+      final data = id == null && ini.length >= 10 && ini.substring(0, 10).compareTo(hoje) < 0 ? ini.substring(0, 10) : hoje;
       for (final a in _todos('animais')) {
         final aid = _int(a['id'])!;
         if (novos.contains(aid)) continue;
-        if (_int(a['lote_id']) == lid && a['status'] == 'Ativo') m.mesclar('animais', aid, {'lote_id': null});
+        if (_int(a['lote_id']) == lid && a['status'] == 'Ativo') _mudarLote(m, aid, null, hoje);
       }
       for (final a in novos) {
-        m.mesclar('animais', a, {'lote_id': lid});
+        _mudarLote(m, a, lid, data);
       }
     }
     m.enviar();
     return lid;
   }
 
-  static Future<void> definirLote(List<int> animalIds, int? loteId) async {
+  static Future<void> definirLote(List<int> animalIds, int? loteId, {String? data}) async {
     final m = _Mudancas();
+    final d = data ?? DateTime.now().toIso8601String().substring(0, 10);
     for (final a in animalIds) {
-      m.mesclar('animais', a, {'lote_id': loteId});
+      _mudarLote(m, a, loteId, d);
     }
     m.enviar();
+  }
+
+  /// Troca o lote do animal e guarda no histórico (movimentos), como Mover.
+  static void _mudarLote(_Mudancas m, int animalId, int? loteId, String data) {
+    final atual = _reg('animais', animalId);
+    if (atual == null) return;
+    final mud = {'lote_id': loteId};
+    m.mesclar('animais', animalId, {...mud, ...?_comMovimento(atual, mud, data)});
   }
 
   // ---------- Piquetes e pastagem ----------
@@ -1029,10 +1206,32 @@ class Db {
       }
     }
     for (final a in animais) {
-      m.mesclar('animais', a['id']!, mudancas);
+      m.mesclar('animais', a['id']!, {...mudancas, ...?_comMovimento(_reg('animais', a['id']) ?? a, mudancas, data)});
     }
     m.enviar();
   }
+
+  /// Histórico de lote e piquete do animal (campo movimentos): acrescenta a
+  /// mudança de [data] quando o lote ou o piquete muda.
+  static Reg? _comMovimento(Reg atual, Reg mudancas, String data) {
+    final lote = mudancas.containsKey('lote_id') ? mudancas['lote_id'] : atual['lote_id'];
+    final piq = mudancas.containsKey('piquete_id') ? mudancas['piquete_id'] : atual['piquete_id'];
+    if (_int(lote) == _int(atual['lote_id']) && _int(piq) == _int(atual['piquete_id'])) return null;
+    final hist = [for (final x in (atual['movimentos'] as List?) ?? const []) Map<String, Object?>.from(x as Map)];
+    if (hist.isEmpty && (atual['lote_id'] != null || atual['piquete_id'] != null)) {
+      // Primeiro registro: de onde ele veio (desde a entrada, se houver a data).
+      final desde = '${atual['data_entrada'] ?? atual['criado_em'] ?? ''}';
+      hist.add({'data': desde.length >= 10 ? desde.substring(0, 10) : data, 'lote_id': atual['lote_id'], 'piquete_id': atual['piquete_id']});
+    }
+    // Mudança lançada com data antiga: os períodos depois dela deixam de valer
+    // (senão o lote antigo seguiria "até hoje" no histórico).
+    hist.removeWhere((x) => '${x['data']}'.compareTo(data) >= 0);
+    hist.add({'data': data, 'lote_id': lote, 'piquete_id': piq});
+    return {'movimentos': hist};
+  }
+
+  /// O mesmo histórico, para quem edita o animal pela ficha.
+  static Reg? movimentoAoEditar(Reg atual, Reg mudancas, String data) => _comMovimento(atual, mudancas, data);
 
   /// Muda a categoria dos animais ativos do lote (ex.: Bezerra → Novilha).
   /// Opcionalmente leva todos para outro lote ou para um lote novo. Retorna quantos mudaram.
@@ -1063,7 +1262,8 @@ class Db {
               ? 'M'
               : null;
       if (sexoDaCategoria != null && a['sexo'] != null && a['sexo'] != sexoDaCategoria) continue;
-      m.mesclar('animais', a['id']!, {'categoria': paraCategoria, if (destino != null) 'lote_id': destino});
+      final mud = {'categoria': paraCategoria, if (destino != null) 'lote_id': destino};
+      m.mesclar('animais', a['id']!, {...mud, ...?_comMovimento(a, mud, data)});
       n++;
     }
     m.enviar();
@@ -1308,8 +1508,15 @@ class Db {
   }
 
   /// Grava um ajuste do app (ex.: valores da projeção de abate) em config/[chave].
-  static Future<void> salvarConfig(String chave, Reg valores) async =>
-      (_Mudancas()..gravar('config', {...valores, 'id': chave})).enviar();
+  /// LCDPR, patrimônio e negócio vão para config_fin (ver [configFinanceira]).
+  static Future<void> salvarConfig(String chave, Reg valores) async {
+    if (!configFinanceira.contains(chave)) {
+      return (_Mudancas()..gravar('config', {...valores, 'id': chave})).enviar();
+    }
+    final m = _Mudancas()..gravar('config_fin', {...valores, 'id': chave});
+    if (podeApagarConfig && _reg('config', chave) != null) m.apagar('config', chave);
+    return m.enviar();
+  }
 
   // ---------- Fila do dia ----------
 
@@ -1467,9 +1674,9 @@ class Db {
     final insumo = _todos('insumos').where((i) =>
         _int(i['propriedade_id']) == pid && '${i['nome'] ?? ''}'.trim().toLowerCase() == produto).firstOrNull;
     if (insumo == null) return;
-    // Dose digitada no manejo ("10 ml") vale mais que a cadastrada no insumo.
-    final digitada = RegExp(r'\d+(?:[.,]\d+)?').firstMatch('${valores['dose'] ?? ''}');
-    final doseForm = digitada == null ? null : double.tryParse(digitada[0]!.replaceAll(',', '.'));
+    // Dose digitada no manejo ("10 ml") vale mais que a cadastrada no insumo,
+    // convertida para a unidade do insumo (frasco em ml, sal em kg...).
+    final doseForm = doseNaUnidade('${valores['dose'] ?? ''}', '${insumo['unidade'] ?? ''}');
     final num? dose = doseForm != null && doseForm > 0
         ? doseForm
         : insumo['dose_animal'] is num && (insumo['dose_animal'] as num) > 0
@@ -1723,7 +1930,9 @@ class Db {
       final linhas = (tabelasBackup[t] as List? ?? const [])
           .map((l) => _normalizar(Map<String, dynamic>.from(l as Map)))
           .toList();
-      if (t == 'config') {
+      // config_fin tem chaves de texto como o config (backups antigos trazem
+      // o LCDPR e o patrimônio no config): os dois vão para a mesma lista.
+      if (t == 'config' || t == 'config_fin') {
         for (final l in linhas) {
           if (l['chave'] == 'propriedade') {
             propriedadeEscolhida = _int(l['valor']);
@@ -1763,7 +1972,7 @@ class Db {
 
     final m = _Mudancas();
     for (final t in tabelas) {
-      if (t == 'config') continue;
+      if (t == 'config' || t == 'config_fin') continue;
       final ficam = {for (final l in novos[t]!) '${_int(l['id'])}'};
       for (final antigo in _todos(t)) {
         if (!ficam.contains('${antigo['id']}')) m.apagar(t, antigo['id']!);
@@ -1773,7 +1982,9 @@ class Db {
       }
     }
     for (final c in configs) {
-      m.gravar('config', c);
+      final fin = configFinanceira.contains(c['id']);
+      m.gravar(fin ? 'config_fin' : 'config', c);
+      if (fin && podeApagarConfig && _reg('config', c['id']!) != null) m.apagar('config', c['id']!);
     }
     m.enviar();
 
@@ -1794,4 +2005,26 @@ class Db {
     _avisar();
     return novos['animais']!.length;
   }
+}
+
+/// Converte a dose digitada no manejo ("5 ml", "100 g", "2 doses", "5") para a
+/// [unidade] do insumo (kg, dose, ml ou un). Sem unidade escrita, vale a do
+/// insumo. Devolve null quando não dá para converter (ex.: "5 ml" de uma
+/// vacina contada em doses ou frascos): aí vale a dose cadastrada no insumo.
+double? doseNaUnidade(String texto, String unidade) {
+  final m = RegExp(r'(\d+(?:[.,]\d+)?)\s*([a-zA-Zµ]*)').firstMatch(texto.trim().toLowerCase());
+  if (m == null) return null;
+  final n = double.tryParse(m[1]!.replaceAll(',', '.'));
+  if (n == null) return null;
+  final u = m[2]!;
+  final volume = switch (u) { 'ml' || 'cc' || 'cm' => 1.0, 'l' || 'lt' || 'litro' || 'litros' => 1000.0, _ => null };
+  final massa = switch (u) { 'g' || 'gr' || 'grama' || 'gramas' => 0.001, 'kg' || 'quilo' || 'quilos' => 1.0, 'mg' => 0.000001, _ => null };
+  final doses = u.startsWith('dose');
+  if (u.isEmpty) return n;
+  return switch (unidade) {
+    'ml' => volume == null ? null : n * volume,
+    'kg' => massa == null ? null : n * massa,
+    'dose' => doses ? n : null,
+    _ => null,
+  };
 }

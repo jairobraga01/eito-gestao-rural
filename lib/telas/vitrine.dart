@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../dados/db.dart';
 import '../dados/vitrine.dart';
 import '../tema.dart';
+import '../dados/plataforma.dart' show Plataforma;
 import '../util/util.dart';
 
 /// Vitrine de venda: página pública de um lote à venda, para mandar a compradores.
@@ -41,14 +42,17 @@ class _VitrinePageState extends State<VitrinePage> {
     super.dispose();
   }
 
+  String? _tituloAuto;
+
   Future<void> _lote(int? id) async {
     final l = id == null ? <Reg>[] : await Db.animais(loteId: id, soAtivos: true);
     if (!mounted) return;
     setState(() {
       loteId = id;
       animais = l;
-      if (titulo.text.isEmpty && id != null) {
-        titulo.text = '${l.length} cabeças · ${txt(lotes.firstWhere((x) => x['id'] == id)['nome'])}';
+      // Troca o título automático enquanto o dono não o editou.
+      if ((titulo.text.isEmpty || titulo.text == _tituloAuto) && id != null) {
+        titulo.text = _tituloAuto = '${l.length} cabeças · ${txt(lotes.firstWhere((x) => x['id'] == id)['nome'])}';
       }
     });
   }
@@ -165,8 +169,16 @@ class _VitrinePageState extends State<VitrinePage> {
                     ),
                     IconButton(
                       icon: const Icon(Icons.delete_outline, color: Cores.alerta),
+                      tooltip: 'Tirar do ar',
                       onPressed: () async {
-                        await tirarVitrine(txt(v['codigo']));
+                        if (!await confirmar(context, 'Tirar a vitrine do ar?',
+                            'O link já enviado aos compradores deixa de abrir. Para voltar, é preciso publicar de novo, com outro link.',
+                            ok: 'Tirar do ar')) {
+                          return;
+                        }
+                        final foi = await Plataforma.semTravar(tirarVitrine(txt(v['codigo'])));
+                        if (!mounted) return;
+                        if (!foi) avisar(context, 'Sem sinal agora: a vitrine sai do ar quando a internet voltar.');
                         setState(() => publicadas = minhasVitrines());
                       },
                     ),

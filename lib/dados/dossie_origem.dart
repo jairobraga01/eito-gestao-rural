@@ -60,7 +60,7 @@ DossieOrigem dossieOrigem(String hoje, {int meses = 24}) {
   }
   final compras = [
     for (final e in Db.registros('entradas'))
-      if (_int(e['propriedade_id']) == Db.pid && _dia(e['data']).compareTo(de) >= 0) OrigemCompra(e, cab[_int(e['id'])] ?? 0),
+      if (_int(e['propriedade_id']) == Db.pid && e['tipo'] == 'Compra' && _dia(e['data']).compareTo(de) >= 0) OrigemCompra(e, cab[_int(e['id'])] ?? 0),
   ]..sort((a, b) => _dia(b.entrada['data']).compareTo(_dia(a.entrada['data'])));
   final vendas = [
     for (final s in Db.registros('saidas'))

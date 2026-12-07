@@ -70,12 +70,14 @@ List<Reg> _doRebanho(int ano, {bool todas = false}) {
   final doEstoque = {for (final e in Db.registros('estoque')) _t(e['grupo'])};
   final r = <Reg>[];
   bool doAno(Object? d) => _dia(d).startsWith('$ano-');
+  Object? prop; // propriedade do lançamento de origem (a conta vai para ela)
   void criar(String origem, Reg v) {
-    if (!ja.contains(origem)) r.add({'pago': true, 'tipo_doc': 1, 'origem': origem, ...v});
+    if (!ja.contains(origem)) r.add({'pago': true, 'tipo_doc': 1, 'origem': origem, 'propriedade_id': prop, ...v});
   }
 
   for (final s in Db.registros('saidas')) {
     if (fora(s) || s['tipo'] != 'Venda' || _n(s['valor_total']) <= 0 || !doAno(s['data'])) continue;
+    prop = s['propriedade_id'];
     criar('saida:${s['id']}', {
       'tipo': 'Receita',
       'categoria': 'Venda de gado',
@@ -123,6 +125,7 @@ List<Reg> _doRebanho(int ano, {bool todas = false}) {
   }
   for (final e in Db.registros('entradas')) {
     if (fora(e) || e['tipo'] != 'Compra' || _n(e['valor_total']) <= 0 || !doAno(e['data'])) continue;
+    prop = e['propriedade_id'];
     criar('entrada:${e['id']}', {
       'tipo': 'Despesa',
       'categoria': 'Compra de gado',
@@ -137,6 +140,7 @@ List<Reg> _doRebanho(int ano, {bool todas = false}) {
   for (final c in Db.registros('custos')) {
     if (fora(c) || _n(c['valor']) <= 0 || !doAno(c['data'])) continue;
     if (doEstoque.contains(_t(c['id']))) continue; // consumo do estoque, não é pagamento
+    prop = c['propriedade_id'];
     criar('custo:${c['id']}', {
       'tipo': 'Despesa',
       'categoria': switch (c['categoria']) {
@@ -158,10 +162,11 @@ List<Reg> _doRebanho(int ano, {bool todas = false}) {
 
 /// Traz para as contas (já pagas) as vendas, compras de gado e custos lançados
 /// no ano que ainda não estão lá. Retorna quantas contas criou.
-Future<int> trazerDoRebanho(int ano) async {
-  final novas = _doRebanho(ano);
+/// Com [todas], traz de todas as propriedades, cada conta na sua.
+Future<int> trazerDoRebanho(int ano, {bool todas = false}) async {
+  final novas = _doRebanho(ano, todas: todas);
   for (final v in novas) {
-    await Db.inserir('contas', {'propriedade_id': Db.pid, ...v});
+    await Db.inserir('contas', {...v, 'propriedade_id': v['propriedade_id'] ?? Db.pid});
   }
   return novas.length;
 }
@@ -236,7 +241,9 @@ List<LinhaCaixa> livroCaixa(int ano, {bool todasPropriedades = false}) {
 // ---------- Planilhas (CSV para Excel em português) ----------
 
 String _celula(Object? v) {
-  final s = v is double ? v.toStringAsFixed(2).replaceAll('.', ',') : _t(v);
+  var s = v is double ? v.toStringAsFixed(2).replaceAll('.', ',') : _t(v);
+  // Texto de fora (histórico do extrato) que começa com = + - @ viraria fórmula no Excel.
+  if (v is String && RegExp(r'^[=+\-@\t\r]').hasMatch(s) && double.tryParse(s.replaceAll(',', '.')) == null) s = "'$s";
   return s.contains(RegExp(r'[;"\n]')) ? '"${s.replaceAll('"', '""')}"' : s;
 }
 
@@ -406,7 +413,7 @@ String planilhaRebanho(String data, {List<Reg>? animais}) {
 /// Cada propriedade guarda o seu imóvel: lcdpr_cod_itr, lcdpr_caepf, lcdpr_ie,
 /// lcdpr_endereco, lcdpr_num, lcdpr_bairro, lcdpr_uf, lcdpr_cod_mun, lcdpr_cep,
 /// lcdpr_exploracao (1 a 6) e lcdpr_participacao (%).
-Reg dadosLcdpr() => Db.registro('config', 'lcdpr') ?? const {};
+Reg dadosLcdpr() => Db.configFin('lcdpr') ?? const {};
 
 Future<void> salvarDadosLcdpr(Reg v) => Db.salvarConfig('lcdpr', v);
 
@@ -520,6 +527,7 @@ ArquivoLcdpr gerarLcdpr(int ano) {
 
   var saldo = 0.0;
   var semDoc = 0;
+  var extratoSemBanco = 0;
   final porMes = <int, (double, double)>{};
   for (final c in lanc) {
     final receita = c['tipo'] == 'Receita';
@@ -530,6 +538,7 @@ ArquivoLcdpr gerarLcdpr(int ano) {
       semDoc++;
       partic = cpf;
     }
+    if (_t(c['fitid']).isNotEmpty && (_int(c['conta_banco']) ?? 0) == 0) extratoSemBanco++;
     final mes = int.parse(_dia(c['pago_em']).substring(5, 7));
     final (e, s) = porMes[mes] ?? (0.0, 0.0);
     porMes[mes] = (e + (receita ? v : 0), s + (receita ? 0 : v));
@@ -553,7 +562,10 @@ ArquivoLcdpr gerarLcdpr(int ano) {
   final faltam = _doRebanho(ano, todas: true).length;
   if (faltam > 0) {
     avisos.add('$faltam lançamento(s) do rebanho (vendas, compras, custos) ainda não estão nas contas: '
-        'use "Trazer do rebanho" antes de gerar o LCDPR.');
+        'em Contas, toque em "Trazer vendas, compras e custos" e escolha $ano antes de gerar o LCDPR.');
+  }
+  if (extratoSemBanco > 0) {
+    avisos.add('$extratoSemBanco lançamento(s) vindos do extrato do banco estão sem a conta bancária: saíram como dinheiro (000).');
   }
   if (semDoc > 0) avisos.add('$semDoc lançamento(s) sem CPF/CNPJ do participante: saíram com o CPF do produtor.');
 

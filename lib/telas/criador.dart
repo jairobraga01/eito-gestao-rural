@@ -43,7 +43,7 @@ bool _pertoDoLimite(Map<String, dynamic> c) =>
 /// Teste que termina em até 3 dias ou já venceu.
 bool _testeNoFim(Map<String, dynamic> c) {
   if ((c['plano'] ?? 'Teste') != 'Teste' || c['status'] == 'suspensa') return false;
-  final ate = dataDe(c['teste_ate']);
+  final ate = fimDoTeste(c);
   return ate != null && ate.difference(DateTime.now()).inDays <= 3;
 }
 
@@ -70,7 +70,7 @@ Future<void> _whatsCobranca(Map<String, dynamic> c) async {
   final fone = telefoneWhats('${c['telefone'] ?? ''}');
   if (fone == null) return;
   final nome = '${c['nome'] ?? ''}';
-  final texto = _testeNoFim(c) ? textoCobrancaTeste(nome, dataDe(c['teste_ate'])) : textoSumido(nome);
+  final texto = _testeNoFim(c) ? textoCobrancaTeste(nome, fimDoTeste(c)) : textoSumido(nome);
   await _abrir('https://wa.me/$fone?text=${Uri.encodeComponent(texto)}');
 }
 
@@ -180,21 +180,21 @@ class _VisaoGeral extends StatelessWidget {
     }
 
     final donos = contas.where((c) => (c.data()['papel'] ?? 'dono') == 'dono').toList();
-    final emTeste = donos.where((c) => (c.data()['plano'] ?? 'Teste') == 'Teste' && c.data()['status'] != 'suspensa');
+    // Mesma data de fim do teste que o app usa (fimDoTeste).
+    final noTeste = donos.where((c) => (c.data()['plano'] ?? 'Teste') == 'Teste' && c.data()['status'] != 'suspensa');
+    final emTeste = noTeste.where((c) => !testeVencido(c.data(), agora));
     final terminando = emTeste.where((c) {
-      final ate = dataDe(c.data()['teste_ate']);
-      return ate != null && ate.isAfter(agora) && ate.difference(agora).inDays <= 3;
+      final ate = fimDoTeste(c.data());
+      return ate != null && ate.difference(agora).inDays <= 3;
     }).toList();
-    final vencidos = emTeste.where((c) {
-      final ate = dataDe(c.data()['teste_ate']);
-      return ate != null && ate.isBefore(agora);
-    }).length;
-    final pagantes = donos.where((c) => planosPagos.contains(c.data()['plano'])).length;
+    final vencidos = noTeste.where((c) => testeVencido(c.data(), agora)).length;
+    final pagantes = donos.where((c) => contaPagante(c.data())).length;
+    final semPagamento = donos.where((c) => planoSemPagamento(c.data())).length;
     final suspensas = contas.where((c) => c.data()['status'] == 'suspensa').length;
     final animais = donos.fold<int>(0, (s, c) => s + ((c.data()['animais'] as num?)?.toInt() ?? 0));
 
     // Receita: preço mensal de tabela de cada conta paga e ativa.
-    final pagas = donos.where((c) => planosPagos.contains(c.data()['plano']) && c.data()['status'] != 'suspensa');
+    final pagas = donos.where((c) => contaPagante(c.data()) && c.data()['status'] != 'suspensa');
     final receita = pagas.fold<double>(0, (s, c) => s + precoMensal(c.data()['plano']));
     final porPlano = <String, int>{
       for (final p in ['Simples', 'Simples PRO', 'Média', 'Plus', 'Cortesia'])
@@ -252,6 +252,7 @@ class _VisaoGeral extends StatelessWidget {
         card('Em teste', emTeste.length, Icons.hourglass_bottom),
         card('Teste vencido', vencidos, Icons.timer_off_outlined, cor: Cores.alerta),
         card('Com plano pago', pagantes, Icons.workspace_premium_outlined, cor: Cores.sucesso),
+        card('Plano escolhido, sem pagamento', semPagamento, Icons.money_off_outlined),
         card('Suspensas', suspensas, Icons.block, cor: Cores.alerta),
         card('Animais cadastrados', animais, Icons.pets_outlined),
       ]),
@@ -336,7 +337,7 @@ class _ClientesState extends State<_Clientes> {
     if (sel.isEmpty) return;
     final lote = Plataforma.contas.firestore.batch();
     for (final c in sel) {
-      final atual = dataDe(c.data()['teste_ate']);
+      final atual = fimDoTeste(c.data());
       final base = atual == null || atual.isBefore(DateTime.now()) ? DateTime.now() : atual;
       lote.update(c.reference, {
         'plano': 'Teste',
@@ -370,8 +371,8 @@ class _ClientesState extends State<_Clientes> {
       if (b.isNotEmpty && !'${d['email']} ${d['nome']}'.toLowerCase().contains(b)) return false;
       return switch (_filtro) {
         'Produtores' => (d['papel'] ?? 'dono') == 'dono',
-        'Em teste' => (d['plano'] ?? 'Teste') == 'Teste',
-        'Pagantes' => planosPagos.contains(d['plano']),
+        'Em teste' => (d['plano'] ?? 'Teste') == 'Teste' && !testeVencido(d, DateTime.now()),
+        'Pagantes' => contaPagante(d),
         'Suspensas' => d['status'] == 'suspensa',
         'Teste no fim' => _testeNoFim(d),
         'Atrasados' => _atrasado(d),
@@ -597,7 +598,7 @@ class _FichaClienteState extends State<_FichaCliente> {
       ]),
     );
     if (dias == null) return;
-    final atual = dataDe(c['teste_ate']);
+    final atual = fimDoTeste(c);
     final base = atual == null || atual.isBefore(DateTime.now()) ? DateTime.now() : atual;
     await _salvar({
       'plano': 'Teste',
@@ -836,7 +837,7 @@ class _FichaClienteState extends State<_FichaCliente> {
                       if (ufDaConta(c) case final uf?) Info('Estado', uf),
                       Info('Saúde da conta', '${saudeConta(c)} de 100${emRisco(c) ? ' · em risco' : ''}'),
                       if ((c['aparelhos'] as List?)?.length case final n? when n > 0)
-                        Info('Aparelhos usados', '$n${n >= limiteAparelhos ? ' · atenção' : ''}'),
+                        Info('Aparelhos já usados', '$n (Safari e ícone do iPhone contam separado)'),
                       if (dataDe(c['criado_em']) case final desde?)
                         Info('Cliente há', '${(DateTime.now().difference(desde).inDays / 30).floor()} mês(es)'),
                     ]),
@@ -845,7 +846,8 @@ class _FichaClienteState extends State<_FichaCliente> {
                     future: _indicacao,
                     builder: (context, u) {
                       final i = u.data?.data();
-                      final desconto = (i?['desconto'] as num?)?.toInt() ?? 0;
+                      // Desconto fixo da indicação (o número gravado pelo cliente não vale).
+                      final desconto = '${i?['indicacao'] ?? ''}'.isEmpty ? 0 : descontoIndicacao;
                       return Column(children: [
                         if (i != null && '${i['indicacao'] ?? ''}'.isNotEmpty)
                           ListTile(
@@ -904,9 +906,10 @@ class _FichaClienteState extends State<_FichaCliente> {
                       if (suspender) {
                         final motivo = await _pedirMotivo('Suspender ${c['email']}?');
                         if (motivo == null) return;
+                        // Suspender não é cancelar (o cliente pode pagar e voltar):
+                        // o cancelamento só conta ao tirar o plano.
                         await _salvar({'status': 'suspensa'}, 'Conta suspensa.',
-                            acao: planosPagos.contains(c['plano']) ? 'Cancelamento' : 'Conta suspensa',
-                            detalhe: 'suspensa', motivo: motivo);
+                            acao: 'Conta suspensa', detalhe: 'suspensa', motivo: motivo);
                       } else if (await confirmar(context, 'Reativar a conta?', '${c['email']}', ok: 'Reativar')) {
                         await _salvar({'status': 'ativa'}, 'Conta reativada.', acao: 'Conta reativada');
                       }
@@ -1090,7 +1093,7 @@ class _RankingIndicacoesState extends State<_RankingIndicacoes> {
         };
         for (final e in usados.entries) {
           final l = linhas[e.value] ?? (nome: 'Código apagado', cadastros: 0, pagantes: 0);
-          final paga = planosPagos.contains(contaPorUid[e.key]?['plano']);
+          final paga = contaPagante(contaPorUid[e.key]);
           linhas[e.value] = (nome: l.nome, cadastros: l.cadastros + 1, pagantes: l.pagantes + (paga ? 1 : 0));
         }
         final ranking = linhas.entries.toList()

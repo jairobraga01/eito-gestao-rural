@@ -132,7 +132,11 @@ class PnibPage extends StatelessWidget {
             ],
             Secao('Falta identificar (${s.semNumero.length}) · fêmeas primeiro'),
             if (s.semNumero.isEmpty) const Vazio('Todos os animais ativos têm número oficial.', icone: Icons.verified),
-            for (final a in s.semNumero.where((a) => !s.obrigatorios.any((o) => o.$1['id'] == a['id'])).take(300)) _LinhaAnimal(a),
+            for (final a in () {
+              final obrig = {for (final o in s.obrigatorios) o.$1['id']};
+              return s.semNumero.where((a) => !obrig.contains(a['id'])).take(300);
+            }())
+              _LinhaAnimal(a),
             if (s.semNumero.length > 300) const Padding(padding: EdgeInsets.all(16), child: Text('Mostrando os 300 primeiros.')),
             const Padding(
               padding: EdgeInsets.fromLTRB(16, 16, 16, 0),

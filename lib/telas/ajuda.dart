@@ -125,9 +125,11 @@ Future<void> novoChamado(BuildContext context) async {
     return;
   }
   try {
-    final id = await Plataforma.abrirChamado(u, assunto: a, categoria: categoria, texto: t);
+    final (id, enviado) = await Plataforma.abrirChamado(u, assunto: a, categoria: categoria, texto: t);
     if (!context.mounted) return;
-    avisar(context, 'Chamado enviado. A resposta aparece no sininho.');
+    avisar(context, enviado
+        ? 'Chamado enviado. A resposta aparece no sininho.'
+        : 'Sem sinal agora: o chamado vai sozinho quando a internet voltar. Não precisa mandar de novo.');
     Navigator.push(context, MaterialPageRoute(builder: (_) => ChamadoPage(id: id, equipe: false)));
   } catch (e) {
     if (context.mounted) avisar(context, 'Não foi possível enviar: $e');
@@ -226,9 +228,10 @@ class _ChamadoPageState extends State<ChamadoPage> {
     setState(() => _enviando = true);
     final u = FirebaseAuth.instance.currentUser;
     try {
-      await Plataforma.responder(widget.id, t,
+      final enviado = await Plataforma.responder(widget.id, t,
           equipe: widget.equipe, nome: widget.equipe ? 'Suporte Eito' : (u?.displayName ?? u?.email ?? 'Cliente'));
       _texto.clear();
+      if (!enviado && mounted) avisar(context, 'Sem sinal agora: a mensagem vai quando a internet voltar.');
     } catch (e) {
       if (mounted) avisar(context, 'Não foi possível enviar: $e');
     }

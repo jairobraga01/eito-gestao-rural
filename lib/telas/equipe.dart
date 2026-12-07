@@ -60,6 +60,8 @@ class _EquipePageState extends State<EquipePage> {
       await acao();
     } on FirebaseAuthException catch (e) {
       if (mounted) avisar(context, mensagemConta(e));
+    } on String catch (e) {
+      if (mounted) avisar(context, e); // mensagem pronta (ex.: convite de outra fazenda)
     } catch (e) {
       if (mounted) avisar(context, 'Não foi possível concluir (precisa de internet): $e');
     } finally {
@@ -652,6 +654,24 @@ class _MudarPlano extends StatelessWidget {
   Future<void> _escolher(BuildContext context, PlanoEito q) async {
     final uid = Plataforma.conta.value?['uid'] as String?;
     if (uid == null) return avisar(context, 'Conta ainda não carregada. Tente de novo em instantes.');
+    // A equipe precisa caber no plano novo (senão quem passou do limite
+    // continuaria entrando e lançando).
+    try {
+      final naEquipe = Equipe.contagemPorPapel(await Equipe.membros(uid));
+      final sobra = [
+        for (final e in naEquipe.entries)
+          if (e.value > (q.maxPorPapel[e.key] ?? 0)) '${e.value - (q.maxPorPapel[e.key] ?? 0)} ${papeis[e.key] ?? e.key}',
+      ];
+      if (sobra.isNotEmpty) {
+        if (context.mounted) {
+          avisar(context, 'A equipe não cabe no ${q.titulo}: tire ${sobra.join(', ')} na Equipe antes de mudar.');
+        }
+        return;
+      }
+    } catch (_) {
+      // Sem sinal para ler a equipe: segue (a troca de plano também precisa da nuvem).
+    }
+    if (!context.mounted) return;
     final ativos = animaisAtivos();
     final m = q.maxAnimais;
     final ok = await confirmar(

@@ -33,6 +33,11 @@ class _PesoFitaPageState extends State<PesoFitaPage> {
   Future<void> _salvar() async {
     final a = animal, p = _estimado;
     if (a == null || p == null) return;
+    final per = lerNumero(perimetro.text)!;
+    if (per < 50 || per > 300 || p < 30 || p > 2000) {
+      avisar(context, 'Medida fora do normal (perímetro de 50 a 300 cm, peso de 30 a 2.000 kg). Confira o número.');
+      return;
+    }
     await lancarPesoFita(a['id'] as int, data, p, lerNumero(perimetro.text)!, lerNumero(comprimento.text));
     if (!mounted) return;
     avisar(context, 'Peso estimado de ${kg(p)} gravado para ${rotulo(a)}.');
@@ -80,7 +85,7 @@ class _PesoFitaPageState extends State<PesoFitaPage> {
           onChanged: (a) => setState(() => animal = a),
         ),
         gap,
-        DateField(label: 'Data', value: data, onChanged: (v) => setState(() => data = v ?? data)),
+        DateField(label: 'Data', value: data, permitirFuturo: false, onChanged: (v) => setState(() => data = v ?? data)),
         gap,
         TextField(
           controller: perimetro,

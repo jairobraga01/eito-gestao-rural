@@ -5,6 +5,7 @@ import 'financeiro.dart' show csv;
 import 'indicadores.dart' show eccEm, faixasEcc, lancarEcc;
 import 'manejo.dart' show partosDaVaca;
 import 'proteinado.dart' show precoKgInsumo;
+import '../util/planilha_escrita.dart' show TabelaPlanilha;
 
 int? _int(Object? v) => v is num ? v.toInt() : int.tryParse('${v ?? ''}');
 String _t(Object? v) => v == null ? '' : '$v';
@@ -396,14 +397,25 @@ String relatorioProtocolo(Reg p, {bool completo = false}) {
 
 /// Ficha do lote em CSV (abre no Excel), uma linha por vaca.
 String planilhaProtocolo(Reg p) {
+  final t = tabelaProtocolo(p, numeros: false);
+  return csv(t.cabecalho, t.linhas);
+}
+
+/// Ficha do lote para baixar em Excel ou Calc, uma linha por vaca.
+/// Com [numeros], ECC, dias, peso e medidas vão como número.
+TabelaPlanilha tabelaProtocolo(Reg p, {bool numeros = true}) {
   final r = resultadoProtocolo(p);
-  String n(Object? v) => v is num ? _num(v, v is int ? 0 : 1) : _t(v);
-  return csv([
+  Object? n(Object? v) => v is num ? (numeros ? v : _num(v, v is int ? 0 : 1)) : _t(v);
+  return TabelaPlanilha(
+      aba: 'Lote IATF',
+      titulo: 'LOTE DE IATF ${_t(p['nome'])} · D0 ${_br(p['inicio'])} · ${r.vacas.length} vacas · EITO GESTÃO RURAL',
+      larguras: const [10, 14, 12, 12, 10, 6, 7, 22, 10, 14, 14, 11, 7, 12, 14, 10, 12, 12, 18, 9, 11, 10, 10, 12, 11, 14, 12, 24],
+      cabecalho: [
     'Brinco', 'Nome', 'Raça', 'Categoria', 'Dias de parida', 'ECC', 'Ordem', 'Touro', 'Partida', 'Inseminador',
     'Técnico', 'Data IA', 'Hora', 'Escore de cio', 'Implante', 'Bezerro ao pé', 'Ciclicidade', 'Saída do brete',
     'Tratamentos', 'Peso (kg)', 'Temperatura', 'Folículo D (mm)', 'Folículo E (mm)', 'Resultado', 'Data DG',
     'Confirmação', 'Parto previsto', 'Observação',
-  ], [
+  ], linhas: [
     for (final v in r.vacas)
       [
         v.animal['brinco'], v.animal['nome'], v.animal['raca'],
@@ -438,6 +450,26 @@ List<int> vacasNoManejo(Reg p) {
   ];
 }
 
+/// Vacas que entram no custo do protocolo: as do lote sem as descartadas,
+/// mesmo as vendidas ou mortas depois do início (receberam o hormônio). Assim
+/// o custo de uma estação passada não muda quando vacas saem do rebanho.
+List<int> vacasNoCusto(Reg p) {
+  final descartes = {for (final d in (p['descartes'] as List?) ?? const []) _int(d)};
+  final inicio = _t(p['inicio']).length >= 10 ? _t(p['inicio']).substring(0, 10) : '';
+  return [
+    for (final f in (p['femeas'] as List?) ?? const [])
+      if (!descartes.contains(_int(f)) && _recebeu(Db.registro('animais', f), inicio)) _int(f)!,
+  ];
+}
+
+bool _recebeu(Reg? a, String inicio) {
+  if (a == null) return false;
+  if (a['status'] == 'Ativo') return true;
+  final s = Db.registro('saidas', a['saida_id']);
+  final saiu = _t(s?['data']);
+  return inicio.isNotEmpty && saiu.length >= 10 && saiu.substring(0, 10).compareTo(inicio) >= 0;
+}
+
 /// Custo dos produtos de uma etapa por vaca (preço do insumo × quantidade).
 double custoEtapaPorVaca(Map<String, Object?> etapa) => produtosDaEtapa(etapa).fold(0.0, (s, x) {
       final preco = precoKgInsumo(Db.registro('insumos', x['insumo_id']));
@@ -447,7 +479,7 @@ double custoEtapaPorVaca(Map<String, Object?> etapa) => produtosDaEtapa(etapa).f
 /// Custo dos hormônios do protocolo por vaca e no total do lote.
 (double porVaca, double total) custoHormonal(Reg p) {
   final porVaca = etapasDe(p).fold(0.0, (s, e) => s + custoEtapaPorVaca(e));
-  return (porVaca, porVaca * vacasNoManejo(p).length);
+  return (porVaca, porVaca * vacasNoCusto(p).length);
 }
 
 /// Etapas (pelo dia) que já tiveram baixa no estoque.

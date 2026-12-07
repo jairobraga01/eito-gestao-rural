@@ -75,6 +75,7 @@ Future<String> publicarRastreio(int animalId) async {
   if (a == null) throw StateError('Animal não encontrado.');
   var codigo = _t(a['rastreio']);
   if (codigo.length < 20) {
+    if (!Db.podeGravar('animais')) throw StateError('Seu papel na equipe não pode criar o rastreio do animal.');
     codigo = novoCodigoRastreio();
     await Db.atualizar('animais', animalId, {'rastreio': codigo});
   }

@@ -70,10 +70,22 @@ SituacaoMaquina situacaoMaquina(Reg m, String hoje) {
     return u;
   }
 
+  double? menorHorimetro() {
+    double? u;
+    for (final x in l) {
+      final h = _num(x['horimetro']);
+      if (h != null && (u == null || h < u)) u = h;
+    }
+    return u;
+  }
+
   double? falta(String tipo, Object? intervalo) {
     final i = _num(intervalo);
     if (i == null || i <= 0 || atual == null) return null;
-    final u = ultima(tipo) ?? _num(m['horimetro_inicial']) ?? 0;
+    // Sem troca nem horímetro inicial: conta do primeiro horímetro lançado
+    // (máquina usada não começa do zero).
+    final u = ultima(tipo) ?? _num(m['horimetro_inicial']) ?? menorHorimetro();
+    if (u == null) return null;
     return u + i - atual;
   }
 
@@ -118,6 +130,20 @@ Future<void> lancarManutencao(Reg maquina, Reg v) async {
     });
   }
   await Db.inserir('manutencoes', {...v, 'maquina_id': maquina['id'], 'propriedade_id': Db.pid, 'custo_id': custo});
+}
+
+/// Cria o custo de um lançamento que entrou sem ele (feito por quem não grava custos).
+Future<void> levarParaCustos(Reg maquina, Reg x) async {
+  final valor = _num(x['valor']);
+  if (valor == null || valor <= 0 || x['custo_id'] != null || !Db.podeGravar('custos')) return;
+  final custo = await Db.inserir('custos', {
+    'propriedade_id': Db.pid,
+    'categoria': 'Combustível e máquinas',
+    'descricao': '${x['tipo']} · ${maquina['nome']}',
+    'valor': valor,
+    'data': x['data'],
+  });
+  await Db.atualizar('manutencoes', _int(x['id'])!, {'custo_id': custo});
 }
 
 Future<void> excluirManutencao(Reg x) async {

@@ -18,12 +18,15 @@ class EstacoesPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Estação de monta')),
-      floatingActionButton: FloatingActionButton.extended(
-        heroTag: null,
-        icon: const Icon(Icons.add),
-        label: const Text('Nova estação'),
-        onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const EstacaoFormPage())),
-      ),
+      // O peão vê as estações, mas não cria nem muda.
+      floatingActionButton: !Db.podeGravar('estacoes')
+          ? null
+          : FloatingActionButton.extended(
+              heroTag: null,
+              icon: const Icon(Icons.add),
+              label: const Text('Nova estação'),
+              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const EstacaoFormPage())),
+            ),
       body: AoMudar<List<Reg>>(
         carregar: () async => estacoes(),
         builder: (context, lista) => ListView(padding: const EdgeInsets.only(bottom: 88), children: [
@@ -106,6 +109,7 @@ class EstacaoResultadoPage extends StatelessWidget {
           appBar: AppBar(
             title: Text(txt(e['nome'])),
             actions: [
+              if (Db.podeGravar('estacoes'))
               IconButton(
                 tooltip: 'Editar',
                 icon: const Icon(Icons.edit_outlined),

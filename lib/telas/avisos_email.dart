@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../dados/db.dart';
 import '../tema.dart';
+import '../dados/plataforma.dart';
 import '../util/util.dart';
 
 /// Liga e desliga o e-mail diário com partos, vacinas, parcelas e tarefas.
@@ -43,8 +44,29 @@ class _AvisosEmailPageState extends State<AvisosEmailPage> {
       salvando = true;
       erro = null;
     });
+    if (v) {
+      // As regras só deixam ligar com o e-mail confirmado: lê de novo a conta
+      // (a pessoa pode ter confirmado depois de entrar) e renova o login.
+      try {
+        await _usuario?.reload();
+        if (_usuario?.emailVerified == true) await _usuario?.getIdToken(true);
+      } catch (_) {}
+      if (_usuario?.emailVerified != true) {
+        try {
+          await _usuario?.sendEmailVerification();
+        } catch (_) {}
+        if (mounted) {
+          setState(() {
+            salvando = false;
+            erro = 'Confirme primeiro o seu e-mail: mandamos um link para $email. '
+                'Depois de tocar no link, volte aqui e ligue de novo.';
+          });
+        }
+        return;
+      }
+    }
     try {
-      await _doc.set({'ativo': v, 'email': email, 'atualizado_em': FieldValue.serverTimestamp()});
+      await Plataforma.comSinal(_doc.set({'ativo': v, 'email': email, 'atualizado_em': FieldValue.serverTimestamp()}));
       ativo = v;
     } catch (e) {
       erro = 'Não deu para salvar agora (precisa de internet).';

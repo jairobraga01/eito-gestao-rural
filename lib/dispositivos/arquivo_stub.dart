@@ -17,3 +17,5 @@ bool imprimirHtml(String html) => false;
 
 /// Fora do navegador não há leitura de nota.
 Future<String?> lerNotaDeArquivo({void Function(String)? aviso}) async => null;
+
+bool baixarBytes(String nome, Uint8List bytes, String tipo) => false;

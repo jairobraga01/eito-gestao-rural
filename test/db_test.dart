@@ -98,4 +98,57 @@ void main() {
     expect(() => Db.moverAnimais([Db.registro('animais', a)!], {'propriedade_id': b}, '2026-10-20'),
         throwsA(isA<RegistroDuplicado>()));
   });
+
+  group('papel sem permissão não grava pela metade', () {
+    tearDown(() => Db.papel.value = 'dono');
+
+    test('peão "vende" e nada muda nos animais', () async {
+      final a = await animal('900');
+      await pumpEventQueue();
+      Db.papel.value = 'peao';
+      await Db.registrarSaida({'propriedade_id': pid, 'tipo': 'Venda', 'data': '2026-12-06'}, [a]);
+      await pumpEventQueue();
+      expect(Db.registro('animais', a)!['status'], 'Ativo');
+      expect(Db.registros('saidas'), isEmpty);
+      expect(Db.recusado.value, contains('Nada foi gravado'));
+    });
+
+    test('veterinário não cria lote nem tira as vacas do lote', () async {
+      final l = await Db.salvarLote({'nome': 'Matrizes'});
+      final a = await animal('901');
+      await Db.definirLote([a], l);
+      await pumpEventQueue();
+      Db.papel.value = 'veterinario';
+      await Db.salvarLote({'nome': 'Parição'}, animais: [a]);
+      await pumpEventQueue();
+      expect(Db.registro('animais', a)!['lote_id'], l);
+      expect(Db.registros('lotes'), hasLength(1));
+    });
+  });
+
+  group('papel de campo só apaga o que lançou', () {
+    tearDown(() => Db.papel.value = 'dono');
+
+    test('peão não apaga animal do dono; apaga a pesagem dele', () async {
+      final a = await animal('950'); // lançado pelo dono (sem autor no teste)
+      await pumpEventQueue();
+      await Db.iniciar('peao1', dono: 'teste', papel: 'peao', nome: 'Zé');
+      await Db.excluir('animais', a);
+      await pumpEventQueue();
+      expect(Db.registro('animais', a), isNotNull);
+      expect(Db.recusado.value, contains('só apaga o que você mesmo lançou'));
+      final p = await Db.inserir('pesagens', {'animal_id': a, 'data': '2026-12-06', 'peso': 400.0});
+      await Db.excluir('pesagens', p);
+      await pumpEventQueue();
+      expect(Db.registro('pesagens', p), isNull);
+    });
+
+    test('senha nova do peão leva as tarefas dele', () async {
+      final t = await Db.inserir('tarefas', {'titulo': 'Cerca', 'responsavel': 'velho'});
+      await pumpEventQueue();
+      Db.transferirAutoria('velho', 'novo', 'Zé');
+      await pumpEventQueue();
+      expect(Db.registro('tarefas', t)!['responsavel'], 'novo');
+    });
+  });
 }

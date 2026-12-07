@@ -187,6 +187,21 @@ void main() {
       expect((m[1].data, m[1].comando?.descricao), ('2026-10-26', 'Brinco 12 · diagnóstico: Prenhe'));
       expect(m[2].comando, isNull);
       expect((m[3].data, m[3].comando?.descricao), (null, 'Chuva 20 mm'));
+      expect(m[0].hora, '14:20');
+      expect(m[0].chave, isNotNull);
+      expect(m[3].chave, isNull);
+    });
+
+    test('mensagem do WhatsApp já lançada fica marcada', () async {
+      const conversa = '[25/10/2026 14:20] Zé: chuva 25 mm\n[25/10/2026 14:25] Zé: chuva 25 mm';
+      final m = lerConversaWhatsApp(conversa);
+      expect(m[0].chave, isNot(m[1].chave)); // mesma frase, outra hora
+      await guardarMensagensLancadas([m[0].chave!]);
+      await pumpEventQueue();
+      final feitas = mensagensJaLancadas();
+      final de2 = lerConversaWhatsApp(conversa);
+      expect(feitas.contains(de2[0].chave), isTrue);
+      expect(feitas.contains(de2[1].chave), isFalse);
     });
 
     test('voz recusa peso zero', () async {
@@ -218,7 +233,7 @@ void main() {
     expect(await Db.foto(a), 'Zm90bw==');
   });
 
-  test('backup leva patrimônio e dados do LCDPR (config)', () async {
+  test('backup leva patrimônio e dados do LCDPR (config_fin)', () async {
     await animal('6');
     await Db.salvarConfig('patrimonio', {'valor_cabeca': 3000});
     await Db.salvarConfig('fila', {'dia': '2026-10-20'});
@@ -227,7 +242,8 @@ void main() {
     await Db.salvarConfig('patrimonio', {'valor_cabeca': 0});
     await Db.importarJson(texto);
     await pumpEventQueue();
-    expect(Db.registro('config', 'patrimonio')!['valor_cabeca'], 3000);
+    expect(Db.registro('config_fin', 'patrimonio')!['valor_cabeca'], 3000);
+    expect(Db.registro('config', 'patrimonio'), isNull);
     expect(texto, isNot(contains('2026-10-20')));
   });
 }

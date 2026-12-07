@@ -5,6 +5,7 @@
 import '../util/formato.dart';
 import 'db.dart';
 import 'importar_animais.dart' show dataImportada, lerCsv;
+import 'importar_iatf.dart' show codigoBrinco;
 
 int? _int(Object? v) => v is num ? v.toInt() : int.tryParse('${v ?? ''}');
 String _t(Object? v) => v == null ? '' : '$v';
@@ -68,10 +69,12 @@ String? dataHistorico(String s) {
   return null;
 }
 
-String _diagnostico(String s) {
+String diagnosticoDaPlanilha(String s) {
   final k = _chave(s);
-  if (RegExp(r'^(p|prenhe|prenha|positivo|pos|\+|gestante|cheia|sim)').hasMatch(k)) return 'Prenhe';
-  if (RegExp(r'^(v|vazia|negativo|neg|-|nao|falhada)').hasMatch(k)) return 'Vazia';
+  // Palavra inteira: "Pendente", "Pariu" ou "Provável" não são "P" (prenhe).
+  if (RegExp(r'^(perda|perdeu|aborto|abortou)(?![a-z0-9])').hasMatch(k)) return 'Vazia';
+  if (RegExp(r'^(p|prenhe|prenha|positivo|positiva|pos|\+|gestante|cheia|sim)(?![a-z0-9])').hasMatch(k)) return 'Prenhe';
+  if (RegExp(r'^(v|vazia|vazio|negativo|negativa|neg|-|nao|falhada)(?![a-z0-9])').hasMatch(k)) return 'Vazia';
   return 'Pendente';
 }
 
@@ -109,7 +112,7 @@ class ConferenciaHistorico {
   Iterable<LinhaHistorico> get boas => linhas.where((l) => l.ok);
 }
 
-Reg? _animalPorCodigo(String c, Map<String, Reg> porCodigo) => porCodigo[c.trim().toLowerCase()];
+Reg? _animalPorCodigo(String c, Map<String, Reg> porCodigo) => porCodigo[codigoBrinco(c)];
 
 ConferenciaHistorico conferirHistorico(TipoHistorico tipo, String texto) {
   final tab = lerCsv(texto);
@@ -146,7 +149,7 @@ ConferenciaHistorico conferirHistorico(TipoHistorico tipo, String texto) {
   for (final a in Db.registros('animais')) {
     if (_int(a['propriedade_id']) != Db.pid) continue;
     for (final c in [a['sisbov'], a['rfid'], a['brinco']]) {
-      final k = _t(c).trim().toLowerCase();
+      final k = codigoBrinco(_t(c));
       if (k.isEmpty) continue;
       final atual = porCodigo[k];
       if (atual == null || (atual['status'] != 'Ativo' && a['status'] == 'Ativo')) porCodigo[k] = a;
@@ -173,6 +176,12 @@ ConferenciaHistorico conferirHistorico(TipoHistorico tipo, String texto) {
     final data = dataHistorico(d['data'] ?? '');
     if (data == null) l.erros.add('data inválida');
     if (a == null || data == null) continue;
+    // Brinco reaproveitado: o histórico antigo é de outro animal.
+    final nasc = _dia(a['nascimento']);
+    if (nasc.length == 10 && data.compareTo(nasc) < 0) {
+      l.erros.add('data antes do nascimento do animal ${l.brinco} (${nasc.substring(8)}/${nasc.substring(5, 7)}/${nasc.substring(0, 4)}): brinco reaproveitado?');
+      continue;
+    }
     final id = _int(a['id'])!;
     String chave;
     switch (tipo) {
@@ -206,7 +215,7 @@ ConferenciaHistorico conferirHistorico(TipoHistorico tipo, String texto) {
           l.erros.add('o animal ${l.brinco} não é fêmea');
           continue;
         }
-        final diag = _diagnostico(d['diagnostico'] ?? '');
+        final diag = diagnosticoDaPlanilha(d['diagnostico'] ?? '');
         final dataDiag = dataHistorico(d['data_diagnostico'] ?? '');
         l.valores.addAll({
           'femea_id': id,

@@ -115,7 +115,12 @@ class _TelaContaState extends State<TelaConta> {
   }
 
   Future<void> _duasEtapas() => _executar(() async {
-        final u = _usuario!;
+        // Lê a conta de novo: quem confirmou o e-mail com o app aberto ficaria
+        // preso no "confirme seu e-mail".
+        try {
+          await _usuario?.reload().timeout(const Duration(seconds: 5));
+        } catch (_) {}
+        final u = FirebaseAuth.instance.currentUser ?? _usuario!;
         if (_fatores.isNotEmpty) {
           if (!await confirmar(context, 'Desligar a verificação em duas etapas?',
               'A conta volta a entrar só com e-mail e senha.',
@@ -325,18 +330,26 @@ Future<void> apagarDadosDoUsuario(String uid) async {
     }
   }
 
-  for (final t in [...Db.tabelas, 'fotos']) {
+  // Páginas públicas primeiro (vitrine com o telefone, fichas do QR) e os
+  // pedidos de cotação: depois de apagada a conta, ninguém mais tiraria do ar.
+  for (final publica in ['vitrines', 'rastreio', 'pedidos_cotacao']) {
+    try {
+      await apagar((await banco
+              .collection(publica)
+              .where('dono', isEqualTo: uid)
+              .get(const GetOptions(source: Source.server)))
+          .docs);
+    } catch (_) {
+      // Membro da equipe não tem páginas próprias; a regra pode negar a consulta.
+    }
+  }
+  // Tabelas, fotos e documentos da fazenda (CAR, CCIR, matrícula...).
+  for (final t in [...Db.tabelas, 'fotos', 'documentos']) {
     await apagar((await raiz.collection(t).get(const GetOptions(source: Source.server))).docs);
   }
   try {
-    await apagar((await banco
-            .collection('pedidos_cotacao')
-            .where('dono', isEqualTo: uid)
-            .get(const GetOptions(source: Source.server)))
-        .docs);
-  } catch (_) {
-    // Membro da equipe não tem pedidos próprios; a regra pode negar a consulta.
-  }
+    await banco.collection('avisos').doc(uid).delete();
+  } catch (_) {}
   await raiz.delete();
 }
 

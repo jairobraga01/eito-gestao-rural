@@ -114,8 +114,9 @@ String? planoEfetivo(Map<String, dynamic>? conta, DateTime agora) {
 bool emTeste(Map<String, dynamic>? conta, DateTime agora) =>
     conta?['plano'] == 'Teste' && !testeVencido(conta!, agora);
 
-/// O teste grátis da conta já acabou?
-bool testeVencido(Map<String, dynamic> conta, DateTime agora) {
+/// Fim do teste grátis: a data mais tarde entre teste_ate (dada pelo aparelho
+/// ou pelo Painel) e o cadastro + 30 dias (hora do servidor).
+DateTime? fimDoTeste(Map<String, dynamic> conta) {
   DateTime? data(Object? v) => switch (v) {
         DateTime d => d,
         String s => DateTime.tryParse(s),
@@ -124,8 +125,13 @@ bool testeVencido(Map<String, dynamic> conta, DateTime agora) {
       };
   final ate = data(conta['teste_ate']);
   final criado = data(conta['criado_em']);
-  final fim = [?ate, if (criado != null) criado.add(const Duration(days: diasDeTeste))]
+  return [?ate, if (criado != null) criado.add(const Duration(days: diasDeTeste))]
       .fold<DateTime?>(null, (m, d) => m == null || d.isAfter(m) ? d : m);
+}
+
+/// O teste grátis da conta já acabou?
+bool testeVencido(Map<String, dynamic> conta, DateTime agora) {
+  final fim = fimDoTeste(conta);
   return fim != null && agora.isAfter(fim);
 }
 

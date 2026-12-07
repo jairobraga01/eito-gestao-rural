@@ -20,16 +20,18 @@ double? lerNumero(String texto) {
   if (t.isEmpty) return null;
   if (t.contains(',')) {
     t = t.replaceAll('.', '').replaceAll(',', '.');
-  } else if (RegExp(r'^\d{1,3}(\.\d{3})+$').hasMatch(t)) {
+  } else if (RegExp(r'^[+-]?\d{1,3}(\.\d{3})+$').hasMatch(t)) {
     // "1.500" e "150.000" são milhar no padrão brasileiro.
     t = t.replaceAll('.', '');
   }
   final direto = double.tryParse(t);
   if (direto != null) return direto;
-  // Texto com letras (balança): pega o primeiro número.
-  final m = RegExp(r'\d+(?:[.,]\d+)?').firstMatch(texto);
+  // Texto com letras (balança, "R$ 1.500,00"): pega o primeiro número, com o
+  // sinal e o milhar, e lê do mesmo jeito.
+  final m = RegExp(r'[+-]?\d[\d.,]*').firstMatch(texto);
   if (m == null) return null;
-  return double.tryParse(m.group(0)!.replaceAll(',', '.'));
+  final n = m.group(0)!.replaceFirst(RegExp(r'[.,]+$'), '');
+  return n == t ? null : lerNumero(n);
 }
 
 /// Leitura de balança formatada para o visor ("452,5").

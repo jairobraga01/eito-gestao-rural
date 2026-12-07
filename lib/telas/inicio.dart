@@ -19,6 +19,7 @@ import 'lancar_documento.dart';
 import 'lancar_whatsapp.dart';
 import 'manejo_em_serie.dart';
 import 'popup_arroba.dart';
+import 'equipe.dart' show MeuPlanoPage;
 import 'mover.dart' show MudarPastoPage;
 import 'relatorios.dart' show partosPrevistos, diagnosticosAtrasados, aplicacoesProximas, animaisEmCarencia;
 import 'reproducao.dart';
@@ -137,7 +138,7 @@ class _InicioPageState extends State<InicioPage> {
           : ListView.separated(
               itemCount: lista.length,
               separatorBuilder: (_, __) => const Divider(height: 1),
-              itemBuilder: (c, i) => AnimalTile(lista[i]),
+              itemBuilder: (c, i) => AnimalTile(lista[i], lista: lista),
             ),
     );
   }
@@ -881,7 +882,7 @@ class _AvisoPlano extends StatelessWidget {
           final dias = diasParaTravar(hojeIso());
           final texto = situacao == 'ok'
               ? 'Seu teste de $diasDeTeste dias acabou. A fazenda segue no ${PlanoEito.simples.titulo} (versão simples, até '
-                  '${PlanoEito.simples.maxAnimais} animais). Para liberar tudo, escolha um plano com o suporte.'
+                  '${PlanoEito.simples.maxAnimais} animais). Para liberar tudo, escolha um plano em Menu › Meu plano (toque aqui).'
               : situacao == 'perto'
               ? 'Plano ${p.nome}: $n de ${p.maxAnimais} animais. Falta pouco para o limite.'
               : 'Plano ${p.nome}: $n animais, acima do limite de ${p.maxAnimais}. '
@@ -893,11 +894,16 @@ class _AvisoPlano extends StatelessWidget {
               borderRadius: BorderRadius.circular(12),
               child: Padding(
                 padding: const EdgeInsets.all(12),
-                child: Row(children: [
-                  const Icon(Icons.info_outline, color: Colors.white),
-                  const SizedBox(width: 12),
-                  Expanded(child: Text(texto, style: const TextStyle(color: Colors.white))),
-                ]),
+                child: InkWell(
+                  onTap: Db.ehDono
+                      ? () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MeuPlanoPage()))
+                      : null,
+                  child: Row(children: [
+                    const Icon(Icons.info_outline, color: Colors.white),
+                    const SizedBox(width: 12),
+                    Expanded(child: Text(texto, style: const TextStyle(color: Colors.white))),
+                  ]),
+                ),
               ),
             ),
           );

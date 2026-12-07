@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../dados/db.dart';
 import '../dados/mapa.dart';
+import '../dados/pastejo.dart' show ocupacoes;
 import '../util/util.dart';
 import 'animais.dart';
 import 'base.dart';
@@ -66,13 +67,17 @@ class PiquetesPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return Pagina(
       titulo: 'Piquete/Pasto',
-      fab: FloatingActionButton(
-        heroTag: null,
-        tooltip: 'Adicionar piquete',
-        onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PiqueteFormPage())),
-        child: const Icon(Icons.add),
-      ),
+      // Peão e zootecnista veem os piquetes, mas não criam nem mudam.
+      fab: !Db.podeGravar('piquetes')
+          ? null
+          : FloatingActionButton(
+              heroTag: null,
+              tooltip: 'Adicionar piquete',
+              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PiqueteFormPage())),
+              child: const Icon(Icons.add),
+            ),
       acoes: [
+        if (Db.podeGravar('piquetes'))
         IconButton(
           tooltip: 'Importar pastos do Google Earth (KML)',
           icon: const Icon(Icons.upload_file),
@@ -246,17 +251,23 @@ class PiqueteDetalhePage extends StatelessWidget {
         final cap = p['capacidade'] as num?;
         final lot = lotacaoPiquetes()[id];
         final rod = rodizio(hojeIso()).where((r) => r.piquete['id'] == id).firstOrNull;
-        final entrada = manejos.where((m) => m['tipo'] == 'Entrada de animais').firstOrNull;
+        // Início da ocupação atual: entrada parcial num piquete já ocupado
+        // não muda a data (ocupacoes fecha só quando o saldo zera).
+        final hoje = hojeIso();
+        final atual = ocupacoes(id, hoje).where((o) => o.$2 == hoje).lastOrNull;
+        final desde = atual?.$1 ?? manejos.where((m) => m['tipo'] == 'Entrada de animais').firstOrNull?['data'] as String?;
         return Scaffold(
           appBar: AppBar(
             title: Text(txt(p['nome']).toUpperCase()),
             actions: [
+              if (Db.podeGravar('piquetes'))
               IconButton(
                 tooltip: 'Editar',
                 icon: const Icon(Icons.edit),
                 onPressed: () =>
                     Navigator.push(context, MaterialPageRoute(builder: (_) => PiqueteFormPage(piquete: p))),
               ),
+              if (Db.podeGravar('piquetes'))
               IconButton(
                 tooltip: 'Excluir',
                 icon: const Icon(Icons.delete_outline),
@@ -291,8 +302,8 @@ class PiqueteDetalhePage extends StatelessWidget {
                     Info('Forrageira', txt(p['forrageira'])),
                     Info('Capacidade', cap == null ? '' : '${num1(cap)} UA/ha'),
                     Info('Animais', '${animais.length}'),
-                    if (entrada != null && animais.isNotEmpty)
-                      Info('Ocupado desde', '${br(entrada['data'])} (${diasEntre(txt(entrada['data']), hojeIso())} dias)'),
+                    if (desde != null && animais.isNotEmpty)
+                      Info('Ocupado desde', '${br(desde)} (${diasEntre(desde, hoje)} dias)'),
                     if (lot?.uaHa != null)
                       Info('Lotação atual',
                           '${num1(lot!.uaHa!)} UA/ha (${num1(lot.ua)} UA)${lot.acima ? ' – acima da capacidade' : ''}'
@@ -350,7 +361,7 @@ class PiqueteDetalhePage extends StatelessWidget {
               Secao('Animais no piquete (${animais.length})'),
               if (animais.isEmpty)
                 const Padding(padding: EdgeInsets.symmetric(horizontal: 16), child: Text('Piquete vazio.')),
-              for (final a in animais) AnimalTile(a),
+              for (final a in animais) AnimalTile(a, lista: animais),
               Secao('Histórico de pastagem (${manejos.length})'),
               if (manejos.isEmpty)
                 const Padding(padding: EdgeInsets.symmetric(horizontal: 16), child: Text('Sem registros.')),

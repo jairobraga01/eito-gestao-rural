@@ -58,8 +58,9 @@ double consumoDiario(int insumoId, String hoje, {int janela = 30}) {
   return -saidas.fold<double>(0, (s, e) => s + _n(e['qtd'])) / janela;
 }
 
-Future<int> entradaEstoque(int insumoId, double qtd, {required String data, String? validade, String? obs}) async {
+Future<int> entradaEstoque(int insumoId, double qtd, {required String data, String? validade, String? obs, String? nota}) async {
   final id = await Db.inserir('estoque', {
+    if (nota != null) 'nota': nota,
     'propriedade_id': Db.pid,
     'insumo_id': insumoId,
     'data': data,

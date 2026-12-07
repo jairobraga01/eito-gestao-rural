@@ -21,7 +21,29 @@ bool baixarArquivo(String nome, String conteudo, {String tipo = 'text/plain'}) {
     (doc['body'] as JSObject).callMethod<JSAny?>('appendChild'.toJS, a);
     a.callMethod<JSAny?>('click'.toJS);
     a.callMethod<JSAny?>('remove'.toJS);
-    url.callMethod<JSAny?>('revokeObjectURL'.toJS, endereco);
+    // No Safari do iPhone o download é assíncrono: revogar na hora dá "falha ao baixar".
+    Timer(const Duration(minutes: 1), () => url.callMethod<JSAny?>('revokeObjectURL'.toJS, endereco));
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+/// Baixa um arquivo binário (planilha .xlsx/.ods) pelo navegador. Retorna false se não der.
+bool baixarBytes(String nome, Uint8List bytes, String tipo) {
+  try {
+    final opcoes = JSObject()..['type'] = tipo.toJS;
+    final blob = (globalContext['Blob'] as JSFunction).callAsConstructor<JSObject>([bytes.toJS].toJS, opcoes);
+    final url = globalContext['URL'] as JSObject;
+    final endereco = url.callMethod<JSString>('createObjectURL'.toJS, blob);
+    final doc = globalContext['document'] as JSObject;
+    final a = doc.callMethod<JSObject>('createElement'.toJS, 'a'.toJS);
+    a['href'] = endereco;
+    a['download'] = nome.toJS;
+    (doc['body'] as JSObject).callMethod<JSAny?>('appendChild'.toJS, a);
+    a.callMethod<JSAny?>('click'.toJS);
+    a.callMethod<JSAny?>('remove'.toJS);
+    Timer(const Duration(minutes: 1), () => url.callMethod<JSAny?>('revokeObjectURL'.toJS, endereco));
     return true;
   } catch (_) {
     return false;
@@ -176,14 +198,25 @@ Future<String?> lerNotaDeArquivo({void Function(String)? aviso}) {
     final input = doc.callMethod<JSObject>('createElement'.toJS, 'input'.toJS);
     input['type'] = 'file'.toJS;
     input['accept'] = '.xml,.pdf,image/*'.toJS;
+    // Como em _escolher: no iPhone o "change" só chega com o campo na página.
+    final estilo = input['style'] as JSObject;
+    estilo['position'] = 'fixed'.toJS;
+    estilo['left'] = '-9999px'.toJS;
+    estilo['opacity'] = '0'.toJS;
+    (doc['body'] as JSObject).callMethod<JSAny?>('appendChild'.toJS, input);
+    c.future.whenComplete(() {
+      try {
+        input.callMethod<JSAny?>('remove'.toJS);
+      } catch (_) {}
+    }).ignore();
+    var lendo = false;
     Future<void> ler() async {
+      if (lendo || c.isCompleted) return;
       try {
         final files = input['files'] as JSObject?;
         final f = files?.callMethod<JSObject?>('item'.toJS, 0.toJS);
-        if (f == null) {
-          if (!c.isCompleted) c.complete(null);
-          return;
-        }
+        if (f == null) return;
+        lendo = true;
         final progresso = ((JSString status, JSNumber fracao) {
           final pct = (fracao.toDartDouble * 100).round();
           aviso?.call(pct > 0 ? 'Lendo a nota… $pct%' : 'Lendo a nota…');
@@ -201,6 +234,16 @@ Future<String?> lerNotaDeArquivo({void Function(String)? aviso}) {
     input.callMethod<JSAny?>('addEventListener'.toJS, 'cancel'.toJS, ((JSAny _) {
       if (!c.isCompleted) c.complete(null);
     }).toJS);
+    // Reserva: quando a tela volta do seletor sem o evento, confere o arquivo escolhido.
+    void conferir() {
+      for (final ms in [500, 1500, 3000]) {
+        Timer(Duration(milliseconds: ms), ler);
+      }
+    }
+
+    final janela = globalContext['window'] as JSObject;
+    janela.callMethod<JSAny?>('addEventListener'.toJS, 'focus'.toJS, ((JSAny _) => conferir()).toJS);
+    doc.callMethod<JSAny?>('addEventListener'.toJS, 'visibilitychange'.toJS, ((JSAny _) => conferir()).toJS);
     input.callMethod<JSAny?>('click'.toJS);
   } catch (_) {
     if (!c.isCompleted) c.complete(null);

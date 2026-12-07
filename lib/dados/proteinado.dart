@@ -272,7 +272,8 @@ Future<void> lancarPrecoInsumo(int insumoId, {required String data, required dou
     'kg_saco': kgEmbalagem,
     'preco_kg': kgEmbalagem > 0 ? double.parse((precoEmbalagem / kgEmbalagem).toStringAsFixed(4)) : null,
   });
-  final ultimo = historicoPrecos(insumoId).first;
+  final ultimo = historicoPrecos(insumoId).firstOrNull;
+  if (ultimo == null) return; // o preço não foi gravado (papel sem permissão)
   if (_int(ultimo['id']) == null || _t(ultimo['data']).compareTo(data) <= 0) {
     await Db.atualizar('insumos', insumoId, {'preco_saco': precoEmbalagem, 'kg_saco': kgEmbalagem});
   }

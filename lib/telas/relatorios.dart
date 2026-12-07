@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../dados/db.dart';
+import '../dados/indicadores.dart' show emCarencia;
 import '../dados/manejo.dart' show intervaloEntrePartosRebanho;
 import '../dados/mapa.dart' show lotacaoPiquetes;
 import '../dados/relatorio_fazenda.dart';
@@ -93,16 +94,13 @@ Future<List<Reg>> aplicacoesProximas(int dias) async {
 
 /// Animais ainda dentro do período de carência.
 Future<List<Reg>> animaisEmCarencia() async {
-  final hoje = hojeIso();
-  final r = <Reg>[];
-  for (final (s, a) in _sanidadeAtivos()) {
-    final dias = s['carencia'] is num ? (s['carencia'] as num).toInt() : 0;
-    if (dias <= 0 || s['data'] == null) continue;
-    final libera = somaDias(txt(s['data']), dias);
-    if (libera.compareTo(hoje) < 0) continue;
-    r.add({'id': a['id'], 'brinco': a['brinco'], 'nome': a['nome'], 'produto': s['produto'], 'libera': libera});
-  }
-  return r..sort((a, b) => txt(a['libera']).compareTo(txt(b['libera'])));
+  // Mesma regra da venda e da vitrine: "libera" é o primeiro dia livre, e
+  // cada animal aparece uma vez, com o produto de carência mais longa.
+  final ids = {for (final (_, a) in _sanidadeAtivos()) a['id'] as int};
+  return [
+    for (final c in emCarencia(ids, hojeIso()))
+      {'id': c.animal['id'], 'brinco': c.animal['brinco'], 'nome': c.animal['nome'], 'produto': c.produto, 'libera': c.libera},
+  ];
 }
 
 Map<String, int> _contagem(List<Reg> animais, String Function(Reg) chave) {
@@ -471,6 +469,8 @@ class _RelatoriosPageState extends State<RelatoriosPage> {
           trailing: const Icon(Icons.chevron_right),
           onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DossieCreditoPage())),
         ),
+      // O código fica no animal: quem não grava animais criaria fichas soltas.
+      if (Db.podeGravar('animais'))
       ListTile(
         leading: const Icon(Icons.qr_code_2),
         title: const Text('Etiquetas de rastreio (QR code)'),

@@ -21,6 +21,7 @@ class _LancarWhatsAppPageState extends State<LancarWhatsAppPage> {
   List<MensagemWhatsApp> mensagens = [];
   final marcadas = <int>{};
   final resultado = <int, String>{}; // índice → "ok: ..." ou o erro
+  final jaLancadas = <int>{}; // mensagens que já foram lançadas em outra vez
   bool lancando = false;
 
   @override
@@ -34,20 +35,27 @@ class _LancarWhatsAppPageState extends State<LancarWhatsAppPage> {
     setState(() {
       mensagens = lerConversaWhatsApp(conversa.text, insumos: nomes);
       resultado.clear();
+      // Colou a conversa de novo: o que já foi lançado vem desmarcado.
+      final feitas = mensagensJaLancadas();
+      jaLancadas
+        ..clear()
+        ..addAll([for (final (i, m) in mensagens.indexed) if (m.chave != null && feitas.contains(m.chave)) i]);
       marcadas
         ..clear()
-        ..addAll([for (final (i, m) in mensagens.indexed) if (m.comando != null) i]);
+        ..addAll([for (final (i, m) in mensagens.indexed) if (m.comando != null && !jaLancadas.contains(i)) i]);
     });
   }
 
   Future<void> _lancar() async {
     setState(() => lancando = true);
     var ok = 0;
+    final novas = <String>[];
     for (final i in marcadas.toList()..sort()) {
       final m = mensagens[i];
       try {
         final feito = await executarVoz(m.comando!, data: m.data ?? data);
         resultado[i] = 'ok: $feito';
+        if (m.chave != null) novas.add(m.chave!);
         ok++;
       } on StateError catch (e) {
         resultado[i] = e.message;
@@ -55,6 +63,7 @@ class _LancarWhatsAppPageState extends State<LancarWhatsAppPage> {
         resultado[i] = 'Não deu para lançar: $e';
       }
     }
+    await guardarMensagensLancadas(novas);
     if (!mounted) return;
     setState(() {
       lancando = false;
@@ -119,8 +128,10 @@ class _LancarWhatsAppPageState extends State<LancarWhatsAppPage> {
       value: feito || marcadas.contains(i),
       onChanged: feito || lancando ? null : (v) => setState(() => v! ? marcadas.add(i) : marcadas.remove(i)),
       title: Text(m.comando!.descricao),
-      subtitle: Text(r == null ? quando : (feito ? 'Lançado' : r),
-          style: TextStyle(color: r == null ? null : (feito ? Cores.sucesso : Cores.alerta))),
+      subtitle: Text(
+          r == null ? (jaLancadas.contains(i) ? '$quando · já lançada antes' : quando) : (feito ? 'Lançado' : r),
+          style: TextStyle(
+              color: r == null ? (jaLancadas.contains(i) ? Cores.alerta : null) : (feito ? Cores.sucesso : Cores.alerta))),
       controlAffinity: ListTileControlAffinity.leading,
     );
   }

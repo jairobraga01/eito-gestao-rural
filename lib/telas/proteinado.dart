@@ -140,7 +140,8 @@ class _FormulaPageState extends State<FormulaPage> {
   late final maoObra = TextEditingController(text: _n(_base?['mao_obra']));
   late final itens = <(int?, TextEditingController)>[
     for (final it in (_base?['itens'] as List?) ?? const [])
-      (Map.of(it as Map)['insumo_id'] as int?, TextEditingController(text: _n(it['kg']))),
+      // 3 casas: 0,125 kg de premix não pode virar 0,13 ao salvar.
+      (Map.of(it as Map)['insumo_id'] as int?, TextEditingController(text: _n(it['kg'], 3))),
   ];
 
   List<TextEditingController> get _campos => [nome, consumo, cabecas, meses, sacos, precoSaco, maoObra, for (final i in itens) i.$2];
@@ -200,7 +201,21 @@ class _FormulaPageState extends State<FormulaPage> {
           builder: (_) => FormulaPage(modelo: {..._dados, 'nome': '${nulo(nome.text) ?? 'Fórmula'} (cópia)'})));
 
   Future<void> _excluir() async {
-    if (!await confirmar(context, 'Excluir a fórmula?', txt(f!['nome']), ok: 'Excluir')) return;
+    // Mostra o que depende dela: as dietas saem junto e o curral fica sem trato com custo.
+    final id = f!['id'];
+    final dietas = Db.registros('dietas').where((d) => d['formula_id'] == id).length;
+    final currais = Db.registros('confinamentos').where((c) => c['formula_id'] == id && c['encerrado'] != true).length;
+    if (!await confirmar(
+        context,
+        'Excluir a fórmula?',
+        [
+          txt(f!['nome']),
+          if (dietas > 0) '$dietas dieta(s) de piquete usam esta fórmula e serão apagadas.',
+          if (currais > 0) '$currais curral(is) de confinamento aberto(s) usam esta fórmula: o trato ficará sem custo e sem baixa no estoque.',
+        ].join('\n\n'),
+        ok: 'Excluir')) {
+      return;
+    }
     await Db.excluir('formulas', f!['id'] as int);
     if (mounted) Navigator.pop(context);
   }

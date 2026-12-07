@@ -53,7 +53,8 @@ PainelReforma painelReforma(String hoje) {
     }
     // Mão de obra (folha) não gera crédito nem pede nota.
     if (m['categoria'] == 'Mão de obra') continue;
-    final nota = (m['tipo_doc'] ?? 1) == 1 && (_t(m['num_doc']).trim().isNotEmpty || _t(m['origem']).isNotEmpty);
+    // Só com o número da nota: custo trazido do rebanho e descontos da venda não têm nota.
+    final nota = (m['tipo_doc'] ?? 1) == 1 && _t(m['num_doc']).trim().isNotEmpty;
     if (nota) {
       com += v;
     } else {

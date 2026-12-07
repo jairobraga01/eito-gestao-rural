@@ -14,17 +14,28 @@ String _dia(Object? v) => _t(v).length >= 10 ? _t(v).substring(0, 10) : _t(v);
 
 const acabamentos = ['1 - Magra', '2 - Escassa', '3 - Mediana', '4 - Uniforme', '5 - Excessiva'];
 
-/// Último peso do animal até a data (inclusive).
-double? pesoVivoAte(int animalId, String data) {
+/// Pesagem mais antiga que vale como peso vivo do abate (dias antes da venda).
+const diasPesagemAbate = 45;
+
+/// Pesagem usada como peso vivo: a última até a data (inclusive) e no máximo
+/// [diasPesagemAbate] dias antes. Pesagem antiga daria rendimento de carcaça irreal.
+Reg? pesagemAte(int animalId, String data) {
+  final limite = DateTime.parse(data).subtract(const Duration(days: diasPesagemAbate)).toIso8601String().substring(0, 10);
   Reg? u;
   for (final p in Db.registros('pesagens')) {
     if (_int(p['animal_id']) != animalId || p['peso'] is! num) continue;
     final d = _dia(p['data']);
-    if (d.compareTo(data) > 0) continue;
+    if (d.compareTo(data) > 0 || d.compareTo(limite) < 0) continue;
     if (u == null || d.compareTo(_dia(u['data'])) > 0) u = p;
   }
-  return _num(u?['peso']);
+  return u;
 }
+
+/// Último peso do animal até a data (inclusive), sem pesagem antiga.
+double? pesoVivoAte(int animalId, String data) => _num(pesagemAte(animalId, data)?['peso']);
+
+/// Rendimento de carcaça aceitável para levar à projeção.
+bool rendimentoPlausivel(double r) => r >= 0.45 && r <= 0.65;
 
 /// Vendas da propriedade aberta que ainda podem receber romaneio.
 List<Reg> vendasParaRomaneio() => [
@@ -35,13 +46,25 @@ List<Reg> vendasParaRomaneio() => [
 Reg? romaneioDaVenda(int saidaId) =>
     Db.registros('abates').where((r) => _int(r['saida_id']) == saidaId).firstOrNull;
 
-/// Itens iniciais para lançar o romaneio de uma venda (peso vivo pela última pesagem).
+/// Itens iniciais para lançar o romaneio de uma venda. Peso vivo: o peso
+/// médio da venda, quando lançado; senão a pesagem recente (com a data dela).
 List<Reg> itensDaVenda(Reg saida) {
   final data = _dia(saida['data']);
+  final qtd = _int(saida['quantidade']) ?? 0;
+  final total = _num(saida['peso_total']);
+  final medio = total != null && total > 0 && qtd > 0 ? double.parse((total / qtd).toStringAsFixed(1)) : null;
   return [
     for (final a in Db.registros('animais'))
       if (_int(a['saida_id']) == _int(saida['id']))
-        {'animal_id': _int(a['id']), 'brinco': a['brinco'], 'peso_vivo': pesoVivoAte(_int(a['id'])!, data)},
+        () {
+          final p = medio == null ? pesagemAte(_int(a['id'])!, data) : null;
+          return <String, Object?>{
+            'animal_id': _int(a['id']),
+            'brinco': a['brinco'],
+            'peso_vivo': medio ?? _num(p?['peso']),
+            'peso_de': medio != null ? 'venda' : (p == null ? null : _dia(p['data'])),
+          };
+        }(),
   ]..sort((x, y) => _t(x['brinco']).compareTo(_t(y['brinco'])));
 }
 
@@ -124,7 +147,11 @@ Future<int> salvarRomaneio(Reg valores, {int? id}) async {
 }
 
 /// Passa o rendimento real para a projeção de abate (config/abate).
+/// Recusa rendimento fora de 45 a 65% (peso vivo ou carcaça errados).
 Future<void> usarRendimentoNaProjecao(double rendimento) async {
+  if (!rendimentoPlausivel(rendimento)) {
+    throw ArgumentError('Rendimento de ${(rendimento * 100).toStringAsFixed(1)}% fora do normal (45 a 65%): confira o peso vivo e a carcaça.');
+  }
   final c = Db.registro('config', 'abate') ?? const {};
   await Db.salvarConfig('abate', {
     for (final e in c.entries)

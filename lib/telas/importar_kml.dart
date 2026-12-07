@@ -50,6 +50,10 @@ class _ImportarKmlPageState extends State<ImportarKmlPage> {
 
   Future<void> salvar() async {
     final p = poligonos!;
+    if (!Db.podeGravar('piquetes')) {
+      avisar(context, 'Seu papel na equipe não pode lançar piquetes. Peça ao dono ou ao gerente.');
+      return;
+    }
     var novos = 0, atualizados = 0;
     setState(() => salvando = true);
     for (final (i, x) in p.indexed) {

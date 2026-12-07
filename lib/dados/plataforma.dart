@@ -10,6 +10,7 @@ import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/foundation.dart';
 
 import '../marca.dart';
@@ -31,6 +32,15 @@ double precoMensal(Object? plano) =>
     planosPagos.contains(plano) ? double.parse(PlanoEito.de(plano).mes.replaceAll(',', '.')) : 0;
 
 /// Nome atual do plano (os antigos viram Simples, Média e Plus).
+/// Conta que paga de verdade: plano pago com pagamento lançado no Painel
+/// (plano_ate) ou plano dado pelo criador. Hoje o dono troca de plano
+/// sozinho em "Meu plano", sem cobrança: isso não é pagamento.
+bool contaPagante(Map<String, dynamic>? c) =>
+    c != null && planosPagos.contains(c['plano']) && (c['plano_ate'] != null || c['plano_concedido_em'] != null);
+
+/// Plano pago escolhido pelo dono, sem pagamento registrado.
+bool planoSemPagamento(Map<String, dynamic>? c) => c != null && planosPagos.contains(c['plano']) && !contaPagante(c);
+
 String nomePlano(Object? plano) => planosPagos.contains(plano) ? PlanoEito.de(plano).nome : '${plano ?? 'Teste'}';
 
 /// Link do cadastro da conta no console do Firebase (Firestore).
@@ -111,7 +121,9 @@ class Plataforma {
     final ref = contas.doc(u.uid);
     final resumo = <String, dynamic>{
       'email': (u.email ?? '').toLowerCase(),
-      'nome': u.displayName ?? '',
+      // Sem nome no login (o cadastro do dono não pede), não apaga o nome
+      // corrigido no Painel do criador.
+      if ((u.displayName ?? '').isNotEmpty) 'nome': u.displayName,
       'papel': papel,
       'dono': dono,
       'ultimo_acesso': FieldValue.serverTimestamp(),
@@ -124,10 +136,16 @@ class Plataforma {
     Map<String, dynamic>? c;
     final fone = telefoneNovo;
     if (fone != null) resumo['telefone'] = fone;
+    // Sem sinal, a gravação no Firestore web só termina quando a nuvem
+    // confirma: não espera (fica na fila do aparelho) e lê a conta com limite
+    // de tempo, caindo na cópia do aparelho. Assim o app abre no curral.
     try {
-      final s = await ref.get();
-      if (!s.exists) {
-        await ref.set({
+      final s = await _lerConta(ref);
+      if (s == null || !s.exists) {
+        // Sem sinal e sem cópia, ou "não existe" vindo só do aparelho: não
+        // cria (poderia sobrescrever o plano de uma conta que existe na nuvem).
+        if (s == null || s.metadata.isFromCache) return await _semConta(u.uid);
+        final nova = <String, dynamic>{
           ...resumo,
           'uid': u.uid,
           'criado_em': FieldValue.serverTimestamp(),
@@ -136,25 +154,27 @@ class Plataforma {
           'teste_ate': Timestamp.fromDate(DateTime.now().add(const Duration(days: diasDeTeste))),
           'status': 'ativa',
           'boas_vindas_whats': 'pendente',
-        });
+        };
+        _semEsperar(ref.set(nova), 'criar a conta');
         contaNova.value = papel == 'dono';
-        if (papel == 'dono') await _emailBoasVindas(u);
+        if (papel == 'dono') _semEsperar(_emailBoasVindas(u), 'e-mail de boas-vindas');
+        c = {...nova, 'criado_em': Timestamp.now(), 'ultimo_acesso': Timestamp.now()}..remove('aparelhos');
       } else {
-        await ref.update(resumo);
+        _semEsperar(ref.update(resumo), 'registrar o acesso');
+        c = {...?s.data(), for (final e in resumo.entries) if (e.value is! FieldValue) e.key: e.value};
       }
       telefoneNovo = null;
-      c = (await ref.get()).data();
     } catch (e) {
       debugPrint('Eito: não deu para registrar a conta: $e');
-      return null;
+      return _semConta(u.uid);
     }
-    if (c?['status'] == 'suspensa') {
+    if (c['status'] == 'suspensa') {
       throw 'Esta conta está suspensa. Fale com o suporte do Eito.';
     }
     Db.planoDaFazenda.value = planoEfetivo(c, DateTime.now());
     if (dono != null && dono != u.uid) {
       try {
-        final d = (await contas.doc(dono).get()).data();
+        final d = (await _lerConta(contas.doc(dono)))?.data();
         if (d?['status'] == 'suspensa') throw 'A conta da fazenda está suspensa. Fale com o dono.';
         Db.planoDaFazenda.value = planoEfetivo(d, DateTime.now()); // a equipe segue o plano do dono
       } on FirebaseException catch (_) {
@@ -162,7 +182,55 @@ class Plataforma {
       }
     }
     conta.value = c;
+    _guardarPlano(u.uid, Db.planoDaFazenda.value);
     return c;
+  }
+
+  /// Sem ler a conta (aparelho novo sem sinal): usa o último plano visto
+  /// neste aparelho, e não o "livre" (sem limite).
+  static Future<Map<String, dynamic>?> _semConta(String uid) async {
+    try {
+      final p = (await SharedPreferences.getInstance()).getString('plano_$uid');
+      if (p != null && p.isNotEmpty) Db.planoDaFazenda.value = p;
+    } catch (_) {}
+    return null;
+  }
+
+  static void _guardarPlano(String uid, String? plano) {
+    SharedPreferences.getInstance().then((p) => p.setString('plano_$uid', plano ?? '')).catchError((Object _) => false);
+  }
+
+  /// Lê a conta da nuvem por até 5 s; sem resposta, usa a cópia do aparelho
+  /// (null se não houver nenhuma).
+  static Future<DocumentSnapshot<Map<String, dynamic>>?> _lerConta(DocumentReference<Map<String, dynamic>> ref) async {
+    try {
+      return await ref.get().timeout(const Duration(seconds: 5));
+    } catch (_) {
+      try {
+        return await ref.get(const GetOptions(source: Source.cache));
+      } catch (_) {
+        return null;
+      }
+    }
+  }
+
+  static void _semEsperar(Future<void> f, String oque) =>
+      f.catchError((Object e) => debugPrint('Eito: $oque: $e'));
+
+  /// Se o dono trocou o e-mail da conta, os avisos diários passam para o novo
+  /// (senão continuariam indo para o endereço antigo).
+  static Future<void> acertarEmailDosAvisos(User u) async {
+    final email = u.email;
+    if (email == null || email.isEmpty) return;
+    try {
+      final ref = _db.collection('avisos').doc(u.uid);
+      final d = (await ref.get().timeout(const Duration(seconds: 5))).data();
+      if (d == null || d['email'] == email) return;
+      // Sem o novo confirmado, as regras não deixam ligar: desliga.
+      await ref.set({'ativo': d['ativo'] == true && u.emailVerified, 'email': email, 'atualizado_em': FieldValue.serverTimestamp()});
+    } catch (e) {
+      debugPrint('Eito: e-mail dos avisos: $e');
+    }
   }
 
   /// Põe o e-mail de boas-vindas na fila mail/{uid}: a extensão "Trigger Email"
@@ -171,13 +239,11 @@ class Plataforma {
     final email = u.email;
     if (email == null || email.isEmpty) return;
     try {
+      // Texto fixo, sem o nome: as regras só aceitam este e-mail exato, para
+      // ninguém usar o remetente do Eito para mandar outra coisa.
       await _db.collection('mail').doc(u.uid).set({
         'to': email,
-        'message': {
-          'subject': 'Bem-vindo ao Eito Gestão',
-          'text': textoBoasVindas(u.displayName ?? ''),
-          'html': htmlBoasVindas(u.displayName ?? ''),
-        },
+        'message': {'subject': assuntoBoasVindas, 'text': textoEmailBoasVindas, 'html': htmlEmailBoasVindas},
       });
     } catch (e) {
       debugPrint('Eito: e-mail de boas-vindas: $e');
@@ -185,8 +251,26 @@ class Plataforma {
   }
 
   /// No teste, o dono troca a versão do app (simples ou completa).
+  /// Espera a nuvem confirmar por até 10 s. Sem sinal, a gravação fica na fila
+  /// do aparelho e devolve false (na web o await só termina com a nuvem).
+  static Future<bool> semTravar(Future<void> f) async {
+    try {
+      await f.timeout(const Duration(seconds: 10));
+      return true;
+    } on TimeoutException {
+      f.ignore();
+      return false;
+    }
+  }
+
+  /// Como [semTravar], mas sem sinal lança erro (troca de plano e de versão
+  /// precisam da nuvem para valer).
+  static Future<void> comSinal(Future<void> f) async {
+    if (!await semTravar(f)) throw 'sem internet agora';
+  }
+
   static Future<void> trocarVersaoDoTeste(String uid, String versao) async {
-    await contas.doc(uid).update({'versao': versao});
+    await comSinal(contas.doc(uid).update({'versao': versao}));
     final c = {...?conta.value, 'versao': versao};
     conta.value = c;
     if (Equipe.atual == null) Db.planoDaFazenda.value = planoEfetivo(c, DateTime.now());
@@ -194,7 +278,7 @@ class Plataforma {
 
   /// O dono muda o plano da conta (por enquanto livre, sem cobrança).
   static Future<void> mudarPlano(String uid, String plano) async {
-    await contas.doc(uid).update({'plano': plano, 'plano_mudado_em': FieldValue.serverTimestamp()});
+    await comSinal(contas.doc(uid).update({'plano': plano, 'plano_mudado_em': FieldValue.serverTimestamp()}));
     final c = {...?conta.value, 'plano': plano};
     conta.value = c;
     if (Equipe.atual == null) Db.planoDaFazenda.value = planoEfetivo(c, DateTime.now());
@@ -265,9 +349,11 @@ class Plataforma {
         'em': DateTime.now().toIso8601String(),
       };
 
-  static Future<String> abrirChamado(User u, {required String assunto, required String categoria, required String texto}) async {
+  /// Devolve o id e se a nuvem já recebeu (sem sinal, vai quando voltar).
+  static Future<(String, bool)> abrirChamado(User u, {required String assunto, required String categoria, required String texto}) async {
     final plano = '${conta.value?['plano'] ?? 'Teste'}';
-    final ref = await chamados.add({
+    final ref = chamados.doc();
+    final enviado = await semTravar(ref.set({
       'uid': u.uid,
       'email': (u.email ?? '').toLowerCase(),
       'nome': u.displayName ?? u.email ?? '',
@@ -280,19 +366,19 @@ class Plataforma {
       'mensagens': [mensagem('cliente', u.displayName ?? u.email ?? 'Cliente', texto)],
       'lido_cliente': true,
       'lido_equipe': false,
-    });
-    return ref.id;
+    }));
+    return (ref.id, enviado);
   }
 
   /// Resposta na conversa. [equipe] = resposta do criador.
-  static Future<void> responder(String id, String texto, {required bool equipe, required String nome}) =>
-      chamados.doc(id).update({
+  static Future<bool> responder(String id, String texto, {required bool equipe, required String nome}) =>
+      semTravar(chamados.doc(id).update({
         'mensagens': FieldValue.arrayUnion([mensagem(equipe ? 'equipe' : 'cliente', nome, texto)]),
         'atualizado_em': FieldValue.serverTimestamp(),
         'status': equipe ? 'respondido' : 'aberto',
         'lido_cliente': !equipe,
         'lido_equipe': equipe,
-      });
+      }));
 
   static Future<void> marcarLido(String id, {required bool equipe}) =>
       chamados.doc(id).update({equipe ? 'lido_equipe' : 'lido_cliente': true});
@@ -306,6 +392,17 @@ class Plataforma {
 const _site = 'https://eitogestao.com.br';
 
 String _primeiroNome(String nome) => nome.trim().isEmpty ? '' : ', ${nome.trim()}';
+
+/// Assunto do e-mail de boas-vindas (igual em firestore.rules, match /mail).
+const assuntoBoasVindas = 'Bem-vindo ao Eito Gestão';
+
+/// Texto e HTML do e-mail de boas-vindas, sem o nome (iguais em firestore.rules).
+String get textoEmailBoasVindas => textoBoasVindas('');
+String get htmlEmailBoasVindas => htmlBoasVindas('');
+
+/// Escreve [t] como texto entre aspas simples das regras do Firestore.
+String textoParaRegras(String t) =>
+    "'${t.replaceAll('\\', r'\\').replaceAll("'", r"\'").replaceAll('\n', r'\n')}'";
 
 /// Mensagem de boas-vindas (WhatsApp e texto do e-mail).
 String textoBoasVindas(String nome) => 'Olá${_primeiroNome(nome)}! Sua conta no Eito Gestão está pronta. 🐂\n\n'

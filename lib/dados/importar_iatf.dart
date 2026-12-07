@@ -3,8 +3,9 @@
 // A mesma planilha pode ser importada de novo ao longo da estação: o que já
 // está no Eito não se repete, e o que foi preenchido depois (IA, DG) entra.
 import '../util/formato.dart';
+import 'analises_ia.dart' show salvarRepasse;
 import 'db.dart';
-import 'iatf.dart' show descartarDoProtocolo;
+import 'iatf.dart' show dataIaProtocolo, descartarDoProtocolo, opcoesCiclicidade, saidasBrete, tratamentosIa;
 import 'importar_animais.dart' show brincoPadrao, lerCsv;
 import 'importar_historico.dart' show dataHistorico;
 import 'indicadores.dart' show lancarEcc;
@@ -56,6 +57,19 @@ const colunasIatf = <String, List<String>>{
   'dg2': ['dg2', '2o dg', 'dg 2', 'confirmacao'],
   'descarte': ['descarte', 'refugo'],
   'obs': ['obs', 'observacao', 'observacoes'],
+  // Mais detalhes da IA (ficha do Modo Inseminação).
+  'bezerro': ['bezerro ao pe', 'bezerro', 'cria ao pe', 'com bezerro'],
+  'ciclicidade': ['ciclicidade', 'ciclica'],
+  'saida_brete': ['saida do brete', 'saida brete', 'brete'],
+  'tratamentos': ['tratamentos', 'tratamento', 'tratamentos na ia'],
+  'peso': ['peso (kg)', 'peso', 'peso kg', 'peso na ia'],
+  'temperatura': ['temperatura', 'temp', 'temperatura (c)', 'temperatura (oc)'],
+  'foliculo_d': ['foliculo d (mm)', 'foliculo d', 'foliculo direito', 'fol d'],
+  'foliculo_e': ['foliculo e (mm)', 'foliculo e', 'foliculo esquerdo', 'fol e'],
+  'hora': ['hora da ia', 'hora', 'horario', 'hora ia'],
+  'repasse_touro': ['touro de repasse', 'touro repasse', 'repasse', 'repasse touro'],
+  'repasse_data': ['entrada do touro', 'data repasse', 'data do repasse', 'inicio do repasse', 'entrada repasse'],
+  'tecnico': ['tecnico/veterinario', 'tecnico / veterinario', 'veterinario', 'tecnico responsavel', 'medico veterinario'],
 };
 
 /// Resultado de diagnóstico: 'Prenhe', 'Vazia' ou null (em branco/ilegível).
@@ -106,6 +120,50 @@ String? _cio(String s) {
   return const ['1 · Sem manifestação', '2 · Pouca manifestação', '3 · Boa manifestação'][n - 1];
 }
 
+/// Mais detalhes da IA lidos da planilha, nas mesmas chaves e opções da
+/// ficha do Modo Inseminação (aparecem no Painel da Inseminação da ficha).
+Map<String, Object?> detalhesIa(Map<String, String> d) {
+  double? n(String chave, double min, double max) {
+    final v = lerNumero(d[chave] ?? '');
+    return v != null && v >= min && v <= max ? v : null;
+  }
+
+  String? opcao(String chave, List<String> opcoes) {
+    final k = _chave(d[chave] ?? '');
+    if (k.isEmpty) return null;
+    return opcoes.where((o) => _chave(o) == k).firstOrNull ??
+        opcoes.where((o) => _chave(o).startsWith(k.substring(0, k.length < 4 ? k.length : 4))).firstOrNull;
+  }
+
+  final bez = _chave(d['bezerro'] ?? '');
+  final trat = [
+    for (final p in (d['tratamentos'] ?? '').split(RegExp(r'[,;+/]')))
+      if (_chave(p) case final k when k.isNotEmpty)
+        tratamentosIa.where((t) => _chave(t).contains(k) || k.contains(_chave(t).split(' ').last)).firstOrNull ?? p.trim(),
+  ];
+  String? hora;
+  final h = (d['hora'] ?? '').trim();
+  if (RegExp(r'^(\d{1,2})\s*[:h]\s*(\d{2})').firstMatch(h) case final m?) {
+    hora = '${m[1]!.padLeft(2, '0')}:${m[2]}';
+  } else if (double.tryParse(h.replaceAll(',', '.')) case final f? when f > 0 && f < 1) {
+    final min = (f * 24 * 60).round();
+    hora = '${(min ~/ 60).toString().padLeft(2, '0')}:${(min % 60).toString().padLeft(2, '0')}';
+  }
+  return {
+    if (bez.startsWith('s') || bez == 'x' || bez == '1') 'bezerro': true,
+    if (bez.startsWith('n') || bez == '0') 'bezerro': false,
+    if (opcao('ciclicidade', opcoesCiclicidade) case final c?) 'ciclicidade': c,
+    if (opcao('saida_brete', saidasBrete) case final c?) 'saida_brete': c,
+    if (trat.isNotEmpty) 'tratamentos': trat,
+    if (n('peso', 100, 1500) case final v?) 'peso': v,
+    if (n('temperatura', 30, 45) case final v?) 'temperatura': v,
+    if (n('foliculo_d', 1, 50) case final v?) 'foliculo_d': v,
+    if (n('foliculo_e', 1, 50) case final v?) 'foliculo_e': v,
+    if (hora != null) 'hora': hora,
+    if ((d['tecnico'] ?? '').trim().isNotEmpty) 'tecnico': d['tecnico']!.trim(),
+  };
+}
+
 String? _sexoFeto(String s) {
   final k = _chave(s);
   if (k.startsWith('f')) return 'Fêmea';
@@ -149,6 +207,9 @@ class LinhaIatf {
 
   /// Prenhe já no D0 (serviço anterior): {data, parto_previsto, obs}.
   Reg? prenheAntes;
+
+  /// Touro de repasse do lote (D0) e o dia em que entrou com as vacas.
+  (String, String?)? repasse;
   bool descarte = false;
   String? motivoDescarte;
 
@@ -298,9 +359,13 @@ ConferenciaIatf conferirIatf(String texto, {String protocolo = 'D0-D8-D10', int 
     final dataIa = data('data_ia');
     final dataDg1 = data('data_dg1');
     final dataDg2 = data('data_dg2');
+    final dataRepasse = data('repasse_data');
     if (l.erros.isNotEmpty) continue;
     d0 ??= dataIa == null ? null : _somaDias(dataIa, -diaIa);
     l.d0 = d0;
+    if ((d['repasse_touro'] ?? '').trim().isNotEmpty && d0 != null) {
+      l.repasse = (d['repasse_touro']!.trim(), dataRepasse);
+    }
 
     // Animal.
     var a = porCodigo[codigoBrinco(brinco)];
@@ -418,6 +483,7 @@ ConferenciaIatf conferirIatf(String texto, {String protocolo = 'D0-D8-D10', int 
         if (lerNumero(d['ecc'] ?? '') case final e?) 'ecc': e,
         if (_implante(d['implante'] ?? '') case final i?) 'implante': i,
         if (_cio(d['cio'] ?? '') case final c?) 'escore_cio': c,
+        ...detalhesIa(d),
       };
       // Já prenhe no Eito de um serviço anterior: a IA da planilha não entra.
       final aberto = id == null ? null : Db.registros('reproducoes').where((x) =>
@@ -552,6 +618,16 @@ Future<int> gravarIatf(ConferenciaIatf c) async {
         extras: {'dg_dias': c.dgDias, 'obs': 'Importado da planilha'},
       );
     }
+  }
+  // Touro de repasse do lote (uma vez por D0; o primeiro que aparecer).
+  final repasseFeito = <String>{};
+  for (final l in boas) {
+    final (touro, inicio) = l.repasse ?? ('', null);
+    final pid = protocoloDoD0[l.d0];
+    if (touro.isEmpty || pid == null || !repasseFeito.add(l.d0!)) continue;
+    final p = Db.registro('protocolos', pid);
+    if (p == null) continue;
+    await salvarRepasse(pid, touro: touro, inicio: inicio ?? Db.dataEtapa(dataIaProtocolo(p) ?? l.d0!, 10));
   }
   // 3. Prenhes de antes, inseminações, diagnósticos e descartes.
   for (final l in boas) {

@@ -160,6 +160,55 @@ Future<bool> editarSexoRapido(BuildContext context, Reg animal) {
   );
 }
 
+/// DG pela ficha: escolhe Prenha 1/2 ... Prenha 9 ou Vazia e a data do toque;
+/// o parto previsto sai dos meses (mesmo cálculo da planilha da IATF).
+Future<bool> editarGestacaoRapido(BuildContext context, Reg animal) async {
+  String? opcao;
+  var data = hojeIso();
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (d) => StatefulBuilder(
+      builder: (d, setState) => AlertDialog(
+        title: Text('Gestação (DG) · ${txt(animal['brinco'])}'),
+        content: SizedBox(
+          width: 420,
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            if (situacaoReprodutiva(animal, hojeIso()) case final sit?) ...[
+              Text('Hoje: $sit', style: const TextStyle(color: Colors.black54)),
+              const SizedBox(height: 12),
+            ],
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final o in opcoesGestacao)
+                ChoiceChip(
+                  key: Key('dg-$o'),
+                  label: Text(o),
+                  selected: opcao == o,
+                  onSelected: (_) => setState(() => opcao = o),
+                ),
+            ]),
+            const SizedBox(height: 12),
+            DateField(label: 'Data do DG', value: data, permitirFuturo: false, obrigatorio: true,
+                onChanged: (v) => setState(() => data = v ?? data)),
+          ]),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Cancelar')),
+          FilledButton(onPressed: opcao == null ? null : () => Navigator.pop(d, true), child: const Text('Salvar')),
+        ],
+      ),
+    ),
+  );
+  if (ok != true || opcao == null) return false;
+  try {
+    final feito = await lancarGestacao(animal['id'] as int, opcao!, data);
+    if (context.mounted) avisar(context, feito);
+    return true;
+  } catch (e) {
+    if (context.mounted) avisar(context, 'Não foi possível salvar: $e');
+    return false;
+  }
+}
+
 /// Linha da ficha que se altera tocando nela (lápis à direita).
 /// Vazia, mostra "—" para o usuário poder preencher ali mesmo.
 class InfoEditavel extends StatelessWidget {

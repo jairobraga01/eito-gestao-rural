@@ -65,14 +65,44 @@ void main() {
     expect(servicos(vazia), isEmpty);
   });
 
+  test('mais detalhes da IA da planilha vão para a inseminação (Painel da Inseminação)', () async {
+    final v = await vaca('7');
+    await pumpEventQueue();
+    const csv = 'RG;DATA IATF;TOURO;BEZERRO AO PÉ;CICLICIDADE;SAÍDA DO BRETE;TRATAMENTOS;PESO (KG);TEMPERATURA;FOLÍCULO D (MM);FOLÍCULO E (MM);HORA DA IA;TÉCNICO/VETERINÁRIO\n'
+        '07;10/12/2026;Bravo;SIM;não avaliado;trot;P4, vacina;452,5;38,6;12;9,5;7h40;Dr. Igor\n';
+    final c = conferirIatf(csv);
+    expect(c.erroGeral, isNull);
+    await gravarIatf(c);
+    await pumpEventQueue();
+    final ia = servicos(v).single;
+    expect((ia['bezerro'], ia['ciclicidade'], ia['saida_brete']), (true, 'Não avaliado', 'Trotando'));
+    expect(ia['tratamentos'], ['Suplemento P4', 'Vacina reprodutiva']);
+    expect((ia['peso'], ia['temperatura'], ia['foliculo_d'], ia['foliculo_e']), (452.5, 38.6, 12, 9.5));
+    expect((ia['hora'], ia['tecnico'], ia['inseminador']), ('07:40', 'Dr. Igor', null));
+    // Touro de repasse do lote.
+    const csv2 = 'RG;DATA D0;SERVIÇO D0;TOURO DE REPASSE;ENTRADA DO TOURO\n07;01/12/2026;IMPLANTADA;Nelore Bravo;20/12/2026\n';
+    await gravarIatf(conferirIatf(csv2));
+    await pumpEventQueue();
+    final p = Db.registros('protocolos').firstWhere((x) => x['inicio'] == '2026-12-01');
+    expect((p['repasse_touro'], p['repasse_inicio']), ('Nelore Bravo', '2026-12-20'));
+    expect(detalhesIa({'hora': '0,3125', 'bezerro': 'não', 'peso': '20'}), {'bezerro': false, 'hora': '07:30'});
+  });
+
   test('modelos (Excel e Calc) oferecem as opções de DG no D0', () {
     for (final (arq, xml) in [('xlsx', 'xl/worksheets/sheet1.xml'), ('ods', 'content.xml')]) {
       final zip = ZipDecoder().decodeBytes(File('web/modelos/modelo-inseminacao-eito.$arq').readAsBytesSync());
-      final texto = utf8.decode(zip.findFile(xml)!.content as List<int>);
+      // Textos ficam na planilha ou em sharedStrings (Excel): junta todos os XML.
+      final texto = [for (final f in zip.files) if (f.name.endsWith('.xml')) utf8.decode(f.content as List<int>)]
+          .join()
+          .replaceAllMapped(RegExp(r'&#(\d+);'), (m) => String.fromCharCode(int.parse(m[1]!)));
+      expect(zip.findFile(xml), isNotNull);
       for (final o in ['PRENHA 1/2', 'PRENHA 3/4', 'PRENHA 5/6', 'PRENHA 7/8', 'PRENHA 9', 'VAZIA']) {
         expect(texto, contains(o), reason: '$arq: $o');
       }
       expect(texto, isNot(contains('PRENHA 6/7')), reason: arq);
+      for (final c in ['TOURO DE REPASSE', 'ENTRADA DO TOURO', 'Opções', 'BEZERRO AO PÉ', 'CICLICIDADE', 'SAÍDA DO BRETE', 'TRATAMENTOS', 'FOLÍCULO D (MM)', 'HORA DA IA', 'TÉCNICO/VETERINÁRIO']) {
+        expect(texto, contains(c), reason: '$arq: $c');
+      }
     }
   });
 

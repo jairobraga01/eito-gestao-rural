@@ -5,6 +5,7 @@ import '../dados/funcionarios.dart';
 import '../tema.dart';
 import '../util/util.dart';
 import 'base.dart';
+import 'custos.dart' show oferecerApagarContasDoCusto;
 
 String _mesAtual() => hojeIso().substring(0, 7);
 
@@ -249,6 +250,7 @@ class FuncionarioPage extends StatelessWidget {
                   onPressed: () async {
                     if (await confirmar(context, 'Excluir o lançamento?', 'O custo de mão de obra ligado a ele também sai.', ok: 'Excluir')) {
                       await excluirPagamento(p);
+                      if (context.mounted) await oferecerApagarContasDoCusto(context, (p['custo_id'] as num?)?.toInt());
                     }
                   },
                 ),

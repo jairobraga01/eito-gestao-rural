@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../dados/extrato_ofx.dart';
-import '../dados/financeiro.dart' show categoriasDespesa, categoriasReceita;
+import '../dados/financeiro.dart' show categoriasDespesa, categoriasReceita, contasBancarias;
 import '../dispositivos/arquivo_stub.dart' if (dart.library.js_interop) '../dispositivos/arquivo_web.dart';
 import '../tema.dart';
 import '../util/util.dart';
@@ -19,6 +19,8 @@ class _ExtratoPageState extends State<ExtratoPage> {
   List<TransacaoOfx>? transacoes;
   final categoria = <String, String>{};
   bool ocupado = false;
+  /// Conta bancária do LCDPR de onde veio o extrato (sem ela, sai como dinheiro).
+  int? banco = contasBancarias().length == 1 ? (contasBancarias().first['codigo'] as num?)?.toInt() : null;
 
   Future<void> _abrir() async {
     final t = await escolherArquivoTexto(aceitar: '.ofx,.OFX,application/x-ofx,text/plain');
@@ -35,7 +37,7 @@ class _ExtratoPageState extends State<ExtratoPage> {
     setState(() => ocupado = true);
     var n = 0;
     for (final c in l.where((c) => c.situacao == SituacaoOfx.bate)) {
-      await confirmarConciliacao(c);
+      await confirmarConciliacao(c, contaBanco: banco);
       n++;
     }
     if (mounted) {
@@ -73,6 +75,22 @@ class _ExtratoPageState extends State<ExtratoPage> {
                       Expanded(child: Kpi('Já importados', '${l.where((c) => c.situacao == SituacaoOfx.jaImportada).length}')),
                     ]),
                   ),
+                  if (contasBancarias().isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                      child: DropdownButtonFormField<int?>(
+                        initialValue: banco,
+                        decoration: const InputDecoration(labelText: 'Conta do banco deste extrato (LCDPR)'),
+                        items: [
+                          const DropdownMenuItem(value: null, child: Text('Escolha a conta')),
+                          for (final b in contasBancarias())
+                            DropdownMenuItem(
+                                value: (b['codigo'] as num?)?.toInt(),
+                                child: Text('${b['nome_banco'] ?? ''} · ag. ${b['agencia'] ?? ''} c/c ${b['numero'] ?? ''}')),
+                        ],
+                        onChanged: (v) => setState(() => banco = v),
+                      ),
+                    ),
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     child: Wrap(spacing: 8, children: [
@@ -111,7 +129,7 @@ class _ExtratoPageState extends State<ExtratoPage> {
                                     child: Text('Bate com: ${txt(c.conta?['descricao'])} (venc. ${br(c.conta?['vencimento'])})',
                                         style: const TextStyle(color: Cores.sucesso)),
                                   ),
-                                  TextButton(onPressed: () => confirmarConciliacao(c), child: const Text('CONFIRMAR')),
+                                  TextButton(onPressed: () => confirmarConciliacao(c, contaBanco: banco), child: const Text('CONFIRMAR')),
                                 ]),
                               SituacaoOfx.nova => Row(children: [
                                   Expanded(
@@ -122,7 +140,7 @@ class _ExtratoPageState extends State<ExtratoPage> {
                                       onChanged: (v) => setState(() => categoria[t.fitid] = v ?? cat),
                                     ),
                                   ),
-                                  TextButton(onPressed: () => lancarDoExtrato(t, cat), child: const Text('LANÇAR')),
+                                  TextButton(onPressed: () => lancarDoExtrato(t, cat, contaBanco: banco), child: const Text('LANÇAR')),
                                 ]),
                             },
                           ]),

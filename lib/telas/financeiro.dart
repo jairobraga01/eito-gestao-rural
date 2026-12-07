@@ -508,6 +508,9 @@ class _DadosLcdprPageState extends State<DadosLcdprPage> {
         {for (final k in ['banco', 'nome_banco', 'agencia', 'numero']) k: TextEditingController(text: txt(b[k]))},
       ),
   ];
+  // Maior código já usado: conta nova nunca herda o código de uma apagada
+  // (os lançamentos da apagada passariam para ela no LCDPR).
+  late int ultimoCodigo = bancos.fold<int>((d['ultimo_codigo_banco'] as num?)?.toInt() ?? 0, (m, b) => b.$1 > m ? b.$1 : m);
 
   @override
   void dispose() {
@@ -521,6 +524,7 @@ class _DadosLcdprPageState extends State<DadosLcdprPage> {
     await salvarDadosLcdpr({
       for (final e in campos.entries) e.key: nulo(e.value.text),
       'forma_apur': forma,
+      'ultimo_codigo_banco': ultimoCodigo,
       'contas': [
         for (final (codigo, b) in bancos) {'codigo': codigo, for (final e in b.entries) e.key: nulo(e.value.text)},
       ],
@@ -579,7 +583,7 @@ class _DadosLcdprPageState extends State<DadosLcdprPage> {
               icon: const Icon(Icons.add),
               label: const Text('Conta'),
               onPressed: () => setState(() => bancos.add((
-                    bancos.fold(0, (m, b) => b.$1 > m ? b.$1 : m) + 1,
+                    ++ultimoCodigo,
                     {for (final k in ['banco', 'nome_banco', 'agencia', 'numero']) k: TextEditingController()},
                   ))),
             )),
@@ -593,7 +597,16 @@ class _DadosLcdprPageState extends State<DadosLcdprPage> {
                   const Spacer(),
                   IconButton(
                     icon: const Icon(Icons.delete_outline),
-                    onPressed: () => setState(() => bancos.removeAt(i)),
+                    onPressed: () async {
+                      final n = Db.registros('contas').where((c) => (c['conta_banco'] as num?)?.toInt() == codigo).length;
+                      if (n > 0 &&
+                          !await confirmar(context, 'Tirar a conta $codigo?',
+                              '$n lançamento(s) foram pagos por ela. Eles passam a sair como dinheiro no LCDPR.',
+                              ok: 'Tirar')) {
+                        return;
+                      }
+                      setState(() => bancos.removeAt(i));
+                    },
                   ),
                 ]),
                 Row(children: [

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../dados/db.dart';
 import '../dados/gestao.dart';
+import '../dados/negocio.dart' show apagarContasPagas, contasPagasDe;
 import '../util/util.dart';
 import 'base.dart';
 
@@ -133,13 +134,23 @@ class _CustoFormPageState extends State<CustoFormPage> {
       await Db.inserir('custos', {...dados, 'propriedade_id': Db.pid});
     } else {
       await Db.atualizar('custos', c!['id'] as int, dados);
+      // Já levado ao livro caixa: a conta acompanha o valor e a data do custo.
+      final contas = contasPagasDe('custo:${c!['id']}');
+      if (contas.isNotEmpty && Db.podeGravar('contas')) {
+        for (final k in contas) {
+          await Db.atualizar('contas', k['id'] as int, {'valor': v, 'vencimento': data, 'pago_em': data});
+        }
+        if (mounted) avisar(context, 'A conta já lançada no livro caixa também foi corrigida.');
+      }
     }
     if (mounted) Navigator.pop(context);
   }
 
   Future<void> _excluir() async {
     if (await confirmar(context, 'Excluir custo?', 'O lançamento será apagado.', ok: 'Excluir')) {
-      await Db.excluir('custos', c!['id'] as int);
+      final id = c!['id'] as int;
+      await Db.excluir('custos', id);
+      if (mounted) await oferecerApagarContasDoCusto(context, id);
       if (mounted) Navigator.pop(context);
     }
   }
@@ -174,5 +185,18 @@ class _CustoFormPageState extends State<CustoFormPage> {
         ),
       ]),
     );
+  }
+}
+
+/// O custo excluído já foi levado ao livro caixa ("Trazer do rebanho"):
+/// pergunta se apaga a conta paga que veio dele.
+Future<void> oferecerApagarContasDoCusto(BuildContext context, int? custoId) async {
+  if (custoId == null || !Db.podeGravar('contas')) return;
+  final pagas = contasPagasDe('custo:$custoId');
+  if (pagas.isEmpty || !context.mounted) return;
+  if (await confirmar(context, 'Apagar também a conta já paga?',
+      'Este custo foi levado ao livro caixa e continua no LCDPR e no Imposto de Renda.',
+      ok: 'Apagar')) {
+    await apagarContasPagas('custo:$custoId');
   }
 }

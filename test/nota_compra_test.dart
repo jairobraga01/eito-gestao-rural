@@ -76,7 +76,7 @@ TOTAL DA NOTA 10.205,00''';
     expect(precoKgInsumo(sal), closeTo(148.5 / 25, 1e-9));
     expect(historicoPrecos(sal['id'] as int).length, 1);
 
-    await lancarNota(lerNotaXml(_xml)!, data: '2026-10-20');
+    await lancarNota(lerNotaXml(_xml)!, data: '2026-10-20', repetir: true);
     await pumpEventQueue();
     expect(Db.registros('insumos').length, 3);
     expect(saldo(sal['id'] as int), 500);

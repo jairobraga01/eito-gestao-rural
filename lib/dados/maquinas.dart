@@ -70,10 +70,22 @@ SituacaoMaquina situacaoMaquina(Reg m, String hoje) {
     return u;
   }
 
+  double? menorHorimetro() {
+    double? u;
+    for (final x in l) {
+      final h = _num(x['horimetro']);
+      if (h != null && (u == null || h < u)) u = h;
+    }
+    return u;
+  }
+
   double? falta(String tipo, Object? intervalo) {
     final i = _num(intervalo);
     if (i == null || i <= 0 || atual == null) return null;
-    final u = ultima(tipo) ?? _num(m['horimetro_inicial']) ?? 0;
+    // Sem troca nem horímetro inicial: conta do primeiro horímetro lançado
+    // (máquina usada não começa do zero).
+    final u = ultima(tipo) ?? _num(m['horimetro_inicial']) ?? menorHorimetro();
+    if (u == null) return null;
     return u + i - atual;
   }
 

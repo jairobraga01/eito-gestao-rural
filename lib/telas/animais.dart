@@ -310,6 +310,8 @@ class _AnimalFormPageState extends State<AnimalFormPage> {
   late String sexo = txt(widget.animal?['sexo']).isEmpty ? 'F' : txt(widget.animal?['sexo']);
   late String? nascimento = widget.animal?['nascimento'] as String?;
   late String? categoria = widget.animal?['categoria'] as String?;
+  /// DG escolhido no cadastro (Prenha 1/2 ... Vazia); em branco não muda nada.
+  String? gestacao;
   late String? origem = (widget.animal?['origem'] as String?) ?? 'Compra';
   late String status = (widget.animal?['status'] as String?) ?? 'Ativo';
   Reg? mae;
@@ -467,6 +469,7 @@ class _AnimalFormPageState extends State<AnimalFormPage> {
         }
         v.addAll(Db.movimentoAoEditar(Db.registro('animais', a['id']) ?? a, v, hojeIso()) ?? const {});
         await Db.atualizar('animais', a['id'] as int, v);
+        if (sexo == 'F' && gestacao != null) await lancarGestacao(a['id'] as int, gestacao!, hojeIso());
       } else {
         v['status'] = 'Ativo';
         v['propriedade_id'] = Db.pid;
@@ -478,6 +481,7 @@ class _AnimalFormPageState extends State<AnimalFormPage> {
           v['movimentos'] = [{'data': dataEntrada ?? hojeIso(), 'lote_id': loteId, 'piquete_id': piqueteId}];
         }
         final id = await Db.inserir('animais', v);
+        if (sexo == 'F' && gestacao != null) await lancarGestacao(id, gestacao!, hojeIso());
         if (piqueteId != null) {
           await Db.inserir('pastagens', {
             'piquete_id': piqueteId,
@@ -588,6 +592,13 @@ class _AnimalFormPageState extends State<AnimalFormPage> {
               categoriaManual = true;
             });
           }),
+          if (sexo == 'F' && Db.podeGravar('reproducoes')) ...[
+            gap,
+            escolha('DG (gestação)', gestacao, opcoesGestacao, (v) => setState(() => gestacao = v)),
+            if (editando)
+              if (situacaoReprodutiva(widget.animal!, hojeIso()) case final sit?)
+              Padding(padding: const EdgeInsets.only(top: 4, left: 12), child: Text('Hoje: $sit')),
+          ],
           gap,
           campoTexto(raca, 'Raça'),
           gap,
@@ -1156,6 +1167,9 @@ class FichaAnimalPage extends StatelessWidget {
                       InfoEditavel('Sexo', femea ? 'Fêmea' : 'Macho', onTap: !pode ? null : () => editarSexoRapido(context, a)),
                       InfoEditavel('Categoria', txt(a['categoria']),
                           onTap: !pode ? null : () => editarRapido(context, a, 'Categoria', [CampoRapido.lista('categoria', 'Categoria', femea ? categoriasF : categoriasM)])),
+                      if (femea)
+                        InfoEditavel('Gestação (DG)', situacaoReprodutiva(a, hojeIso()) ?? '',
+                            onTap: !pode || !ativo || !Db.podeGravar('reproducoes') ? null : () => editarGestacaoRapido(context, a)),
                       InfoEditavel('Raça', [txt(a['raca']), txt(a['grau_sangue'])].where((x) => x.isNotEmpty).join(' · '),
                           onTap: !pode
                               ? null
@@ -1222,7 +1236,7 @@ class FichaAnimalPage extends StatelessWidget {
               ),
               _secaoPesagens(context, f),
               if (femea && _secaoIatf(context, f).isNotEmpty)
-                SecaoRecolhivel('Inseminação', fechadas: secoesFechadas, filhos: _secaoIatf(context, f)),
+                SecaoRecolhivel('Painel da Inseminação / Dados IATF', fechadas: secoesFechadas, filhos: _secaoIatf(context, f)),
               if (femea) _secaoReproducao(context, f),
               _secaoOcorrencias(context, f),
               _secaoGenealogia(context, a),
@@ -1366,7 +1380,7 @@ class FichaAnimalPage extends StatelessWidget {
     if (lotes.isEmpty) return const [];
     final estacoes = {for (final l in lotes) l.estacao};
     return [
-      Secao('Inseminação (IATF)${estacoes.length > 1 ? ' · ${estacoes.length} estações' : ''}'),
+      Secao('Painel da Inseminação / Dados IATF${estacoes.length > 1 ? ' · ${estacoes.length} estações' : ''}'),
       for (final l in lotes) _CartaoIatfVaca(l),
     ];
   }
@@ -1457,6 +1471,7 @@ class _CartaoIatfVaca extends StatelessWidget {
         if (txt(s['inseminador']).isNotEmpty) ('Inseminador', txt(s['inseminador'])),
         if (s['ecc'] is num) ('ECC na IA', (s['ecc'] as num).toString().replaceAll('.', ',')),
         if (txt(s['categoria_ia']).isNotEmpty) ('Categoria', txt(s['categoria_ia'])),
+        ...linhasFichaIa(s),
       ],
       if (s?['data_diagnostico'] != null)
         ('DG', '${br(s!['data_diagnostico'])} · ${l.repasse != null ? 'vazia da IATF' : txt(s['diagnostico'])}')

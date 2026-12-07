@@ -78,4 +78,57 @@ void main() {
     final e = Db.registro('animais', v)!;
     expect((e['raca'], e['categoria'], e['pelagem']), ('Nelore', 'Garrote', 'Branca')); // Vaca não serve para macho
   });
+
+  test('DG pela ficha: Prenha 5/6 cria cobertura estimada, IATF que bate só recebe o DG, Vazia fecha', () async {
+    final v = await animal({'brinco': '40', 'categoria': 'Vaca'});
+    await pumpEventQueue();
+    expect(await lancarGestacao(v, 'Prenha 5/6', '2026-12-07'), contains('5,5 meses'));
+    await pumpEventQueue();
+    final r = Db.registros('reproducoes').single;
+    expect((r['tipo'], r['diagnostico'], r['data_estimada'], r['data_diagnostico']), ('Monta natural', 'Prenhe', true, '2026-12-07'));
+    final servico = DateTime(2026, 12, 7 - (5.5 * 30.4).round()).toIso8601String().substring(0, 10);
+    expect(r['data'], servico);
+    expect(r['parto_previsto'], Db.partoPrevisto(servico));
+    expect(situacaoReprodutiva(Db.registro('animais', v)!, '2026-12-07'), startsWith('Prenhe de 5 meses · parto'));
+    // Vazia fecha o serviço em aberto.
+    await lancarGestacao(v, 'Vazia', '2026-12-08');
+    await pumpEventQueue();
+    expect(Db.registros('reproducoes').single['diagnostico'], 'Vazia');
+    expect(await lancarGestacao(v, 'Vazia', '2026-12-08'), contains('nada a mudar'));
+
+    // IATF de 3 meses atrás: Prenha 3/4 usa a própria IATF (parto pela data da IA).
+    final w = await animal({'brinco': '41', 'categoria': 'Vaca'});
+    final ia = await Db.inserir('reproducoes', {'femea_id': w, 'tipo': 'IATF', 'data': '2026-08-20', 'diagnostico': 'Pendente'});
+    await pumpEventQueue();
+    await lancarGestacao(w, 'Prenha 3/4', '2026-12-07');
+    await pumpEventQueue();
+    final dw = [for (final x in Db.registros('reproducoes')) if (x['femea_id'] == w) x];
+    expect(dw.single['id'], ia);
+    expect((dw.single['diagnostico'], dw.single['parto_previsto']), ('Prenhe', Db.partoPrevisto('2026-08-20')));
+    // Meses que não batem com a IATF: a IATF fica vazia e entra a cobertura estimada.
+    final z = await animal({'brinco': '42', 'categoria': 'Vaca'});
+    await Db.inserir('reproducoes', {'femea_id': z, 'tipo': 'IATF', 'data': '2026-11-20', 'diagnostico': 'Pendente'});
+    await pumpEventQueue();
+    await lancarGestacao(z, 'Prenha 7/8', '2026-12-07');
+    await pumpEventQueue();
+    final dz = [for (final x in Db.registros('reproducoes')) if (x['femea_id'] == z) (x['tipo'], x['diagnostico'])];
+    expect(dz, containsAll([('IATF', 'Vazia'), ('Monta natural', 'Prenhe')]));
+    expect(opcoesGestacao, ['Prenha 1/2', 'Prenha 3/4', 'Prenha 5/6', 'Prenha 7/8', 'Prenha 9', 'Vazia']);
+  });
+
+  test('ficha da inseminação vai para a ficha geral', () {
+    final l = linhasFichaIa({
+      'escore_cio': '3 (bom)', 'implante': 'Perda antecipada', 'bezerro': true, 'dias_parida': 62, 'ordem': 2,
+      'ciclicidade': 'Cíclica', 'saida_brete': 'Calma', 'tratamentos': ['P4', 'Vacina'], 'peso': 452.5,
+      'temperatura': 38.6, 'foliculo_d': 12, 'hora': '07:40', 'tecnico': 'Igor', 'custo_dose': 43, 'obs': 'repetiu cio',
+    });
+    final m = {for (final (k, v) in l) k: v};
+    expect(m.keys, hasLength(12));
+    expect(m['Bezerro ao pé'], 'Sim');
+    expect((m['Parida há'], m['Serviço']), ('62 dias', '2º desde o último parto'));
+    expect(m['Medidas na IA'], '452,5 kg · 38,6 °C · folículos D 12 mm / E –');
+    expect(m['Hora e técnico'], '07:40 · Igor');
+    expect(m['Custo da dose'], r'R$ 43,00');
+    expect(linhasFichaIa({'tipo': 'IA'}), isEmpty);
+  });
 }

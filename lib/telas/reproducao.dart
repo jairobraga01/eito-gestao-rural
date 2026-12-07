@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'andrologico.dart';
 
+import '../dados/cadastro_animal.dart' show linhasFichaIa;
 import '../dados/db.dart';
 import '../util/util.dart';
 import 'animais.dart';
@@ -150,6 +151,10 @@ class ReproducaoTile extends StatelessWidget {
       ].join(' · '),
       if (sit == 'Prenhe' && r['parto_previsto'] != null) 'Parto previsto: ${br(r['parto_previsto'])}',
       if (sit == 'Parida') 'Pariu em ${br(r['parto_data'])}${r['cria_brinco'] == null ? '' : ' · cria ${r['cria_brinco']}'}',
+      // Na ficha do animal, a IA fora de protocolo mostra a ficha da inseminação
+      // (a de protocolo já aparece no cartão da IATF).
+      if (!mostrarFemea && r['protocolo_id'] == null)
+        for (final (rotulo, valor) in linhasFichaIa(r)) '$rotulo: $valor',
     ];
     return ListTile(
       leading: Icon(Icons.favorite, color: corSituacao(sit)),

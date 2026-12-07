@@ -10,6 +10,7 @@ import 'estacao.dart' show vacasProblema;
 import 'genetica.dart' show AvaliacaoAnimal, avaliarRebanho, mediaPorTouro;
 import 'gestao.dart' show ajustesArroba, rankingMatrizes, NotaMatriz;
 import 'iatf.dart';
+import 'importar_iatf.dart' show mesesGestacao;
 import 'indicadores.dart' show emCarencia, escoresDoAnimal;
 import 'manejo.dart' show intervaloEntrePartos, partosDaVaca, valorArroba;
 import 'negocio.dart' show custoPorAnimal;
@@ -267,6 +268,83 @@ ResumoAnimal resumoAnimal(Reg a, String hoje) {
     if (partos > 0 || (m ?? 0) >= 12) r.categoriaReprodutiva = categoriaReprodutiva(id, _somaDias(hoje, 1));
   }
   return r;
+}
+
+// ---------- Ficha da inseminação na ficha geral ----------
+
+String _numTxt(Object? v) {
+  final x = _num(v);
+  if (x == null) return '';
+  return x % 1 == 0 ? '${x.round()}' : x.toStringAsFixed(1).replaceAll('.', ',');
+}
+
+/// Dados da ficha da inseminação (Modo Inseminação ou planilha) que vão para a
+/// ficha geral: cio, implante, bezerro ao pé, dias de parida, ciclicidade,
+/// tratamentos, medidas, hora, técnico, custo da dose e observação.
+List<(String, String)> linhasFichaIa(Reg s) {
+  final tratamentos = s['tratamentos'] is List ? [for (final t in s['tratamentos'] as List) '$t'] : const <String>[];
+  final medidas = [
+    if (_numTxt(s['peso']).isNotEmpty) '${_numTxt(s['peso'])} kg',
+    if (_numTxt(s['temperatura']).isNotEmpty) '${_numTxt(s['temperatura'])} °C',
+    if (_numTxt(s['foliculo_d']).isNotEmpty || _numTxt(s['foliculo_e']).isNotEmpty)
+      'folículos D ${_numTxt(s['foliculo_d']).isEmpty ? '–' : '${_numTxt(s['foliculo_d'])} mm'} / E ${_numTxt(s['foliculo_e']).isEmpty ? '–' : '${_numTxt(s['foliculo_e'])} mm'}',
+  ];
+  final custo = _num(s['custo_dose']);
+  return [
+    if (_t(s['escore_cio']).isNotEmpty) ('Escore de cio', _t(s['escore_cio'])),
+    if (_t(s['implante']).isNotEmpty) ('Implante', _t(s['implante'])),
+    if (s['bezerro'] is bool) ('Bezerro ao pé', s['bezerro'] == true ? 'Sim' : 'Não'),
+    if (_numTxt(s['dias_parida']).isNotEmpty) ('Parida há', '${_numTxt(s['dias_parida'])} dias'),
+    if (_numTxt(s['ordem']).isNotEmpty) ('Serviço', '${_numTxt(s['ordem'])}º desde o último parto'),
+    if (_t(s['ciclicidade']).isNotEmpty) ('Ciclicidade', _t(s['ciclicidade'])),
+    if (_t(s['saida_brete']).isNotEmpty) ('Saída do brete', _t(s['saida_brete'])),
+    if (tratamentos.isNotEmpty) ('Tratamentos', tratamentos.join(', ')),
+    if (medidas.isNotEmpty) ('Medidas na IA', medidas.join(' · ')),
+    if (_t(s['hora']).isNotEmpty || _t(s['tecnico']).isNotEmpty)
+      ('Hora e técnico', [if (_t(s['hora']).isNotEmpty) _t(s['hora']), if (_t(s['tecnico']).isNotEmpty) _t(s['tecnico'])].join(' · ')),
+    if (custo != null && custo > 0)
+      ('Custo da dose', 'R\$ ${custo.toStringAsFixed(2).replaceAll('.', ',')}'),
+    if (_t(s['obs']).isNotEmpty) ('Observação', _t(s['obs'])),
+  ];
+}
+
+// ---------- DG pela ficha (meses de gestação do toque) ----------
+
+/// Opções do DG na ficha e na planilha da IATF (DG NO D0).
+const opcoesGestacao = ['Prenha 1/2', 'Prenha 3/4', 'Prenha 5/6', 'Prenha 7/8', 'Prenha 9', 'Vazia'];
+
+/// Lança o DG da fêmea pelos meses de gestação ("Prenha 5/6" = 5,5 meses) na
+/// data [data]: o parto previsto sai dos meses. Usa o serviço em aberto quando a
+/// data dele bate com os meses (até 45 dias de diferença); senão fecha esse
+/// serviço como vazio e cria uma cobertura estimada. "Vazia" fecha o serviço em
+/// aberto. Devolve o texto do que foi feito.
+Future<String> lancarGestacao(int femeaId, String opcao, String data) async {
+  final aberto = await Db.reproducaoAberta(femeaId);
+  if (opcao == 'Vazia') {
+    if (aberto == null) return 'Sem serviço em aberto: nada a mudar.';
+    await Db.lancarDiagnostico(aberto['id'] as int, 'Vazia', data);
+    return 'DG vazia lançado (${_t(aberto['tipo'])} de ${_br(aberto['data'])}).';
+  }
+  final meses = mesesGestacao(opcao);
+  if (meses == null) throw ArgumentError('Opção de DG desconhecida: $opcao');
+  final servico = _somaDias(data, -(meses * 30.4).round());
+  if (aberto != null && (_dias(_dia(aberto['data']), servico)).abs() <= 45) {
+    await Db.lancarDiagnostico(aberto['id'] as int, 'Prenhe', data);
+    return 'Prenhe de ${_t(aberto['tipo'])} de ${_br(aberto['data'])} · parto ${_br(Db.partoPrevisto(aberto['data']))}.';
+  }
+  if (aberto != null) await Db.lancarDiagnostico(aberto['id'] as int, 'Vazia', data);
+  final mesesTxt = meses % 1 == 0 ? '${meses.round()}' : meses.toStringAsFixed(1).replaceAll('.', ',');
+  await Db.inserir('reproducoes', {
+    'femea_id': femeaId,
+    'tipo': 'Monta natural',
+    'data': servico,
+    'data_estimada': true,
+    'diagnostico': 'Prenhe',
+    'data_diagnostico': data,
+    'parto_previsto': Db.partoPrevisto(servico),
+    'obs': 'Prenhe de $mesesTxt meses no DG de ${_br(data)} (serviço estimado)',
+  });
+  return 'Prenhe de $mesesTxt meses · parto ${_br(Db.partoPrevisto(servico))}.';
 }
 
 /// "Prenhe de 5 meses · parto 10/03/2027", "Vazia", "No protocolo D0-D8-D10"...

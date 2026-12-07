@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import '../dados/clima.dart';
 import '../dados/db.dart';
 import '../dados/estoque.dart' show alertasEstoque;
-import '../dados/mapa.dart' show Rodizio, SituacaoPasto, rodizio;
+import '../dados/mapa.dart' show Ponto, Rodizio, SituacaoPasto, rodizio;
 import '../dados/planos.dart';
 import '../dados/plataforma.dart' show Plataforma, dataDe;
 import '../tema.dart';
@@ -631,12 +631,30 @@ class _PrevisaoTopo extends StatefulWidget {
 class _PrevisaoTopoState extends State<_PrevisaoTopo> {
   static const _semanas = ['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'];
   int _pid = -1;
+  Ponto? _local;
   Future<Clima>? _f;
 
   void _carregar() {
     _pid = Db.pid;
-    final local = localDaFazenda(_pid);
+    final local = _local = localDaFazenda(_pid);
     _f = local == null ? null : buscarClima(local);
+  }
+
+  // A sede pode mudar no cadastro da propriedade com o painel aberto.
+  void _propMudou() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    Db.prop.addListener(_propMudou);
+  }
+
+  @override
+  void dispose() {
+    Db.prop.removeListener(_propMudou);
+    super.dispose();
   }
 
   String _dia(String iso, int i) {
@@ -647,7 +665,8 @@ class _PrevisaoTopoState extends State<_PrevisaoTopo> {
 
   @override
   Widget build(BuildContext context) {
-    if (Db.pid != _pid) _carregar();
+    // Recarrega ao trocar de propriedade ou ao mudar a localização da sede.
+    if (Db.pid != _pid || localDaFazenda(Db.pid) != _local) _carregar();
     final f = _f;
     Widget cartao(Widget filho) => Padding(
           padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),

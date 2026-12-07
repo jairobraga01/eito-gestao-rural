@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../dados/clima.dart' show coordenadaValida, lerCoordenadas;
 import '../dados/db.dart';
 import '../dados/documentos_fazenda.dart';
 import '../dispositivos/arquivo_stub.dart' if (dart.library.js_interop) '../dispositivos/arquivo_web.dart';
+import '../dispositivos/gps.dart';
 import '../util/util.dart';
 import 'base.dart';
 
@@ -42,6 +44,9 @@ class PropriedadesPage extends StatelessWidget {
               if (txt(p['ccir']).isNotEmpty) ('CCIR', txt(p['ccir'])),
               if (txt(p['codigo_incra']).isNotEmpty) ('Código INCRA', txt(p['codigo_incra'])),
               if (txt(p['lcdpr_ie']).isNotEmpty) ('Inscrição estadual', txt(p['lcdpr_ie'])),
+              if (p['sede_lat'] is num && p['sede_lng'] is num)
+                ('Sede (lat, long)',
+                    '${(p['sede_lat'] as num).toStringAsFixed(5)}, ${(p['sede_lng'] as num).toStringAsFixed(5)}'),
             ];
             final cor = Theme.of(context).colorScheme.primary;
             void editar() => Navigator.push(
@@ -155,14 +160,41 @@ class _PropriedadeFormPageState extends State<PropriedadeFormPage> {
   late final ccir = TextEditingController(text: txt(p?['ccir']));
   late final incra = TextEditingController(text: txt(p?['codigo_incra']));
   late final ie = TextEditingController(text: txt(p?['lcdpr_ie']));
+  // Coordenadas da sede: usadas na previsão do tempo e na chuva do painel.
+  late final sedeLat = TextEditingController(text: _coord(p?['sede_lat']));
+  late final sedeLng = TextEditingController(text: _coord(p?['sede_lng']));
+  bool _buscandoGps = false;
   late String? uf = p?['uf'] as String?;
   late final atividades = txt(p?['atividades']).split(', ').where((x) => x.isNotEmpty).toSet();
 
   static String _n(Object? v) => v is num ? num1(v) : '';
+  static String _coord(Object? v) => v is num ? v.toStringAsFixed(6) : '';
+
+  /// Colou "-15.31, -49.12" num campo só: separa latitude e longitude.
+  void _separarColado(String v) {
+    final (a, b) = lerCoordenadas(v);
+    if (a == null || b == null) return;
+    sedeLat.text = a.toStringAsFixed(6);
+    sedeLng.text = b.toStringAsFixed(6);
+  }
+
+  Future<void> _usarGps() async {
+    setState(() => _buscandoGps = true);
+    String? erro;
+    final pos = await minhaPosicao(erro: (e) => erro = e);
+    if (!mounted) return;
+    setState(() => _buscandoGps = false);
+    if (pos == null) {
+      avisar(context, erro ?? 'Não foi possível pegar a posição.');
+      return;
+    }
+    sedeLat.text = pos.lat.toStringAsFixed(6);
+    sedeLng.text = pos.lng.toStringAsFixed(6);
+  }
 
   @override
   void dispose() {
-    for (final c in [nome, telefone, pastagem, benfeitoria, app, agricultura, obs, car, matricula, nirf, ccir, incra, ie]) {
+    for (final c in [nome, telefone, pastagem, benfeitoria, app, agricultura, obs, car, matricula, nirf, ccir, incra, ie, sedeLat, sedeLng]) {
       c.dispose();
     }
     super.dispose();
@@ -181,6 +213,12 @@ class _PropriedadeFormPageState extends State<PropriedadeFormPage> {
       avisar(context, 'Escolha ao menos uma atividade.');
       return;
     }
+    final lat = lerCoordenadas(sedeLat.text).$1, lng = lerCoordenadas(sedeLng.text).$1;
+    final semSede = sedeLat.text.trim().isEmpty && sedeLng.text.trim().isEmpty;
+    if (!semSede && !coordenadaValida(lat, lng)) {
+      avisar(context, 'Latitude ou longitude da sede inválida. Ex.: -15.312345 e -49.123456');
+      return;
+    }
     await Db.salvarPropriedade({
       'nome': nome.text.trim(),
       'area_pastagem': lerNumero(pastagem.text),
@@ -197,6 +235,8 @@ class _PropriedadeFormPageState extends State<PropriedadeFormPage> {
       'ccir': nulo(ccir.text),
       'codigo_incra': nulo(incra.text),
       'lcdpr_ie': nulo(ie.text),
+      'sede_lat': semSede ? null : lat,
+      'sede_lng': semSede ? null : lng,
     }, id: p?['id'] as int?);
     if (mounted) Navigator.pop(context, true);
   }
@@ -265,6 +305,41 @@ class _PropriedadeFormPageState extends State<PropriedadeFormPage> {
           _area(agricultura, 'Área de agricultura'),
           gap,
           escolha('UF *', uf, ufs, (v) => setState(() => uf = v)),
+          const Secao('Localização da sede'),
+          Text('Usada na previsão do tempo e na chuva do Painel. No Google Maps, toque e segure na sede '
+              'e copie os números (ex.: -15.312345, -49.123456); pode colar os dois juntos no primeiro campo.',
+              style: TextStyle(color: Theme.of(context).hintColor, fontSize: 13)),
+          gap,
+          Row(children: [
+            Expanded(
+              child: TextField(
+                controller: sedeLat,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
+                onChanged: _separarColado,
+                decoration: const InputDecoration(labelText: 'Latitude', prefixIcon: Icon(Icons.place_outlined)),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: TextField(
+                controller: sedeLng,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
+                onChanged: _separarColado,
+                decoration: const InputDecoration(labelText: 'Longitude'),
+              ),
+            ),
+          ]),
+          const SizedBox(height: 8),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton.icon(
+              onPressed: _buscandoGps ? null : _usarGps,
+              icon: _buscandoGps
+                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.my_location),
+              label: const Text('Usar minha posição (estando na sede)'),
+            ),
+          ),
           const Secao('Dados legais do imóvel'),
           campoTexto(car, 'CAR (Cadastro Ambiental Rural)'),
           gap,

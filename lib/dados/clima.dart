@@ -1,6 +1,7 @@
 // Clima da propriedade: tempo agora e previsão de 7 dias (Open-Meteo).
-// Usa a localização da fazenda (marcada no app ou o centro dos piquetes
-// desenhados no mapa), não a de quem está olhando.
+// Usa a localização da fazenda, não a de quem está olhando. Ordem: latitude e
+// longitude da sede no cadastro da propriedade, localização marcada na tela
+// de clima (antiga), ponto "Sede" no Mapa e, por último, o centro dos piquetes.
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
@@ -38,12 +39,63 @@ Ponto? centroDosPiquetes(int propriedadeId) {
   return centro(pts);
 }
 
-Ponto? localDaFazenda(int propriedadeId) => localSalvo(propriedadeId) ?? centroDosPiquetes(propriedadeId);
+/// Latitude e longitude da sede, preenchidas no cadastro da propriedade.
+Ponto? sedeDaPropriedade(int propriedadeId) {
+  final p = Db.registro('propriedades', propriedadeId);
+  final lat = _num(p?['sede_lat']), lng = _num(p?['sede_lng']);
+  return coordenadaValida(lat, lng) ? (lat: lat!, lng: lng!) : null;
+}
 
+/// Ponto do tipo "Sede" marcado no Mapa da propriedade.
+Ponto? pontoSedeNoMapa(int propriedadeId) {
+  for (final p in Db.registros('pontos')) {
+    if (_int(p['propriedade_id']) != propriedadeId || p['tipo'] != 'Sede') continue;
+    final lat = _num(p['lat']), lng = _num(p['lng']);
+    if (coordenadaValida(lat, lng)) return (lat: lat!, lng: lng!);
+  }
+  return null;
+}
+
+bool coordenadaValida(double? lat, double? lng) =>
+    lat != null && lng != null && lat.abs() <= 90 && lng.abs() <= 180 && !(lat == 0 && lng == 0);
+
+/// De onde veio a localização usada no clima (para mostrar na tela).
+String? origemDoLocal(int propriedadeId) {
+  if (sedeDaPropriedade(propriedadeId) != null) return 'Sede (cadastro da propriedade)';
+  if (localSalvo(propriedadeId) != null) return 'Marcada na tela de clima';
+  if (pontoSedeNoMapa(propriedadeId) != null) return 'Ponto "Sede" do Mapa';
+  if (centroDosPiquetes(propriedadeId) != null) return 'Centro dos piquetes do Mapa';
+  return null;
+}
+
+Ponto? localDaFazenda(int propriedadeId) =>
+    sedeDaPropriedade(propriedadeId) ??
+    localSalvo(propriedadeId) ??
+    pontoSedeNoMapa(propriedadeId) ??
+    centroDosPiquetes(propriedadeId);
+
+/// Grava a localização como coordenadas da sede no cadastro da propriedade
+/// (quem não pode mexer no cadastro grava só na configuração do clima).
 Future<void> salvarLocal(int propriedadeId, Ponto p) async {
+  if (Db.podeGravar('propriedades')) {
+    await Db.salvarPropriedade({'sede_lat': p.lat, 'sede_lng': p.lng}, id: propriedadeId);
+    return;
+  }
   final atual = Map<String, Object?>.from(Db.registro('config', 'clima') ?? {})..remove('id');
   atual['$propriedadeId'] = {'lat': p.lat, 'lng': p.lng};
   await Db.salvarConfig('clima', atual);
+}
+
+/// Lê "lat" e "lng" de um texto: aceita os dois juntos ("-15.31, -49.12",
+/// como copia o Google Maps) ou um número só. Vírgula decimal também vale.
+(double?, double?) lerCoordenadas(String texto) {
+  final t = texto.trim();
+  final nums = RegExp(r'-?\d+(?:[.,]\d+)?').allMatches(t).map((m) => m.group(0)!).toList();
+  // "-15,31, -49,12" (vírgula decimal e separador) ou "-15.31, -49.12".
+  if (nums.length == 2) {
+    return (double.tryParse(nums[0].replaceAll(',', '.')), double.tryParse(nums[1].replaceAll(',', '.')));
+  }
+  return (double.tryParse(t.replaceAll(',', '.')), null);
 }
 
 class DiaPrevisao {

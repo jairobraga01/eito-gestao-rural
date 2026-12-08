@@ -171,6 +171,68 @@ Future<int?> brincoNaoCadastrado(BuildContext context, Reg lote, String brinco) 
   return await darBrincoNaTela(context, vaca, brinco: brinco) ? id : null;
 }
 
+/// Ficha do animal: escolher o protocolo (lote de IATF) da vaca. Toque num
+/// lote para pôr a vaca; toque no lote em que ela está para tirar (só sem IA
+/// lançada nele). Devolve true se mudou.
+Future<bool> escolherProtocoloDaVaca(BuildContext context, Reg vaca) async {
+  final id = vaca['id'] as int;
+  final lotes = protocolosParaEscolher(id, hojeIso());
+  if (lotes.isEmpty) {
+    avisar(context, 'Nenhum protocolo de IATF cadastrado. Crie o lote em Reprodução › Protocolos de IATF.');
+    return false;
+  }
+  bool noLote(Reg p) => ((p['femeas'] as List?) ?? const []).any((f) => '$f' == '$id');
+  final escolhido = await showDialog<Reg>(
+    context: context,
+    builder: (d) => AlertDialog(
+      title: Text('Protocolo da ${txt(vaca['brinco'])}'),
+      content: SizedBox(
+        width: 440,
+        child: ListView(shrinkWrap: true, children: [
+          for (final p in lotes)
+            ListTile(
+              key: Key('protocolo-${p['id']}'),
+              leading: Icon(noLote(p) ? Icons.check_circle : Icons.radio_button_unchecked,
+                  color: noLote(p) ? Colors.green.shade700 : null),
+              title: Text(txt(p['nome'])),
+              subtitle: Text('D0 ${br(p['inicio'])} · ${((p['femeas'] as List?) ?? const []).length} vacas'
+                  '${noLote(p) ? ' · toque para tirar' : ''}'),
+              onTap: () => Navigator.pop(d, p),
+            ),
+        ]),
+      ),
+      actions: [TextButton(onPressed: () => Navigator.pop(d), child: const Text('Fechar'))],
+    ),
+  );
+  if (escolhido == null || !context.mounted) return false;
+  final pid = escolhido['id'] as int;
+  if (noLote(escolhido)) {
+    if (!await confirmar(context, 'Tirar do lote ${txt(escolhido['nome'])}?',
+        'A ${txt(vaca['brinco'])} sai do protocolo de D0 ${br(escolhido['inicio'])}.', ok: 'Tirar')) {
+      return false;
+    }
+    final ok = await tirarDoProtocolo(pid, id);
+    if (context.mounted) {
+      avisar(context, ok ? 'Brinco ${txt(vaca['brinco'])} saiu do lote.' : 'Já tem inseminação lançada neste lote. Desfaça a IA antes.');
+    }
+    return ok;
+  }
+  final aberta = await Db.reproducaoAberta(id);
+  if (!context.mounted) return false;
+  if (aberta?['diagnostico'] == 'Prenhe') {
+    avisar(context, 'Brinco ${txt(vaca['brinco'])} está PRENHE. Não entra no protocolo.');
+    return false;
+  }
+  final outro = lotes.where((p) => p['id'] != pid && noLote(p) && '${p['inicio'] ?? ''}'.compareTo(txt(escolhido['inicio'])) == 0);
+  if (outro.isNotEmpty) {
+    avisar(context, 'Já está no lote ${txt(outro.first['nome'])} com o mesmo D0.');
+    return false;
+  }
+  await porNoProtocolo(pid, id);
+  if (context.mounted) avisar(context, 'Brinco ${txt(vaca['brinco'])} entrou no lote ${txt(escolhido['nome'])} (D0 ${br(escolhido['inicio'])}).');
+  return true;
+}
+
 /// Quadro do lote: vacas sem brinco (toque para dar o brinco) e o botão
 /// para incluir vaca nova no protocolo que já existe.
 class SemBrincoNoLote extends StatefulWidget {

@@ -7,16 +7,28 @@ import '../util/formato.dart';
 /// Teclado numérico de tela com teclas enormes. Evita o teclado pequeno do
 /// celular e os erros de digitação no manejo.
 class TecladoGrande extends StatelessWidget {
-  const TecladoGrande({super.key, required this.valor, this.decimal = true, this.maxDigitos = 15});
+  const TecladoGrande({super.key, required this.valor, this.decimal = true, this.maxDigitos = 15, this.sn = false});
 
   final ValueNotifier<String> valor;
   final bool decimal;
   final int maxDigitos;
 
+  /// Tecla "SN" (vaca sem número) no lugar da vírgula: começa o brinco
+  /// provisório SN-.. (sozinho = vaca nova sem brinco).
+  final bool sn;
+
   void _tecla(String t) {
     final v = valor.value;
     if (t == 'apagar') {
-      if (v.isNotEmpty) valor.value = v.substring(0, v.length - 1);
+      if (v == 'SN-') {
+        valor.value = '';
+      } else if (v.isNotEmpty) {
+        valor.value = v.substring(0, v.length - 1);
+      }
+      return;
+    }
+    if (t == 'SN') {
+      if (v.isEmpty) valor.value = 'SN-';
       return;
     }
     if (t == ',') {
@@ -40,7 +52,9 @@ class TecladoGrande extends StatelessWidget {
       childAspectRatio: 1.6,
       children: [
         for (final t in teclas)
-          if (t == ',' && !decimal)
+          if (t == ',' && !decimal && sn)
+            _Tecla(key: const Key('tecla-sn'), texto: 'SN', aoTocar: () => _tecla('SN'))
+          else if (t == ',' && !decimal)
             const SizedBox.shrink()
           else
             _Tecla(texto: t, aoTocar: () => _tecla(t)),
@@ -50,7 +64,7 @@ class TecladoGrande extends StatelessWidget {
 }
 
 class _Tecla extends StatelessWidget {
-  const _Tecla({required this.texto, required this.aoTocar});
+  const _Tecla({super.key, required this.texto, required this.aoTocar});
   final String texto;
   final VoidCallback aoTocar;
 
@@ -106,10 +120,10 @@ class VisorNumero extends StatelessWidget {
 /// Abre um teclado grande em tela cheia e devolve o texto confirmado.
 /// Se o bastão ou a balança mandarem uma leitura, ela preenche o visor.
 Future<String?> pedirNumero(BuildContext context,
-    {required String titulo, bool decimal = false, String? sufixo, String inicial = ''}) {
+    {required String titulo, bool decimal = false, String? sufixo, String inicial = '', bool sn = false, String? dica}) {
   return Navigator.of(context).push<String>(MaterialPageRoute(
     fullscreenDialog: true,
-    builder: (_) => _TelaNumero(titulo: titulo, decimal: decimal, sufixo: sufixo, inicial: inicial),
+    builder: (_) => _TelaNumero(titulo: titulo, decimal: decimal, sufixo: sufixo, inicial: inicial, sn: sn, dica: dica),
   ));
 }
 
@@ -119,8 +133,11 @@ Future<double?> pedirPeso(BuildContext context, {String titulo = 'Peso'}) async 
 }
 
 class _TelaNumero extends StatefulWidget {
-  const _TelaNumero({required this.titulo, required this.decimal, required this.inicial, this.sufixo});
+  const _TelaNumero(
+      {required this.titulo, required this.decimal, required this.inicial, this.sufixo, this.sn = false, this.dica});
   final String titulo;
+  final bool sn;
+  final String? dica;
   final bool decimal;
   final String inicial;
   final String? sufixo;
@@ -157,13 +174,18 @@ class _TelaNumeroState extends State<_TelaNumero> {
           padding: const EdgeInsets.all(16),
           child: Column(children: [
             VisorNumero(valor: _valor, sufixo: widget.sufixo),
+            if (widget.dica != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(widget.dica!, textAlign: TextAlign.center, style: const TextStyle(fontSize: 16, color: Colors.black54)),
+              ),
             const SizedBox(height: 16),
             Expanded(
               child: SingleChildScrollView(
                 child: Center(
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 480),
-                    child: TecladoGrande(valor: _valor, decimal: widget.decimal),
+                    child: TecladoGrande(valor: _valor, decimal: widget.decimal, sn: widget.sn),
                   ),
                 ),
               ),

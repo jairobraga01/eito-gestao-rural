@@ -107,7 +107,10 @@ class _ModoInseminacaoState extends State<ModoInseminacao> {
   }
 
   Future<void> _digitarBrinco() async {
-    final c = await pedirNumero(context, titulo: 'Número do brinco');
+    final c = await pedirNumero(context,
+        titulo: 'Número do brinco',
+        sn: Db.podeGravar('animais') && Db.podeGravar('protocolos'),
+        dica: 'Vaca sem número? Toque em SN e confirme para incluir no lote (ou SN + número para achar a SN-01, SN-02…).');
     if (c != null && c.trim().isNotEmpty) _receberBrinco(c.trim());
   }
 
@@ -127,6 +130,17 @@ class _ModoInseminacaoState extends State<ModoInseminacao> {
 
   Future<void> _receberBrinco(String codigo, {int? animalId}) async {
     if (_buscando) return;
+    // "SN" sozinho: vaca nova sem brinco, entra no lote com número provisório.
+    if (animalId == null && RegExp(r'^sn\s*-?\s*$', caseSensitive: false).hasMatch(codigo.trim())) {
+      final lote = _loteAtual();
+      if (lote == null || !Db.podeGravar('animais') || !Db.podeGravar('protocolos')) {
+        return _avisar('Sem lote de IATF para incluir a vaca sem número.', cor: Cores.alerta);
+      }
+      final novo = await incluirVacaNoLote(context, lote);
+      if (!mounted || novo == null) return;
+      setState(() {});
+      return _receberBrinco('', animalId: novo);
+    }
     setState(() => _buscando = true);
     var a = animalId != null ? await Db.animal(animalId) : await Db.buscarPorCodigo(codigo, soDestaFazenda: true);
     if (a == null) {

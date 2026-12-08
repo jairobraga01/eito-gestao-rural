@@ -129,4 +129,29 @@ void main() {
     expect(loteDoCartao('2027-08-01', diagnostico: false), isNull);
     expect(loteDoCartao('2026-11-01', diagnostico: false), isNull);
   });
+
+  test('SN digitado acha a vaca provisória; protocolo escolhido na ficha', () async {
+    expect(codigoBrinco('SN-3'), codigoBrinco('SN-03'));
+    expect(codigoBrinco('sn3'), codigoBrinco('SN-03'));
+    final v = await Db.inserir('animais', {'propriedade_id': Db.pid, 'brinco': '40', 'sexo': 'F', 'status': 'Ativo'});
+    await pumpEventQueue();
+    final velho = await Db.salvarProtocolo(nome: 'Antigo', inicio: '2025-01-10', etapas: et, femeas: []);
+    final p = await Db.salvarProtocolo(nome: 'D0-D8-D10', inicio: '2026-12-03', etapas: et, femeas: []);
+    await pumpEventQueue();
+    expect([for (final x in protocolosParaEscolher(v, '2026-12-08')) x['id']], [p]);
+    await porNoProtocolo(p, v);
+    await pumpEventQueue();
+    expect(Db.registro('protocolos', p)!['femeas'], [v]);
+    expect(await tirarDoProtocolo(p, v), isTrue);
+    await pumpEventQueue();
+    expect(Db.registro('protocolos', p)!['femeas'], isEmpty);
+    // Com IA lançada no lote, não sai.
+    await porNoProtocolo(p, v);
+    await pumpEventQueue();
+    await inseminarComFicha(femeaId: v, data: '2026-12-13', tipo: 'IATF', inseminador: 'Zé');
+    await pumpEventQueue();
+    expect(await tirarDoProtocolo(p, v), isFalse);
+    expect(Db.registro('protocolos', p)!['femeas'], [v]);
+    expect(velho, isNot(p));
+  });
 }

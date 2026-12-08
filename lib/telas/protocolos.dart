@@ -223,7 +223,14 @@ class ProtocoloResultadoPage extends StatelessWidget {
       showDragHandle: true,
       builder: (c) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          ListTile(title: Text('Brinco ${v.animal['brinco']}', style: const TextStyle(fontWeight: FontWeight.w700))),
+          ListTile(title: Text('Brinco ${v.animal['brinco']} · Implantada', style: const TextStyle(fontWeight: FontWeight.w700))),
+          if (Db.podeGravar('protocolos'))
+            ListTile(
+              leading: const Icon(Icons.swap_horiz, color: Color(0xFF1F6FB2)),
+              title: const Text('Passar para Não implantada'),
+              subtitle: const Text('Sai das etapas e da taxa de prenhez; continua nos relatórios do lote'),
+              onTap: () => Navigator.pop(c, 'nao'),
+            ),
           if (v.situacao != SituacaoIatf.descartada)
             ListTile(
               leading: const Icon(Icons.block, color: Cores.alerta),
@@ -231,14 +238,62 @@ class ProtocoloResultadoPage extends StatelessWidget {
               subtitle: const Text('Tira a vaca do protocolo e marca o animal para descarte'),
               onTap: () => Navigator.pop(c, 'descarte'),
             ),
+          ListTile(
+            leading: const Icon(Icons.badge_outlined),
+            title: const Text('Abrir a ficha da vaca'),
+            onTap: () => Navigator.pop(c, 'ficha'),
+          ),
         ]),
       ),
     );
+    if (!context.mounted) return;
+    if (op == 'ficha') {
+      await Navigator.push(context, MaterialPageRoute(builder: (_) => FichaAnimalPage(v.animal['id'] as int)));
+    } else if (op == 'nao') {
+      final erro = await passarParaNaoImplantada(id, v.animal['id'] as int);
+      if (context.mounted) avisar(context, erro ?? 'Brinco ${v.animal['brinco']} passou para Não implantada.');
+    }
     if (op == 'descarte' && context.mounted) {
       if (await confirmar(context, 'Descartar brinco ${v.animal['brinco']}?',
           'A vaca sai das etapas do protocolo e fica marcada para descarte na ficha.', ok: 'Descartar')) {
         await descartarDoProtocolo(id, v.animal['id'] as int);
       }
+    }
+  }
+
+  /// Toque numa não implantada (ou descartada): passar para Implantada ou abrir a ficha.
+  Future<void> _naoImplantada(BuildContext context, Reg animal, bool descartada) async {
+    final op = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (c) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(
+              title: Text('Brinco ${animal['brinco']} · ${descartada ? 'Descarte' : 'Não implantada'}',
+                  style: const TextStyle(fontWeight: FontWeight.w700))),
+          if (Db.podeGravar('protocolos'))
+            ListTile(
+              leading: const Icon(Icons.swap_horiz, color: Color(0xFF1F6FB2)),
+              title: const Text('Passar para Implantada'),
+              subtitle: Text(descartada
+                  ? 'Volta para as etapas do protocolo e sai do descarte'
+                  : 'Entra nas etapas do protocolo e na taxa de prenhez'),
+              onTap: () => Navigator.pop(c, 'sim'),
+            ),
+          ListTile(
+            leading: const Icon(Icons.badge_outlined),
+            title: const Text('Abrir a ficha da vaca'),
+            onTap: () => Navigator.pop(c, 'ficha'),
+          ),
+        ]),
+      ),
+    );
+    if (!context.mounted) return;
+    if (op == 'ficha') {
+      await Navigator.push(context, MaterialPageRoute(builder: (_) => FichaAnimalPage(animal['id'] as int)));
+    } else if (op == 'sim') {
+      await passarParaImplantada(id, animal['id'] as int);
+      if (context.mounted) avisar(context, 'Brinco ${animal['brinco']} passou para Implantada.');
     }
   }
 
@@ -270,9 +325,10 @@ class ProtocoloResultadoPage extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.all(12),
               child: Wrap(spacing: 8, runSpacing: 8, children: [
-                if (r.naoImplantadas.isNotEmpty) _Numero('Vacas no D0', '${r.vacasNoD0}'),
-                _Numero(r.naoImplantadas.isEmpty ? 'Vacas' : 'Implantadas', '${r.vacas.length}'),
-                if (r.naoImplantadas.isNotEmpty) _Numero('Não implantadas', '${r.naoImplantadas.length}', cor: Colors.blueGrey),
+                _Numero('Vacas no D0', '${r.vacasNoD0}'),
+                _Numero('Implantadas', '${r.implantadas.length}'),
+                _Numero('Não implantadas', '${r.naoImplantadasTotal}', cor: Colors.blueGrey),
+                _Numero('Descarte', '${r.descarteTotal}', cor: Colors.brown),
                 _Numero('Prenhes', '${r.prenhes}', cor: Colors.green),
                 _Numero('Vazias', '${r.vazias}', cor: Cores.alerta),
                 if (r.perdas > 0) _Numero('Perdas', '${r.perdas}', cor: Colors.deepOrange),
@@ -375,48 +431,11 @@ class ProtocoloResultadoPage extends StatelessWidget {
             if (Db.podeGravar('animais'))
               Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: SemBrincoNoLote(lote: p)),
             const Divider(height: 24),
-            for (final v in r.vacas)
-              ListTile(
-                leading: CircleAvatar(
-                  backgroundColor: corSituacaoIatf(v.situacao),
-                  foregroundColor: Colors.white,
-                  child: Text(rotuloSituacao[v.situacao]!.length <= 2 ? rotuloSituacao[v.situacao]! : '•',
-                      style: const TextStyle(fontWeight: FontWeight.w800)),
-                ),
-                title: Text('Brinco ${v.animal['brinco']}${txt(v.animal['nome']).isEmpty ? '' : ' – ${v.animal['nome']}'}'),
-                subtitle: Text([
-                  rotuloSituacao[v.situacao]! + (v.confirmada ? ' (confirmada)' : ''),
-                  if (txt(v.servico?['touro']).isNotEmpty) txt(v.servico!['touro']),
-                  if (txt(v.servico?['categoria_ia']).isNotEmpty) txt(v.servico!['categoria_ia']),
-                  if (v.servico?['ecc'] is num) 'ECC ${num1(v.servico!['ecc'] as num)}',
-                  if (txt(v.servico?['inseminador']).isNotEmpty) txt(v.servico!['inseminador']),
-                ].join(' · ')),
-                onTap: () => _vaca(context, p, v),
-              ),
-            if (r.naoImplantadas.isNotEmpty) ...[
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-                child: Text('Não implantadas no D0 (${r.naoImplantadas.length}): ${r.prenhesNoD0} prenhes, '
-                    '${r.vaziasNoD0} vazias. Ficam fora da taxa de prenhez.',
-                    style: const TextStyle(fontWeight: FontWeight.w700)),
-              ),
-              for (final v in r.naoImplantadas)
-                ListTile(
-                  leading: CircleAvatar(
-                    backgroundColor: v.prenhe ? Colors.green.shade200 : Colors.grey.shade400,
-                    foregroundColor: Colors.black87,
-                    child: Text(v.prenhe ? 'P' : 'V', style: const TextStyle(fontWeight: FontWeight.w800)),
-                  ),
-                  title: Text('Brinco ${v.animal['brinco']}${txt(v.animal['nome']).isEmpty ? '' : ' – ${v.animal['nome']}'}'),
-                  subtitle: Text([
-                    v.rotulo,
-                    if (v.partoPrevisto != null) 'parto ${br(v.partoPrevisto)}',
-                    if (txt(v.animal['categoria']).isNotEmpty) txt(v.animal['categoria']),
-                  ].join(' · ')),
-                  onTap: () => Navigator.push(
-                      context, MaterialPageRoute(builder: (_) => FichaAnimalPage(v.animal['id'] as int))),
-                ),
-            ],
+            _ListasDoLote(
+              r: r,
+              aoTocarImplantada: (v) => _vaca(context, p, v),
+              aoTocarNaoImplantada: (animal, descartada) => _naoImplantada(context, animal, descartada),
+            ),
           ]),
         );
       },
@@ -891,3 +910,117 @@ class _ProtocoloFormPageState extends State<ProtocoloFormPage> {
 }
 
 int? _diaEtapa(Map<String, Object?> e) => e['dia'] is num ? (e['dia'] as num).toInt() : int.tryParse('${e['dia']}');
+
+
+/// Relações "Implantadas" e "Não implantadas" do lote: lado a lado na tela
+/// larga (computador) e uma embaixo da outra no celular. Descartadas antes da
+/// IA entram nas não implantadas.
+class _ListasDoLote extends StatelessWidget {
+  const _ListasDoLote({required this.r, required this.aoTocarImplantada, required this.aoTocarNaoImplantada});
+  final ResultadoIatf r;
+  final void Function(VacaIatf) aoTocarImplantada;
+  final void Function(Reg animal, bool descartada) aoTocarNaoImplantada;
+
+  String _nome(Reg a) => 'Brinco ${a['brinco']}${txt(a['nome']).isEmpty ? '' : ' – ${a['nome']}'}';
+
+  Widget _titulo(String texto, String sub, Color cor) => Container(
+        margin: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(color: cor.withValues(alpha: 0.10), borderRadius: BorderRadius.circular(12)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(texto, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: cor)),
+          Text(sub, style: const TextStyle(color: Colors.black54)),
+        ]),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final implantadas = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      _titulo('Implantadas (${r.implantadas.length})', 'Na IATF: ${r.prenhes} ${r.prenhes == 1 ? 'prenhe' : 'prenhes'}, ${r.vazias} ${r.vazias == 1 ? 'vazia' : 'vazias'}, '
+          '${r.aguardando} aguardando DG. Toque para trocar.', Cores.olivaEscuro),
+      for (final v in r.implantadas)
+        ListTile(
+          leading: CircleAvatar(
+            backgroundColor: corSituacaoIatf(v.situacao),
+            foregroundColor: Colors.white,
+            child: Text(rotuloSituacao[v.situacao]!.length <= 2 ? rotuloSituacao[v.situacao]! : '•',
+                style: const TextStyle(fontWeight: FontWeight.w800)),
+          ),
+          title: Text(_nome(v.animal)),
+          subtitle: Text([
+            rotuloSituacao[v.situacao]! + (v.confirmada ? ' (confirmada)' : ''),
+            if (txt(v.servico?['touro']).isNotEmpty) txt(v.servico!['touro']),
+            if (txt(v.servico?['categoria_ia']).isNotEmpty) txt(v.servico!['categoria_ia']),
+            if (v.servico?['ecc'] is num) 'ECC ${num1(v.servico!['ecc'] as num)}',
+            if (txt(v.servico?['inseminador']).isNotEmpty) txt(v.servico!['inseminador']),
+          ].join(' · ')),
+          trailing: const Icon(Icons.chevron_right, color: Color(0xFF1F6FB2)),
+          onTap: () => aoTocarImplantada(v),
+        ),
+    ]);
+    final itens = <(Object?, Widget)>[
+      for (final v in r.naoImplantadas)
+        (
+          v.animal['brinco'],
+          ListTile(
+            leading: CircleAvatar(
+              backgroundColor: v.prenhe ? Colors.green.shade200 : Colors.grey.shade400,
+              foregroundColor: Colors.black87,
+              child: Text(v.prenhe ? 'P' : 'V', style: const TextStyle(fontWeight: FontWeight.w800)),
+            ),
+            title: Text(_nome(v.animal)),
+            subtitle: Text([
+              v.rotulo,
+              if (v.partoPrevisto != null) 'parto ${br(v.partoPrevisto)}',
+              if (txt(v.animal['categoria']).isNotEmpty) txt(v.animal['categoria']),
+              if (v.animal['descarte'] == true) 'descarte',
+            ].join(' · ')),
+            trailing: const Icon(Icons.chevron_right, color: Color(0xFF1F6FB2)),
+            onTap: () => aoTocarNaoImplantada(v.animal, false),
+          ),
+        ),
+      for (final v in r.descartadasDoLote)
+        (
+          v.animal['brinco'],
+          ListTile(
+            leading: CircleAvatar(
+              backgroundColor: Colors.brown.shade300,
+              foregroundColor: Colors.white,
+              child: const Icon(Icons.block, size: 20),
+            ),
+            title: Text(_nome(v.animal)),
+            subtitle: Text([
+              'Descarte',
+              if (txt(v.animal['descarte_motivo']).isNotEmpty) txt(v.animal['descarte_motivo']),
+              if (txt(v.animal['categoria']).isNotEmpty) txt(v.animal['categoria']),
+            ].join(' · ')),
+            trailing: const Icon(Icons.chevron_right, color: Color(0xFF1F6FB2)),
+            onTap: () => aoTocarNaoImplantada(v.animal, true),
+          ),
+        ),
+    ]..sort((a, b) => Db.compararBrinco(a.$1, b.$1));
+    final naoImplantadas = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      _titulo(
+          'Não implantadas (${r.naoImplantadasTotal})',
+          '${r.prenhesNoD0} ${r.prenhesNoD0 == 1 ? 'prenhe' : 'prenhes'} e ${r.vaziasNoD0} '
+              '${r.vaziasNoD0 == 1 ? 'vazia' : 'vazias'} no D0, ${r.descartadas} de descarte. '
+              'Fora da taxa de prenhez. Toque para trocar.',
+          Colors.blueGrey.shade700),
+      if (itens.isEmpty)
+        const Padding(
+          padding: EdgeInsets.all(16),
+          child: Text('Nenhuma. Toque numa implantada para passar para cá.', style: TextStyle(color: Colors.black54)),
+        ),
+      for (final i in itens) i.$2,
+    ]);
+    return LayoutBuilder(
+      builder: (context, c) => c.maxWidth >= 700
+          ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Expanded(child: implantadas),
+              const VerticalDivider(width: 1),
+              Expanded(child: naoImplantadas),
+            ])
+          : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [implantadas, naoImplantadas]),
+    );
+  }
+}

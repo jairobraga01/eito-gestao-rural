@@ -53,14 +53,14 @@ class LotesPage extends StatelessWidget {
                 padding: EdgeInsets.all(24),
                 child: Center(child: Text('Não existem lotes ativos')),
               ),
-            for (final l in r.ativos) _LoteTile(l),
+            if (r.ativos.isNotEmpty) _MachosFemeas(r.ativos),
             const Secao('Lotes inativos'),
             if (r.inativos.isEmpty)
               const Padding(
                 padding: EdgeInsets.all(24),
                 child: Center(child: Text('Não existem lotes inativos')),
               ),
-            for (final l in r.inativos) _LoteTile(l),
+            if (r.inativos.isNotEmpty) _MachosFemeas(r.inativos),
           ],
         ),
       ),
@@ -103,16 +103,112 @@ String periodo(Reg l) {
   return ini.isEmpty ? 'Até $fim' : '$ini à $fim';
 }
 
+/// Sexo do lote: 'M' (machos) ou 'F' (fêmeas), pela maioria dos animais ativos
+/// nele; lote vazio vai pelo nome (TOUROS, GARROTES, BEZERROS → machos).
+/// Também devolve quantos machos e fêmeas tem (lote misto).
+(String, int, int) sexoDoLote(Reg l, Iterable<Reg> animais) {
+  var m = 0, f = 0;
+  for (final a in animais) {
+    if (a['status'] != 'Ativo' || '${a['lote_id']}' != '${l['id']}') continue;
+    if (a['sexo'] == 'M') {
+      m++;
+    } else if (a['sexo'] == 'F') {
+      f++;
+    }
+  }
+  if (m + f > 0) return (m > f ? 'M' : 'F', m, f);
+  final nome = ' ${txt(l['nome']).toLowerCase()} ';
+  final macho = RegExp(r'(touro|boi|garrote|bezerro|macho|rufi|reprodutor|tourinho)').hasMatch(nome);
+  final femea = RegExp(r'(vaca|novilha|bezerra|f[eê]mea|matriz|prim[ií]para|solteira|parida|doadora|receptora)')
+      .hasMatch(nome);
+  return (macho && !femea ? 'M' : 'F', 0, 0);
+}
+
+/// Idade do lote em dias, para pôr em ordem crescente: a média dos animais
+/// com nascimento; sem nascimento, a idade típica pelo nome (bezerros mamando,
+/// desmamados, garrotes/novilhas, primíparas, touros/vacas).
+double idadeDoLote(Reg l, Iterable<Reg> animais, String hoje) {
+  final h = DateTime.parse(hoje);
+  final idades = [
+    for (final a in animais)
+      if (a['status'] == 'Ativo' && '${a['lote_id']}' == '${l['id']}' && txt(a['nascimento']).length >= 10)
+        h.difference(DateTime.parse(txt(a['nascimento']).substring(0, 10))).inDays.toDouble(),
+  ];
+  if (idades.isNotEmpty) return idades.reduce((a, b) => a + b) / idades.length;
+  final n = txt(l['nome']).toLowerCase();
+  if (n.contains('mamando') || n.contains('bezerr') && !n.contains('desmam')) return 120;
+  if (n.contains('desmam')) return 300;
+  if (n.contains('garrote') || n.contains('novilh') || n.contains('tourinho') || n.contains('sobreano')) return 600;
+  if (n.contains('prim')) return 1100;
+  if (n.contains('boi') || n.contains('touro') || n.contains('vaca') || n.contains('matriz')) return 1800;
+  return 1000;
+}
+
+/// Lotes divididos em Machos e Fêmeas: lado a lado na tela larga
+/// (computador), um embaixo do outro no celular.
+class _MachosFemeas extends StatelessWidget {
+  const _MachosFemeas(this.lotes);
+  final List<Reg> lotes;
+
+  @override
+  Widget build(BuildContext context) {
+    final animais = Db.registros('animais');
+    final machos = <Widget>[], femeas = <Widget>[];
+    // Em ordem crescente de idade (do mais novo para o mais velho).
+    final hoje = hojeIso();
+    final idade = {for (final l in lotes) l['id']: idadeDoLote(l, animais, hoje)};
+    final ordem = [...lotes]..sort((a, b) {
+        final c = idade[a['id']]!.compareTo(idade[b['id']]!);
+        return c != 0 ? c : txt(a['nome']).compareTo(txt(b['nome']));
+      });
+    for (final l in ordem) {
+      final (sexo, m, f) = sexoDoLote(l, animais);
+      final tile = _LoteTile(l, misto: m > 0 && f > 0 ? 'misto: $m machos, $f fêmeas' : null);
+      (sexo == 'M' ? machos : femeas).add(tile);
+    }
+    Widget coluna(String titulo, IconData icone, Color cor, List<Widget> itens) =>
+        Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Container(
+            margin: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(color: cor.withValues(alpha: 0.10), borderRadius: BorderRadius.circular(12)),
+            child: Row(children: [
+              Icon(icone, color: cor),
+              const SizedBox(width: 8),
+              Text('$titulo (${itens.length})', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: cor)),
+            ]),
+          ),
+          if (itens.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(16),
+              child: Text('Nenhum lote', style: TextStyle(color: Colors.black54)),
+            ),
+          ...itens,
+        ]);
+    final colM = coluna('Machos', Icons.male, const Color(0xFF1F4E79), machos);
+    final colF = coluna('Fêmeas', Icons.female, const Color(0xFFA0346B), femeas);
+    return LayoutBuilder(
+      builder: (context, c) => c.maxWidth >= 700
+          ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Expanded(child: colM),
+              Expanded(child: colF),
+            ])
+          : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [colM, colF]),
+    );
+  }
+}
+
 class _LoteTile extends StatelessWidget {
-  const _LoteTile(this.l);
+  const _LoteTile(this.l, {this.misto});
   final Reg l;
+  final String? misto;
 
   @override
   Widget build(BuildContext context) {
     return ListTile(
       leading: Icon(Icons.workspaces_outline, color: Theme.of(context).colorScheme.primary),
       title: Text(txt(l['nome']).toUpperCase()),
-      subtitle: Text('${periodo(l)} · ${l['qtd']} animal(is)'),
+      subtitle: Text('${periodo(l)} · ${l['qtd']} animal(is)${misto == null ? '' : ' · $misto'}'),
       trailing: const Icon(Icons.chevron_right),
       onTap: () => Navigator.push(
           context, MaterialPageRoute(builder: (_) => LoteDetalhePage(l['id'] as int))),

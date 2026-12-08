@@ -119,4 +119,34 @@ void main() {
     expect(r.naoImplantadas.single.animal['id'], v2);
     expect(r.naoImplantadas.single.dgNoD0, 'PRENHA 5/6');
   });
+
+  test('trocar entre Implantada e Não implantada; descarte entra nas não implantadas', () async {
+    final v1 = await vaca('1');
+    final v2 = await vaca('2');
+    final v3 = await vaca('3');
+    await pumpEventQueue();
+    await gravarIatf(conferirIatf('RG;DATA D0;SERVIÇO D0;DATA IATF;TOURO\n'
+        '1;01/11/2026;IMPLANTADA;11/11/2026;Bravo\n2;01/11/2026;IMPLANTADA;;\n3;01/11/2026;IMPLANTADA;;\n'));
+    await pumpEventQueue();
+    int pid() => Db.registros('protocolos').single['id'] as int;
+    ResultadoIatf r() => resultadoProtocolo(Db.registros('protocolos').single);
+    // Com inseminação no lote não troca.
+    expect(await passarParaNaoImplantada(pid(), v1), isNotNull);
+    expect(await passarParaNaoImplantada(pid(), v2), isNull);
+    await pumpEventQueue();
+    expect((r().implantadas.length, r().naoImplantadasTotal), (2, 1));
+    expect(r().naoImplantadas.single.dgNoD0, 'VAZIA');
+    // Descarte antes da IA vai para as não implantadas e conta no Descarte.
+    await descartarDoProtocolo(pid(), v3);
+    await pumpEventQueue();
+    expect((r().implantadas.length, r().naoImplantadasTotal, r().descarteTotal), (1, 2, 1));
+    expect(relatorioProtocolo(Db.registros('protocolos').single), contains('Implantadas: 1 · Não implantadas: 2 · Descarte: 1'));
+    // E voltam para Implantada (a descartada sai do descarte).
+    await passarParaImplantada(pid(), v2);
+    await passarParaImplantada(pid(), v3);
+    await pumpEventQueue();
+    expect((r().implantadas.length, r().naoImplantadasTotal, r().descarteTotal), (3, 0, 0));
+    expect(Db.registro('animais', v3)!['descarte'], false);
+    expect([for (final v in r().vacas) v.animal['brinco']], ['1', '2', '3']);
+  });
 }

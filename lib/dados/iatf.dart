@@ -216,6 +216,19 @@ class ResultadoIatf {
   /// Todas as vacas do D0: implantadas e não implantadas.
   int get vacasNoD0 => vacas.length + naoImplantadas.length;
 
+  /// Implantadas que seguem na IATF (sem as descartadas antes da IA).
+  List<VacaIatf> get implantadas => [for (final v in vacas) if (v.situacao != SituacaoIatf.descartada) v];
+
+  /// Descartadas do lote antes da IA: entram na relação das não implantadas.
+  List<VacaIatf> get descartadasDoLote => [for (final v in vacas) if (v.situacao == SituacaoIatf.descartada) v];
+
+  /// Não implantadas no total: as do D0 (prenhes e vazias) e as descartadas.
+  int get naoImplantadasTotal => naoImplantadas.length + descartadas;
+
+  /// Vacas de descarte no lote: tiradas do protocolo ou marcadas na ficha.
+  int get descarteTotal =>
+      descartadas + naoImplantadas.where((v) => v.animal['descarte'] == true).length;
+
   int _n(SituacaoIatf s) => vacas.where((v) => v.situacao == s).length;
   int get prenhes => _n(SituacaoIatf.prenhe);
   int get vazias => _n(SituacaoIatf.vazia);
@@ -285,6 +298,38 @@ ResultadoIatf resultadoProtocolo(Reg p) {
   }
   vacas.sort((a, b) => Db.compararBrinco(a.animal['brinco'], b.animal['brinco']));
   return ResultadoIatf(p, vacas, naoImplantadasDo(p));
+}
+
+/// Passa a vaca do lote para Não implantada: sai das etapas e das taxas, mas
+/// continua nos relatórios do lote. Devolve o motivo quando não dá.
+Future<String?> passarParaNaoImplantada(int protocoloId, int vacaId) async {
+  final p = Db.registro('protocolos', protocoloId);
+  if (p == null) return 'Protocolo não encontrado.';
+  if (servicoNoProtocolo(p, vacaId) != null) {
+    return 'Esta vaca já tem inseminação neste lote. Desfaça a inseminação antes.';
+  }
+  List<int> sem(Object? lista) => [for (final x in (lista as List?) ?? const []) ?_int(x)]..remove(vacaId);
+  await Db.atualizar('protocolos', protocoloId, {
+    'femeas': sem(p['femeas']),
+    'descartes': sem(p['descartes']),
+    'nao_implantadas': Db.ordenarPorBrinco([...sem(p['nao_implantadas']), vacaId]),
+  });
+  return null;
+}
+
+/// Passa a vaca para Implantada: entra nas etapas e nas taxas do lote. Se
+/// estava descartada do lote, sai do descarte (também na ficha).
+Future<void> passarParaImplantada(int protocoloId, int vacaId) async {
+  final p = Db.registro('protocolos', protocoloId);
+  if (p == null) return;
+  List<int> sem(Object? lista) => [for (final x in (lista as List?) ?? const []) ?_int(x)]..remove(vacaId);
+  final estavaDescartada = sem(p['descartes']).length != ((p['descartes'] as List?) ?? const []).length;
+  await Db.atualizar('protocolos', protocoloId, {
+    'femeas': Db.ordenarPorBrinco([...sem(p['femeas']), vacaId]),
+    'descartes': sem(p['descartes']),
+    'nao_implantadas': sem(p['nao_implantadas']),
+  });
+  if (estavaDescartada) await Db.atualizar('animais', vacaId, {'descarte': false, 'descarte_motivo': null});
 }
 
 /// Tira a vaca do protocolo para descarte (refugo) e marca o animal.
@@ -445,7 +490,8 @@ String relatorioProtocolo(Reg p, {bool completo = false}) {
   }
   b
     ..writeln()
-    ..writeln('Implantadas: ${r.vacas.length} · Não implantadas: ${r.naoImplantadas.length}')
+    ..writeln('Implantadas: ${r.implantadas.length} · Não implantadas: ${r.naoImplantadasTotal}'
+        '${r.descarteTotal > 0 ? ' · Descarte: ${r.descarteTotal}' : ''}')
     ..writeln('${r.inseminadas} inseminadas · ${r.prenhes} prenhes · ${r.vazias} vazias'
         '${r.perdas > 0 ? ' · ${r.perdas} perdas' : ''}${r.aguardando > 0 ? ' · ${r.aguardando} aguardando DG' : ''}')
     ..writeln('*Taxa de prenhez: ${_pct(r.taxaPrenhez)}*');
@@ -457,8 +503,8 @@ String relatorioProtocolo(Reg p, {bool completo = false}) {
   }
   b
     ..writeln()
-    ..writeln('Brinco · Touro · Resultado');
-  for (final v in r.vacas) {
+    ..writeln('Implantadas · Brinco · Touro · Resultado');
+  for (final v in r.implantadas) {
     final s = v.servico;
     b.writeln([
       _t(v.animal['brinco']),
@@ -468,16 +514,22 @@ String relatorioProtocolo(Reg p, {bool completo = false}) {
       if (_t(s?['obs']).isNotEmpty) 'obs: ${s!['obs']}',
     ].join(' · '));
   }
-  if (r.naoImplantadas.isNotEmpty) {
+  if (r.naoImplantadasTotal > 0) {
     b
       ..writeln()
       ..writeln('Não implantadas (fora da IATF):');
-    for (final v in r.naoImplantadas) {
-      b.writeln([
-        _t(v.animal['brinco']),
-        v.rotulo,
-        if (v.partoPrevisto != null) 'parto ${_br(v.partoPrevisto)}',
-      ].join(' · '));
+    final linhas = [
+      for (final v in r.naoImplantadas)
+        (v.animal['brinco'], [
+          _t(v.animal['brinco']),
+          v.rotulo,
+          if (v.partoPrevisto != null) 'parto ${_br(v.partoPrevisto)}',
+          if (v.animal['descarte'] == true) 'descarte',
+        ].join(' · ')),
+      for (final v in r.descartadasDoLote) (v.animal['brinco'], '${_t(v.animal['brinco'])} · Descarte'),
+    ]..sort((x, y) => Db.compararBrinco(x.$1, y.$1));
+    for (final l in linhas) {
+      b.writeln(l.$2);
     }
   }
   if (completo && r.diagnosticadas > 0) {
@@ -508,8 +560,8 @@ TabelaPlanilha tabelaProtocolo(Reg p, {bool numeros = true}) {
   Object? n(Object? v) => v is num ? (numeros ? v : _num(v, v is int ? 0 : 1)) : _t(v);
   return TabelaPlanilha(
       aba: 'Lote IATF',
-      titulo: 'LOTE DE IATF ${_t(p['nome'])} · D0 ${_br(p['inicio'])} · ${r.vacas.length} vacas na IATF'
-          '${r.naoImplantadas.isEmpty ? '' : ' + ${r.naoImplantadas.length} não implantadas'} · EITO GESTÃO RURAL',
+      titulo: 'LOTE DE IATF ${_t(p['nome'])} · D0 ${_br(p['inicio'])} · ${r.implantadas.length} implantadas'
+          '${r.naoImplantadasTotal == 0 ? '' : ' + ${r.naoImplantadasTotal} não implantadas'} · EITO GESTÃO RURAL',
       larguras: const [10, 12, 16, 14, 12, 12, 10, 6, 7, 22, 10, 14, 14, 11, 7, 12, 14, 10, 12, 12, 18, 9, 11, 10, 10, 12, 11, 14, 12, 24],
       cabecalho: [
     'Brinco', 'Brinco provisório', 'Serviço D0', 'Nome', 'Raça', 'Categoria', 'Dias de parida', 'ECC', 'Ordem', 'Touro', 'Partida', 'Inseminador',
@@ -521,7 +573,7 @@ TabelaPlanilha tabelaProtocolo(Reg p, {bool numeros = true}) {
       [
         v.animal['brinco'],
         brincoProvisorio(v.animal['brinco']) ? v.animal['brinco'] : _t(v.animal['brinco_provisorio']),
-        'Implantada', v.animal['nome'], v.animal['raca'],
+        v.situacao == SituacaoIatf.descartada ? 'Não implantada' : 'Implantada', v.animal['nome'], v.animal['raca'],
         v.servico?['categoria_ia'], n(v.servico?['dias_parida']), n(v.servico?['ecc']), n(v.servico?['ordem']),
         v.servico?['touro'], v.servico?['partida'], v.servico?['inseminador'], v.servico?['tecnico'],
         v.servico == null ? '' : _br(v.servico!['data']), v.servico?['hora'], v.servico?['escore_cio'],

@@ -60,8 +60,7 @@ Future<bool> editarRapido(
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               for (final c in campos) ...[
                 switch (c.tipo) {
-                  'texto' when c.opcoes.isNotEmpty => campoComLista(textos[c.chave]!, c.rotulo, c.opcoes,
-                      foco: campos.first == c, grupos: c.chave == 'raca' ? racasPorGrupo : null),
+                  'texto' when c.opcoes.isNotEmpty => campoComLista(textos[c.chave]!, c.rotulo, c.opcoes, foco: campos.first == c),
                   'texto' => TextField(
                       controller: textos[c.chave],
                       autofocus: campos.first == c,

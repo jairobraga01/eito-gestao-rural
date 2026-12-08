@@ -31,9 +31,8 @@ void main() {
     expect(filtrarOpcoes('suico', racasBovinas), ['Pardo-Suíço']);
     expect(filtrarOpcoes('Nelore', racasBovinas), isEmpty);
     expect(filtrarOpcoes('', racasBovinas), isEmpty);
-    for (final l in racasPorGrupo.values) {
-      expect([...l]..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase())), l);
-    }
+    final semOutra = racasBovinas.where((r) => r != 'Outra').toList();
+    expect([...semOutra]..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase())), semOutra);
   });
 
   testWidgets('digitar NEL mostra Nelore para tocar', (t) async {
@@ -52,9 +51,9 @@ void main() {
     await t.pumpWidget(MaterialApp(home: Scaffold(body: campoRaca(c))));
     await t.tap(find.byIcon(Icons.arrow_drop_down));
     await t.pumpAndSettle();
-    expect(find.text('ZEBUÍNAS'), findsOneWidget);
-    await t.tap(find.text('Nelore').last);
+    expect(find.text('ZEBUÍNAS'), findsNothing);
+    await t.tap(find.text('Angus').last);
     await t.pumpAndSettle();
-    expect(c.text, 'Nelore');
+    expect(c.text, 'Angus');
   });
 }

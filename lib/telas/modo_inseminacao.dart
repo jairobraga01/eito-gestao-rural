@@ -815,15 +815,25 @@ class _ModoInseminacaoState extends State<ModoInseminacao> {
           Row(children: [
             Expanded(
               child: lotes.length > 1
-                  ? DropdownButton<int>(
+                  ? Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFEAF3FB),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: corAbrirIa, width: 1.5),
+                      ),
+                      child: DropdownButton<int>(
                       isExpanded: true,
+                      underline: const SizedBox.shrink(),
+                      iconEnabledColor: corAbrirIa,
+                      iconSize: 32,
                       value: lote['id'] as int,
                       items: [
                         for (final l in lotes)
                           DropdownMenuItem(value: l['id'] as int, child: Text('Lote ${l['nome']} · D0 ${br(l['inicio'])}')),
                       ],
                       onChanged: (v) => setState(() => _loteId = v),
-                    )
+                    ))
                   : Text('Lote ${lote['nome']} · D0 ${br(lote['inicio'])}',
                       style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
             ),
@@ -843,14 +853,19 @@ class _ModoInseminacaoState extends State<ModoInseminacao> {
           ),
           if (_inseminar && pend.faltam.isNotEmpty) _avisoDoses(lote),
           if (pend.faltam.isNotEmpty)
-            ExpansionTile(
-              tilePadding: EdgeInsets.zero,
-              title: const Text('Ver quem falta (toque para abrir a vaca)'),
+            AbrirIa(
+              titulo: 'Vacas que faltam (${pend.faltam.length})',
+              subtitulo: 'Toque para ver; toque no brinco para abrir a vaca',
+              icone: Icons.format_list_numbered,
               children: [
                 Wrap(spacing: 6, runSpacing: 6, children: [
                   for (final a in pend.faltam)
                     ActionChip(
-                      label: Text(txt(a['brinco']), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                      avatar: const Icon(Icons.touch_app, size: 18, color: corAbrirIa),
+                      backgroundColor: Colors.white,
+                      side: const BorderSide(color: corAbrirIa, width: 1.5),
+                      label: Text(txt(a['brinco']),
+                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: corAbrirIa)),
                       onPressed: () {
                         setState(() => _trabalhando = true);
                         _receberBrinco(txt(a['brinco']), animalId: a['id'] as int);
@@ -875,6 +890,8 @@ class _ModoInseminacaoState extends State<ModoInseminacao> {
               );
             }(),
           ],
+          LinkIa('Abrir o lote completo (implantadas e não implantadas)', Icons.open_in_new,
+              () => Navigator.push(context, MaterialPageRoute(builder: (_) => ProtocoloResultadoPage(lote['id'] as int)))),
           const Divider(),
           SemBrincoNoLote(
             lote: lote,
@@ -940,7 +957,13 @@ class _ModoInseminacaoState extends State<ModoInseminacao> {
             style: const TextStyle(fontWeight: FontWeight.w700),
           ),
         ),
-        TextButton(onPressed: () => _definirRepasse(lote), child: Text(touro == null ? 'INFORMAR' : 'MUDAR')),
+        FilledButton.tonal(
+          style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFFEAF3FB), foregroundColor: corAbrirIa, minimumSize: const Size(0, 44),
+              side: const BorderSide(color: corAbrirIa, width: 1.5)),
+          onPressed: () => _definirRepasse(lote),
+          child: Text(touro == null ? 'INFORMAR' : 'MUDAR'),
+        ),
       ]),
       if (aviso != null)
         Text('⚠ $aviso', style: const TextStyle(color: Cores.alerta, fontWeight: FontWeight.w700)),
@@ -1000,7 +1023,13 @@ class _ModoInseminacaoState extends State<ModoInseminacao> {
     return [
       const TituloSecaoIa('Próximas etapas', Icons.notifications_active_outlined, cor: Color(0xFFB45F06)),
       for (final l in lista)
-        Container(
+        Material(
+          color: Colors.transparent,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(16),
+            onTap: () => Navigator.push(
+                context, MaterialPageRoute(builder: (_) => ProtocoloResultadoPage(l.protocolo['id'] as int))),
+            child: Container(
           margin: const EdgeInsets.only(bottom: 8),
           padding: const EdgeInsets.fromLTRB(14, 10, 6, 10),
           decoration: BoxDecoration(
@@ -1018,6 +1047,9 @@ class _ModoInseminacaoState extends State<ModoInseminacao> {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(l.etapa, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
                 Text('Lote ${l.protocolo['nome']} · ${l.vacas.length} vacas'),
+                const Text('Toque para abrir o lote',
+                    style: TextStyle(color: corAbrirIa, fontWeight: FontWeight.w700, decoration: TextDecoration.underline,
+                        decorationColor: corAbrirIa)),
               ]),
             ),
             IconButton(
@@ -1026,7 +1058,10 @@ class _ModoInseminacaoState extends State<ModoInseminacao> {
               onPressed: () => launchUrl(Uri.parse('https://wa.me/?text=${Uri.encodeComponent(textoLembrete(l))}'),
                   mode: LaunchMode.externalApplication),
             ),
+            const Icon(Icons.chevron_right, color: corAbrirIa, size: 30),
           ]),
+            ),
+          ),
         ),
     ];
   }
@@ -1216,10 +1251,10 @@ class _ModoInseminacaoState extends State<ModoInseminacao> {
               value: _ficha['bezerro'] == true,
               onChanged: (v) => setState(() => _ficha['bezerro'] = v),
             ),
-            ExpansionTile(
-              tilePadding: EdgeInsets.zero,
-              title: const Text('Mais detalhes', style: TextStyle(fontWeight: FontWeight.w700)),
-              childrenPadding: const EdgeInsets.only(bottom: 8),
+            AbrirIa(
+              titulo: 'Mais detalhes',
+              subtitulo: 'Ciclicidade, saída do brete, tratamentos, peso…',
+              icone: Icons.tune,
               children: [
                 _opcoes('Ciclicidade', 'ciclicidade', opcoesCiclicidade),
                 _opcoes('Saída do brete', 'saida_brete', saidasBrete),

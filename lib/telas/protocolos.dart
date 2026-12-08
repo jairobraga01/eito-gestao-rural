@@ -19,6 +19,7 @@ import 'custos_iatf.dart';
 import 'planilhas_iatf.dart' show PlanilhasIatfPage;
 import 'sem_brinco.dart' show SemBrincoNoLote;
 import 'importar_iatf.dart';
+import 'animais.dart' show FichaAnimalPage;
 
 String _pct(double? v) => v == null ? '-' : '${(v * 100).round()}%';
 
@@ -269,7 +270,9 @@ class ProtocoloResultadoPage extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.all(12),
               child: Wrap(spacing: 8, runSpacing: 8, children: [
-                _Numero('Vacas', '${r.vacas.length}'),
+                if (r.naoImplantadas.isNotEmpty) _Numero('Vacas no D0', '${r.vacasNoD0}'),
+                _Numero(r.naoImplantadas.isEmpty ? 'Vacas' : 'Implantadas', '${r.vacas.length}'),
+                if (r.naoImplantadas.isNotEmpty) _Numero('Não implantadas', '${r.naoImplantadas.length}', cor: Colors.blueGrey),
                 _Numero('Prenhes', '${r.prenhes}', cor: Colors.green),
                 _Numero('Vazias', '${r.vazias}', cor: Cores.alerta),
                 if (r.perdas > 0) _Numero('Perdas', '${r.perdas}', cor: Colors.deepOrange),
@@ -390,6 +393,30 @@ class ProtocoloResultadoPage extends StatelessWidget {
                 ].join(' · ')),
                 onTap: () => _vaca(context, p, v),
               ),
+            if (r.naoImplantadas.isNotEmpty) ...[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+                child: Text('Não implantadas no D0 (${r.naoImplantadas.length}): ${r.prenhesNoD0} prenhes, '
+                    '${r.vaziasNoD0} vazias. Ficam fora da taxa de prenhez.',
+                    style: const TextStyle(fontWeight: FontWeight.w700)),
+              ),
+              for (final v in r.naoImplantadas)
+                ListTile(
+                  leading: CircleAvatar(
+                    backgroundColor: v.prenhe ? Colors.green.shade200 : Colors.grey.shade400,
+                    foregroundColor: Colors.black87,
+                    child: Text(v.prenhe ? 'P' : 'V', style: const TextStyle(fontWeight: FontWeight.w800)),
+                  ),
+                  title: Text('Brinco ${v.animal['brinco']}${txt(v.animal['nome']).isEmpty ? '' : ' – ${v.animal['nome']}'}'),
+                  subtitle: Text([
+                    v.rotulo,
+                    if (v.partoPrevisto != null) 'parto ${br(v.partoPrevisto)}',
+                    if (txt(v.animal['categoria']).isNotEmpty) txt(v.animal['categoria']),
+                  ].join(' · ')),
+                  onTap: () => Navigator.push(
+                      context, MaterialPageRoute(builder: (_) => FichaAnimalPage(v.animal['id'] as int))),
+                ),
+            ],
           ]),
         );
       },

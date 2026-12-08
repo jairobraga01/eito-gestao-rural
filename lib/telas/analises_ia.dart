@@ -27,6 +27,85 @@ class TituloSecaoIa extends StatelessWidget {
       );
 }
 
+/// Cor de tudo que abre ao tocar no Modo Inseminação.
+const corAbrirIa = Color(0xFF1F6FB2);
+
+/// Seção que abre e fecha ao tocar, bem destacada: fundo azul-claro, borda,
+/// ícone, "toque para abrir" e seta num círculo.
+class AbrirIa extends StatelessWidget {
+  const AbrirIa({super.key, required this.titulo, required this.icone, required this.children, this.subtitulo});
+  final String titulo;
+  final String? subtitulo;
+  final IconData icone;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final borda = RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14), side: const BorderSide(color: corAbrirIa, width: 1.5));
+    return Padding(
+        padding: const EdgeInsets.only(top: 10),
+        child: ExpansionTile(
+            backgroundColor: const Color(0xFFEAF3FB),
+            collapsedBackgroundColor: const Color(0xFFEAF3FB),
+            shape: borda,
+            collapsedShape: borda,
+            clipBehavior: Clip.antiAlias,
+            leading: Icon(icone, color: corAbrirIa, size: 28),
+            title: Text(titulo, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: corAbrirIa)),
+            subtitle: Text(subtitulo ?? 'Toque para abrir', style: const TextStyle(color: Colors.black54)),
+            trailing: const CircleAvatar(
+              radius: 16,
+              backgroundColor: corAbrirIa,
+              child: Icon(Icons.expand_more, color: Colors.white),
+            ),
+            childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+            expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+            children: children,
+        ),
+      );
+  }
+}
+
+/// Linha que leva para outra tela: azul, sublinhada e com seta.
+class LinkIa extends StatelessWidget {
+  const LinkIa(this.texto, this.icone, this.aoTocar, {super.key});
+  final String texto;
+  final IconData icone;
+  final VoidCallback aoTocar;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Material(
+          color: const Color(0xFFEAF3FB),
+          borderRadius: BorderRadius.circular(12),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: aoTocar,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: corAbrirIa, width: 1.5),
+              ),
+              child: Row(children: [
+                Icon(icone, color: corAbrirIa),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(texto,
+                      style: const TextStyle(
+                          fontSize: 16, fontWeight: FontWeight.w800, color: corAbrirIa, decoration: TextDecoration.underline,
+                          decorationColor: corAbrirIa)),
+                ),
+                const Icon(Icons.chevron_right, color: corAbrirIa, size: 28),
+              ]),
+            ),
+          ),
+        ),
+      );
+}
+
 /// Cartão branco arredondado com borda leve.
 class CartaoIa extends StatelessWidget {
   const CartaoIa({super.key, required this.child, this.cor});

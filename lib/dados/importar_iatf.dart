@@ -210,6 +210,9 @@ class LinhaIatf {
   /// Prenhe já no D0 (serviço anterior): {data, parto_previsto, obs}.
   Reg? prenheAntes;
 
+  /// Não implantada no D0 (prenhe ou vazia): fica ligada ao lote para os relatórios.
+  bool naoImplantada = false;
+
   /// Touro de repasse do lote (D0) e o dia em que entrou com as vacas.
   (String, String?)? repasse;
   bool descarte = false;
@@ -245,6 +248,7 @@ class ConferenciaIatf {
   Iterable<LinhaIatf> get jaNoEito => linhas.where((l) => l.erros.isEmpty && l.acoes.isEmpty);
   int get novos => boas.where((l) => l.novoAnimal != null).length;
   int get noProtocolo => boas.where((l) => l.entraNoProtocolo).length;
+  int get naoImplantadas => boas.where((l) => l.naoImplantada).length;
   int get prenhesAntes => boas.where((l) => l.prenheAntes != null).length;
   int get inseminacoes => boas.where((l) => l.inseminacao != null).length;
   int get diagnosticos => boas.where((l) => l.diagnostico != null).length;
@@ -324,6 +328,12 @@ ConferenciaIatf conferirIatf(String texto, {String protocolo = 'D0-D8-D10', int 
   final protocolos = [for (final p in Db.registros('protocolos')) if (_int(p['propriedade_id']) == Db.pid) p];
   bool jaNoProtocolo(int animal, String d0) => protocolos.any((p) =>
       _dia(p['inicio']) == d0 && ((p['femeas'] as List?) ?? const []).map(_int).contains(animal));
+  bool jaNaoImplantada(int animal, String d0) =>
+      protocolos.any((p) =>
+          _dia(p['inicio']) == d0 && ((p['nao_implantadas'] as List?) ?? const []).map(_int).contains(animal)) ||
+      Db.registros('reproducoes').any((r) =>
+          _int(r['femea_id']) == animal && r['data_estimada'] == true && r['diagnostico'] == 'Prenhe' &&
+          _dia(r['data_diagnostico']) == d0);
 
   final lotes = <String, int>{
     for (final x in Db.registros('lotes'))
@@ -485,6 +495,12 @@ ConferenciaIatf conferirIatf(String texto, {String protocolo = 'D0-D8-D10', int 
       l.avisos.add('vazia sem implante');
     }
 
+    // Não implantada (prenhe ou vazia no D0): aparece nos relatórios do lote, fora das taxas.
+    if (!implantada && d0 != null && diagD0 != null &&
+        (id == null || (!jaNaoImplantada(id, d0) && !jaNoProtocolo(id, d0)))) {
+      l.naoImplantada = true;
+    }
+
     // D0: entra no lote de IATF.
     if (implantada && d0 != null) {
       if (id != null && jaNoProtocolo(id, d0)) {
@@ -589,6 +605,18 @@ ConferenciaIatf conferirIatf(String texto, {String protocolo = 'D0-D8-D10', int 
       l.acoes.add('marca para descarte');
     }
   }
+  // Não implantadas só entram onde há lote de IATF com o mesmo D0.
+  final d0sComLote = {
+    for (final p in protocolos) _dia(p['inicio']),
+    for (final l in linhas) if (l.entraNoProtocolo && l.erros.isEmpty) l.d0,
+  };
+  for (final l in linhas.where((l) => l.naoImplantada)) {
+    if (d0sComLote.contains(l.d0)) {
+      l.acoes.add('fica no lote do D0 ${_br(l.d0)} como não implantada');
+    } else {
+      l.naoImplantada = false;
+    }
+  }
   return ConferenciaIatf(linhas, ignoradas, semNumero, linhas.isEmpty && semNumero.isEmpty ? 'A planilha só tem o cabeçalho.' : null,
       protocolo: protocolo, dgDias: dgDias);
 }
@@ -641,6 +669,18 @@ Future<int> gravarIatf(ConferenciaIatf c) async {
         extras: {'dg_dias': c.dgDias, 'obs': 'Importado da planilha'},
       );
     }
+  }
+  // Não implantadas do D0 (prenhes ou vazias): ligadas ao lote para os relatórios.
+  final naoImplantadas = <int, Set<int>>{};
+  for (final l in boas.where((l) => l.naoImplantada)) {
+    final pid = protocoloDoD0[l.d0];
+    if (pid != null) naoImplantadas.putIfAbsent(pid, () => {}).add(l.animalId!);
+  }
+  for (final e in naoImplantadas.entries) {
+    final p = Db.registro('protocolos', e.key);
+    if (p == null) continue;
+    final ja = {for (final x in (p['nao_implantadas'] as List?) ?? const []) ?_int(x)};
+    await Db.atualizar('protocolos', e.key, {'nao_implantadas': Db.ordenarPorBrinco({...ja, ...e.value}.toList())});
   }
   // Touro de repasse do lote (uma vez por D0; o primeiro que aparecer).
   final repasseFeito = <String>{};
@@ -737,9 +777,10 @@ Future<int> juntarDuplicadas() async {
         if (!l.contains(dup)) return null;
         return {for (final x in l) if (x != null) x == dup ? orig : x}.toList();
       }
-      final f = troca(p['femeas']), d = troca(p['descartes']);
-      if (f != null || d != null) {
-        await Db.atualizar('protocolos', _int(p['id'])!, {if (f != null) 'femeas': f, if (d != null) 'descartes': d});
+      final f = troca(p['femeas']), d = troca(p['descartes']), n = troca(p['nao_implantadas']);
+      if (f != null || d != null || n != null) {
+        await Db.atualizar('protocolos', _int(p['id'])!,
+            {if (f != null) 'femeas': f, if (d != null) 'descartes': d, if (n != null) 'nao_implantadas': n});
       }
     }
     final a = Db.registro('animais', dup);

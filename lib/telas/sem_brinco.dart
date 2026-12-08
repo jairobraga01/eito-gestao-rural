@@ -233,6 +233,15 @@ Future<bool> escolherProtocoloDaVaca(BuildContext context, Reg vaca) async {
 
 /// Quadro do lote: vacas sem brinco (toque para dar o brinco) e o botão
 /// para incluir vaca nova no protocolo que já existe.
+/// Azul do que abre ao tocar (o mesmo do Modo Inseminação).
+const _azul = Color(0xFF1F6FB2);
+final _botaoAzul = OutlinedButton.styleFrom(
+  foregroundColor: _azul,
+  backgroundColor: const Color(0xFFEAF3FB),
+  side: const BorderSide(color: _azul, width: 1.5),
+  textStyle: const TextStyle(fontWeight: FontWeight.w800),
+);
+
 class SemBrincoNoLote extends StatefulWidget {
   const SemBrincoNoLote({super.key, required this.lote, this.aoMudar, this.aviso});
   final Reg lote;
@@ -277,7 +286,10 @@ class _SemBrincoNoLoteState extends State<SemBrincoNoLote> {
           for (final a in sn)
             ActionChip(
               key: Key('dar-${a['brinco']}'),
-              label: Text(txt(a['brinco']), style: const TextStyle(fontWeight: FontWeight.w700)),
+              avatar: const Icon(Icons.touch_app, size: 18, color: _azul),
+              backgroundColor: Colors.white,
+              side: const BorderSide(color: _azul, width: 1.5),
+              label: Text(txt(a['brinco']), style: const TextStyle(fontWeight: FontWeight.w800, color: _azul)),
               onPressed: !pode ? null : () async {
                 if (await darBrincoNaTela(context, a)) _mudou();
               },
@@ -286,7 +298,8 @@ class _SemBrincoNoLoteState extends State<SemBrincoNoLote> {
         if (pode && sn.length > 1)
           Align(
             alignment: Alignment.centerLeft,
-            child: TextButton.icon(
+            child: OutlinedButton.icon(
+              style: _botaoAzul,
               key: const Key('brinco-em-serie'),
               onPressed: () async {
                 await Navigator.push(context, MaterialPageRoute(builder: (_) => DarBrincoEmSeriePage(lote: lote)));
@@ -301,7 +314,8 @@ class _SemBrincoNoLoteState extends State<SemBrincoNoLote> {
       if (pode)
         Align(
           alignment: Alignment.centerLeft,
-          child: TextButton.icon(
+          child: OutlinedButton.icon(
+              style: _botaoAzul,
             key: const Key('incluir-vaca'),
             onPressed: () async {
               if (await incluirVacaNoLote(context, lote) != null) _mudou();

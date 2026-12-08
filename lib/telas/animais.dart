@@ -1175,7 +1175,7 @@ class FichaAnimalPage extends StatelessWidget {
                           onTap: !pode
                               ? null
                               : () => editarRapido(context, a, 'Raça', [
-                                    CampoRapido.texto('raca', 'Raça', opcoes: racasBovinas),
+                                    const CampoRapido.texto('raca', 'Raça', opcoes: racasBovinas),
                                     const CampoRapido.lista('grau_sangue', 'Grau de sangue', grausSangue),
                                   ])),
                       InfoEditavel('Pelagem', txt(a['pelagem']),

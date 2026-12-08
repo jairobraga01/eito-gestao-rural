@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../dados/cadastro_animal.dart';
 import '../dados/db.dart';
+import '../dados/sem_brinco.dart' show brincoProvisorio;
 import '../util/util.dart';
 import 'sanidade.dart' show PesagemFormPage, SanidadeFormPage;
 
@@ -452,8 +453,13 @@ Future<bool> editarBrincoRapido(BuildContext context, Reg a) {
           Db.codigoBrinco(txt(x['brinco'])) == k).firstOrNull;
       if (igual != null && a['status'] == 'Ativo') throw 'o brinco $novo é o mesmo do animal ${igual['brinco']}';
       final mud = <String, Object?>{'brinco': novo, 'nome': v['nome']};
-      final antigos = trocaDeBrinco(Db.registro('animais', a['id']) ?? a, novo, hojeIso());
-      if (antigos != null) mud['brincos_antigos'] = antigos;
+      // Número provisório (SN-01) não vira brinco antigo: fica em brinco_provisorio.
+      if (brincoProvisorio(a['brinco'])) {
+        if (txt(a['brinco']) != novo) mud['brinco_provisorio'] = a['brinco'];
+      } else {
+        final antigos = trocaDeBrinco(Db.registro('animais', a['id']) ?? a, novo, hojeIso());
+        if (antigos != null) mud['brincos_antigos'] = antigos;
+      }
       await Db.atualizar('animais', a['id'] as int, mud);
     },
   );

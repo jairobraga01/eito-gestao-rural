@@ -177,7 +177,7 @@ Future<ResultadoGuarai> importarGuarai(Map<String, Object?> b) async {
           a,
     ]..sort((x, y) {
         final o = (ordem[_int(x['entrada_id'])] ?? 0).compareTo(ordem[_int(y['entrada_id'])] ?? 0);
-        return o != 0 ? o : _t(x['brinco']).compareTo(_t(y['brinco']));
+        return o != 0 ? o : Db.compararBrinco(x['brinco'], y['brinco']);
       });
     final ids = [for (final a in l.take(qtd)) _int(a['id'])!];
     if (baixar) usados.addAll(ids);

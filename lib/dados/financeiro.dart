@@ -375,7 +375,7 @@ String planilhaRebanho(String data, {List<Reg>? animais}) {
         for (final a in Db.registros('animais'))
           if (_int(a['propriedade_id']) == Db.pid && a['status'] == 'Ativo') a,
       ]
-    ..sort((a, b) => _t(a['brinco']).compareTo(_t(b['brinco'])));
+    ..sort((a, b) => Db.compararBrinco(a['brinco'], b['brinco']));
   final pesos = <int?, (String, double)>{};
   for (final p in Db.registros('pesagens')) {
     final id = _int(p['animal_id']);

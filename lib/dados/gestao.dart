@@ -186,7 +186,7 @@ List<(ItemCalendario, List<String>)> pendenciasCalendario(String hoje) {
       }
       if (falta) brincos.add(_t(a['brinco']));
     }
-    if (brincos.isNotEmpty) r.add((item, brincos..sort()));
+    if (brincos.isNotEmpty) r.add((item, brincos..sort(Db.compararBrinco)));
   }
   return r;
 }

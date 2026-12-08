@@ -118,7 +118,9 @@ void main() {
         '14;novilha;nelorada;IMPLANTADA;;PASTO DA ESTRADA;03/12/2026;\n'
         '48;vaca;nelorada;NÃO IMPLANTADA;vazia;PASTO DA ESTRADA;03/12/2026;descarte\n'
         'sn;vaca;cruzada;IMPLANTADA;;leiteira;03/12/2026;vizinho\n';
-    final c = conferirIatf(csv);
+    // Com a opção padrão, a linha SN entraria no lote como SN-01 (ver sem_brinco_test).
+    expect([for (final l in conferirIatf(csv).boas) l.brinco], contains('SN-01'));
+    final c = conferirIatf(csv, semNumeroNoLote: false);
     expect(c.erroGeral, isNull);
     expect(c.semNumero, hasLength(1));
     expect(c.boas, hasLength(5));
@@ -151,7 +153,7 @@ void main() {
     expect(Db.registros('protocolos').single['descartes'], [v1]);
 
     // Importar de novo não repete nada.
-    final de2 = conferirIatf(csv);
+    final de2 = conferirIatf(csv, semNumeroNoLote: false);
     expect(de2.boas, isEmpty);
     expect(de2.jaNoEito, hasLength(5));
   });

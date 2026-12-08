@@ -405,7 +405,7 @@ String csvIdentificacao({bool todasPropriedades = false}) {
         a,
   ]..sort((x, y) {
       final ax = x['status'] == 'Ativo' ? 0 : 1, ay = y['status'] == 'Ativo' ? 0 : 1;
-      return ax != ay ? ax.compareTo(ay) : _t(x['brinco']).compareTo(_t(y['brinco']));
+      return ax != ay ? ax.compareTo(ay) : Db.compararBrinco(x['brinco'], y['brinco']);
     });
   for (final a in animais) {
     final p = Db.registro('propriedades', a['propriedade_id']);

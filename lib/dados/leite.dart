@@ -9,7 +9,7 @@ String _dois(int n) => n.toString().padLeft(2, '0');
 
 int _porBrinco(Reg a, Reg b) {
   final x = int.tryParse(_t(a['brinco'])), y = int.tryParse(_t(b['brinco']));
-  return x != null && y != null ? x.compareTo(y) : _t(a['brinco']).compareTo(_t(b['brinco']));
+  return x != null && y != null ? x.compareTo(y) : Db.compararBrinco(a['brinco'], b['brinco']);
 }
 
 /// Fêmeas ativas marcadas como leiteiras na propriedade aberta.

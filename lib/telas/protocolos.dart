@@ -17,6 +17,7 @@ import '../widgets/teclado_grande.dart';
 import 'concepcao.dart';
 import 'custos_iatf.dart';
 import 'planilhas_iatf.dart' show PlanilhasIatfPage;
+import 'sem_brinco.dart' show SemBrincoNoLote;
 import 'importar_iatf.dart';
 
 String _pct(double? v) => v == null ? '-' : '${(v * 100).round()}%';
@@ -368,6 +369,8 @@ class ProtocoloResultadoPage extends StatelessWidget {
                 ),
               ]),
             ),
+            if (Db.podeGravar('animais'))
+              Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: SemBrincoNoLote(lote: p)),
             const Divider(height: 24),
             for (final v in r.vacas)
               ListTile(
@@ -514,7 +517,7 @@ class _ProtocoloFormPageState extends State<ProtocoloFormPage> {
   late final List<Reg> vacas = [
     for (final id in (p?['femeas'] as List?) ?? const [])
       if (Db.registro('animais', id) case final a?) a,
-  ];
+  ]..sort((x, y) => Db.compararBrinco(x['brinco'], y['brinco']));
   VoidCallback? _cancelarLeitor;
 
   static List<_Etapa> _doModelo(String m) => [for (final (dia, n) in protocolosIatf[m]!) _Etapa(dia, n, null)];
@@ -645,7 +648,9 @@ class _ProtocoloFormPageState extends State<ProtocoloFormPage> {
       avisar(context, 'Brinco ${a['brinco']} já está no protocolo ${outro['nome']}, em andamento. Não entra neste.');
       return;
     }
-    setState(() => vacas.add(a));
+    setState(() => vacas
+      ..add(a)
+      ..sort((x, y) => Db.compararBrinco(x['brinco'], y['brinco'])));
   }
 
   /// Outro protocolo em andamento (IA ainda não passou) com esta vaca.

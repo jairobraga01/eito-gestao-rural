@@ -31,7 +31,7 @@ List<Reg> touros() {
       if (_int(a['propriedade_id']) == Db.pid && a['status'] == 'Ativo' && a['sexo'] == 'M' &&
           (a['categoria'] == 'Touro' || comExame.contains(_int(a['id']))))
         a,
-  ]..sort((x, y) => _t(x['brinco']).compareTo(_t(y['brinco'])));
+  ]..sort((x, y) => Db.compararBrinco(x['brinco'], y['brinco']));
 }
 
 List<Reg> examesDo(int animalId) => [

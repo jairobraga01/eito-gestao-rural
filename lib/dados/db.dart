@@ -976,9 +976,7 @@ class Db {
           }
           return chave(x).compareTo(chave(y));
         default:
-          final bx = '${x['brinco'] ?? ''}', by = '${y['brinco'] ?? ''}';
-          final c = bx.length.compareTo(by.length);
-          return c != 0 ? c : bx.compareTo(by);
+          return compararBrinco(x['brinco'], y['brinco']);
       }
     }
 
@@ -1469,6 +1467,33 @@ class Db {
           if (_int(p['propriedade_id']) == pid) Map.of(p),
       ]..sort((x, y) => _comparaDataDesc(x['inicio'], y['inicio']));
 
+  /// Compara brincos em ordem crescente: 2 antes de 10, A-2 antes de A-10.
+  /// Os números provisórios (SN-01...) vêm depois dos brincos de verdade.
+  static int compararBrinco(Object? a, Object? b) {
+    final x = '${a ?? ''}'.trim(), y = '${b ?? ''}'.trim();
+    final snx = _reSnBrinco.hasMatch(x), sny = _reSnBrinco.hasMatch(y);
+    if (snx != sny) return snx ? 1 : -1;
+    final px = _pedacosBrinco.allMatches(x.toLowerCase()).map((m) => m[0]!).toList();
+    final py = _pedacosBrinco.allMatches(y.toLowerCase()).map((m) => m[0]!).toList();
+    for (var i = 0; i < px.length && i < py.length; i++) {
+      final nx = int.tryParse(px[i]), ny = int.tryParse(py[i]);
+      final c = nx != null && ny != null ? nx.compareTo(ny) : px[i].compareTo(py[i]);
+      if (c != 0) return c;
+    }
+    final c = px.length.compareTo(py.length);
+    return c != 0 ? c : x.compareTo(y);
+  }
+
+  static final _reSnBrinco = RegExp(r'^sn\s*-?\s*\d+$', caseSensitive: false);
+  static final _pedacosBrinco = RegExp(r'\d+|[^\d\s\-./]+');
+
+  /// Ids dos animais na ordem crescente do brinco (sem repetir).
+  static List<int> ordenarPorBrinco(Iterable<int> ids) => ids.toSet().toList()
+    ..sort((x, y) {
+      final c = compararBrinco(_reg('animais', x)?['brinco'], _reg('animais', y)?['brinco']);
+      return c != 0 ? c : x.compareTo(y);
+    });
+
   /// Grava um lote de vacas em protocolo. [etapas]: lista de {dia, nome}, com o D0 em [inicio].
   static Future<int> salvarProtocolo({
     int? id,
@@ -1478,7 +1503,7 @@ class Db {
     required List<int> femeas,
     Reg? extras,
   }) async {
-    final v = {...?extras, 'nome': nome, 'inicio': inicio, 'etapas': etapas, 'femeas': femeas};
+    final v = {...?extras, 'nome': nome, 'inicio': inicio, 'etapas': etapas, 'femeas': ordenarPorBrinco(femeas)};
     if (id != null) {
       await atualizar('protocolos', id, v);
       return id;

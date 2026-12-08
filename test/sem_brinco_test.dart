@@ -1,7 +1,7 @@
 import 'package:eito_gestao_rural/dados/db.dart';
 import 'package:eito_gestao_rural/dados/iatf.dart';
 import 'package:eito_gestao_rural/dados/importar_iatf.dart';
-import 'package:eito_gestao_rural/dados/modo_ia.dart' show jaLancadoNoDia;
+import 'package:eito_gestao_rural/dados/modo_ia.dart' show jaLancadoNoDia, loteDoCartao, protocolosEmAndamento;
 import 'package:eito_gestao_rural/dados/sem_brinco.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -114,5 +114,19 @@ void main() {
     final t = tabelaProtocolo(Db.registro('protocolos', p)!);
     expect(t.cabecalho.take(2), ['Brinco', 'Brinco provisório']);
     expect([for (final l in t.linhas) l.take(2).toList()], [['300', 'SN-01'], ['SN-02', 'SN-02']]);
+  });
+
+  test('cartão do lote não some sem lote em andamento na etapa', () async {
+    final p = await Db.salvarProtocolo(nome: 'D0-D8-D10', inicio: '2026-12-03', etapas: et, femeas: []);
+    await pumpEventQueue();
+    await incluirNoProtocolo(p);
+    await pumpEventQueue();
+    // Antes da IA: no Diagnóstico não há lote em andamento, mas o cartão mostra o lote.
+    expect(protocolosEmAndamento('2026-12-07', diagnostico: true), isEmpty);
+    expect(loteDoCartao('2026-12-07', diagnostico: true)?['id'], p);
+    expect(loteDoCartao('2026-12-07', diagnostico: false)?['id'], p);
+    // Muito depois do D0 ou antes dele: nenhum.
+    expect(loteDoCartao('2027-08-01', diagnostico: false), isNull);
+    expect(loteDoCartao('2026-11-01', diagnostico: false), isNull);
   });
 }

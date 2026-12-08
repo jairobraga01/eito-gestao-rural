@@ -56,6 +56,24 @@ bool _daFazenda(Object? femeaId) => _int(Db.registro('animais', femeaId)?['propr
 /// Protocolos desta propriedade com trabalho para [data]: na inseminação, do D0
 /// até 5 dias depois da IATF; no diagnóstico, os que têm vaca aguardando DG.
 /// O mais perto da data vem primeiro.
+/// Lote do cartão do Modo Inseminação quando não há um em andamento na
+/// etapa: o da outra etapa, senão o de D0 mais recente (até 150 dias), para
+/// o quadro do lote (vacas sem brinco, incluir vaca) não sumir da tela.
+Reg? loteDoCartao(String data, {required bool diagnostico}) {
+  for (final d in [diagnostico, !diagnostico]) {
+    final l = protocolosEmAndamento(data, diagnostico: d);
+    if (l.isNotEmpty) return l.first;
+  }
+  Reg? melhor;
+  for (final p in Db.registros('protocolos')) {
+    if (_int(p['propriedade_id']) != Db.pid) continue;
+    final d0 = _dia(p['inicio']);
+    if (d0.length != 10 || d0.compareTo(data) > 0 || _dias(d0, data) > 150) continue;
+    if (melhor == null || d0.compareTo(_dia(melhor['inicio'])) > 0) melhor = p;
+  }
+  return melhor;
+}
+
 List<Reg> protocolosEmAndamento(String data, {required bool diagnostico}) {
   final lista = <(int, Reg)>[];
   for (final p in Db.registros('protocolos')) {

@@ -607,8 +607,7 @@ class _ModoInseminacaoState extends State<ModoInseminacao> {
   Reg? _loteAtual() {
     final escolhido = _loteId == null ? null : Db.registro('protocolos', _loteId);
     if (escolhido != null) return escolhido;
-    final lotes = protocolosEmAndamento(_data, diagnostico: !_inseminar);
-    return lotes.isEmpty ? null : lotes.first;
+    return loteDoCartao(_data, diagnostico: !_inseminar);
   }
 
   @override
@@ -616,8 +615,8 @@ class _ModoInseminacaoState extends State<ModoInseminacao> {
     final lotes = protocolosEmAndamento(_data, diagnostico: !_inseminar);
     // Mantém o lote escolhido mesmo depois que acabou (para ver a ressinc. e as taxas).
     final escolhido = _loteId == null ? null : Db.registro('protocolos', _loteId);
-    final lote = escolhido ?? (lotes.isEmpty ? null : lotes.first);
-    if (escolhido != null && !lotes.any((l) => l['id'] == escolhido['id'])) lotes.insert(0, escolhido);
+    final lote = escolhido ?? (lotes.isEmpty ? loteDoCartao(_data, diagnostico: !_inseminar) : lotes.first);
+    if (lote != null && !lotes.any((l) => l['id'] == lote['id'])) lotes.insert(0, lote);
     return Scaffold(
       appBar: AppBar(
         title: Text(!_trabalhando ? 'Modo Inseminação' : (_inseminar ? 'Inseminar' : 'Diagnóstico')),

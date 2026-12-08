@@ -3,6 +3,7 @@
 // da IATF, inseminação, diagnósticos, ficha) passa a aparecer com o número
 // novo, porque os registros apontam para o animal e não para o brinco.
 import 'db.dart';
+import 'iatf.dart' show servicoNoProtocolo;
 
 int? _int(Object? v) => v is num ? v.toInt() : int.tryParse('${v ?? ''}');
 
@@ -84,6 +85,30 @@ Future<void> porNoProtocolo(int protocoloId, int animalId) async {
   final femeas = ((p['femeas'] as List?) ?? const []).map(_int).whereType<int>().toList();
   if (femeas.contains(animalId)) return;
   await Db.atualizar('protocolos', protocoloId, {'femeas': Db.ordenarPorBrinco([...femeas, animalId])});
+}
+
+/// Tira a vaca do protocolo, se ela ainda não tem serviço lançado nele.
+/// Devolve false (e não mexe) quando já tem IA no lote.
+Future<bool> tirarDoProtocolo(int protocoloId, int animalId) async {
+  final p = Db.registro('protocolos', protocoloId);
+  if (p == null) return false;
+  if (servicoNoProtocolo(p, animalId) != null) return false;
+  final femeas = ((p['femeas'] as List?) ?? const []).map(_int).whereType<int>().where((f) => f != animalId).toList();
+  await Db.atualizar('protocolos', protocoloId, {'femeas': femeas});
+  return true;
+}
+
+/// Protocolos desta propriedade para escolher na ficha: D0 mais recente
+/// primeiro, até [dias] para trás (os da vaca sempre aparecem).
+List<Reg> protocolosParaEscolher(int animalId, String hoje, {int dias = 365}) {
+  final limite = DateTime.parse(hoje).subtract(Duration(days: dias)).toIso8601String().substring(0, 10);
+  return [
+    for (final p in Db.registros('protocolos'))
+      if (_int(p['propriedade_id']) == Db.pid &&
+          ('${p['inicio'] ?? ''}'.compareTo(limite) >= 0 ||
+              ((p['femeas'] as List?) ?? const []).map(_int).contains(animalId)))
+        p,
+  ]..sort((a, b) => '${b['inicio'] ?? ''}'.compareTo('${a['inicio'] ?? ''}'));
 }
 
 /// Dá o brinco definitivo à vaca de número provisório. O número provisório

@@ -23,6 +23,7 @@ import 'protocolos.dart' show ProtocoloResultadoPage;
 import 'rastreio.dart';
 import 'reproducao.dart';
 import 'sanidade.dart';
+import 'sem_brinco.dart' show escolherProtocoloDaVaca;
 import 'vendas.dart';
 import 'importar_animais.dart';
 
@@ -1377,10 +1378,24 @@ class FichaAnimalPage extends StatelessWidget {
   /// Lotes de IATF da vaca: protocolo, etapas, inseminação, DG, parto e o próximo passo.
   List<Widget> _secaoIatf(BuildContext context, _Ficha f) {
     final lotes = iatfDaVaca(id, hojeIso());
-    if (lotes.isEmpty) return const [];
+    final pode = f.a['status'] == 'Ativo' && Db.podeGravar('protocolos');
+    if (lotes.isEmpty && !pode) return const [];
     final estacoes = {for (final l in lotes) l.estacao};
     return [
-      Secao('Painel da Inseminação / Dados IATF${estacoes.length > 1 ? ' · ${estacoes.length} estações' : ''}'),
+      Secao('Painel da Inseminação / Dados IATF${estacoes.length > 1 ? ' · ${estacoes.length} estações' : ''}',
+          acao: !pode
+              ? null
+              : TextButton.icon(
+                  key: const Key('escolher-protocolo'),
+                  icon: const Icon(Icons.event_note),
+                  label: Text(lotes.isEmpty ? 'Pôr no protocolo' : 'Protocolo'),
+                  onPressed: () => escolherProtocoloDaVaca(context, f.a),
+                )),
+      if (lotes.isEmpty)
+        const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 16),
+          child: Text('Fora de protocolo de IATF. Toque em "Pôr no protocolo" para escolher o lote.'),
+        ),
       for (final l in lotes) _CartaoIatfVaca(l),
     ];
   }

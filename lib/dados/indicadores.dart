@@ -217,7 +217,7 @@ IndicadoresCria indicadoresCria(int ano) {
       final entrou = _dia(Db.registro('entradas', a['entrada_id'])?['data']);
       final estava = entrou.isEmpty || entrou.compareTo(inicio) <= 0;
       final meses = _meses(a, inicio);
-      if (nascida && estava && ((meses != null && meses >= 24) || (meses == null && a['categoria'] == 'Vaca'))) r.matrizes++;
+      if (nascida && estava && ((meses != null && meses >= 24) || (meses == null && ehVaca(a['categoria'])))) r.matrizes++;
     }
     if (a['mae_id'] != null && dentro(a['nascimento'])) {
       r.nascimentos++;

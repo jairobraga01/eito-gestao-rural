@@ -101,7 +101,7 @@ ResultadoEstacao resultadoEstacao(Reg estacao) {
     final saida = a['saida_id'] == null ? null : _dia(Db.registro('saidas', a['saida_id'])?['data']);
     if (a['status'] != 'Ativo' && (saida == null || saida.compareTo(de) < 0) && !servicos.containsKey(id)) continue;
     final idade = _meses(a['nascimento'], de);
-    final idadeOk = idade == null ? (a['categoria'] == 'Vaca' || a['categoria'] == 'Novilha') : idade >= 12;
+    final idadeOk = idade == null ? (ehVaca(a['categoria']) || a['categoria'] == 'Novilha') : idade >= 12;
     if (!idadeOk && !servicos.containsKey(id)) continue;
     if (_prenheAntes(id, de)) continue;
     r.aptas[id] = a;

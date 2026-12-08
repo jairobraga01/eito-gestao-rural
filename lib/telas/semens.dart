@@ -150,7 +150,7 @@ class _SemenFormPageState extends State<SemenFormPage> {
             child: Text('Partida diferente do mesmo touro? Cadastre de novo, para o estoque ficar separado.'),
           ),
           gap,
-          campoTexto(raca, 'Raça'),
+          campoRaca(raca),
           gap,
           campoTexto(central, 'Central / fornecedor'),
           gap,

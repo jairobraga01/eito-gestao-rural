@@ -9,9 +9,8 @@ import 'sanidade.dart' show PesagemFormPage, SanidadeFormPage;
 /// Um campo da edição rápida da ficha do animal: texto, lista de opções,
 /// lista de registros (lote, piquete) ou data.
 class CampoRapido {
-  const CampoRapido.texto(this.chave, this.rotulo, {this.linhas = 1})
+  const CampoRapido.texto(this.chave, this.rotulo, {this.linhas = 1, this.opcoes = const []})
       : tipo = 'texto',
-        opcoes = const [],
         itens = const [],
         vazio = '';
   const CampoRapido.lista(this.chave, this.rotulo, this.opcoes)
@@ -61,6 +60,8 @@ Future<bool> editarRapido(
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               for (final c in campos) ...[
                 switch (c.tipo) {
+                  'texto' when c.opcoes.isNotEmpty => campoComLista(textos[c.chave]!, c.rotulo, c.opcoes,
+                      foco: campos.first == c, grupos: c.chave == 'raca' ? racasPorGrupo : null),
                   'texto' => TextField(
                       controller: textos[c.chave],
                       autofocus: campos.first == c,

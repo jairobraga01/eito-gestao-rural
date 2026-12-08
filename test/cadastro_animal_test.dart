@@ -34,11 +34,11 @@ void main() {
     await Db.inserir('sanidade', {'animal_id': mae, 'data': '2026-11-20', 'produto': 'Ivermectina', 'carencia': 35, 'proxima': '2026-11-30'});
     await pumpEventQueue();
     final a = Db.registro('animais', mae)!;
-    expect(categoriaSugerida(a, '2026-12-04'), 'Vaca'); // já pariu
+    expect(categoriaSugerida(a, '2026-12-04'), 'Primípara'); // pariu uma vez
     final textos = [for (final x in alertasAnimal(a, '2026-12-04')) x.texto];
     expect(textos.any((t) => t.contains('carência de Ivermectina')), isTrue);
     expect(textos.any((t) => t.contains('venceu em 30/11/2026')), isTrue);
-    expect(textos.any((t) => t.contains('deveria ser Vaca')), isTrue);
+    expect(textos.any((t) => t.contains('deveria ser Primípara')), isTrue);
     expect(motivosDescarteSugerido(a, '2026-12-04'), contains('12 anos de idade'));
     await marcarDescarte(mae, 'Idade', '2026-12-04');
     await pumpEventQueue();

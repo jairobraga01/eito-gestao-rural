@@ -44,10 +44,16 @@ const diasConfirmacao = 60;
 List<String> _partosAntes(int vacaId, String data) =>
     [for (final p in partosDaVaca(vacaId)) if (p.compareTo(_dia(data)) < 0) p];
 
-/// Novilha (nunca pariu), primípara (1 parto) ou multípara.
+/// Novilha (nunca pariu), primípara (1 parto) ou multípara. Sem parto
+/// lançado no app (vaca importada), vale a categoria do cadastro: Primípara
+/// fica primípara e Vaca fica multípara.
 String categoriaReprodutiva(int vacaId, String data) {
   final n = _partosAntes(vacaId, data).length;
-  return n == 0 ? 'Novilha' : (n == 1 ? 'Primípara' : 'Multípara');
+  if (n == 0) {
+    final c = Db.registro('animais', vacaId)?['categoria'];
+    return c == 'Primípara' ? 'Primípara' : (c == 'Vaca' ? 'Multípara' : 'Novilha');
+  }
+  return n == 1 ? 'Primípara' : 'Multípara';
 }
 
 /// Dias desde o último parto até [data], ou null se nunca pariu.

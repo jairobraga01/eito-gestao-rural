@@ -177,7 +177,8 @@ String? _categoria(String s) {
   if (k.isEmpty) return null;
   if (k.startsWith('novilh')) return 'Novilha';
   if (k.startsWith('bezerr')) return 'Bezerra';
-  return 'Vaca'; // vaca, primípara, multípara
+  if (k.startsWith('primip') || k.contains('primeira cria')) return 'Primípara';
+  return 'Vaca'; // vaca, multípara
 }
 
 String _somaDias(String iso, int dias) {

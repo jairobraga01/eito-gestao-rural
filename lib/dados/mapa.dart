@@ -84,6 +84,7 @@ const pesoPorCategoria = {
   'Garrote': 300.0,
   'Novilha': 300.0,
   'Boi': 450.0,
+  'Primípara': 420.0,
   'Vaca': 450.0,
   'Touro': 650.0,
 };

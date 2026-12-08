@@ -71,6 +71,9 @@ String _hoje() {
 }
 
 /// Tentativa de gravar um brinco (ou brinco eletrônico) que já existe.
+/// Vaca adulta: Vaca ou Primípara (novilha de primeira cria).
+bool ehVaca(Object? categoria) => categoria == 'Vaca' || categoria == 'Primípara';
+
 class RegistroDuplicado implements Exception {
   const RegistroDuplicado(this.mensagem);
   final String mensagem;
@@ -1254,7 +1257,7 @@ class Db {
       if (deCategoria == '' && cat.isNotEmpty) continue;
       if (deCategoria != null && deCategoria != '' && cat != deCategoria) continue;
       // Categoria de fêmea não vai para macho (nem o contrário), num lote misto.
-      final sexoDaCategoria = const {'Bezerra', 'Novilha', 'Vaca'}.contains(paraCategoria)
+      final sexoDaCategoria = const {'Bezerra', 'Novilha', 'Primípara', 'Vaca'}.contains(paraCategoria)
           ? 'F'
           : const {'Bezerro', 'Garrote', 'Boi', 'Touro'}.contains(paraCategoria)
               ? 'M'
@@ -1370,7 +1373,10 @@ class Db {
     }
     final mae = _reg('animais', maeId);
     final cat = mae?['categoria'];
+    // 1º parto: primípara; no 2º parto vira vaca.
     if (mae != null && (cat == null || cat == 'Novilha' || cat == 'Bezerra')) {
+      m.mesclar('animais', maeId, {'categoria': 'Primípara'});
+    } else if (mae != null && cat == 'Primípara') {
       m.mesclar('animais', maeId, {'categoria': 'Vaca'});
     }
     m.enviar();

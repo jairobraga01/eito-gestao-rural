@@ -817,7 +817,7 @@ class _EditarVariosPageState extends State<EditarVariosPage> {
         Text('Só muda o que você preencher. Os outros dados de cada animal ficam como estão.',
             style: TextStyle(color: Colors.grey.shade700)),
         const SizedBox(height: 12),
-        campoTexto(raca, 'Raça'),
+        campoRaca(raca),
         const SizedBox(height: 12),
         escolha('Categoria', categoria, const [...categoriasF, ...categoriasM], (v) => setState(() => categoria = v)),
         const SizedBox(height: 12),

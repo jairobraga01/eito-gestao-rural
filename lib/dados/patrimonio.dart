@@ -2,7 +2,7 @@
 // terra (hectares × valor do hectare de cada propriedade), bens (máquinas,
 // benfeitorias, veículos...) e, descontadas as dívidas em aberto, o
 // patrimônio líquido. Os valores de referência ficam em config_fin/patrimonio (antes em config).
-import '../util/util.dart' show categoriasF, categoriasM, sugerirCategoria;
+import '../util/util.dart' show categoriasM, sugerirCategoria;
 import 'db.dart';
 import 'dividas.dart' show saldoDevedor;
 
@@ -13,7 +13,8 @@ String _t(Object? v) => v == null ? '' : '$v';
 const tiposBem = ['Máquinas e implementos', 'Veículos', 'Benfeitorias e construções', 'Equipamentos', 'Outros'];
 
 /// Categorias na ordem de exibição.
-const categoriasRebanho = [...categoriasF, ...categoriasM];
+/// Categorias com preço no patrimônio (a primípara entra como vaca).
+const categoriasRebanho = ['Bezerra', 'Novilha', 'Vaca', ...categoriasM];
 
 Reg configPatrimonio() => Db.configFin('patrimonio') ?? {};
 
@@ -50,6 +51,8 @@ double areaPropriedade(Reg p) =>
 
 String categoriaDoAnimal(Reg a) {
   final c = _t(a['categoria']);
+  // Primípara conta como vaca no patrimônio (mesmo preço).
+  if (c == 'Primípara') return 'Vaca';
   if (c.isNotEmpty) return c;
   return sugerirCategoria(_t(a['sexo']) == 'F' ? 'F' : 'M', a['nascimento']);
 }

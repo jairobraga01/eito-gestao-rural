@@ -4,11 +4,11 @@ import 'package:intl/intl.dart';
 
 import '../dados/db.dart';
 
-export '../dados/db.dart' show diasGestacao;
+export '../dados/db.dart' show diasGestacao, ehVaca;
 export 'formato.dart';
 
 
-const categoriasF = ['Bezerra', 'Novilha', 'Vaca'];
+const categoriasF = ['Bezerra', 'Novilha', 'Primípara', 'Vaca'];
 const categoriasM = ['Bezerro', 'Garrote', 'Boi', 'Touro'];
 
 final _fmtBr = DateFormat('dd/MM/yyyy', 'en_US');
@@ -136,6 +136,139 @@ Widget escolhaId(String label, int? valor, List<Reg> itens, ValueChanged<int?> o
 
 const ufs = ['AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MT', 'MS', 'MG', 'PA', 'PB', 'PR',
   'PE', 'PI', 'RJ', 'RN', 'RS', 'RO', 'RR', 'SC', 'SP', 'SE', 'TO'];
+
+/// Raças para escolher no cadastro, por grupo (o campo aceita outra digitada).
+const racasPorGrupo = <String, List<String>>{
+  'Zebuínas': ['Brahman', 'Gir', 'Gir Leiteiro', 'Guzerá', 'Indubrasil', 'Nelore', 'Nelore Pintado', 'Sindi', 'Tabapuã'],
+  'Europeias': ['Angus', 'Charolês', 'Devon', 'Hereford', 'Holandês', 'Jersey', 'Limousin', 'Pardo-Suíço', 'Simental', 'Wagyu'],
+  'Sintéticas e cruzamentos': ['Anelorado', 'Braford', 'Brangus', 'Canchim', 'Caracu', 'Cruzada', 'Girolando', 'Senepol'],
+};
+
+/// Todas as raças da lista, e "Outra" no fim.
+final racasBovinas = [for (final l in racasPorGrupo.values) ...l, 'Outra'];
+
+String _semAcento(String s) {
+  const de = 'áàâãäéèêëíìîïóòôõöúùûüç';
+  const para = 'aaaaaeeeeiiiiooooouuuuc';
+  final b = StringBuffer();
+  for (final ch in s.toLowerCase().split('')) {
+    final i = de.indexOf(ch);
+    b.write(i < 0 ? ch : para[i]);
+  }
+  return b.toString();
+}
+
+/// Opções que combinam com o que foi digitado ("nel" = Nelore, Nelore
+/// Pintado, Anelorado): primeiro as que começam com o texto, depois as que
+/// têm uma palavra começando com ele, depois as que contêm o texto.
+List<String> filtrarOpcoes(String digitado, List<String> opcoes) {
+  final k = _semAcento(digitado.trim());
+  if (k.isEmpty) return const [];
+  final lista = opcoes.where((o) => o != 'Outra' && o != 'Outro').toList();
+  // Já escolhida (texto igual ao da lista): não abre de novo.
+  if (lista.contains(digitado.trim())) return const [];
+  bool palavra(String o) => _semAcento(o).split(RegExp(r'[\s\-]+')).any((w) => w.startsWith(k));
+  return [
+    ...lista.where((o) => _semAcento(o).startsWith(k)),
+    ...lista.where((o) => !_semAcento(o).startsWith(k) && palavra(o)),
+    ...lista.where((o) => !palavra(o) && _semAcento(o).contains(k)),
+  ];
+}
+
+/// Campo de texto com uma lista de escolha ao lado (▼) e sugestões enquanto
+/// digita. "Outra" limpa o campo para digitar.
+/// Com [grupos], a lista mostra o nome de cada grupo antes das opções dele.
+Widget campoComLista(TextEditingController c, String label, List<String> opcoes,
+        {bool foco = false, Key? key, Map<String, List<String>>? grupos}) =>
+    CampoComLista(key: key, controller: c, label: label, opcoes: opcoes, foco: foco, grupos: grupos);
+
+class CampoComLista extends StatefulWidget {
+  const CampoComLista(
+      {super.key, required this.controller, required this.label, required this.opcoes, this.foco = false, this.grupos});
+  final TextEditingController controller;
+  final String label;
+  final List<String> opcoes;
+  final bool foco;
+  final Map<String, List<String>>? grupos;
+
+  @override
+  State<CampoComLista> createState() => _CampoComListaState();
+}
+
+class _CampoComListaState extends State<CampoComLista> {
+  final _foco = FocusNode();
+
+  @override
+  void dispose() {
+    _foco.dispose();
+    super.dispose();
+  }
+
+  void _escolher(String v) => widget.controller.text = v == 'Outra' || v == 'Outro' ? '' : v;
+
+  @override
+  Widget build(BuildContext context) {
+    final grupos = widget.grupos;
+    return RawAutocomplete<String>(
+      textEditingController: widget.controller,
+      focusNode: _foco,
+      optionsBuilder: (v) => filtrarOpcoes(v.text, widget.opcoes),
+      onSelected: _escolher,
+      fieldViewBuilder: (context, c, foco, enviar) => TextField(
+        controller: c,
+        focusNode: foco,
+        autofocus: widget.foco,
+        textCapitalization: TextCapitalization.words,
+        onSubmitted: (_) => enviar(),
+        decoration: InputDecoration(
+          labelText: widget.label,
+          helperText: 'Digite o começo (ex.: NEL) ou toque na seta',
+          suffixIcon: PopupMenuButton<String>(
+            tooltip: 'Escolher ${widget.label}',
+            icon: const Icon(Icons.arrow_drop_down),
+            onSelected: _escolher,
+            itemBuilder: (_) => grupos == null
+                ? [for (final o in widget.opcoes) PopupMenuItem(value: o, child: Text(o))]
+                : [
+                    for (final g in grupos.entries) ...[
+                      PopupMenuItem<String>(
+                          enabled: false,
+                          height: 32,
+                          child: Text(g.key.toUpperCase(),
+                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Colors.black54))),
+                      for (final o in g.value) PopupMenuItem(value: o, child: Text(o)),
+                    ],
+                    for (final o in widget.opcoes.where((o) => !grupos.values.any((l) => l.contains(o))))
+                      PopupMenuItem(value: o, child: Text(o)),
+                  ],
+          ),
+        ),
+      ),
+      optionsViewBuilder: (context, escolher, opcoes) => Align(
+        alignment: Alignment.topLeft,
+        child: Material(
+          elevation: 4,
+          borderRadius: BorderRadius.circular(12),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 280, maxWidth: 360),
+            child: ListView(padding: EdgeInsets.zero, shrinkWrap: true, children: [
+              for (final o in opcoes)
+                ListTile(
+                  key: Key('sugestao-$o'),
+                  title: Text(o, style: const TextStyle(fontSize: 17)),
+                  onTap: () => escolher(o),
+                ),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Campo Raça com a lista das raças.
+Widget campoRaca(TextEditingController c, {String label = 'Raça', Key? key}) =>
+    campoComLista(c, label, racasBovinas, key: key, grupos: racasPorGrupo);
 
 Widget campoTexto(TextEditingController c, String label,
     {bool numero = false, int linhas = 1, String? sufixo, bool foco = false, ValueChanged<String>? onChanged}) {

@@ -159,6 +159,8 @@ class _MoverAnimaisPageState extends State<MoverAnimaisPage> {
 /// Passagens comuns de categoria.
 const passagens = <(String, String)>[
   ('Bezerra', 'Novilha'),
+  ('Novilha', 'Primípara'),
+  ('Primípara', 'Vaca'),
   ('Novilha', 'Vaca'),
   ('Bezerro', 'Garrote'),
   ('Garrote', 'Boi'),

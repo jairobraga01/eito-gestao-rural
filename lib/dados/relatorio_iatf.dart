@@ -221,10 +221,15 @@ ${lista.isEmpty ? '<div class="sub">Sem despesas lançadas: o custo vem do preç
     if (pp.length < 7) continue;
     partos[pp.substring(0, 7)] = (partos[pp.substring(0, 7)] ?? 0) + 1;
   }
+  for (final v in r.naoImplantadas) {
+    final pp = _t(v.partoPrevisto);
+    if (pp.length < 7) continue;
+    partos[pp.substring(0, 7)] = (partos[pp.substring(0, 7)] ?? 0) + 1;
+  }
   final mesesPartos = partos.keys.toList()..sort();
   final grafPartos = mesesPartos.isEmpty
       ? ''
-      : '<h2>Partos previstos por mês</h2>${graficoColunas([
+      : '<h2>Partos previstos por mês</h2>${r.prenhesNoD0 == 0 ? '' : '<div class="sub">Inclui as ${r.prenhesNoD0} prenhes do D0 (não implantadas).</div>'}${graficoColunas([
           for (final m in mesesPartos) ('${_meses[int.parse(m.substring(5, 7)) - 1]}/${m.substring(2, 4)}', partos[m]!),
         ])}';
 
@@ -267,7 +272,7 @@ ${graficoColunas([for (var i = 0; i < res.length; i++) ('${i + 1}ª', res[i].pre
   final fichas = StringBuffer();
   for (final v in vacas) {
     final s = v.servico;
-    fichas.write('<tr><td><b>${_esc(v.animal['brinco'])}</b></td><td>${_esc(s?['categoria_ia'] ?? v.animal['categoria'])}</td>'
+    fichas.write('<tr><td><b>${_esc(v.animal['brinco'])}</b></td><td>Implantada</td><td>${_esc(s?['categoria_ia'] ?? v.animal['categoria'])}</td>'
         '<td>${_esc(v.animal['raca'])}</td><td class="n">${s?['ecc'] is num ? _n(s!['ecc'] as num) : ''}</td>'
         '<td>${_esc(s?['touro'])}</td><td>${_esc(s?['inseminador'])}</td>'
         '<td>${_esc(_t(s?['escore_cio']).split(' ').first)}</td>'
@@ -277,6 +282,15 @@ ${graficoColunas([for (var i = 0; i < res.length; i++) ('${i + 1}ª', res[i].pre
         '<td class="n">${s?['parto_previsto'] == null ? '' : _br(s!['parto_previsto'])}</td>'
         '<td class="obs">${_esc(s?['obs'])}</td></tr>');
   }
+  // Não implantadas: prenhes ou vazias no D0, fora das taxas.
+  for (final v in r.naoImplantadas) {
+    fichas.write('<tr><td><b>${_esc(v.animal['brinco'])}</b></td><td>Não implantada</td><td>${_esc(v.animal['categoria'])}</td>'
+        '<td>${_esc(v.animal['raca'])}</td><td class="n"></td><td></td><td></td><td></td>'
+        '<td><span class="sit" style="background:${v.prenhe ? '#66BB6A' : '#9E9E9E'}">${_esc(v.prenhe ? 'Prenhe no D0' : 'Vazia no D0')}</span></td>'
+        '<td class="n">${v.prenhe ? _br(p['inicio']) : ''}</td>'
+        '<td class="n">${v.partoPrevisto == null ? '' : _br(v.partoPrevisto)}</td>'
+        '<td class="obs">${_esc(v.meses == null ? '' : '${_n(v.meses!)} meses no D0')}</td></tr>');
+  }
 
   // Próximos passos.
   final passos = <String>[
@@ -285,6 +299,7 @@ ${graficoColunas([for (var i = 0; i < res.length; i++) ('${i + 1}ª', res[i].pre
       'Confirmar as prenhes (2º DG) a partir de ${_br(r.confirmacaoPrevista)}.',
     if (r.vazias + r.perdas > 0) '${r.vazias + r.perdas} vazia(s): ressincronizar ou mandar para o repasse com touro.',
     if (r.semIa > 0) '${r.semIa} vaca(s) no lote sem inseminação registrada.',
+    if (r.vaziasNoD0 > 0) '${r.vaziasNoD0} vaca(s) vazia(s) no D0 sem implante: incluir num próximo protocolo ou no repasse.',
     if (r.prenhes > 0) 'Partos a partir de ${_br(r.partoPrevisto)}: separar o lote de maternidade.',
   ];
 
@@ -315,7 +330,9 @@ ul{margin:4px 0;padding-left:18px}.rod{margin-top:16px;color:#5A675F;font-size:1
 <div class="sub"><b>${_esc(f['nome'])}</b>${_t(f['uf']).isEmpty ? '' : ' · ${_esc(f['uf'])}'} · protocolo ${_esc(p['nome'])}${_t(p['veterinario']).isEmpty ? '' : ' · veterinário ${_esc(p['veterinario'])}'}</div>
 <div class="sub">D0 ${_br(p['inicio'])} · IA ${_br(r.dataIa)} · DG ${_br(r.dgPrevisto)} · confirmação ${_br(r.confirmacaoPrevista)} · emitido em ${_br(hoje)} pelo Eito</div>
 <div class="kpis">
-${kpi('Vacas no lote', '${r.vacas.length}')}
+${kpi('Vacas no D0', '${r.vacasNoD0}')}
+${kpi('Implantadas', '${r.vacas.length}', 'na IATF')}
+${kpi('Não implantadas', '${r.naoImplantadas.length}', r.naoImplantadas.isEmpty ? '' : '${r.prenhesNoD0} ${r.prenhesNoD0 == 1 ? 'prenhe' : 'prenhes'} · ${r.vaziasNoD0} ${r.vaziasNoD0 == 1 ? 'vazia' : 'vazias'}')}
 ${kpi('Inseminadas', '${r.inseminadas}')}
 ${kpi('Prenhes', '${r.prenhes}', '${r.vacas.where((v) => v.confirmada).length} confirmadas')}
 ${kpi('Vazias', '${r.vazias}', r.perdas > 0 ? '+ ${r.perdas} perdas' : '')}
@@ -339,7 +356,7 @@ $secCustos
 <table><tr><th>Dia</th><th class="n">Data</th><th>Hora</th><th>Manejo</th></tr>$etapas</table>
 ${passos.isEmpty ? '' : '<h2>Próximos passos</h2><ul>${passos.map((x) => '<li>${_esc(x)}</li>').join()}</ul>'}
 <h2 class="quebra">Ficha das vacas</h2>
-<table><tr><th>Brinco</th><th>Categoria</th><th>Raça</th><th class="n">ECC</th><th>Touro</th><th>Inseminador</th><th>Cio</th><th>Resultado</th><th class="n">DG</th><th class="n">Parto</th><th>Obs.</th></tr>$fichas</table>
-<div class="rod">Relatório gerado pelo Eito a partir dos lançamentos do protocolo. Taxa de prenhez = prenhes ÷ vacas com diagnóstico (perda embrionária conta como vazia).</div>
+<table><tr><th>Brinco</th><th>Serviço D0</th><th>Categoria</th><th>Raça</th><th class="n">ECC</th><th>Touro</th><th>Inseminador</th><th>Cio</th><th>Resultado</th><th class="n">DG</th><th class="n">Parto</th><th>Obs.</th></tr>$fichas</table>
+<div class="rod">Relatório gerado pelo Eito a partir dos lançamentos do protocolo. Taxa de prenhez = prenhes ÷ vacas com diagnóstico (perda embrionária conta como vazia). As não implantadas ficam fora das taxas.</div>
 </body></html>''';
 }

@@ -2,14 +2,16 @@
 // orçamento/despesas) e as do lote já preenchidas (vacas, orçamento e
 // despesas), cada uma em Excel (.xlsx) ou LibreOffice Calc (.ods).
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../dados/custos_iatf.dart';
 import '../dados/db.dart';
-import '../dados/iatf.dart' show tabelaProtocolo;
+import '../dados/iatf.dart' show linhasModeloIatf, tabelaProtocolo, tituloModeloIatf;
 import '../dispositivos/arquivo_stub.dart' if (dart.library.js_interop) '../dispositivos/arquivo_web.dart' show baixarBytes;
 import '../tema.dart';
 import '../util/planilha_escrita.dart';
+import '../util/planilha_modelo.dart';
 import '../util/util.dart';
 import 'importar_iatf.dart';
 
@@ -29,6 +31,22 @@ void baixarTabela(BuildContext context, TabelaPlanilha t, String nome, FormatoPl
     avisar(context, 'Planilha $arquivo baixada.');
   } else {
     avisar(context, 'A planilha baixa pelo navegador (app web).');
+  }
+}
+
+/// Planilha do lote no formato do modelo de inseminação (mesmas colunas,
+/// cores, abas e listas). Sem conseguir o modelo (sem sinal), baixa a tabela
+/// simples do lote.
+Future<void> baixarLoteNoModelo(BuildContext context, Reg p, String nome, FormatoPlanilha f) async {
+  final arquivo = '${_nomeArquivo(nome)}.${f.extensao}';
+  try {
+    final r = await http.get(Uri.base.resolve('$modeloInseminacaoBase.${f.extensao}'));
+    if (r.statusCode != 200) throw StateError('modelo ${r.statusCode}');
+    final bytes = preencherModelo(r.bodyBytes, linhasModeloIatf(p), titulo: tituloModeloIatf(p));
+    if (!context.mounted) return;
+    avisar(context, baixarBytes(arquivo, bytes, f.mime) ? 'Planilha $arquivo baixada.' : 'A planilha baixa pelo navegador (app web).');
+  } catch (_) {
+    if (context.mounted) baixarTabela(context, tabelaProtocolo(p), nome, f);
   }
 }
 
@@ -123,8 +141,9 @@ class PlanilhasIatfPage extends StatelessWidget {
                 icone: Icons.table_view_outlined,
                 cor: Cores.oliva,
                 titulo: 'Vacas do lote',
-                texto: 'Uma linha por vaca: ficha, touro, inseminador, resultado do DG e parto previsto.',
-                aoTocar: (f) => baixarTabela(context, tabelaProtocolo(p), 'iatf $nome', f),
+                texto: 'No formato do modelo: uma linha por vaca, com as fases D0, IATF, DG1, DG2 e os detalhes da IA. '
+                    'Dá para completar e importar de volta.',
+                aoTocar: (f) => baixarLoteNoModelo(context, p, 'iatf $nome', f),
               ),
               if (orc.isNotEmpty)
                 CartaoPlanilha(

@@ -137,15 +137,13 @@ Widget escolhaId(String label, int? valor, List<Reg> itens, ValueChanged<int?> o
 const ufs = ['AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MT', 'MS', 'MG', 'PA', 'PB', 'PR',
   'PE', 'PI', 'RJ', 'RN', 'RS', 'RO', 'RR', 'SC', 'SP', 'SE', 'TO'];
 
-/// Raças para escolher no cadastro, por grupo (o campo aceita outra digitada).
-const racasPorGrupo = <String, List<String>>{
-  'Zebuínas': ['Brahman', 'Gir', 'Gir Leiteiro', 'Guzerá', 'Indubrasil', 'Nelore', 'Nelore Pintado', 'Sindi', 'Tabapuã'],
-  'Europeias': ['Angus', 'Charolês', 'Devon', 'Hereford', 'Holandês', 'Jersey', 'Limousin', 'Pardo-Suíço', 'Simental', 'Wagyu'],
-  'Sintéticas e cruzamentos': ['Anelorado', 'Braford', 'Brangus', 'Canchim', 'Caracu', 'Cruzada', 'Girolando', 'Senepol'],
-};
-
-/// Todas as raças da lista, e "Outra" no fim.
-final racasBovinas = [for (final l in racasPorGrupo.values) ...l, 'Outra'];
+/// Raças para escolher no cadastro, em ordem alfabética, e "Outra" no fim
+/// (o campo aceita outra digitada).
+const racasBovinas = [
+  'Anelorado', 'Angus', 'Braford', 'Brahman', 'Brangus', 'Canchim', 'Caracu', 'Charolês', 'Cruzada', 'Devon', 'Gir',
+  'Gir Leiteiro', 'Girolando', 'Guzerá', 'Hereford', 'Holandês', 'Indubrasil', 'Jersey', 'Limousin', 'Nelore',
+  'Nelore Pintado', 'Pardo-Suíço', 'Senepol', 'Simental', 'Sindi', 'Tabapuã', 'Wagyu', 'Outra',
+];
 
 String _semAcento(String s) {
   const de = 'áàâãäéèêëíìîïóòôõöúùûüç';
@@ -177,19 +175,17 @@ List<String> filtrarOpcoes(String digitado, List<String> opcoes) {
 
 /// Campo de texto com uma lista de escolha ao lado (▼) e sugestões enquanto
 /// digita. "Outra" limpa o campo para digitar.
-/// Com [grupos], a lista mostra o nome de cada grupo antes das opções dele.
 Widget campoComLista(TextEditingController c, String label, List<String> opcoes,
-        {bool foco = false, Key? key, Map<String, List<String>>? grupos}) =>
-    CampoComLista(key: key, controller: c, label: label, opcoes: opcoes, foco: foco, grupos: grupos);
+        {bool foco = false, Key? key}) =>
+    CampoComLista(key: key, controller: c, label: label, opcoes: opcoes, foco: foco);
 
 class CampoComLista extends StatefulWidget {
   const CampoComLista(
-      {super.key, required this.controller, required this.label, required this.opcoes, this.foco = false, this.grupos});
+      {super.key, required this.controller, required this.label, required this.opcoes, this.foco = false});
   final TextEditingController controller;
   final String label;
   final List<String> opcoes;
   final bool foco;
-  final Map<String, List<String>>? grupos;
 
   @override
   State<CampoComLista> createState() => _CampoComListaState();
@@ -208,7 +204,6 @@ class _CampoComListaState extends State<CampoComLista> {
 
   @override
   Widget build(BuildContext context) {
-    final grupos = widget.grupos;
     return RawAutocomplete<String>(
       textEditingController: widget.controller,
       focusNode: _foco,
@@ -227,20 +222,7 @@ class _CampoComListaState extends State<CampoComLista> {
             tooltip: 'Escolher ${widget.label}',
             icon: const Icon(Icons.arrow_drop_down),
             onSelected: _escolher,
-            itemBuilder: (_) => grupos == null
-                ? [for (final o in widget.opcoes) PopupMenuItem(value: o, child: Text(o))]
-                : [
-                    for (final g in grupos.entries) ...[
-                      PopupMenuItem<String>(
-                          enabled: false,
-                          height: 32,
-                          child: Text(g.key.toUpperCase(),
-                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Colors.black54))),
-                      for (final o in g.value) PopupMenuItem(value: o, child: Text(o)),
-                    ],
-                    for (final o in widget.opcoes.where((o) => !grupos.values.any((l) => l.contains(o))))
-                      PopupMenuItem(value: o, child: Text(o)),
-                  ],
+            itemBuilder: (_) => [for (final o in widget.opcoes) PopupMenuItem(value: o, child: Text(o))],
           ),
         ),
       ),
@@ -268,7 +250,7 @@ class _CampoComListaState extends State<CampoComLista> {
 
 /// Campo Raça com a lista das raças.
 Widget campoRaca(TextEditingController c, {String label = 'Raça', Key? key}) =>
-    campoComLista(c, label, racasBovinas, key: key, grupos: racasPorGrupo);
+    campoComLista(c, label, racasBovinas, key: key);
 
 Widget campoTexto(TextEditingController c, String label,
     {bool numero = false, int linhas = 1, String? sufixo, bool foco = false, ValueChanged<String>? onChanged}) {

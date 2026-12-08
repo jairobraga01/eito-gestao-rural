@@ -135,10 +135,86 @@ class VacaIatf {
   bool get confirmada => servico?['confirmado'] == true;
 }
 
+/// Vaca do D0 que não foi implantada (já prenhe ou vazia sem implante): fica
+/// fora da IATF e das taxas, mas aparece nos relatórios do lote.
+class VacaNaoImplantada {
+  VacaNaoImplantada(this.animal, this.servico, this.meses);
+  final Reg animal;
+
+  /// Serviço anterior que a deixou prenhe no D0 (null: vazia).
+  final Reg? servico;
+
+  /// Meses de gestação no D0 (null: prenhe sem os meses, ou vazia).
+  final double? meses;
+  bool get prenhe => servico != null;
+  String? get partoPrevisto => servico == null ? null : _dia(servico!['parto_previsto']).nullSeVazio;
+
+  /// Como no DG NO D0 da planilha modelo: PRENHA 1/2 … PRENHA 9 ou VAZIA.
+  String get dgNoD0 {
+    if (!prenhe) return 'VAZIA';
+    final m = meses;
+    if (m == null) return 'PRENHA';
+    return 'PRENHA ${m < 2.5 ? '1/2' : m < 4.5 ? '3/4' : m < 6.5 ? '5/6' : m < 8.5 ? '7/8' : '9'}';
+  }
+
+  String get rotulo => !prenhe
+      ? 'Vazia no D0 (sem implante)'
+      : 'Prenhe no D0${meses == null ? '' : ' · ${_num(meses!)} meses'}';
+}
+
+extension on String {
+  String? get nullSeVazio => isEmpty ? null : this;
+}
+
+/// Vacas não implantadas do D0 do protocolo: as marcadas na importação
+/// ('nao_implantadas') e as prenhes que a planilha lançou com diagnóstico no D0.
+List<VacaNaoImplantada> naoImplantadasDo(Reg p) {
+  final d0 = _dia(p['inicio']);
+  if (d0.length != 10) return const [];
+  final noLote = {for (final f in (p['femeas'] as List?) ?? const []) _int(f)};
+  Reg? prenheNoD0(int id) {
+    Reg? achado;
+    for (final r in Db.registros('reproducoes')) {
+      if (_int(r['femea_id']) != id || _dia(r['data']).length != 10) continue;
+      final prenhe = r['diagnostico'] == 'Prenhe' || r['parto_data'] != null;
+      final parto = _dia(r['parto_data']);
+      if (!prenhe || r['perda'] == true || _dia(r['data']).compareTo(d0) > 0) continue;
+      if (parto.length == 10 && parto.compareTo(d0) <= 0) continue;
+      if (_dia(r['data']) == d0 && r['data_estimada'] != true) continue; // serviço do próprio D0
+      if (achado == null || _dia(r['data']).compareTo(_dia(achado['data'])) > 0) achado = r;
+    }
+    return achado;
+  }
+
+  final ids = <int>{
+    for (final x in (p['nao_implantadas'] as List?) ?? const []) ?_int(x),
+    for (final r in Db.registros('reproducoes'))
+      if (r['data_estimada'] == true && _dia(r['data_diagnostico']) == d0 && r['diagnostico'] == 'Prenhe') ?_int(r['femea_id']),
+  }..removeWhere(noLote.contains);
+  final lista = <VacaNaoImplantada>[];
+  for (final id in ids) {
+    final a = Db.registro('animais', id);
+    if (a == null || (p['propriedade_id'] != null && _int(a['propriedade_id']) != _int(p['propriedade_id']))) continue;
+    final s = prenheNoD0(id);
+    // Sem os meses: serviço lançado no próprio D0 (data desconhecida).
+    final meses = s == null || _dia(s['data']) == d0 ? null : (_dias(_dia(s['data']), d0) / 30.4 * 2).round() / 2;
+    lista.add(VacaNaoImplantada(a, s, meses));
+  }
+  return lista..sort((a, b) => Db.compararBrinco(a.animal['brinco'], b.animal['brinco']));
+}
+
 class ResultadoIatf {
-  ResultadoIatf(this.protocolo, this.vacas);
+  ResultadoIatf(this.protocolo, this.vacas, [this.naoImplantadas = const []]);
   final Reg protocolo;
   final List<VacaIatf> vacas;
+
+  /// Vacas do D0 que não entraram na IATF (fora das taxas).
+  final List<VacaNaoImplantada> naoImplantadas;
+  int get prenhesNoD0 => naoImplantadas.where((v) => v.prenhe).length;
+  int get vaziasNoD0 => naoImplantadas.length - prenhesNoD0;
+
+  /// Todas as vacas do D0: implantadas e não implantadas.
+  int get vacasNoD0 => vacas.length + naoImplantadas.length;
 
   int _n(SituacaoIatf s) => vacas.where((v) => v.situacao == s).length;
   int get prenhes => _n(SituacaoIatf.prenhe);
@@ -208,7 +284,7 @@ ResultadoIatf resultadoProtocolo(Reg p) {
         sit == SituacaoIatf.semIa && descartes.contains(_int(f)) ? SituacaoIatf.descartada : sit));
   }
   vacas.sort((a, b) => Db.compararBrinco(a.animal['brinco'], b.animal['brinco']));
-  return ResultadoIatf(p, vacas);
+  return ResultadoIatf(p, vacas, naoImplantadasDo(p));
 }
 
 /// Tira a vaca do protocolo para descarte (refugo) e marca o animal.
@@ -369,11 +445,16 @@ String relatorioProtocolo(Reg p, {bool completo = false}) {
   }
   b
     ..writeln()
+    ..writeln('Implantadas: ${r.vacas.length} · Não implantadas: ${r.naoImplantadas.length}')
     ..writeln('${r.inseminadas} inseminadas · ${r.prenhes} prenhes · ${r.vazias} vazias'
         '${r.perdas > 0 ? ' · ${r.perdas} perdas' : ''}${r.aguardando > 0 ? ' · ${r.aguardando} aguardando DG' : ''}')
     ..writeln('*Taxa de prenhez: ${_pct(r.taxaPrenhez)}*');
   if (r.perdas > 0) b.writeln('Perda embrionária: ${_pct(r.taxaPerda)}');
   if (r.prenhes > 0) b.writeln('Partos previstos a partir de ${_br(r.partoPrevisto)}');
+  if (r.naoImplantadas.isNotEmpty) {
+    b.writeln('Não implantadas no D0: ${r.naoImplantadas.length} (${r.prenhesNoD0} ${r.prenhesNoD0 == 1 ? 'prenhe' : 'prenhes'}, ${r.vaziasNoD0} ${r.vaziasNoD0 == 1 ? 'vazia' : 'vazias'}), fora da taxa');
+    b.writeln('*Prenhes no lote (IATF + D0): ${r.prenhes + r.prenhesNoD0} de ${r.vacasNoD0} vacas*');
+  }
   b
     ..writeln()
     ..writeln('Brinco · Touro · Resultado');
@@ -386,6 +467,18 @@ String relatorioProtocolo(Reg p, {bool completo = false}) {
       if (completo && _linhaFicha(s).isNotEmpty) _linhaFicha(s),
       if (_t(s?['obs']).isNotEmpty) 'obs: ${s!['obs']}',
     ].join(' · '));
+  }
+  if (r.naoImplantadas.isNotEmpty) {
+    b
+      ..writeln()
+      ..writeln('Não implantadas (fora da IATF):');
+    for (final v in r.naoImplantadas) {
+      b.writeln([
+        _t(v.animal['brinco']),
+        v.rotulo,
+        if (v.partoPrevisto != null) 'parto ${_br(v.partoPrevisto)}',
+      ].join(' · '));
+    }
   }
   if (completo && r.diagnosticadas > 0) {
     for (final f in ['Touro', 'Inseminador']) {
@@ -415,10 +508,11 @@ TabelaPlanilha tabelaProtocolo(Reg p, {bool numeros = true}) {
   Object? n(Object? v) => v is num ? (numeros ? v : _num(v, v is int ? 0 : 1)) : _t(v);
   return TabelaPlanilha(
       aba: 'Lote IATF',
-      titulo: 'LOTE DE IATF ${_t(p['nome'])} · D0 ${_br(p['inicio'])} · ${r.vacas.length} vacas · EITO GESTÃO RURAL',
-      larguras: const [10, 12, 14, 12, 12, 10, 6, 7, 22, 10, 14, 14, 11, 7, 12, 14, 10, 12, 12, 18, 9, 11, 10, 10, 12, 11, 14, 12, 24],
+      titulo: 'LOTE DE IATF ${_t(p['nome'])} · D0 ${_br(p['inicio'])} · ${r.vacas.length} vacas na IATF'
+          '${r.naoImplantadas.isEmpty ? '' : ' + ${r.naoImplantadas.length} não implantadas'} · EITO GESTÃO RURAL',
+      larguras: const [10, 12, 16, 14, 12, 12, 10, 6, 7, 22, 10, 14, 14, 11, 7, 12, 14, 10, 12, 12, 18, 9, 11, 10, 10, 12, 11, 14, 12, 24],
       cabecalho: [
-    'Brinco', 'Brinco provisório', 'Nome', 'Raça', 'Categoria', 'Dias de parida', 'ECC', 'Ordem', 'Touro', 'Partida', 'Inseminador',
+    'Brinco', 'Brinco provisório', 'Serviço D0', 'Nome', 'Raça', 'Categoria', 'Dias de parida', 'ECC', 'Ordem', 'Touro', 'Partida', 'Inseminador',
     'Técnico', 'Data IA', 'Hora', 'Escore de cio', 'Implante', 'Bezerro ao pé', 'Ciclicidade', 'Saída do brete',
     'Tratamentos', 'Peso (kg)', 'Temperatura', 'Folículo D (mm)', 'Folículo E (mm)', 'Resultado', 'Data DG',
     'Confirmação', 'Parto previsto', 'Observação',
@@ -427,7 +521,7 @@ TabelaPlanilha tabelaProtocolo(Reg p, {bool numeros = true}) {
       [
         v.animal['brinco'],
         brincoProvisorio(v.animal['brinco']) ? v.animal['brinco'] : _t(v.animal['brinco_provisorio']),
-        v.animal['nome'], v.animal['raca'],
+        'Implantada', v.animal['nome'], v.animal['raca'],
         v.servico?['categoria_ia'], n(v.servico?['dias_parida']), n(v.servico?['ecc']), n(v.servico?['ordem']),
         v.servico?['touro'], v.servico?['partida'], v.servico?['inseminador'], v.servico?['tecnico'],
         v.servico == null ? '' : _br(v.servico!['data']), v.servico?['hora'], v.servico?['escore_cio'],
@@ -440,8 +534,67 @@ TabelaPlanilha tabelaProtocolo(Reg p, {bool numeros = true}) {
         v.servico?['parto_previsto'] == null ? '' : _br(v.servico!['parto_previsto']),
         v.servico?['obs'],
       ],
-  ]);
+    // Não implantadas (fora da IATF): prenhes ou vazias no D0.
+    for (final v in r.naoImplantadas)
+      [
+        v.animal['brinco'],
+        brincoProvisorio(v.animal['brinco']) ? v.animal['brinco'] : _t(v.animal['brinco_provisorio']),
+        'Não implantada', v.animal['nome'], v.animal['raca'], v.animal['categoria'], ...List<Object?>.filled(19, ''),
+        v.rotulo, v.prenhe ? _br(p['inicio']) : '', '',
+        v.partoPrevisto == null ? '' : _br(v.partoPrevisto), v.servico?['obs'],
+      ],
+  ]..sort((x, y) => Db.compararBrinco(x[0], y[0])));
 }
+
+/// Linhas do lote no formato da planilha modelo de inseminação (as mesmas
+/// colunas, na mesma ordem: RG, CATEGORIA, RAÇA, LOTE, ECC, PROTOCOLO, DATA D0,
+/// SERVIÇO D0, DG NO D0, IMPLANTE, DATA IATF, TIPO, TOURO, PARTIDA,
+/// INSEMINADOR, ESCORE DE CIO, DATA DG1, DG1, SEXO FETO, DATA DG2, DG2,
+/// DESCARTE, OBS, BEZERRO AO PÉ, CICLICIDADE, SAÍDA DO BRETE, TRATAMENTOS,
+/// PESO, TEMPERATURA, FOLÍCULO D, FOLÍCULO E, HORA DA IA, TÉCNICO, TOURO DE
+/// REPASSE, ENTRADA DO TOURO). Datas vão como DateTime e números como num.
+/// Importar esta planilha de volta não repete nada.
+List<List<Object?>> linhasModeloIatf(Reg p) {
+  DateTime? data(Object? v) => _dia(v).length == 10 ? DateTime.tryParse(_dia(v)) : null;
+  String? simNao(Object? v) => v == true ? 'SIM' : (v == false ? 'NÃO' : null);
+  final r = resultadoProtocolo(p);
+  final d0 = _dia(p['inicio']);
+  return [
+    for (final v in r.vacas)
+      () {
+        final a = v.animal, s = v.servico;
+        final lote = Db.registro('lotes', a['lote_id']);
+        final ecc = s?['ecc'] ?? (d0.length == 10 ? eccEm(_int(a['id'])!, d0) : null);
+        final cio = RegExp(r'\d').firstMatch(_t(s?['escore_cio']))?[0];
+        final dg1 = s?['data_diagnostico'] == null ? null : (s!['diagnostico'] == 'Prenhe' ? 'PRENHE' : (s['diagnostico'] == 'Vazia' ? 'VAZIA' : null));
+        final dg2 = s?['data_confirmacao'] == null ? null : (s!['perda'] == true || !v.confirmada ? 'VAZIA' : 'PRENHE');
+        return <Object?>[
+          _t(a['brinco']), a['categoria'], a['raca'], lote?['nome'], ecc is num ? ecc : null, p['nome'], data(p['inicio']),
+          'IMPLANTADA', null, s?['implante'], data(s?['data']), s?['tipo'], s?['touro'], s?['partida'],
+          s?['inseminador'], cio == null ? null : int.parse(cio), data(s?['data_diagnostico']), dg1, s?['sexo_feto'],
+          data(s?['data_confirmacao']), dg2, v.situacao == SituacaoIatf.descartada ? 'SIM' : null, s?['obs'],
+          simNao(s?['bezerro']), s?['ciclicidade'], s?['saida_brete'],
+          ((s?['tratamentos'] as List?) ?? const []).join(', '), s?['peso'], s?['temperatura'], s?['foliculo_d'],
+          s?['foliculo_e'], s?['hora'], s?['tecnico'], p['repasse_touro'], data(p['repasse_inicio']),
+        ];
+      }(),
+    // Não implantadas: só o D0 (prenhe com os meses ou vazia).
+    for (final v in r.naoImplantadas)
+      () {
+        final a = v.animal;
+        final ecc = d0.length == 10 ? eccEm(_int(a['id'])!, d0) : null;
+        return <Object?>[
+          _t(a['brinco']), a['categoria'], a['raca'], Db.registro('lotes', a['lote_id'])?['nome'], ecc, p['nome'],
+          data(p['inicio']), 'NÃO IMPLANTADA', v.dgNoD0, ...List<Object?>.filled(26, null),
+        ];
+      }(),
+  ]..sort((x, y) => Db.compararBrinco(x[0], y[0]));
+}
+
+/// Título da planilha do lote (linha 1 do modelo).
+String tituloModeloIatf(Reg p) =>
+    'PLANILHA DE INSEMINAÇÃO · LOTE ${_t(p['nome'])} · D0 ${_br(p['inicio'])} · ${resultadoProtocolo(p).vacasNoD0} vacas · '
+    'EITO GESTÃO RURAL   (uma linha por vaca; preencha cada fase depois do manejo e importe de novo)';
 
 // ---------- Hormônios do protocolo ----------
 

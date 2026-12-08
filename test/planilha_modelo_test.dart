@@ -1,0 +1,122 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:archive/archive.dart';
+import 'package:eito_gestao_rural/dados/db.dart';
+import 'package:eito_gestao_rural/dados/iatf.dart';
+import 'package:eito_gestao_rural/dados/importar_iatf.dart';
+import 'package:eito_gestao_rural/dados/relatorio_iatf.dart';
+import 'package:eito_gestao_rural/util/planilha.dart';
+import 'package:eito_gestao_rural/util/planilha_modelo.dart';
+import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  setUp(() async {
+    Db.bancoTeste = FakeFirebaseFirestore();
+    await Db.iniciar('teste');
+  });
+
+  tearDown(Db.encerrar);
+
+  Future<int> vaca(String brinco) => Db.inserir('animais',
+      {'propriedade_id': Db.pid, 'brinco': brinco, 'sexo': 'F', 'status': 'Ativo', 'categoria': 'Vaca', 'raca': 'Nelore'});
+
+  String textoDoZip(Uint8List bytes) => [
+        for (final f in ZipDecoder().decodeBytes(bytes).files)
+          if (f.name.endsWith('.xml')) utf8.decode(f.content as List<int>),
+      ].join().replaceAllMapped(RegExp(r'&#(\d+);'), (m) => String.fromCharCode(int.parse(m[1]!)));
+
+  test('implantadas e não implantadas no lote, nos relatórios e na planilha do modelo (vai e volta)', () async {
+    final v1 = await vaca('1');
+    final v2 = await vaca('2');
+    final v3 = await vaca('3');
+    await vaca('10');
+    await pumpEventQueue();
+    const csv = 'RG;DATA D0;SERVIÇO D0;DG NO D0;DATA IATF;TOURO;DATA DG1;DG1\n'
+        '1;01/11/2026;IMPLANTADA;;11/11/2026;Bravo;11/12/2026;P\n'
+        '10;01/11/2026;IMPLANTADA;;;;;\n'
+        '2;01/11/2026;NÃO IMPLANTADA;PRENHA 5/6;;;;\n'
+        '3;01/11/2026;NÃO IMPLANTADA;VAZIA;;;;\n';
+    final c = conferirIatf(csv);
+    expect(c.erroGeral, isNull);
+    expect((c.noProtocolo, c.naoImplantadas), (2, 2));
+    await gravarIatf(c);
+    await pumpEventQueue();
+
+    final p = Db.registros('protocolos').single;
+    expect(p['nao_implantadas'], containsAll([v2, v3]));
+    final r = resultadoProtocolo(p);
+    expect(r.vacas, hasLength(2));
+    expect((r.naoImplantadas.length, r.prenhesNoD0, r.vaziasNoD0, r.vacasNoD0), (2, 1, 1, 4));
+    final prenhe = r.naoImplantadas.firstWhere((v) => v.prenhe);
+    expect((prenhe.animal['id'], prenhe.meses, prenhe.dgNoD0), (v2, 5.5, 'PRENHA 5/6'));
+    expect(r.naoImplantadas.firstWhere((v) => !v.prenhe).dgNoD0, 'VAZIA');
+    // Taxa da IATF só com as implantadas.
+    expect(r.taxaPrenhez, 1);
+
+    // Reimportar a mesma planilha não repete nada.
+    expect(conferirIatf(csv).boas, isEmpty);
+
+    // Relatórios.
+    final whats = relatorioProtocolo(p);
+    expect(whats, contains('Implantadas: 2 · Não implantadas: 2'));
+    expect(whats, contains('Prenhes no lote (IATF + D0): 2 de 4 vacas'));
+    final html = htmlRelatorioIatf(p, hoje: '2026-12-15');
+    expect(html, contains('Não implantadas'));
+    expect(html, contains('Prenhe no D0'));
+    expect(html, contains('Vazia no D0'));
+    final t = tabelaProtocolo(p);
+    expect(t.linhas.map((l) => l[0]), ['1', '2', '3', '10']);
+    expect(t.linhas.map((l) => l[t.cabecalho.indexOf('Serviço D0')]),
+        ['Implantada', 'Não implantada', 'Não implantada', 'Implantada']);
+
+    // Planilha no formato do modelo: mesmas colunas, uma linha por vaca, e volta sem repetir nada.
+    final linhas = linhasModeloIatf(p);
+    expect(linhas.every((l) => l.length == 35), isTrue);
+    expect(linhas.map((l) => l[0]), ['1', '2', '3', '10']);
+    expect(linhas.map((l) => (l[7], l[8])).toList(), [
+      ('IMPLANTADA', null),
+      ('NÃO IMPLANTADA', 'PRENHA 5/6'),
+      ('NÃO IMPLANTADA', 'VAZIA'),
+      ('IMPLANTADA', null),
+    ]);
+    for (final ext in ['xlsx', 'ods']) {
+      final modelo = File('web/modelos/modelo-inseminacao-eito.$ext').readAsBytesSync();
+      final cheia = preencherModelo(modelo, linhas, titulo: tituloModeloIatf(p));
+      final xml = textoDoZip(cheia);
+      // Continua com a aba de opções, as listas e o título novo.
+      expect(xml, contains('Pardo-Suíço'), reason: ext);
+      expect(xml, contains(ext == 'xlsx' ? 'dataValidation' : 'content-validation'), reason: ext);
+      expect(xml, contains('LOTE ${p['nome']}'), reason: ext);
+      final lida = planilhaParaCsv(cheia)!;
+      expect(lida, contains('PRENHA 5/6'), reason: ext);
+      expect(lida, contains('11/11/2026'), reason: ext);
+      final volta = conferirIatf(lida);
+      expect(volta.erroGeral, isNull, reason: ext);
+      expect([for (final l in volta.linhas) l.brinco], ['1', '2', '3', '10'], reason: ext);
+      expect([for (final l in volta.boas) '${l.brinco}: ${l.acoes}'], isEmpty, reason: ext);
+      expect(volta.linhas.every((l) => l.erros.isEmpty), isTrue, reason: ext);
+    }
+    expect(v1, isNot(v3));
+  });
+
+  test('prenhe lançada no D0 por planilhas antigas aparece como não implantada', () async {
+    final v1 = await vaca('1');
+    final v2 = await vaca('2');
+    await pumpEventQueue();
+    await gravarIatf(conferirIatf('RG;DATA D0;SERVIÇO D0;DG NO D0\n1;01/11/2026;IMPLANTADA;\n'));
+    await pumpEventQueue();
+    // Como as importações antigas gravavam: só o serviço estimado, sem ligar ao lote.
+    await Db.inserir('reproducoes', {
+      'femea_id': v2, 'tipo': 'Monta natural', 'data': '2026-05-20', 'data_estimada': true, 'diagnostico': 'Prenhe',
+      'data_diagnostico': '2026-11-01', 'parto_previsto': Db.partoPrevisto('2026-05-20'),
+    });
+    await pumpEventQueue();
+    final r = resultadoProtocolo(Db.registros('protocolos').single);
+    expect(r.vacas.single.animal['id'], v1);
+    expect(r.naoImplantadas.single.animal['id'], v2);
+    expect(r.naoImplantadas.single.dgNoD0, 'PRENHA 5/6');
+  });
+}

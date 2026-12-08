@@ -272,7 +272,7 @@ ${graficoColunas([for (var i = 0; i < res.length; i++) ('${i + 1}ª', res[i].pre
   final fichas = StringBuffer();
   for (final v in vacas) {
     final s = v.servico;
-    fichas.write('<tr><td><b>${_esc(v.animal['brinco'])}</b></td><td>Implantada</td><td>${_esc(s?['categoria_ia'] ?? v.animal['categoria'])}</td>'
+    fichas.write('<tr><td><b>${_esc(v.animal['brinco'])}</b></td><td>${v.situacao == SituacaoIatf.descartada ? 'Não implantada' : 'Implantada'}</td><td>${_esc(s?['categoria_ia'] ?? v.animal['categoria'])}</td>'
         '<td>${_esc(v.animal['raca'])}</td><td class="n">${s?['ecc'] is num ? _n(s!['ecc'] as num) : ''}</td>'
         '<td>${_esc(s?['touro'])}</td><td>${_esc(s?['inseminador'])}</td>'
         '<td>${_esc(_t(s?['escore_cio']).split(' ').first)}</td>'
@@ -331,8 +331,9 @@ ul{margin:4px 0;padding-left:18px}.rod{margin-top:16px;color:#5A675F;font-size:1
 <div class="sub">D0 ${_br(p['inicio'])} · IA ${_br(r.dataIa)} · DG ${_br(r.dgPrevisto)} · confirmação ${_br(r.confirmacaoPrevista)} · emitido em ${_br(hoje)} pelo Eito</div>
 <div class="kpis">
 ${kpi('Vacas no D0', '${r.vacasNoD0}')}
-${kpi('Implantadas', '${r.vacas.length}', 'na IATF')}
-${kpi('Não implantadas', '${r.naoImplantadas.length}', r.naoImplantadas.isEmpty ? '' : '${r.prenhesNoD0} ${r.prenhesNoD0 == 1 ? 'prenhe' : 'prenhes'} · ${r.vaziasNoD0} ${r.vaziasNoD0 == 1 ? 'vazia' : 'vazias'}')}
+${kpi('Implantadas', '${r.implantadas.length}', 'na IATF')}
+${kpi('Não implantadas', '${r.naoImplantadasTotal}', r.naoImplantadas.isEmpty ? '' : '${r.prenhesNoD0} ${r.prenhesNoD0 == 1 ? 'prenhe' : 'prenhes'} · ${r.vaziasNoD0} ${r.vaziasNoD0 == 1 ? 'vazia' : 'vazias'}')}
+${kpi('Descarte', '${r.descarteTotal}')}
 ${kpi('Inseminadas', '${r.inseminadas}')}
 ${kpi('Prenhes', '${r.prenhes}', '${r.vacas.where((v) => v.confirmada).length} confirmadas')}
 ${kpi('Vazias', '${r.vazias}', r.perdas > 0 ? '+ ${r.perdas} perdas' : '')}

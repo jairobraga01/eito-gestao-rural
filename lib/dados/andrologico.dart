@@ -84,7 +84,7 @@ int femeasParaMonta(String data) {
   final h = DateTime.parse(data);
   for (final a in Db.registros('animais')) {
     if (_int(a['propriedade_id']) != Db.pid || a['status'] != 'Ativo' || a['sexo'] != 'F') continue;
-    if (a['categoria'] == 'Vaca') {
+    if (ehVaca(a['categoria'])) {
       n++;
       continue;
     }

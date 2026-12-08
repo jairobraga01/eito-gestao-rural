@@ -1,5 +1,6 @@
 import 'package:eito_gestao_rural/dados/db.dart';
 import 'package:eito_gestao_rural/dados/iatf.dart';
+import 'package:eito_gestao_rural/dados/patrimonio.dart' show calcularPatrimonio;
 import 'package:eito_gestao_rural/dados/importar_iatf.dart';
 import 'package:eito_gestao_rural/dados/modo_ia.dart' show jaLancadoNoDia, loteDoCartao, protocolosEmAndamento;
 import 'package:eito_gestao_rural/dados/sem_brinco.dart';
@@ -153,5 +154,30 @@ void main() {
     expect(await tirarDoProtocolo(p, v), isFalse);
     expect(Db.registro('protocolos', p)!['femeas'], [v]);
     expect(velho, isNot(p));
+  });
+
+  test('primípara: cadastro, IA, parto, patrimônio e planilha', () async {
+    final prim = await Db.inserir('animais', {'propriedade_id': Db.pid, 'brinco': '50', 'sexo': 'F', 'status': 'Ativo', 'categoria': 'Primípara'});
+    final vaca = await Db.inserir('animais', {'propriedade_id': Db.pid, 'brinco': '51', 'sexo': 'F', 'status': 'Ativo', 'categoria': 'Vaca'});
+    final nov = await Db.inserir('animais', {'propriedade_id': Db.pid, 'brinco': '52', 'sexo': 'F', 'status': 'Ativo', 'categoria': 'Novilha'});
+    await pumpEventQueue();
+    // Sem parto lançado, vale o cadastro.
+    expect(categoriaReprodutiva(prim, '2026-12-10'), 'Primípara');
+    expect(categoriaReprodutiva(vaca, '2026-12-10'), 'Multípara');
+    expect(categoriaReprodutiva(nov, '2026-12-10'), 'Novilha');
+    // Patrimônio: primípara conta como vaca.
+    expect(calcularPatrimonio().rebanho.map((l) => (l.categoria, l.cabecas)), contains(('Vaca', 2)));
+    // 1º parto da novilha: primípara; 2º parto: vaca.
+    await Db.registrarNascimento(maeId: nov, data: '2026-12-01', brinco: '900', sexo: 'M');
+    await pumpEventQueue();
+    expect(Db.registro('animais', nov)!['categoria'], 'Primípara');
+    await Db.registrarNascimento(maeId: nov, data: '2027-11-01', brinco: '901', sexo: 'F');
+    await pumpEventQueue();
+    expect(Db.registro('animais', nov)!['categoria'], 'Vaca');
+    // Planilha da IATF: "primípara" entra como Primípara.
+    final c = conferirIatf('RG;DATA D0;SERVIÇO D0;CATEGORIA\n77;01/12/2026;IMPLANTADA;Primípara\n');
+    await gravarIatf(c);
+    await pumpEventQueue();
+    expect(Db.registros('animais').firstWhere((a) => a['brinco'] == '77')['categoria'], 'Primípara');
   });
 }

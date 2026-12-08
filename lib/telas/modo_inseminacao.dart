@@ -250,6 +250,7 @@ class _ModoInseminacaoState extends State<ModoInseminacao> {
       _atual = a;
       _mensagem = null;
       _ficha = {
+        'categoria_ia': auto['categoria_ia'],
         'ecc': auto['ecc'],
         'implante': 'Retirado normal',
         'tratamentos': <String>[],
@@ -1182,7 +1183,7 @@ class _ModoInseminacaoState extends State<ModoInseminacao> {
     final tratamentos = (_ficha['tratamentos'] as List<String>?) ?? <String>[];
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       _cabecalhoVaca(a, [
-        auto['categoria_ia'],
+        _ficha['categoria_ia'] ?? auto['categoria_ia'],
         if (dias != null) '$dias dias de parida',
         '${auto['ordem']}º serviço',
         if (txt(a['raca']).isNotEmpty) txt(a['raca']),
@@ -1206,6 +1207,7 @@ class _ModoInseminacaoState extends State<ModoInseminacao> {
                 ]),
               ]),
             ),
+            _opcoes('Categoria', 'categoria_ia', categoriasIa),
             _opcoes('Escore de cio', 'escore_cio', escoresCio),
             _opcoes('Implante', 'implante', statusImplante),
             SwitchListTile(

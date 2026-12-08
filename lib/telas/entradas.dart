@@ -431,7 +431,7 @@ class _EntradaFormPageState extends State<EntradaFormPage> {
                 _sugerir();
               })),
           gap,
-          campoTexto(raca, 'Raça'),
+          campoRaca(raca),
           gap,
           AoMudar<List<Reg>>(
             carregar: () => Db.lotes(soAtivos: true),

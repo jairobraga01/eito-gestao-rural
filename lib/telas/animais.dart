@@ -601,7 +601,7 @@ class _AnimalFormPageState extends State<AnimalFormPage> {
               Padding(padding: const EdgeInsets.only(top: 4, left: 12), child: Text('Hoje: $sit')),
           ],
           gap,
-          campoTexto(raca, 'Raça'),
+          campoRaca(raca),
           gap,
           escolhaId('Lote', loteId, lotes, (v) => setState(() => loteId = v), vazio: 'Sem lote'),
           gap,
@@ -902,7 +902,7 @@ class _NascimentoFormPageState extends State<NascimentoFormPage> {
           gap,
           campoTexto(peso, 'Peso ao nascer', numero: true, sufixo: 'kg'),
           gap,
-          campoTexto(raca, 'Raça'),
+          campoRaca(raca),
           gap,
           campoTexto(pai, 'Pai (touro ou sêmen)'),
           gap,
@@ -1174,9 +1174,9 @@ class FichaAnimalPage extends StatelessWidget {
                       InfoEditavel('Raça', [txt(a['raca']), txt(a['grau_sangue'])].where((x) => x.isNotEmpty).join(' · '),
                           onTap: !pode
                               ? null
-                              : () => editarRapido(context, a, 'Raça', const [
-                                    CampoRapido.texto('raca', 'Raça'),
-                                    CampoRapido.lista('grau_sangue', 'Grau de sangue', grausSangue),
+                              : () => editarRapido(context, a, 'Raça', [
+                                    CampoRapido.texto('raca', 'Raça', opcoes: racasBovinas),
+                                    const CampoRapido.lista('grau_sangue', 'Grau de sangue', grausSangue),
                                   ])),
                       InfoEditavel('Pelagem', txt(a['pelagem']),
                           onTap: !pode ? null : () => editarRapido(context, a, 'Pelagem', const [CampoRapido.lista('pelagem', 'Pelagem', pelagens)])),

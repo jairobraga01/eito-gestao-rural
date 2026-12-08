@@ -39,7 +39,7 @@ Future<int?> incluirVacaNoLote(BuildContext context, Reg lote, {String brinco = 
                   ChoiceChip(label: Text(c), selected: categoria == c, onSelected: (_) => setState(() => categoria = c)),
               ]),
               const SizedBox(height: 12),
-              TextField(controller: cRaca, decoration: const InputDecoration(labelText: 'Raça (opcional)')),
+              campoRaca(cRaca, label: 'Raça (opcional)'),
             ]),
           ),
         ),
@@ -71,9 +71,7 @@ Future<int?> incluirVacaNoLote(BuildContext context, Reg lote, {String brinco = 
     }
   }
   try {
-    final categoriaFinal = categoria == 'Primípara' ? 'Vaca' : categoria;
-    final id = await incluirNoProtocolo(lote['id'] as int,
-        brinco: b, categoria: categoriaFinal, raca: raca, obs: categoria == 'Primípara' ? 'Primípara' : null);
+    final id = await incluirNoProtocolo(lote['id'] as int, brinco: b, categoria: categoria, raca: raca);
     if (context.mounted) {
       avisar(context, 'Brinco ${Db.registro('animais', id)?['brinco'] ?? b} incluída no lote ${txt(lote['nome'])}.');
     }

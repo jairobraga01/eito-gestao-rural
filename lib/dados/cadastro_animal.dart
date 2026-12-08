@@ -392,10 +392,14 @@ String? categoriaSugerida(Reg a, String hoje) {
   final adultoPelosDentes = dentes != null && dentes != 'Dentes de leite';
   String? s;
   if (a['sexo'] == 'F') {
-    if (partosDaVaca(_int(a['id'])!).isNotEmpty) {
+    final partos = partosDaVaca(_int(a['id'])!).length;
+    if (partos >= 2) {
       s = 'Vaca';
+    } else if (partos == 1) {
+      // Primeira cria: primípara (ou vaca, se o produtor já marcou assim).
+      s = ehVaca(atual) ? null : 'Primípara';
     } else if (m != null) {
-      s = m < 12 ? 'Bezerra' : (atual == 'Vaca' ? null : 'Novilha');
+      s = m < 12 ? 'Bezerra' : (ehVaca(atual) ? null : 'Novilha');
     } else if (atual == 'Bezerra' && adultoPelosDentes) {
       s = 'Novilha';
     }
@@ -598,7 +602,7 @@ Future<int> editarVarios(List<int> ids, Reg v) async {
 }
 
 bool _categoriaServe(Object? sexo, String c) =>
-    sexo == 'F' ? const ['Bezerra', 'Novilha', 'Vaca'].contains(c) : const ['Bezerro', 'Garrote', 'Boi', 'Touro'].contains(c);
+    sexo == 'F' ? const ['Bezerra', 'Novilha', 'Primípara', 'Vaca'].contains(c) : const ['Bezerro', 'Garrote', 'Boi', 'Touro'].contains(c);
 
 // ---------- Desempenho ----------
 

@@ -388,7 +388,7 @@ String? categoriaDaPlanilha(String texto, String sexo, String? nascimento, List<
   final k = _chave(texto).replaceAll(RegExp(r's$'), '');
   if (k.isEmpty) return null;
   final mapa = <String, String>{
-    'vaca': 'Vaca', 'matriz': 'Vaca', 'multipara': 'Vaca', 'primipara': 'Vaca', 'vaca parida': 'Vaca', 'vaca solteira': 'Vaca',
+    'vaca': 'Vaca', 'matriz': 'Vaca', 'multipara': 'Vaca', 'primipara': 'Primípara', 'novilha de primeira cria': 'Primípara', 'primeira cria': 'Primípara', 'vaca parida': 'Vaca', 'vaca solteira': 'Vaca',
     'novilha': 'Novilha', 'bezerra': 'Bezerra', 'bezerro': 'Bezerro', 'garrote': 'Garrote', 'novilho': 'Garrote',
     'boi': 'Boi', 'boi gordo': 'Boi', 'touro': 'Touro', 'reprodutor': 'Touro', 'tourinho': 'Garrote',
   };

@@ -22,13 +22,14 @@ class ImportarIatfPage extends StatefulWidget {
 class _ImportarIatfPageState extends State<ImportarIatfPage> {
   String protocolo = protocolosIatf.keys.first;
   int dgDias = 30;
+  bool semNumeroNoLote = true;
   String? texto;
   ConferenciaIatf? c;
   bool gravando = false;
 
   void _conferir() {
     final t = texto;
-    if (t != null) setState(() => c = conferirIatf(t, protocolo: protocolo, dgDias: dgDias));
+    if (t != null) setState(() => c = conferirIatf(t, protocolo: protocolo, dgDias: dgDias, semNumeroNoLote: semNumeroNoLote));
   }
 
   Future<void> _escolher() async {
@@ -51,7 +52,9 @@ class _ImportarIatfPageState extends State<ImportarIatfPage> {
     final trava = x.novos == 0 ? null : bloqueioDeAnimais(hojeIso(), novos: x.novos);
     if (trava != null) return avisar(context, trava);
     if (!await confirmar(context, 'Lançar ${x.boas.length} animal(is)?',
-        'As linhas com erro, sem número ou que já estão no Eito ficam de fora.', ok: 'Lançar')) {
+        semNumeroNoLote
+            ? 'As linhas com erro ou que já estão no Eito ficam de fora.'
+            : 'As linhas com erro, sem número ou que já estão no Eito ficam de fora.', ok: 'Lançar')) {
       return;
     }
     setState(() => gravando = true);
@@ -141,7 +144,17 @@ class _ImportarIatfPageState extends State<ImportarIatfPage> {
             _conferir();
           },
         ),
-        gap,
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Vacas sem número (SN) entram no lote'),
+          subtitle: const Text('Com número provisório SN-01, SN-02… Dê o brinco depois, no lote: a IATF e a ficha '
+              'passam para o número novo.'),
+          value: semNumeroNoLote,
+          onChanged: (v) {
+            semNumeroNoLote = v;
+            _conferir();
+          },
+        ),
         FilledButton.icon(
             onPressed: gravando ? null : _escolher, icon: const Icon(Icons.upload_file), label: const Text('Escolher planilha')),
         gap,

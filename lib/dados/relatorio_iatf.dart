@@ -262,7 +262,7 @@ ${graficoColunas([for (var i = 0; i < res.length; i++) ('${i + 1}ª', res[i].pre
     SituacaoIatf.semIa, SituacaoIatf.descartada];
   final vacas = [...r.vacas]..sort((a, b) {
       final c = ordem.indexOf(a.situacao).compareTo(ordem.indexOf(b.situacao));
-      return c != 0 ? c : _t(a.animal['brinco']).compareTo(_t(b.animal['brinco']));
+      return c != 0 ? c : Db.compararBrinco(a.animal['brinco'], b.animal['brinco']);
     });
   final fichas = StringBuffer();
   for (final v in vacas) {

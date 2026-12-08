@@ -272,7 +272,7 @@ Future<void> resolverOcorrencia(int id, bool resolvida, String data) =>
 List<Reg> animaisNoPiquete(int piqueteId) => [
       for (final a in Db.registros('animais'))
         if (a['status'] == 'Ativo' && _int(a['piquete_id']) == piqueteId) a,
-    ]..sort((a, b) => _t(a['brinco']).compareTo(_t(b['brinco'])));
+    ]..sort((a, b) => Db.compararBrinco(a['brinco'], b['brinco']));
 
 Future<int> registrarContagem(int piqueteId, String data, int contado, {String? obs, String? metodo}) =>
     Db.inserir('contagens', {

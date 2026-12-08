@@ -5,6 +5,7 @@
 import '../util/formato.dart';
 import 'analises_ia.dart' show salvarRepasse;
 import 'db.dart';
+import 'sem_brinco.dart' show proximoProvisorio, semBrincoNoProtocolo;
 import 'iatf.dart' show dataIaProtocolo, descartarDoProtocolo, opcoesCiclicidade, saidasBrete, tratamentosIa;
 import 'importar_animais.dart' show brincoPadrao, lerCsv;
 import 'importar_historico.dart' show dataHistorico;
@@ -260,7 +261,10 @@ int _linhaCabecalho(List<List<String>> tab) {
 
 /// Confere a planilha. [protocolo]: modelo usado quando a planilha não diz
 /// (chave de [protocolosIatf]). [dgDias]: dias da IA ao 1º diagnóstico.
-ConferenciaIatf conferirIatf(String texto, {String protocolo = 'D0-D8-D10', int dgDias = 30}) {
+/// [semNumeroNoLote]: linhas sem número (SN) entram no lote com número
+/// provisório (SN-01...). Na reimportação, a 1ª linha SN de um D0 volta para a
+/// SN de menor número desse lote, e assim por diante.
+ConferenciaIatf conferirIatf(String texto, {String protocolo = 'D0-D8-D10', int dgDias = 30, bool semNumeroNoLote = true}) {
   final todas = lerCsv(texto);
   if (todas.isEmpty) return ConferenciaIatf([], [], [], 'A planilha está vazia.');
   final h = _linhaCabecalho(todas);
@@ -327,20 +331,38 @@ ConferenciaIatf conferirIatf(String texto, {String protocolo = 'D0-D8-D10', int 
   final linhas = <LinhaIatf>[];
   final semNumero = <String>[];
   final vistos = <String>{};
+  // Vacas sem número: fila das SN que já estão em cada lote (por D0) e as novas.
+  final snDoLote = <String, List<String>>{};
+  final snNovas = <String>{};
   for (var r = 1; r < tab.length; r++) {
     final cel = tab[r];
     final d = {for (final e in mapa.entries) e.value: e.key < cel.length ? cel[e.key].trim() : ''};
     if (d.values.every((v) => v.isEmpty)) continue;
     final numero = h + r + 1;
-    final brinco = d['brinco'] ?? '';
-    final kb = _chave(brinco);
+    var brinco = d['brinco'] ?? '';
+    var kb = _chave(brinco);
     final resumo = [d['categoria'], d['raca'], d['pasto'], d['obs']].where((x) => (x ?? '').isNotEmpty).join(', ');
+    var provisorio = false;
     if (kb.isEmpty || RegExp(r'^(sn|s/n|s n|sem numero|\?|-)$').hasMatch(kb)) {
-      semNumero.add('Linha $numero${resumo.isEmpty ? '' : ' · $resumo'}');
-      continue;
+      final ia = dataHistorico(d['data_ia'] ?? '');
+      final d0sn = dataHistorico(d['data_d0'] ?? '') ?? (ia == null ? null : _somaDias(ia, -diaIa));
+      if (!semNumeroNoLote || d0sn == null) {
+        semNumero.add('Linha $numero${resumo.isEmpty ? '' : ' · $resumo'}');
+        continue;
+      }
+      final fila = snDoLote.putIfAbsent(d0sn, () => [
+            for (final p in protocolos.where((p) => _dia(p['inicio']) == d0sn))
+              for (final a in semBrincoNoProtocolo(p)) _t(a['brinco']),
+          ]);
+      brinco = fila.isNotEmpty ? fila.removeAt(0) : proximoProvisorio(snNovas);
+      snNovas.add(brinco);
+      d['brinco'] = brinco;
+      kb = _chave(brinco);
+      provisorio = true;
     }
     final l = LinhaIatf(numero, brinco);
     linhas.add(l);
+    if (provisorio) l.avisos.add('sem número na planilha: entra como $brinco (dê o brinco depois no lote)');
     if (!vistos.add('$kb|${d['data_d0']}|${d['data_ia']}')) {
       l.erros.add('linha repetida na planilha');
       continue;
@@ -606,7 +628,7 @@ Future<int> gravarIatf(ConferenciaIatf c) async {
     final existente = protocoloDoD0[e.key];
     if (existente != null) {
       final p = Db.registro('protocolos', existente)!;
-      final femeas = {...((p['femeas'] as List?) ?? const []).map(_int).whereType<int>(), ...e.value}.toList();
+      final femeas = Db.ordenarPorBrinco([...((p['femeas'] as List?) ?? const []).map(_int).whereType<int>(), ...e.value]);
       await Db.atualizar('protocolos', existente, {'femeas': femeas});
     } else {
       final modelo = modeloDoD0[e.key] ?? c.protocolo;

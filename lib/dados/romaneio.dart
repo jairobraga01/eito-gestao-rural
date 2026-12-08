@@ -65,7 +65,7 @@ List<Reg> itensDaVenda(Reg saida) {
             'peso_de': medio != null ? 'venda' : (p == null ? null : _dia(p['data'])),
           };
         }(),
-  ]..sort((x, y) => _t(x['brinco']).compareTo(_t(y['brinco'])));
+  ]..sort((x, y) => Db.compararBrinco(x['brinco'], y['brinco']));
 }
 
 class ResultadoAbate {

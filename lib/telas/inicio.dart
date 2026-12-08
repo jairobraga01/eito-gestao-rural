@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../dados/clima.dart';
 import '../dados/db.dart';
 import '../dados/estoque.dart' show alertasEstoque;
+import '../dados/sem_brinco.dart' show lotesComSemBrinco;
 import '../dados/mapa.dart' show Ponto, Rodizio, SituacaoPasto, rodizio;
 import '../dados/planos.dart';
 import '../dados/plataforma.dart' show Plataforma, dataDe;
@@ -24,12 +25,14 @@ import 'mover.dart' show MudarPastoPage;
 import 'relatorios.dart' show partosPrevistos, diagnosticosAtrasados, aplicacoesProximas, animaisEmCarencia;
 import 'reproducao.dart';
 import 'sanidade.dart';
+import 'sem_brinco.dart' show DarBrincoEmSeriePage;
 import 'nps.dart';
 
 class _Painel {
   int ativos = 0, femeas = 0, machos = 0, prenhes = 0, lotes = 0, avisosEstoque = 0;
   List<Reg> partos = [], diagnosticos = [], aplicacoes = [], carencia = [];
   List<Rodizio> trocar = [];
+  List<(Reg, int)> semBrinco = [];
 
   /// Piquete vazio que descansou mais (sugestão para receber o gado).
   int? descansado;
@@ -48,6 +51,7 @@ Future<_Painel> _carregar() async {
   p.aplicacoes = await aplicacoesProximas(15);
   p.carencia = await animaisEmCarencia();
   p.avisosEstoque = alertasEstoque(hojeIso()).length;
+  p.semBrinco = lotesComSemBrinco();
   final rod = rodizio(hojeIso());
   p.trocar = rod.where((r) => r.situacao == SituacaoPasto.trocar).toList();
   final prontos = rod.where((r) => r.situacao == SituacaoPasto.pronto).toList()
@@ -149,6 +153,15 @@ class _InicioPageState extends State<InicioPage> {
       carregar: _carregar,
       builder: (context, p) {
         final alertas = <Widget>[
+          for (final (lote, n) in p.semBrinco)
+            ListTile(
+              leading: const Icon(Icons.sell_outlined, color: Color(0xFFB45F06)),
+              title: Text('$n vaca(s) do lote ${txt(lote['nome'])} ainda sem brinco'),
+              subtitle: const Text('Toque para dar os brincos em série.'),
+              onTap: Db.podeGravar('animais') && Db.podeGravar('protocolos')
+                  ? () => _abrir(DarBrincoEmSeriePage(lote: lote))
+                  : null,
+            ),
           for (final r in p.trocar)
             ListTile(
               leading: const Icon(Icons.swap_horiz, color: Colors.brown),

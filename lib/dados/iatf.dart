@@ -1,6 +1,7 @@
 // IATF: ficha da vaca na inseminação, resultado por protocolo, ressincronização,
 // taxa de concepção por fator e relatórios do protocolo (WhatsApp e planilha).
 import 'db.dart';
+import 'sem_brinco.dart' show brincoProvisorio;
 import 'financeiro.dart' show csv;
 import 'indicadores.dart' show eccEm, faixasEcc, lancarEcc;
 import 'manejo.dart' show partosDaVaca;
@@ -200,7 +201,7 @@ ResultadoIatf resultadoProtocolo(Reg p) {
     vacas.add(VacaIatf(a, s,
         sit == SituacaoIatf.semIa && descartes.contains(_int(f)) ? SituacaoIatf.descartada : sit));
   }
-  vacas.sort((a, b) => _t(a.animal['brinco']).compareTo(_t(b.animal['brinco'])));
+  vacas.sort((a, b) => Db.compararBrinco(a.animal['brinco'], b.animal['brinco']));
   return ResultadoIatf(p, vacas);
 }
 
@@ -409,16 +410,18 @@ TabelaPlanilha tabelaProtocolo(Reg p, {bool numeros = true}) {
   return TabelaPlanilha(
       aba: 'Lote IATF',
       titulo: 'LOTE DE IATF ${_t(p['nome'])} · D0 ${_br(p['inicio'])} · ${r.vacas.length} vacas · EITO GESTÃO RURAL',
-      larguras: const [10, 14, 12, 12, 10, 6, 7, 22, 10, 14, 14, 11, 7, 12, 14, 10, 12, 12, 18, 9, 11, 10, 10, 12, 11, 14, 12, 24],
+      larguras: const [10, 12, 14, 12, 12, 10, 6, 7, 22, 10, 14, 14, 11, 7, 12, 14, 10, 12, 12, 18, 9, 11, 10, 10, 12, 11, 14, 12, 24],
       cabecalho: [
-    'Brinco', 'Nome', 'Raça', 'Categoria', 'Dias de parida', 'ECC', 'Ordem', 'Touro', 'Partida', 'Inseminador',
+    'Brinco', 'Brinco provisório', 'Nome', 'Raça', 'Categoria', 'Dias de parida', 'ECC', 'Ordem', 'Touro', 'Partida', 'Inseminador',
     'Técnico', 'Data IA', 'Hora', 'Escore de cio', 'Implante', 'Bezerro ao pé', 'Ciclicidade', 'Saída do brete',
     'Tratamentos', 'Peso (kg)', 'Temperatura', 'Folículo D (mm)', 'Folículo E (mm)', 'Resultado', 'Data DG',
     'Confirmação', 'Parto previsto', 'Observação',
   ], linhas: [
     for (final v in r.vacas)
       [
-        v.animal['brinco'], v.animal['nome'], v.animal['raca'],
+        v.animal['brinco'],
+        brincoProvisorio(v.animal['brinco']) ? v.animal['brinco'] : _t(v.animal['brinco_provisorio']),
+        v.animal['nome'], v.animal['raca'],
         v.servico?['categoria_ia'], n(v.servico?['dias_parida']), n(v.servico?['ecc']), n(v.servico?['ordem']),
         v.servico?['touro'], v.servico?['partida'], v.servico?['inseminador'], v.servico?['tecnico'],
         v.servico == null ? '' : _br(v.servico!['data']), v.servico?['hora'], v.servico?['escore_cio'],

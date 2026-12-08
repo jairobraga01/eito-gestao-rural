@@ -25,6 +25,27 @@ String _chave(String s) {
   return b.toString().replaceAll(RegExp(r'\s+'), ' ');
 }
 
+/// Brinco lido de novo no mesmo dia: a vaca já tem IA (inseminação) ou DG
+/// (diagnóstico) lançado em [data], deste ou de outro aparelho. Devolve o
+/// aviso, ou null.
+String? jaLancadoNoDia(int vacaId, String data, {required bool diagnostico}) {
+  for (final r in Db.registros('reproducoes')) {
+    if (_int(r['femea_id']) != vacaId) continue;
+    final hora = _t(r['hora']).isEmpty ? '' : ' às ${r['hora']}';
+    if (!diagnostico && _dia(r['data']) == data && r['tipo'] != 'Monta natural') {
+      return 'Já tem ${_t(r['tipo']).isEmpty ? 'inseminação' : r['tipo']} lançada hoje$hora'
+          '${_t(r['touro']).isEmpty ? '' : ' (touro ${r['touro']})'}.';
+    }
+    if (diagnostico && r['vazia_por'] != 'reinseminacao') {
+      if (_dia(r['data_diagnostico']) == data && (r['diagnostico'] == 'Prenhe' || r['diagnostico'] == 'Vazia')) {
+        return 'Já tem diagnóstico lançado hoje: ${_t(r['diagnostico']).toUpperCase()}.';
+      }
+      if (_dia(r['data_confirmacao']) == data) return 'Já tem o 2º diagnóstico lançado hoje.';
+    }
+  }
+  return null;
+}
+
 /// Dias da IA para o 2º diagnóstico (confirmação) aparecer como pendente.
 const diasSegundoDg = 45;
 
@@ -275,11 +296,7 @@ String resumoDiaIa(String data, {Reg? lote, bool diagnostico = false}) {
     if (_dia(r['data_confirmacao']) == data) conf.add(r);
   }
   String brinco(Reg r) => _t(Db.registro('animais', r['femea_id'])?['brinco']);
-  List<String> ordenar(Iterable<String> b) => b.toList()
-    ..sort((x, y) {
-      final a = int.tryParse(x), c = int.tryParse(y);
-      return a != null && c != null ? a.compareTo(c) : x.compareTo(y);
-    });
+  List<String> ordenar(Iterable<String> b) => b.toList()..sort(Db.compararBrinco);
   final f = Db.registro('propriedades', Db.pid);
   final b = StringBuffer('*Inseminação · ${_br(data)}*');
   if (_t(f?['nome']).isNotEmpty) b.write(' · ${f!['nome']}');

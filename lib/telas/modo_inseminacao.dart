@@ -24,6 +24,7 @@ import 'planilhas_iatf.dart' show PlanilhasIatfPage;
 import 'estacao_monta.dart' show EstacoesPage;
 import 'vacas_problema.dart' show VacasProblemaPage;
 import 'protocolos.dart';
+import 'sem_brinco.dart';
 import 'semens.dart';
 
 const tiposInseminacao = ['IATF', 'IA', 'TE (embrião)'];
@@ -136,7 +137,16 @@ class _ModoInseminacaoState extends State<ModoInseminacao> {
     if (!mounted) return;
     setState(() => _buscando = false);
 
-    if (a == null) return _avisar('Brinco $codigo não cadastrado.', cor: Cores.alerta);
+    if (a == null) {
+      // Pode ser uma vaca sem brinco (SN) do lote, ou vaca nova para incluir no protocolo.
+      final lote = _loteAtual();
+      if (lote == null || !Db.podeGravar('animais')) return _avisar('Brinco $codigo não cadastrado.', cor: Cores.alerta);
+      final novo = await brincoNaoCadastrado(context, lote, codigo);
+      if (!mounted) return;
+      if (novo == null) return _avisar('Brinco $codigo não cadastrado.', cor: Cores.alerta);
+      setState(() {});
+      return _receberBrinco(codigo, animalId: novo);
+    }
     final brinco = a['brinco'];
     if (a['status'] != 'Ativo') return _avisar('Brinco $brinco já saiu do rebanho (${a['status']}).', cor: Cores.alerta);
     if (a['sexo'] != 'F') return _avisar('Brinco $brinco é macho.', cor: Cores.alerta);
@@ -149,6 +159,13 @@ class _ModoInseminacaoState extends State<ModoInseminacao> {
       return;
     }
     if (!mounted) return;
+    // Mesmo brinco lido de novo no dia (outro aparelho ou depois de fechar o app).
+    final repetido = _feitos.contains(id) ? null : jaLancadoNoDia(id, _data, diagnostico: !_inseminar);
+    if (repetido != null) {
+      if (!_inseminar) return _avisar('Brinco $brinco: $repetido Não registrei de novo.', cor: Cores.alerta);
+      if (!await _perguntar('Brinco $brinco já passou hoje', '$repetido Lançar outra inseminação?', 'INSEMINAR DE NOVO')) return;
+      if (!mounted) return;
+    }
     final aberto = await Db.reproducaoAberta(id);
     if (!mounted) return;
 
@@ -193,6 +210,7 @@ class _ModoInseminacaoState extends State<ModoInseminacao> {
           cor: Cores.alerta);
     }
     if (aberto != null &&
+        repetido == null &&
         !await _perguntar('Brinco $brinco aguarda diagnóstico',
             '${aberto['tipo']} de ${br(aberto['data'])} ainda sem diagnóstico. Registrar nova inseminação? A anterior fica como vazia.',
             'INSEMINAR')) {
@@ -585,6 +603,14 @@ class _ModoInseminacaoState extends State<ModoInseminacao> {
         _mensagem = null;
       });
 
+  /// Lote mostrado no cartão (o escolhido ou o primeiro em andamento).
+  Reg? _loteAtual() {
+    final escolhido = _loteId == null ? null : Db.registro('protocolos', _loteId);
+    if (escolhido != null) return escolhido;
+    final lotes = protocolosEmAndamento(_data, diagnostico: !_inseminar);
+    return lotes.isEmpty ? null : lotes.first;
+  }
+
   @override
   Widget build(BuildContext context) {
     final lotes = protocolosEmAndamento(_data, diagnostico: !_inseminar);
@@ -631,16 +657,17 @@ class _ModoInseminacaoState extends State<ModoInseminacao> {
       body: SafeArea(
         child: !_trabalhando
             ? ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 32), children: [
-                const TituloSecaoIa('Relatórios e cadastros', Icons.folder_open),
-                _atalhos(lote),
-                const TituloSecaoIa('Análises da estação', Icons.insights),
-                _analises(),
+                // No curral primeiro: Inseminar, Diagnóstico e o lote do momento.
                 const TituloSecaoIa('No curral', Icons.agriculture),
                 _botaoEtapa(EtapaIa.inseminar),
                 const SizedBox(height: 12),
                 _botaoEtapa(EtapaIa.diagnostico),
                 if (lote != null) ...[const SizedBox(height: 12), _cartaoLote(lote, lotes)],
                 ..._lembretes(),
+                const TituloSecaoIa('Relatórios e cadastros', Icons.folder_open),
+                _atalhos(lote),
+                const TituloSecaoIa('Análises da estação', Icons.insights),
+                _analises(),
               ])
             : ListView(padding: const EdgeInsets.all(16), children: [
               SegmentedButton<EtapaIa>(
@@ -834,6 +861,12 @@ class _ModoInseminacaoState extends State<ModoInseminacao> {
               );
             }(),
           ],
+          const Divider(),
+          SemBrincoNoLote(
+            lote: lote,
+            aoMudar: () => setState(() {}),
+            aviso: _inseminar ? null : 'Dia do DG: aproveite o curral para dar o brinco.',
+          ),
           const Divider(),
           _linhaRepasse(lote),
           if (vazias > 0) ...[

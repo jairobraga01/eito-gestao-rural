@@ -82,6 +82,89 @@ Reg fichaAutomatica(int vacaId, String data) => {
       if (implanteDaRetirada(vacaId, data) case final i?) 'implante': i,
     };
 
+// ---------- D0: colocar o implante ----------
+
+/// Situações do D0 de cada vaca no curral.
+const situacoesD0 = ['Implantada', 'Não implantada'];
+
+/// D0 lançado de cada vaca do lote: {vacaId: {status, ecc, data}} (o último).
+Map<int, Reg> implantesDo(Reg p) {
+  final m = <int, Reg>{};
+  for (final x in (p['implantes'] as List?) ?? const []) {
+    if (x is! Map) continue;
+    final id = _int(x['animal_id']);
+    if (id != null) m[id] = Map<String, Object?>.from(x);
+  }
+  return m;
+}
+
+/// Vacas do lote no D0 (implantadas e não implantadas) e as que ainda faltam
+/// passar no tronco.
+(List<Reg> todas, List<Reg> faltam) vacasDoD0(Reg p) {
+  final feitas = implantesDo(p);
+  final ids = {
+    for (final x in [...((p['femeas'] as List?) ?? const []), ...((p['nao_implantadas'] as List?) ?? const [])]) ?_int(x),
+  };
+  final todas = [
+    for (final id in Db.ordenarPorBrinco(ids))
+      if (Db.registro('animais', id) case final a?) a,
+  ];
+  return (todas, [for (final a in todas) if (!feitas.containsKey(_int(a['id']))) a]);
+}
+
+/// Lotes com D0 perto de [data] (2 dias antes até 3 depois), o mais perto primeiro.
+List<Reg> lotesDoD0(String data) {
+  final l = <(int, Reg)>[];
+  for (final p in Db.registros('protocolos')) {
+    if (_int(p['propriedade_id']) != Db.pid) continue;
+    final d0 = _dia(p['inicio']);
+    if (d0.length != 10) continue;
+    final dif = _dias(d0, data);
+    if (dif < -2 || dif > 3) continue;
+    l.add((dif.abs(), Map.of(p)));
+  }
+  l.sort((a, b) => a.$1.compareTo(b.$1));
+  return [for (final x in l) x.$2];
+}
+
+/// Lança o D0 da vaca: Implantada entra no lote (e nas taxas); Não implantada
+/// fica fora da IATF. O ECC, se vier, vai para o histórico de escores.
+/// Devolve o motivo quando não dá.
+Future<String?> lancarD0(int protocoloId, int vacaId, String status, String data, {double? ecc}) async {
+  if (status == 'Implantada') {
+    await passarParaImplantada(protocoloId, vacaId);
+  } else {
+    final erro = await passarParaNaoImplantada(protocoloId, vacaId);
+    if (erro != null) return erro;
+  }
+  final p = Db.registro('protocolos', protocoloId);
+  if (p == null) return 'Protocolo não encontrado.';
+  for (final x in [...((p['implantes'] as List?) ?? const [])]) {
+    if (x is Map && _int(x['animal_id']) == vacaId) {
+      await Db.lista('protocolos', protocoloId, 'implantes', Map<String, Object?>.from(x), tirar: true);
+    }
+  }
+  await Db.lista('protocolos', protocoloId, 'implantes', {
+    'animal_id': vacaId,
+    'status': status,
+    'data': data,
+    if (ecc != null) 'ecc': ecc,
+    'marca': DateTime.now().microsecondsSinceEpoch,
+  });
+  if (ecc != null) await lancarEcc(vacaId, data, ecc);
+  return null;
+}
+
+/// Tira o D0 lançado da vaca (desfazer). A vaca continua no lote.
+Future<void> desfazerD0(int protocoloId, int vacaId) async {
+  final p = Db.registro('protocolos', protocoloId);
+  for (final x in [...((p?['implantes'] as List?) ?? const [])]) {
+    if (x is Map && _int(x['animal_id']) == vacaId) {
+      await Db.lista('protocolos', protocoloId, 'implantes', Map<String, Object?>.from(x), tirar: true);
+    }
+  }
+}
+
 // ---------- Retirada do implante ----------
 
 /// Data (ISO) da retirada do implante: a etapa com "retirada" no nome ou,

@@ -24,6 +24,7 @@ import 'planilhas_iatf.dart' show PlanilhasIatfPage;
 import 'estacao_monta.dart' show EstacoesPage;
 import 'vacas_problema.dart' show VacasProblemaPage;
 import 'protocolos.dart';
+import 'retirada_implante.dart';
 import 'sem_brinco.dart';
 import 'semens.dart';
 
@@ -252,7 +253,7 @@ class _ModoInseminacaoState extends State<ModoInseminacao> {
       _ficha = {
         'categoria_ia': auto['categoria_ia'],
         'ecc': auto['ecc'],
-        'implante': 'Retirado normal',
+        'implante': auto['implante'] ?? 'Retirado normal',
         'tratamentos': <String>[],
         if (auto['categoria_ia'] == 'Novilha') 'bezerro': false,
       };
@@ -541,6 +542,51 @@ class _ModoInseminacaoState extends State<ModoInseminacao> {
     });
   }
 
+  /// Botão da retirada do implante (D7, D8 ou D9): o lote do dia, ou escolher.
+  Widget _botaoRetirada() {
+    final lotes = lotesDaRetirada(_data);
+    final lote = lotes.firstOrNull;
+    final (todas, faltam) = lote == null ? (const <Reg>[], const <Reg>[]) : vacasDaRetirada(lote);
+    final dia = lote == null ? null : dataRetirada(lote);
+    return Material(
+      color: const Color(0xFF8A4B00),
+      borderRadius: BorderRadius.circular(20),
+      elevation: 2,
+      child: InkWell(
+        key: const Key('botao-retirada'),
+        borderRadius: BorderRadius.circular(20),
+        onTap: () => lote == null
+            ? escolherProtocoloEAbrir(context, (id) => RetiradaImplantePage(loteId: id, data: _data))
+            : Navigator.push(context,
+                MaterialPageRoute(builder: (_) => RetiradaImplantePage(loteId: lote['id'] as int, data: _data))),
+        child: Padding(
+          padding: EdgeInsets.symmetric(vertical: lote == null ? 14 : 22, horizontal: 20),
+          child: Row(children: [
+            CircleAvatar(
+              radius: lote == null ? 24 : 32,
+              backgroundColor: Cores.laranja,
+              child: Icon(Icons.content_cut, size: lote == null ? 26 : 34, color: Cores.azul),
+            ),
+            const SizedBox(width: 18),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('RETIRADA DO IMPLANTE',
+                    style: TextStyle(color: Colors.white, fontSize: lote == null ? 20 : 26, fontWeight: FontWeight.w900)),
+                Text(
+                  lote == null
+                      ? 'Nenhum lote na retirada agora. Toque para escolher o lote.'
+                      : 'Lote ${lote['nome']} · ${dia == _data ? 'hoje' : br(dia)} · faltam ${faltam.length} de ${todas.length}',
+                  style: const TextStyle(color: Colors.white70, fontSize: 16),
+                ),
+              ]),
+            ),
+            const Icon(Icons.chevron_right, color: Colors.white, size: 36),
+          ]),
+        ),
+      ),
+    );
+  }
+
   /// Botão grande da página inicial que leva para a tela de trabalho.
   Widget _botaoEtapa(EtapaIa e) {
     final insem = e == EtapaIa.inseminar;
@@ -673,9 +719,11 @@ class _ModoInseminacaoState extends State<ModoInseminacao> {
             ? ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 32), children: [
                 // No curral primeiro: Inseminar, Diagnóstico e o lote do momento.
                 const TituloSecaoIa('No curral', Icons.agriculture),
+                if (lotesDaRetirada(_data).isNotEmpty) ...[_botaoRetirada(), const SizedBox(height: 12)],
                 _botaoEtapa(EtapaIa.inseminar),
                 const SizedBox(height: 12),
                 _botaoEtapa(EtapaIa.diagnostico),
+                if (lotesDaRetirada(_data).isEmpty) ...[const SizedBox(height: 12), _botaoRetirada()],
                 if (lote != null) ...[const SizedBox(height: 12), _cartaoLote(lote, lotes)],
                 ..._lembretes(),
                 const TituloSecaoIa('Relatórios e cadastros', Icons.folder_open),

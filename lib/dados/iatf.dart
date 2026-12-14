@@ -79,7 +79,99 @@ Reg fichaAutomatica(int vacaId, String data) => {
       'dias_parida': diasDeParida(vacaId, data),
       'ordem': ordemServico(vacaId, data),
       'ecc': eccEm(vacaId, data),
+      if (implanteDaRetirada(vacaId, data) case final i?) 'implante': i,
     };
+
+// ---------- Retirada do implante ----------
+
+/// Data (ISO) da retirada do implante: a etapa com "retirada" no nome ou,
+/// sem ela, a penúltima etapa (a anterior à IATF).
+String? dataRetirada(Reg p) {
+  final e = etapasDe(p);
+  if (e.length < 2 || p['inicio'] == null) return null;
+  final r = e.where((x) => _t(x['nome']).toLowerCase().contains('retirada')).firstOrNull ?? e[e.length - 2];
+  return Db.dataEtapa(p['inicio'], r['dia']);
+}
+
+/// Retirada lançada de cada vaca do lote: {vacaId: {status, data}} (a última).
+Map<int, Reg> retiradasDo(Reg p) {
+  final m = <int, Reg>{};
+  for (final x in (p['retiradas'] as List?) ?? const []) {
+    if (x is! Map) continue;
+    final id = _int(x['animal_id']);
+    if (id != null) m[id] = Map<String, Object?>.from(x);
+  }
+  return m;
+}
+
+/// Vacas do lote que fazem a retirada (implantadas, sem descarte e sem IA),
+/// e as que ainda faltam.
+(List<Reg> todas, List<Reg> faltam) vacasDaRetirada(Reg p) {
+  final feitas = retiradasDo(p);
+  final todas = [
+    for (final v in resultadoProtocolo(p).implantadas)
+      if ((v.animal['status'] ?? 'Ativo') == 'Ativo') v.animal,
+  ];
+  return (todas, [for (final a in todas) if (!feitas.containsKey(_int(a['id']))) a]);
+}
+
+/// Lotes com retirada perto de [data] (2 dias antes até 3 depois), o mais
+/// perto primeiro.
+List<Reg> lotesDaRetirada(String data) {
+  final l = <(int, Reg)>[];
+  for (final p in Db.registros('protocolos')) {
+    if (_int(p['propriedade_id']) != Db.pid) continue;
+    final d = dataRetirada(p);
+    if (d == null) continue;
+    final dif = _dias(d, data);
+    if (dif < -2 || dif > 3) continue;
+    l.add((dif.abs(), Map.of(p)));
+  }
+  l.sort((a, b) => a.$1.compareTo(b.$1));
+  return [for (final x in l) x.$2];
+}
+
+/// Lança a retirada do implante da vaca no lote (troca a que já havia). Se a
+/// vaca já tem a inseminação do lote, completa o campo Implante dela.
+Future<void> lancarRetirada(int protocoloId, int vacaId, String status, String data) async {
+  final p = Db.registro('protocolos', protocoloId);
+  if (p == null) return;
+  for (final x in [...((p['retiradas'] as List?) ?? const [])]) {
+    if (x is Map && _int(x['animal_id']) == vacaId) {
+      await Db.lista('protocolos', protocoloId, 'retiradas', Map<String, Object?>.from(x), tirar: true);
+    }
+  }
+  await Db.lista('protocolos', protocoloId, 'retiradas', {
+    'animal_id': vacaId,
+    'status': status,
+    'data': data,
+    'marca': DateTime.now().microsecondsSinceEpoch,
+  });
+  final s = servicoNoProtocolo(Db.registro('protocolos', protocoloId) ?? p, vacaId);
+  if (s != null) await Db.atualizar('reproducoes', _int(s['id'])!, {'implante': status});
+}
+
+/// Tira a retirada lançada da vaca (desfazer).
+Future<void> desfazerRetirada(int protocoloId, int vacaId) async {
+  final p = Db.registro('protocolos', protocoloId);
+  for (final x in [...((p?['retiradas'] as List?) ?? const [])]) {
+    if (x is Map && _int(x['animal_id']) == vacaId) {
+      await Db.lista('protocolos', protocoloId, 'retiradas', Map<String, Object?>.from(x), tirar: true);
+    }
+  }
+}
+
+/// Situação do implante lançada na retirada do lote da vaca (o lote com D0
+/// até 20 dias antes de [data]), para a ficha da IA.
+String? implanteDaRetirada(int vacaId, String data) {
+  for (final p in Db.registros('protocolos')) {
+    final d0 = _dia(p['inicio']);
+    if (d0.length != 10 || d0.compareTo(data) > 0 || _dias(d0, data) > 20) continue;
+    final r = retiradasDo(p)[vacaId];
+    if (r != null) return _t(r['status']);
+  }
+  return null;
+}
 
 /// Registra a inseminação com a ficha da vaca. O ECC informado também vai
 /// para o histórico de escores do animal.
@@ -557,6 +649,7 @@ String planilhaProtocolo(Reg p) {
 /// Com [numeros], ECC, dias, peso e medidas vão como número.
 TabelaPlanilha tabelaProtocolo(Reg p, {bool numeros = true}) {
   final r = resultadoProtocolo(p);
+  final retiradas = retiradasDo(p);
   Object? n(Object? v) => v is num ? (numeros ? v : _num(v, v is int ? 0 : 1)) : _t(v);
   return TabelaPlanilha(
       aba: 'Lote IATF',
@@ -577,7 +670,7 @@ TabelaPlanilha tabelaProtocolo(Reg p, {bool numeros = true}) {
         v.servico?['categoria_ia'], n(v.servico?['dias_parida']), n(v.servico?['ecc']), n(v.servico?['ordem']),
         v.servico?['touro'], v.servico?['partida'], v.servico?['inseminador'], v.servico?['tecnico'],
         v.servico == null ? '' : _br(v.servico!['data']), v.servico?['hora'], v.servico?['escore_cio'],
-        v.servico?['implante'], v.servico?['bezerro'] == null ? '' : _simNao(v.servico!['bezerro']),
+        v.servico?['implante'] ?? retiradas[_int(v.animal['id'])]?['status'], v.servico?['bezerro'] == null ? '' : _simNao(v.servico!['bezerro']),
         v.servico?['ciclicidade'], v.servico?['saida_brete'],
         ((v.servico?['tratamentos'] as List?) ?? const []).join(', '),
         n(v.servico?['peso']), n(v.servico?['temperatura']), n(v.servico?['foliculo_d']), n(v.servico?['foliculo_e']),
@@ -609,6 +702,7 @@ TabelaPlanilha tabelaProtocolo(Reg p, {bool numeros = true}) {
 List<List<Object?>> linhasModeloIatf(Reg p) {
   DateTime? data(Object? v) => _dia(v).length == 10 ? DateTime.tryParse(_dia(v)) : null;
   String? simNao(Object? v) => v == true ? 'SIM' : (v == false ? 'NÃO' : null);
+  final retiradas = retiradasDo(p);
   final r = resultadoProtocolo(p);
   final d0 = _dia(p['inicio']);
   return [
@@ -622,7 +716,7 @@ List<List<Object?>> linhasModeloIatf(Reg p) {
         final dg2 = s?['data_confirmacao'] == null ? null : (s!['perda'] == true || !v.confirmada ? 'VAZIA' : 'PRENHE');
         return <Object?>[
           _t(a['brinco']), a['categoria'], a['raca'], lote?['nome'], ecc is num ? ecc : null, p['nome'], data(p['inicio']),
-          'IMPLANTADA', null, s?['implante'], data(s?['data']), s?['tipo'], s?['touro'], s?['partida'],
+          'IMPLANTADA', null, s?['implante'] ?? retiradas[_int(a['id'])]?['status'], data(s?['data']), s?['tipo'], s?['touro'], s?['partida'],
           s?['inseminador'], cio == null ? null : int.parse(cio), data(s?['data_diagnostico']), dg1, s?['sexo_feto'],
           data(s?['data_confirmacao']), dg2, v.situacao == SituacaoIatf.descartada ? 'SIM' : null, s?['obs'],
           simNao(s?['bezerro']), s?['ciclicidade'], s?['saida_brete'],

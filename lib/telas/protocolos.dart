@@ -16,6 +16,7 @@ import '../util/util.dart';
 import '../widgets/teclado_grande.dart';
 import 'concepcao.dart';
 import 'custos_iatf.dart';
+import 'escolher_vacas.dart';
 import 'planilhas_iatf.dart' show PlanilhasIatfPage;
 import 'sem_brinco.dart' show SemBrincoNoLote;
 import 'importar_iatf.dart';
@@ -575,6 +576,8 @@ class _ProtocoloFormPageState extends State<ProtocoloFormPage> {
       if (!(ModalRoute.of(context)?.isCurrent ?? false) || parecePeso(c)) return;
       _adicionar(c);
     });
+    // Protocolo novo abre direto na relação total das vacas.
+    if (p == null) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _escolher() : null);
   }
 
   @override
@@ -718,7 +721,16 @@ class _ProtocoloFormPageState extends State<ProtocoloFormPage> {
   }
 
   Future<void> _escolher() async {
-    final r = await pickAnimais(context, titulo: 'Vacas do protocolo', iniciais: [for (final v in vacas) v['id'] as int]);
+    final r = await Navigator.push<List<Reg>>(
+        context,
+        MaterialPageRoute(
+            builder: (_) => EscolherVacasPage(
+                  iniciais: [for (final v in vacas) v['id'] as int],
+                  emOutroProtocolo: (id) {
+                    final q = _outroProtocolo(id);
+                    return q == null ? null : (txt(q['nome']).isEmpty ? 'IATF' : txt(q['nome']));
+                  },
+                )));
     if (r == null) return;
     final prenhes = <String>[];
     final emOutro = <String>[];

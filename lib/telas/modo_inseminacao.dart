@@ -482,7 +482,7 @@ class _ModoInseminacaoState extends State<ModoInseminacao> {
           () => Navigator.push(context, MaterialPageRoute(builder: (_) => PlanilhasIatfPage(protocoloId: lote?['id'] as int?)))),
       (Icons.upload_file, 'Importar planilha', const Color(0xFF0369A3),
           () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ImportarIatfPage()))),
-      (Icons.share, 'Resumo do dia', const Color(0xFF25A244), () => _resumo(lote)),
+      (Icons.share, 'Resumo do dia', const Color(0xFF1E8A3A), () => _resumo(lote)),
       (Icons.event_note, 'Protocolos', Cores.oliva,
           () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ProtocolosPage()))),
       (Icons.science_outlined, 'Sêmen e touros', const Color(0xFF2E6DA4),
@@ -513,25 +513,29 @@ class _ModoInseminacaoState extends State<ModoInseminacao> {
           SizedBox(
             width: largura,
             child: Material(
-              color: Colors.white,
+              color: cor,
               borderRadius: BorderRadius.circular(14),
-              elevation: 1,
+              elevation: 2,
               child: InkWell(
+                key: Key('atalho-$nome'),
                 borderRadius: BorderRadius.circular(14),
                 onTap: acao,
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+                  padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
                   child: Column(children: [
                     CircleAvatar(
-                        radius: 20, backgroundColor: cor.withValues(alpha: 0.12), child: Icon(icone, color: cor, size: 24)),
-                    const SizedBox(height: 6),
+                        radius: 22,
+                        backgroundColor: Cores.laranja,
+                        child: Icon(icone, color: Cores.azul, size: 26)),
+                    const SizedBox(height: 8),
                     SizedBox(
-                      height: 30,
+                      height: 32,
                       child: FittedBox(
                         fit: BoxFit.scaleDown,
                         child: Text(nome.replaceFirst(' ', '\n'),
                             textAlign: TextAlign.center,
-                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, height: 1.15)),
+                            style: const TextStyle(
+                                color: Colors.white, fontSize: 13, fontWeight: FontWeight.w800, height: 1.15)),
                       ),
                     ),
                   ]),
@@ -542,6 +546,41 @@ class _ModoInseminacaoState extends State<ModoInseminacao> {
       ]);
     });
   }
+
+  /// Botão grande no topo: cadastrar o protocolo (o lote do D0).
+  Widget _botaoCriarProtocolo() => Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Material(
+          color: Cores.olivaEscuro,
+          borderRadius: BorderRadius.circular(20),
+          elevation: 2,
+          child: InkWell(
+            key: const Key('criar-protocolo'),
+            borderRadius: BorderRadius.circular(20),
+            onTap: () async {
+              await Navigator.push(context, MaterialPageRoute(builder: (_) => const ProtocoloFormPage()));
+              if (mounted) setState(() {});
+            },
+            child: const Padding(
+              padding: EdgeInsets.symmetric(vertical: 20, horizontal: 20),
+              child: Row(children: [
+                CircleAvatar(
+                    radius: 30, backgroundColor: Cores.laranja, child: Icon(Icons.add, size: 38, color: Cores.azul)),
+                SizedBox(width: 18),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('CRIAR PROTOCOLO',
+                        style: TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.w900)),
+                    Text('Novo lote de IATF: D0, retirada, IATF e vacas',
+                        style: TextStyle(color: Colors.white70, fontSize: 15)),
+                  ]),
+                ),
+                Icon(Icons.chevron_right, color: Colors.white, size: 36),
+              ]),
+            ),
+          ),
+        ),
+      );
 
   /// Abre o D0 (colocar implante): o lote com D0 perto de hoje, ou escolher;
   /// sem nenhum protocolo, abre o cadastro do lote novo.
@@ -794,6 +833,7 @@ class _ModoInseminacaoState extends State<ModoInseminacao> {
         child: !_trabalhando
             ? ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 32), children: [
                 // No curral primeiro: Inseminar, Diagnóstico e o lote do momento.
+                _botaoCriarProtocolo(),
                 const TituloSecaoIa('Fases da IATF', Icons.timeline),
                 _fases(lote),
                 if (lote != null) ...[const SizedBox(height: 12), _cartaoLote(lote, lotes)],

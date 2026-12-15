@@ -1,6 +1,7 @@
 // IATF: ficha da vaca na inseminação, resultado por protocolo, ressincronização,
 // taxa de concepção por fator e relatórios do protocolo (WhatsApp e planilha).
 import 'db.dart';
+import 'cadastro_animal.dart' show lancarGestacao, opcoesGestacao;
 import 'sem_brinco.dart' show brincoProvisorio;
 import 'financeiro.dart' show csv;
 import 'indicadores.dart' show eccEm, faixasEcc, lancarEcc;
@@ -163,6 +164,75 @@ Future<void> desfazerD0(int protocoloId, int vacaId) async {
       await Db.lista('protocolos', protocoloId, 'implantes', Map<String, Object?>.from(x), tirar: true);
     }
   }
+}
+
+// ---------- Ultrassom antes do implante (cheia ou vazia) ----------
+
+/// Resultados do ultrassom antes do D0: Vazia ou Prenha com os meses.
+const opcoesUsD0 = opcoesGestacao;
+
+/// Ultrassom lançado de cada vaca do lote: {vacaId: {resultado, data}} (o último).
+Map<int, Reg> ultrassonsDo(Reg p) {
+  final m = <int, Reg>{};
+  for (final x in (p['ultrassons'] as List?) ?? const []) {
+    if (x is! Map) continue;
+    final id = _int(x['animal_id']);
+    if (id != null) m[id] = Map<String, Object?>.from(x);
+  }
+  return m;
+}
+
+/// Vacas do lote no ultrassom antes do implante e as que ainda faltam.
+(List<Reg> todas, List<Reg> faltam) vacasDoUs(Reg p) {
+  final feitas = ultrassonsDo(p);
+  final (todas, _) = vacasDoD0(p);
+  return (todas, [for (final a in todas) if (!feitas.containsKey(_int(a['id']))) a]);
+}
+
+/// Lança o ultrassom antes do implante. Prenha: a vaca fica Não implantada e
+/// a gestação vai para a ficha (serviço estimado pelos meses). Vazia: segue
+/// no lote para o implante. Devolve o motivo quando não dá.
+Future<String?> lancarUsD0(int protocoloId, int vacaId, String resultado, String data) async {
+  final p = Db.registro('protocolos', protocoloId);
+  if (p == null) return 'Protocolo não encontrado.';
+  final anterior = ultrassonsDo(p)[vacaId];
+  if (_t(anterior?['resultado']) == resultado) return null;
+  final prenhe = resultado != 'Vazia';
+  if (prenhe) {
+    final erro = await passarParaNaoImplantada(protocoloId, vacaId);
+    if (erro != null) return erro;
+    await lancarGestacao(vacaId, resultado, data);
+  } else {
+    await passarParaImplantada(protocoloId, vacaId);
+    // Estava prenhe por engano: tira o "Não implantada" do D0.
+    if (_t(implantesDo(p)[vacaId]?['status']) == 'Não implantada') await desfazerD0(protocoloId, vacaId);
+  }
+  for (final x in [...((p['ultrassons'] as List?) ?? const [])]) {
+    if (x is Map && _int(x['animal_id']) == vacaId) {
+      await Db.lista('protocolos', protocoloId, 'ultrassons', Map<String, Object?>.from(x), tirar: true);
+    }
+  }
+  await Db.lista('protocolos', protocoloId, 'ultrassons', {
+    'animal_id': vacaId,
+    'resultado': resultado,
+    'data': data,
+    'marca': DateTime.now().microsecondsSinceEpoch,
+  });
+  if (prenhe) {
+    final q = Db.registro('protocolos', protocoloId) ?? p;
+    for (final x in [...((q['implantes'] as List?) ?? const [])]) {
+      if (x is Map && _int(x['animal_id']) == vacaId) {
+        await Db.lista('protocolos', protocoloId, 'implantes', Map<String, Object?>.from(x), tirar: true);
+      }
+    }
+    await Db.lista('protocolos', protocoloId, 'implantes', {
+      'animal_id': vacaId,
+      'status': 'Não implantada',
+      'data': data,
+      'marca': DateTime.now().microsecondsSinceEpoch,
+    });
+  }
+  return null;
 }
 
 // ---------- Retirada do implante ----------

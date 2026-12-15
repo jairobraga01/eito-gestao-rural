@@ -18,6 +18,7 @@ import '../tema.dart';
 import '../util/util.dart';
 import '../widgets/teclado_grande.dart';
 import 'analises_ia.dart';
+import 'colocar_implante.dart';
 import 'custos_iatf.dart';
 import 'importar_iatf.dart' show ImportarIatfPage;
 import 'planilhas_iatf.dart' show PlanilhasIatfPage;
@@ -542,6 +543,174 @@ class _ModoInseminacaoState extends State<ModoInseminacao> {
     });
   }
 
+  /// Abre o D0 (colocar implante): o lote com D0 perto de hoje, ou escolher;
+  /// sem nenhum protocolo, abre o cadastro do lote novo.
+  Future<void> _abrirD0() async {
+    final lote = lotesDoD0(_data).firstOrNull;
+    if (lote != null) {
+      await Navigator.push(
+          context, MaterialPageRoute(builder: (_) => ColocarImplantePage(loteId: lote['id'] as int, data: _data)));
+    } else if ((await Db.protocolos()).isEmpty) {
+      if (!mounted) return;
+      await Navigator.push(context, MaterialPageRoute(builder: (_) => const ProtocoloFormPage()));
+    } else {
+      if (!mounted) return;
+      await escolherProtocoloEAbrir(context, (id) => ColocarImplantePage(loteId: id, data: _data));
+    }
+    if (mounted) setState(() {});
+  }
+
+  void _abrirRetirada() {
+    final lote = lotesDaRetirada(_data).firstOrNull;
+    lote == null
+        ? escolherProtocoloEAbrir(context, (id) => RetiradaImplantePage(loteId: id, data: _data))
+        : Navigator.push(
+            context, MaterialPageRoute(builder: (_) => RetiradaImplantePage(loteId: lote['id'] as int, data: _data)));
+  }
+
+  void _trabalhar(EtapaIa e) => setState(() {
+        _trocarEtapa(e);
+        _trabalhando = true;
+      });
+
+  /// Ressincronizar as vazias: o lote com vazias (ou escolher entre eles).
+  Future<void> _ressincronizarEscolher() async {
+    final lotes = [
+      for (final p in await Db.protocolos())
+        if (vaziasParaRessinc(p).isNotEmpty) p,
+    ];
+    if (!mounted) return;
+    if (lotes.isEmpty) return avisar(context, 'Nenhum lote com vazias para ressincronizar.');
+    final lote = lotes.length == 1
+        ? lotes.first
+        : await showModalBottomSheet<Reg>(
+            context: context,
+            showDragHandle: true,
+            builder: (c) => SafeArea(
+              child: ListView(shrinkWrap: true, children: [
+                const ListTile(title: Text('Ressincronizar qual lote?', style: TextStyle(fontWeight: FontWeight.w700))),
+                for (final p in lotes.take(12))
+                  ListTile(
+                    leading: const Icon(Icons.autorenew),
+                    title: Text('${p['nome']} · D0 ${br(p['inicio'])}'),
+                    subtitle: Text('${vaziasParaRessinc(p).length} vazias'),
+                    onTap: () => Navigator.pop(c, p),
+                  ),
+              ]),
+            ),
+          );
+    if (lote != null && mounted) await _ressincronizar(lote);
+  }
+
+  /// Atalhos de todas as fases da IATF, na ordem do protocolo, com a data de
+  /// cada fase do lote mostrado. A fase de hoje fica destacada.
+  Widget _fases(Reg? lote) {
+    final r = lote == null ? null : resultadoProtocolo(lote);
+    final d0 = lote == null ? null : (lote['inicio'] as String?)?.substring(0, 10);
+    final retirada = lote == null ? null : dataRetirada(lote);
+    final ia = lote == null ? null : dataIaProtocolo(lote);
+    final vazias = lote == null ? 0 : vaziasParaRessinc(lote).length;
+    String quando(String? d) => d == null ? '' : (d == _data ? 'hoje' : br(d));
+    final itens = <(String, String, IconData, Color, String?, VoidCallback)>[
+      ('D0', 'Colocar implante', Icons.vaccines_outlined, const Color(0xFF00796B), d0, _abrirD0),
+      ('D8', 'Retirar implante', Icons.content_cut, const Color(0xFF8A4B00), retirada, _abrirRetirada),
+      ('IATF', 'Inseminar', Icons.favorite, Cores.olivaEscuro, ia, () => _trabalhar(EtapaIa.inseminar)),
+      ('DG', 'Ultrassom', Icons.monitor_heart_outlined, const Color(0xFF1F4E79), r?.dgPrevisto,
+          () => _trabalhar(EtapaIa.diagnostico)),
+      ('2º DG', 'Confirmar prenhez', Icons.fact_check_outlined, const Color(0xFF6A3FA0), r?.confirmacaoPrevista,
+          () => _trabalhar(EtapaIa.diagnostico)),
+      ('Vazias', 'Ressincronizar', Icons.autorenew, Cores.alerta, null, _ressincronizarEscolher),
+    ];
+    return LayoutBuilder(builder: (context, c) {
+      final colunas = c.maxWidth < 560 ? 3 : 6;
+      final largura = (c.maxWidth - 8 * (colunas - 1)) / colunas;
+      return Wrap(spacing: 8, runSpacing: 8, children: [
+        for (final (fase, nome, icone, cor, data, acao) in itens)
+          SizedBox(
+            width: largura,
+            child: Material(
+              color: data != null && data == _data ? cor.withValues(alpha: 0.14) : Colors.white,
+              elevation: 1,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+                side: BorderSide(color: cor, width: data != null && data == _data ? 2.5 : 1),
+              ),
+              child: InkWell(
+                key: Key('fase-$fase'),
+                borderRadius: BorderRadius.circular(14),
+                onTap: acao,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+                  child: Column(children: [
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        Icon(icone, color: cor, size: 22),
+                        const SizedBox(width: 4),
+                        Text(fase, style: TextStyle(color: cor, fontSize: 15, fontWeight: FontWeight.w900)),
+                      ]),
+                    ),
+                    const SizedBox(height: 4),
+                    SizedBox(
+                      height: 30,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(nome.replaceFirst(' ', '\n'),
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, height: 1.15)),
+                      ),
+                    ),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        fase == 'Vazias' ? (lote == null ? '' : '$vazias no lote') : quando(data),
+                        style: TextStyle(fontSize: 11, color: Colors.grey.shade700, fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                  ]),
+                ),
+              ),
+            ),
+          ),
+      ]);
+    });
+  }
+
+  /// Botão grande do D0 (colocar implante), quando há lote com D0 perto de hoje.
+  Widget _botaoD0(Reg lote) {
+    final (todas, faltam) = vacasDoD0(lote);
+    return Material(
+      color: const Color(0xFF00796B),
+      borderRadius: BorderRadius.circular(20),
+      elevation: 2,
+      child: InkWell(
+        key: const Key('botao-d0'),
+        borderRadius: BorderRadius.circular(20),
+        onTap: _abrirD0,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 22, horizontal: 20),
+          child: Row(children: [
+            const CircleAvatar(
+                radius: 32, backgroundColor: Cores.laranja, child: Icon(Icons.vaccines_outlined, size: 34, color: Cores.azul)),
+            const SizedBox(width: 18),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('D0 · COLOCAR IMPLANTE',
+                    style: TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.w900)),
+                Text(
+                  'Lote ${lote['nome']} · ${(lote['inicio'] as String?)?.substring(0, 10) == _data ? 'hoje' : br(lote['inicio'])}'
+                  ' · faltam ${faltam.length} de ${todas.length}',
+                  style: const TextStyle(color: Colors.white70, fontSize: 16),
+                ),
+              ]),
+            ),
+            const Icon(Icons.chevron_right, color: Colors.white, size: 36),
+          ]),
+        ),
+      ),
+    );
+  }
+
   /// Botão da retirada do implante (D7, D8 ou D9): o lote do dia, ou escolher.
   Widget _botaoRetirada() {
     final lotes = lotesDaRetirada(_data);
@@ -555,10 +724,7 @@ class _ModoInseminacaoState extends State<ModoInseminacao> {
       child: InkWell(
         key: const Key('botao-retirada'),
         borderRadius: BorderRadius.circular(20),
-        onTap: () => lote == null
-            ? escolherProtocoloEAbrir(context, (id) => RetiradaImplantePage(loteId: id, data: _data))
-            : Navigator.push(context,
-                MaterialPageRoute(builder: (_) => RetiradaImplantePage(loteId: lote['id'] as int, data: _data))),
+        onTap: _abrirRetirada,
         child: Padding(
           padding: EdgeInsets.symmetric(vertical: lote == null ? 14 : 22, horizontal: 20),
           child: Row(children: [
@@ -598,10 +764,7 @@ class _ModoInseminacaoState extends State<ModoInseminacao> {
       elevation: 2,
       child: InkWell(
         borderRadius: BorderRadius.circular(20),
-        onTap: () => setState(() {
-          _trocarEtapa(e);
-          _trabalhando = true;
-        }),
+        onTap: () => _trabalhar(e),
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 22, horizontal: 20),
           child: Row(children: [
@@ -652,7 +815,7 @@ class _ModoInseminacaoState extends State<ModoInseminacao> {
     if (d == null || !mounted) return;
     final id = await ressincronizar(lote, d.toIso8601String().substring(0, 10));
     if (!mounted) return;
-    _avisar(id == null ? 'Nenhuma vazia para ressincronizar.' : '✔ $n vazias no protocolo de ressincronização, D0 ${br(d.toIso8601String())}.');
+    avisar(context, id == null ? 'Nenhuma vazia para ressincronizar.' : '✔ $n vazias no protocolo de ressincronização, D0 ${br(d.toIso8601String())}.');
   }
 
   void _trocarEtapa(EtapaIa e) => setState(() {
@@ -718,7 +881,10 @@ class _ModoInseminacaoState extends State<ModoInseminacao> {
         child: !_trabalhando
             ? ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 32), children: [
                 // No curral primeiro: Inseminar, Diagnóstico e o lote do momento.
+                const TituloSecaoIa('Fases da IATF', Icons.timeline),
+                _fases(lote),
                 const TituloSecaoIa('No curral', Icons.agriculture),
+                if (lotesDoD0(_data).firstOrNull case final d0?) ...[_botaoD0(d0), const SizedBox(height: 12)],
                 if (lotesDaRetirada(_data).isNotEmpty) ...[_botaoRetirada(), const SizedBox(height: 12)],
                 _botaoEtapa(EtapaIa.inseminar),
                 const SizedBox(height: 12),

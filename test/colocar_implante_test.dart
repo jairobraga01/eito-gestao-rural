@@ -88,11 +88,52 @@ void main() {
     addTearDown(t.view.reset);
     await t.pumpWidget(const MaterialApp(home: ModoInseminacao()));
     await t.pumpAndSettle();
-    for (final f in ['D0', 'D8', 'IATF', 'DG', '2º DG', 'Vazias']) {
+    for (final f in ['US', 'D0', 'D8', 'IATF', 'DG', '2º DG', 'Vazias', 'Parto']) {
       expect(find.byKey(Key('fase-$f')), findsOneWidget);
     }
     await t.tap(find.byKey(const Key('fase-D0')));
     await t.pumpAndSettle();
     expect(find.byType(ColocarImplantePage), findsOneWidget);
+  });
+
+  test('ultrassom antes do implante: prenha fica fora com a gestação; vazia segue para o implante', () async {
+    expect(vacasDoUs(lote()).$2, hasLength(3));
+    expect(await lancarUsD0(p, vacas[0], 'Prenha 5/6', '2026-12-01'), isNull);
+    await pumpEventQueue();
+    expect(await lancarUsD0(p, vacas[1], 'Vazia', '2026-12-01'), isNull);
+    await pumpEventQueue();
+    final r = resultadoProtocolo(lote());
+    expect([for (final v in r.implantadas) v.animal['brinco']], ['10', '22']);
+    final ni = r.naoImplantadas.single;
+    expect(ni.animal['brinco'], '3');
+    expect(ni.prenhe, isTrue);
+    expect(ni.dgNoD0, 'PRENHA 5/6');
+    expect(implantesDo(lote())[vacas[0]]!['status'], 'Não implantada');
+    // No D0, falta implantar só as vazias e as sem ultrassom.
+    expect([for (final a in vacasDoD0(lote()).$2) a['brinco']], ['10', '22']);
+    expect([for (final a in vacasDoUs(lote()).$2) a['brinco']], ['22']);
+
+    // Corrigir para vazia volta para o lote.
+    expect(await lancarUsD0(p, vacas[0], 'Vazia', '2026-12-01'), isNull);
+    await pumpEventQueue();
+    expect(resultadoProtocolo(lote()).implantadas, hasLength(3));
+    expect(implantesDo(lote()).containsKey(vacas[0]), isFalse);
+  });
+
+  testWidgets('tela do ultrassom: tocar no brinco e lançar prenha', (t) async {
+    t.view.physicalSize = const Size(800, 2400);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(MaterialApp(home: ColocarImplantePage(loteId: p, data: '2026-12-01', ultrassom: true)));
+    await t.pumpAndSettle();
+    expect(find.text('Faltam 3 de 3'), findsOneWidget);
+    await t.tap(find.widgetWithText(ActionChip, '22'));
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.byKey(const Key('us-Prenha 3/4')));
+    await t.tap(find.byKey(const Key('us-Prenha 3/4')));
+    await t.runAsync(pumpEventQueue);
+    await t.pumpAndSettle();
+    expect(ultrassonsDo(lote())[vacas[2]]!['resultado'], 'Prenha 3/4');
+    expect(find.text('Faltam 2 de 3'), findsOneWidget);
   });
 }

@@ -560,6 +560,22 @@ class _ModoInseminacaoState extends State<ModoInseminacao> {
     if (mounted) setState(() {});
   }
 
+  /// Ultrassom antes do implante: o lote com D0 perto de hoje, ou escolher.
+  Future<void> _abrirUs() async {
+    final lote = lotesDoD0(_data).firstOrNull;
+    if (lote != null) {
+      await Navigator.push(context,
+          MaterialPageRoute(builder: (_) => ColocarImplantePage(loteId: lote['id'] as int, data: _data, ultrassom: true)));
+    } else if ((await Db.protocolos()).isEmpty) {
+      if (!mounted) return;
+      await Navigator.push(context, MaterialPageRoute(builder: (_) => const ProtocoloFormPage()));
+    } else {
+      if (!mounted) return;
+      await escolherProtocoloEAbrir(context, (id) => ColocarImplantePage(loteId: id, data: _data, ultrassom: true));
+    }
+    if (mounted) setState(() {});
+  }
+
   void _abrirRetirada() {
     final lote = lotesDaRetirada(_data).firstOrNull;
     lote == null
@@ -610,30 +626,33 @@ class _ModoInseminacaoState extends State<ModoInseminacao> {
     final retirada = lote == null ? null : dataRetirada(lote);
     final ia = lote == null ? null : dataIaProtocolo(lote);
     final vazias = lote == null ? 0 : vaziasParaRessinc(lote).length;
-    String quando(String? d) => d == null ? '' : (d == _data ? 'hoje' : br(d));
+    String quando(String? d) => d == null ? '' : (d == _data ? 'HOJE' : br(d));
     final itens = <(String, String, IconData, Color, String?, VoidCallback)>[
+      ('US', 'Cheia ou vazia', Icons.monitor_heart, const Color(0xFF0369A3), d0, _abrirUs),
       ('D0', 'Colocar implante', Icons.vaccines_outlined, const Color(0xFF00796B), d0, _abrirD0),
       ('D8', 'Retirar implante', Icons.content_cut, const Color(0xFF8A4B00), retirada, _abrirRetirada),
       ('IATF', 'Inseminar', Icons.favorite, Cores.olivaEscuro, ia, () => _trabalhar(EtapaIa.inseminar)),
       ('DG', 'Ultrassom', Icons.monitor_heart_outlined, const Color(0xFF1F4E79), r?.dgPrevisto,
           () => _trabalhar(EtapaIa.diagnostico)),
+      ('Vazias', 'Ressincronizar', Icons.autorenew, Cores.alerta, null, _ressincronizarEscolher),
       ('2º DG', 'Confirmar prenhez', Icons.fact_check_outlined, const Color(0xFF6A3FA0), r?.confirmacaoPrevista,
           () => _trabalhar(EtapaIa.diagnostico)),
-      ('Vazias', 'Ressincronizar', Icons.autorenew, Cores.alerta, null, _ressincronizarEscolher),
+      ('Parto', 'Partos previstos', Icons.child_friendly_outlined, const Color(0xFFB0367C), r?.partoPrevisto,
+          () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PartosBezerrosPage()))),
     ];
     return LayoutBuilder(builder: (context, c) {
-      final colunas = c.maxWidth < 560 ? 3 : 6;
+      final colunas = c.maxWidth < 560 ? 4 : 8;
       final largura = (c.maxWidth - 8 * (colunas - 1)) / colunas;
       return Wrap(spacing: 8, runSpacing: 8, children: [
-        for (final (fase, nome, icone, cor, data, acao) in itens)
+        for (final (i, (fase, nome, icone, cor, data, acao)) in itens.indexed)
           SizedBox(
             width: largura,
             child: Material(
-              color: data != null && data == _data ? cor.withValues(alpha: 0.14) : Colors.white,
-              elevation: 1,
+              color: cor,
+              elevation: 2,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(14),
-                side: BorderSide(color: cor, width: data != null && data == _data ? 2.5 : 1),
+                side: data != null && data == _data ? const BorderSide(color: Cores.laranja, width: 4) : BorderSide.none,
               ),
               child: InkWell(
                 key: Key('fase-$fase'),
@@ -645,9 +664,16 @@ class _ModoInseminacaoState extends State<ModoInseminacao> {
                     FittedBox(
                       fit: BoxFit.scaleDown,
                       child: Row(mainAxisSize: MainAxisSize.min, children: [
-                        Icon(icone, color: cor, size: 22),
+                        CircleAvatar(
+                          radius: 9,
+                          backgroundColor: Cores.laranja,
+                          child: Text('${i + 1}',
+                              style: const TextStyle(color: Cores.azul, fontSize: 11, fontWeight: FontWeight.w900)),
+                        ),
                         const SizedBox(width: 4),
-                        Text(fase, style: TextStyle(color: cor, fontSize: 15, fontWeight: FontWeight.w900)),
+                        Icon(icone, color: Colors.white, size: 22),
+                        const SizedBox(width: 4),
+                        Text(fase, style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w900)),
                       ]),
                     ),
                     const SizedBox(height: 4),
@@ -657,14 +683,18 @@ class _ModoInseminacaoState extends State<ModoInseminacao> {
                         fit: BoxFit.scaleDown,
                         child: Text(nome.replaceFirst(' ', '\n'),
                             textAlign: TextAlign.center,
-                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, height: 1.15)),
+                            style: const TextStyle(
+                                color: Colors.white, fontSize: 12, fontWeight: FontWeight.w800, height: 1.15)),
                       ),
                     ),
                     FittedBox(
                       fit: BoxFit.scaleDown,
                       child: Text(
                         fase == 'Vazias' ? (lote == null ? '' : '$vazias no lote') : quando(data),
-                        style: TextStyle(fontSize: 11, color: Colors.grey.shade700, fontWeight: FontWeight.w600),
+                        style: TextStyle(
+                            fontSize: 11,
+                            color: data != null && data == _data ? Cores.laranja : Colors.white70,
+                            fontWeight: FontWeight.w800),
                       ),
                     ),
                   ]),
@@ -674,123 +704,6 @@ class _ModoInseminacaoState extends State<ModoInseminacao> {
           ),
       ]);
     });
-  }
-
-  /// Botão grande do D0 (colocar implante), quando há lote com D0 perto de hoje.
-  Widget _botaoD0(Reg lote) {
-    final (todas, faltam) = vacasDoD0(lote);
-    return Material(
-      color: const Color(0xFF00796B),
-      borderRadius: BorderRadius.circular(20),
-      elevation: 2,
-      child: InkWell(
-        key: const Key('botao-d0'),
-        borderRadius: BorderRadius.circular(20),
-        onTap: _abrirD0,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 22, horizontal: 20),
-          child: Row(children: [
-            const CircleAvatar(
-                radius: 32, backgroundColor: Cores.laranja, child: Icon(Icons.vaccines_outlined, size: 34, color: Cores.azul)),
-            const SizedBox(width: 18),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Text('D0 · COLOCAR IMPLANTE',
-                    style: TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.w900)),
-                Text(
-                  'Lote ${lote['nome']} · ${(lote['inicio'] as String?)?.substring(0, 10) == _data ? 'hoje' : br(lote['inicio'])}'
-                  ' · faltam ${faltam.length} de ${todas.length}',
-                  style: const TextStyle(color: Colors.white70, fontSize: 16),
-                ),
-              ]),
-            ),
-            const Icon(Icons.chevron_right, color: Colors.white, size: 36),
-          ]),
-        ),
-      ),
-    );
-  }
-
-  /// Botão da retirada do implante (D7, D8 ou D9): o lote do dia, ou escolher.
-  Widget _botaoRetirada() {
-    final lotes = lotesDaRetirada(_data);
-    final lote = lotes.firstOrNull;
-    final (todas, faltam) = lote == null ? (const <Reg>[], const <Reg>[]) : vacasDaRetirada(lote);
-    final dia = lote == null ? null : dataRetirada(lote);
-    return Material(
-      color: const Color(0xFF8A4B00),
-      borderRadius: BorderRadius.circular(20),
-      elevation: 2,
-      child: InkWell(
-        key: const Key('botao-retirada'),
-        borderRadius: BorderRadius.circular(20),
-        onTap: _abrirRetirada,
-        child: Padding(
-          padding: EdgeInsets.symmetric(vertical: lote == null ? 14 : 22, horizontal: 20),
-          child: Row(children: [
-            CircleAvatar(
-              radius: lote == null ? 24 : 32,
-              backgroundColor: Cores.laranja,
-              child: Icon(Icons.content_cut, size: lote == null ? 26 : 34, color: Cores.azul),
-            ),
-            const SizedBox(width: 18),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('RETIRADA DO IMPLANTE',
-                    style: TextStyle(color: Colors.white, fontSize: lote == null ? 20 : 26, fontWeight: FontWeight.w900)),
-                Text(
-                  lote == null
-                      ? 'Nenhum lote na retirada agora. Toque para escolher o lote.'
-                      : 'Lote ${lote['nome']} · ${dia == _data ? 'hoje' : br(dia)} · faltam ${faltam.length} de ${todas.length}',
-                  style: const TextStyle(color: Colors.white70, fontSize: 16),
-                ),
-              ]),
-            ),
-            const Icon(Icons.chevron_right, color: Colors.white, size: 36),
-          ]),
-        ),
-      ),
-    );
-  }
-
-  /// Botão grande da página inicial que leva para a tela de trabalho.
-  Widget _botaoEtapa(EtapaIa e) {
-    final insem = e == EtapaIa.inseminar;
-    final lotes = protocolosEmAndamento(_data, diagnostico: !insem);
-    final pend = lotes.isEmpty ? null : pendenciasLote(lotes.first, _data, diagnostico: !insem);
-    return Material(
-      color: insem ? Cores.olivaEscuro : const Color(0xFF1F4E79),
-      borderRadius: BorderRadius.circular(20),
-      elevation: 2,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(20),
-        onTap: () => _trabalhar(e),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 22, horizontal: 20),
-          child: Row(children: [
-            CircleAvatar(
-              radius: 32,
-              backgroundColor: Cores.laranja,
-              child: Icon(insem ? Icons.favorite : Icons.search, size: 36, color: Cores.azul),
-            ),
-            const SizedBox(width: 18),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(insem ? 'INSEMINAR' : 'DIAGNÓSTICO',
-                    style: const TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w900)),
-                Text(
-                  pend == null
-                      ? (insem ? 'IA, IATF e TE no tronco' : 'Prenhe ou vazia, com sexagem')
-                      : 'Lote ${pend.protocolo['nome']} · faltam ${pend.faltam.length} de ${pend.total}',
-                  style: const TextStyle(color: Colors.white70, fontSize: 16),
-                ),
-              ]),
-            ),
-            const Icon(Icons.chevron_right, color: Colors.white, size: 36),
-          ]),
-        ),
-      ),
-    );
   }
 
   /// Relatório completo do lote em PDF; sem lote em andamento, escolhe o protocolo.
@@ -883,13 +796,6 @@ class _ModoInseminacaoState extends State<ModoInseminacao> {
                 // No curral primeiro: Inseminar, Diagnóstico e o lote do momento.
                 const TituloSecaoIa('Fases da IATF', Icons.timeline),
                 _fases(lote),
-                const TituloSecaoIa('No curral', Icons.agriculture),
-                if (lotesDoD0(_data).firstOrNull case final d0?) ...[_botaoD0(d0), const SizedBox(height: 12)],
-                if (lotesDaRetirada(_data).isNotEmpty) ...[_botaoRetirada(), const SizedBox(height: 12)],
-                _botaoEtapa(EtapaIa.inseminar),
-                const SizedBox(height: 12),
-                _botaoEtapa(EtapaIa.diagnostico),
-                if (lotesDaRetirada(_data).isEmpty) ...[const SizedBox(height: 12), _botaoRetirada()],
                 if (lote != null) ...[const SizedBox(height: 12), _cartaoLote(lote, lotes)],
                 ..._lembretes(),
                 const TituloSecaoIa('Relatórios e cadastros', Icons.folder_open),

@@ -1343,6 +1343,7 @@ class Db {
     int? loteId,
     String? obs,
     int? reproducaoId,
+    Reg extras = const {},
   }) async {
     final criaId = novoId();
     final cria = <String, Object?>{
@@ -1361,6 +1362,7 @@ class Db {
       'status': 'Ativo',
       'obs': obs,
       'criado_em': DateTime.now().toIso8601String(),
+      ...extras,
     };
     _checarAnimal(cria);
     final m = _Mudancas()..gravar('animais', cria);

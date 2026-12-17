@@ -4,6 +4,7 @@
 // (EPMURAS/CPMU), medidas, histórico de brincos, movimentações, linha do tempo,
 // desempenho (idades padrão, nota da matriz, touro) e ficha para PDF/WhatsApp.
 import 'analises_ia.dart' show iatfDaVaca, estacaoDe;
+import 'cria.dart' show configCria, motivosMaternidade;
 import 'andrologico.dart' show situacaoTouros;
 import 'db.dart';
 import 'estacao.dart' show vacasProblema;
@@ -50,7 +51,8 @@ const grausSangue = ['PO (puro de origem)', 'PC (puro por cruza)', 'LA (livro ab
 const diasQuarentena = 30;
 
 const motivosDescarte = ['Vazia', 'Idade', 'Úbere', 'Aprumos ou casco', 'Dentes', 'Temperamento', 'Baixo desempenho', 'Doença', 'Outro'];
-const tiposOcorrenciaAnimal = ['Aborto', 'Mastite', 'Casco ou manqueira', 'Bicheira', 'Doença', 'Machucado', 'Parto difícil', 'Retenção de placenta', 'Outro'];
+const tiposOcorrenciaAnimal = ['Aborto', 'Mastite', 'Casco ou manqueira', 'Bicheira', 'Doença', 'Machucado', 'Parto difícil', 'Retenção de placenta',
+    'Rejeição da cria', 'Bezerro fraco', 'Não mamou', 'Bicheira no umbigo', 'Ataque de urubu', 'Diarreia', 'Morte do bezerro', 'Outro'];
 
 /// Dentição (cronologia dentária) e a idade aproximada em meses, para zebuínos
 /// e cruzados criados a pasto (Embrapa): (nome, de, até).
@@ -455,7 +457,10 @@ List<String> motivosDescarteSugerido(Reg a, String hoje) {
     m.add('vazia em duas estações seguidas');
   }
   final iep = intervaloEntrePartos(id);
-  if (iep != null && iep > 456) m.add('intervalo entre partos de ${(iep / 30.4).toStringAsFixed(0)} meses (meta: até 15)');
+  final limiteIep = configCria().iepLimiteMeses;
+  if (iep != null && iep > limiteIep * 30.4) {
+    m.add('intervalo entre partos de ${(iep / 30.4).toStringAsFixed(0)} meses (limite: $limiteIep)');
+  }
   final idade = mesesEntre(a['nascimento'], hoje);
   if (idade != null && idade >= 120) m.add('${idade ~/ 12} anos de idade');
   if (a['dentes'] == 'Boca quebrada') m.add('boca quebrada');
@@ -467,6 +472,7 @@ List<String> motivosDescarteSugerido(Reg a, String hoje) {
   }
   final ocorr = ocorrenciasDoAnimal(id).where((o) => o['tipo'] == 'Aborto' || o['tipo'] == 'Mastite').length;
   if (ocorr >= 2) m.add('$ocorr ocorrências de aborto ou mastite');
+  if (a['sexo'] == 'F') m.addAll(motivosMaternidade(id));
   return {...m}.toList();
 }
 

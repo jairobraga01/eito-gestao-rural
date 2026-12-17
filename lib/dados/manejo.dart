@@ -5,6 +5,7 @@ import 'sanidade_oficial.dart' show avisosSanidadeOficial;
 import 'pnib.dart' show avisosPnib;
 import 'mapa.dart' show rodizio, SituacaoPasto;
 import 'gestao.dart' show pendenciasCalendario;
+import 'cria.dart' show avisosCria;
 
 int? _int(Object? v) => v is num ? v.toInt() : int.tryParse('${v ?? ''}');
 String _t(Object? v) => v == null ? '' : '$v';
@@ -27,7 +28,7 @@ const protocolosIatf = <String, List<(int, String)>>{
 
 // ---------- Fila do dia ----------
 
-enum TipoFila { protocolo, sanidade, diagnostico, parto, pasto, cio }
+enum TipoFila { protocolo, sanidade, diagnostico, parto, bezerro, pasto, cio }
 
 class ItemFila {
   const ItemFila(this.tipo, this.chave, this.titulo, this.detalhe, {this.atrasado = false, this.animalId});
@@ -158,6 +159,10 @@ List<ItemFila> filaDoDia(String hoje) {
         ));
       }
     }
+  }
+  // Maternidade: pasto maternidade, checklist do recém-nascido, mochação, castração e desmama.
+  for (final (chave, titulo, detalhe, atrasado) in avisosCria(hoje)) {
+    itens.add(ItemFila(TipoFila.bezerro, chave, titulo, detalhe, atrasado: atrasado));
   }
   // Sanidade obrigatória (brucelose, comprovação e declaração de rebanho).
   for (final (chave, titulo, detalhe, atrasado) in avisosSanidadeOficial(hoje)) {

@@ -13,6 +13,7 @@ import '../util/util.dart';
 import 'animais.dart';
 import 'base.dart';
 import 'clima.dart' show iconeTempo;
+import 'cria.dart' show ModoMaternidadePage;
 import 'cotacao_compra.dart' show CartaoCotacoesRespondidas;
 import 'fila_do_dia.dart';
 import 'lancamento_voz.dart';
@@ -311,6 +312,8 @@ class _InicioPageState extends State<InicioPage> {
                         () => Nav.ir(secPesagem)),
                     ('Nascimentos', Icons.child_friendly_outlined, const Color(0xFF6A1B9A), secNascimentos,
                         () => Nav.ir(secNascimentos)),
+                    ('Maternidade', Icons.baby_changing_station_outlined, const Color(0xFF8E24AA), secNascimentos,
+                        () => _abrir(const ModoMaternidadePage())),
                     ('Piquete/Pasto', Icons.fence, const Color(0xFF558B2F), secPiquetes, () => Nav.ir(secPiquetes)),
                     ('Mudar de pasto', Icons.swap_horiz, const Color(0xFF6D4C41),
                         Db.podeGravar('pastagens') ? secPiquetes : -1, () => _abrir(const MudarPastoPage())),

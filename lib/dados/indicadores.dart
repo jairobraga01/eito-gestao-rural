@@ -231,6 +231,9 @@ IndicadoresCria indicadoresCria(int ano) {
   for (final p in Db.registros('pesagens')) {
     final id = _int(p['animal_id']);
     if (p['evento'] != 'Desmama' || !animais.containsKey(id) || !dentro(p['data']) || p['peso'] is! num) continue;
+    // Só o bezerro conta: a vaca pesada junto na desmama (eficiência vaca × bezerro) fica de fora.
+    final idade = _meses(animais[id]!, _dia(p['data']));
+    if (idade != null ? idade > 14 : !const ['Bezerro', 'Bezerra'].contains(animais[id]!['categoria'])) continue;
     desmamas[id] = (p['peso'] as num).toDouble(); // uma desmama por bezerro
   }
   r.desmamados = desmamas.length;

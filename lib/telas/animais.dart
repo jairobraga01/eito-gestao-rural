@@ -12,11 +12,14 @@ import '../widgets/foto_animal.dart';
 import '../dados/planos.dart';
 import '../dados/pnib.dart' show dispositivosPnib;
 import '../dados/cadastro_animal.dart';
+import '../dados/cria.dart';
+import '../dados/sem_brinco.dart' show proximoProvisorio;
 import 'base.dart';
 import 'ficha_animal.dart' show FichaCurral;
 import 'mover.dart';
 import 'andrologico.dart' show AndrologicoPage;
 import 'cadastro_animal.dart';
+import 'cria.dart';
 import 'edicao_rapida.dart';
 import 'peso_fita.dart';
 import 'protocolos.dart' show ProtocoloResultadoPage;
@@ -730,18 +733,24 @@ class NascimentosPage extends StatelessWidget {
             (await Db.animais(ordem: 'nascimento')).where((a) => a['origem'] == 'Nascimento').toList(),
         builder: (context, lista) {
           if (lista.isEmpty) {
-            return const Vazio('Nenhum nascimento registrado.', icone: Icons.child_friendly_outlined);
+            return ListView(children: const [
+              AtalhosCria(),
+              SizedBox(height: 120, child: Vazio('Nenhum nascimento registrado.', icone: Icons.child_friendly_outlined)),
+            ]);
           }
           final machos = lista.where((a) => a['sexo'] == 'M').length;
           return ListView.separated(
             padding: const EdgeInsets.only(bottom: 88),
             itemCount: lista.length + 1,
-            separatorBuilder: (_, __) => const Divider(height: 1),
+            separatorBuilder: (_, i) => i == 0 ? const SizedBox.shrink() : const Divider(height: 1),
             itemBuilder: (c, i) => i == 0
-                ? Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-                    child: Text('${lista.length} nascimento(s) · ${lista.length - machos} fêmea(s) · $machos macho(s)'),
-                  )
+                ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    const AtalhosCria(),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                      child: Text('${lista.length} nascimento(s) · ${lista.length - machos} fêmea(s) · $machos macho(s)'),
+                    ),
+                  ])
                 : AnimalTile(lista[i - 1], lista: lista),
           );
         },
@@ -752,9 +761,12 @@ class NascimentosPage extends StatelessWidget {
 
 
 class NascimentoFormPage extends StatefulWidget {
-  const NascimentoFormPage({super.key, this.mae, this.reproducao});
+  const NascimentoFormPage({super.key, this.mae, this.reproducao, this.gemeoDe});
   final Reg? mae;
   final Reg? reproducao;
+
+  /// Cria já lançada deste parto: abre o formulário para o gêmeo (mesma mãe e data).
+  final Reg? gemeoDe;
 
   @override
   State<NascimentoFormPage> createState() => _NascimentoFormPageState();
@@ -771,15 +783,29 @@ class _NascimentoFormPageState extends State<NascimentoFormPage> {
   final pai = TextEditingController();
   final peso = TextEditingController();
   final obs = TextEditingController();
+  final ecc = TextEditingController();
+  final pesoMae = TextEditingController();
   int? loteId;
   List<Reg> lotes = [];
   bool salvando = false;
+  int dificuldade = 1;
+  int vigor = 1;
+  bool gemeo = false, natimorto = false, umbigo = false, colostro = false;
+  int? habilidade, ubere;
+  bool maisDaMae = false;
 
   @override
   void initState() {
     super.initState();
     servico = widget.reproducao;
     mae = widget.mae;
+    final g = widget.gemeoDe;
+    if (g != null) {
+      data = txt(g['nascimento']).length >= 10 ? txt(g['nascimento']).substring(0, 10) : data;
+      gemeo = true;
+      pai.text = txt(g['pai']);
+      dificuldade = (g['parto_dificuldade'] as num?)?.toInt() ?? 1;
+    }
     if (mae != null) _completarMae(mae!);
     Db.lotes(soAtivos: true).then((v) {
       if (mounted) setState(() => lotes = v);
@@ -788,7 +814,7 @@ class _NascimentoFormPageState extends State<NascimentoFormPage> {
 
   @override
   void dispose() {
-    for (final c in [brinco, nome, raca, pai, peso, obs]) {
+    for (final c in [brinco, nome, raca, pai, peso, obs, ecc, pesoMae]) {
       c.dispose();
     }
     super.dispose();
@@ -830,10 +856,6 @@ class _NascimentoFormPageState extends State<NascimentoFormPage> {
       avisar(context, 'Escolha a mãe.');
       return;
     }
-    if (brinco.text.trim().isEmpty) {
-      avisar(context, 'Informe o brinco da cria.');
-      return;
-    }
     if (data.compareTo(hojeIso()) > 0) {
       avisar(context, 'A data do parto está no futuro.');
       return;
@@ -843,12 +865,28 @@ class _NascimentoFormPageState extends State<NascimentoFormPage> {
       avisar(context, 'Peso ao nascer de ${numeroBr(pn)} kg fora do normal (10 a 80 kg). Confira a vírgula.');
       return;
     }
+    final eccMae = lerNumero(ecc.text);
+    if (eccMae != null && (eccMae < 1 || eccMae > 5)) {
+      avisar(context, 'O ECC da vaca vai de 1 a 5.');
+      return;
+    }
+    final pm = lerNumero(pesoMae.text);
+    if (pm != null && pm > 0 && (pm < 150 || pm > 1200)) {
+      avisar(context, 'Peso da vaca de ${numeroBr(pm)} kg fora do normal (150 a 1.200 kg).');
+      return;
+    }
+    // Sem brinco: o bezerro entra com número provisório (SN-01...) e recebe o brinco depois.
+    final numero = brinco.text.trim().isNotEmpty
+        ? brinco.text.trim()
+        : natimorto
+            ? 'NM-${txt(mae!['brinco'])}-${data.substring(8, 10)}${data.substring(5, 7)}${data.substring(2, 4)}${gemeo ? '-${DateTime.now().millisecond}' : ''}'
+            : proximoProvisorio();
     setState(() => salvando = true);
     try {
-      await Db.registrarNascimento(
+      final id = await registrarParto(
         maeId: mae!['id'] as int,
         data: data,
-        brinco: brinco.text.trim(),
+        brinco: numero,
         sexo: sexo,
         nome: nulo(nome.text),
         raca: nulo(raca.text),
@@ -856,11 +894,22 @@ class _NascimentoFormPageState extends State<NascimentoFormPage> {
         peso: lerNumero(peso.text),
         loteId: loteId,
         obs: nulo(obs.text),
-        reproducaoId: servico?['id'] as int?,
+        reproducaoId: widget.gemeoDe != null ? null : servico?['id'] as int?,
+        dificuldade: dificuldade,
+        vigor: natimorto ? null : vigor,
+        gemeo: gemeo,
+        natimorto: natimorto,
+        umbigo: umbigo,
+        colostro: colostro,
+        habilidade: habilidade,
+        ubere: ubere,
+        eccMae: eccMae,
+        pesoMae: pm != null && pm > 0 ? pm : null,
       );
       if (!mounted) return;
-      avisar(context, 'Nascimento registrado.');
-      Navigator.pop(context, true);
+      avisar(context, natimorto ? 'Parto registrado (nasceu morto).' : 'Nascimento registrado · brinco $numero.');
+      await depoisDoParto(context, id, gemeo: gemeo && widget.gemeoDe == null, natimorto: natimorto);
+      if (mounted) Navigator.pop(context, true);
     } on RegistroDuplicado catch (e) {
       setState(() => salvando = false);
       if (!mounted) return;
@@ -871,7 +920,7 @@ class _NascimentoFormPageState extends State<NascimentoFormPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Registrar nascimento')),
+      appBar: AppBar(title: Text(widget.gemeoDe != null ? 'Registrar o gêmeo' : 'Registrar parto')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -887,8 +936,6 @@ class _NascimentoFormPageState extends State<NascimentoFormPage> {
           gap,
           DateField(label: 'Data do parto', value: data, obrigatorio: true, onChanged: (v) => setState(() => data = v!)),
           gap,
-          campoTexto(brinco, 'Brinco da cria *'),
-          gap,
           SegmentedButton<String>(
             segments: const [
               ButtonSegment(value: 'F', label: Text('Fêmea'), icon: Icon(Icons.female)),
@@ -897,23 +944,74 @@ class _NascimentoFormPageState extends State<NascimentoFormPage> {
             selected: {sexo},
             onSelectionChanged: (s) => setState(() => sexo = s.first),
           ),
+          EscolhaNota('Como foi o parto', dificuldade, escoresParto, (v) => setState(() => dificuldade = v),
+              cores: coresDificuldade),
+          if (!natimorto)
+            EscolhaNota('Vigor do bezerro', vigor, escoresVigor, (v) => setState(() => vigor = v),
+                detalhes: detalheVigor, cores: coresVigor),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Nasceu morto'),
+            value: natimorto,
+            onChanged: (v) => setState(() => natimorto = v),
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Gêmeos'),
+            subtitle: Text(widget.gemeoDe != null ? 'Este é o segundo bezerro do parto' : 'Depois de salvar, o app abre o segundo'),
+            value: gemeo,
+            onChanged: widget.gemeoDe != null ? null : (v) => setState(() => gemeo = v),
+          ),
           gap,
-          campoTexto(nome, 'Nome (opcional)'),
+          campoTexto(brinco, 'Brinco (vazio = provisório SN)'),
           gap,
           campoTexto(peso, 'Peso ao nascer', numero: true, sufixo: 'kg'),
-          gap,
-          campoRaca(raca),
-          gap,
-          campoTexto(pai, 'Pai (touro ou sêmen)'),
-          gap,
-          escolhaId('Lote', loteId, lotes, (v) => setState(() => loteId = v), vazio: 'Sem lote'),
+          if (!natimorto) ...[
+            const Secao('Cuidados do recém-nascido'),
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Cura do umbigo feita'),
+              subtitle: const Text('Iodo 10% no umbigo, logo após o parto'),
+              value: umbigo,
+              onChanged: (v) => setState(() => umbigo = v ?? false),
+            ),
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Mamou o colostro'),
+              subtitle: const Text('Nas primeiras 6 horas de vida'),
+              value: colostro,
+              onChanged: (v) => setState(() => colostro = v ?? false),
+            ),
+          ],
+          const Secao('A mãe neste parto'),
+          EscolhaNota('Habilidade materna', habilidade, notasHabilidade, (v) => setState(() => habilidade = v),
+              opcional: true, cores: coresNota),
+          EscolhaNota('Úbere e tetos', ubere, notasUbere, (v) => setState(() => ubere = v), opcional: true, cores: coresNota),
+          TextButton.icon(
+            onPressed: () => setState(() => maisDaMae = !maisDaMae),
+            icon: Icon(maisDaMae ? Icons.expand_less : Icons.expand_more),
+            label: Text(maisDaMae ? 'Menos campos' : 'ECC, peso da vaca, raça, pai, lote, nome'),
+          ),
+          if (maisDaMae) ...[
+            campoTexto(ecc, 'ECC da vaca no parto (1 a 5)', numero: true),
+            gap,
+            campoTexto(pesoMae, 'Peso da vaca no parto', numero: true, sufixo: 'kg'),
+            gap,
+            campoRaca(raca),
+            gap,
+            campoTexto(pai, 'Pai (touro ou sêmen)'),
+            gap,
+            escolhaId('Lote', loteId, lotes, (v) => setState(() => loteId = v), vazio: 'Sem lote'),
+            gap,
+            campoTexto(nome, 'Nome (opcional)'),
+          ],
           gap,
           campoTexto(obs, 'Observações', linhas: 3),
           const SizedBox(height: 24),
           FilledButton.icon(
             onPressed: salvando ? null : salvar,
             icon: const Icon(Icons.save),
-            label: const Text('Salvar nascimento'),
+            label: const Text('Salvar parto'),
           ),
         ],
       ),
@@ -1240,6 +1338,11 @@ class FichaAnimalPage extends StatelessWidget {
                 SecaoRecolhivel('Painel da Inseminação / Dados IATF', fechadas: secoesFechadas, filhos: _secaoIatf(context, f)),
               if (femea) _secaoReproducao(context, f),
               _secaoOcorrencias(context, f),
+              if ((a['mae_id'] != null || a['origem'] == 'Nascimento') && (mesesDeIdade(a['nascimento']) ?? 99) < 18)
+                SecaoRecolhivel('Nascimento e agenda do bezerro', fechadas: secoesFechadas, filhos: [
+                  const Secao('Nascimento e agenda do bezerro'),
+                  ...agendaBezerroWidgets(context, a),
+                ]),
               _secaoGenealogia(context, a),
               if (f.filhos.isNotEmpty)
                 SecaoRecolhivel('Crias', fechadas: secoesFechadas, filhos: [

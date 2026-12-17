@@ -5,6 +5,7 @@ import '../dados/manejo.dart';
 import '../tema.dart';
 import '../util/util.dart';
 import 'calendario_sanitario.dart';
+import 'cria.dart' show ModoMaternidadePage;
 import 'modo_inseminacao.dart';
 import 'manejo_em_serie.dart';
 import 'mapa.dart' show RodizioPage;
@@ -15,6 +16,7 @@ const _titulos = {
   TipoFila.sanidade: ('Vacinas e remédios', Icons.vaccines_outlined),
   TipoFila.diagnostico: ('Diagnóstico de gestação', Icons.search),
   TipoFila.parto: ('Partos', Icons.child_friendly_outlined),
+  TipoFila.bezerro: ('Maternidade e bezerros', Icons.baby_changing_station_outlined),
   TipoFila.pasto: ('Rodízio de pastejo', Icons.autorenew),
   TipoFila.cio: ('Observar retorno ao cio', Icons.visibility_outlined),
 };
@@ -28,11 +30,12 @@ class FilaDoDiaPage extends StatelessWidget {
       TipoFila.protocolo => const ProtocolosPage(),
       TipoFila.sanidade => const ManejoEmSerie(modo: ModoSerie.sanidade),
       TipoFila.diagnostico => const ModoInseminacao(etapa: EtapaIa.diagnostico),
-      TipoFila.parto => null,
+      TipoFila.parto => const ModoMaternidadePage(),
+      TipoFila.bezerro => const ModoMaternidadePage(),
       TipoFila.pasto => const RodizioPage(),
       TipoFila.cio => const ModoInseminacao(),
     };
-    if (tela != null) Navigator.push(context, MaterialPageRoute(builder: (_) => tela));
+    Navigator.push(context, MaterialPageRoute(builder: (_) => tela));
   }
 
   @override
@@ -63,9 +66,7 @@ class FilaDoDiaPage extends StatelessWidget {
             for (final t in TipoFila.values)
               if (itens.any((i) => i.tipo == t)) ...[
                 Secao(_titulos[t]!.$1,
-                    acao: t == TipoFila.parto
-                        ? null
-                        : TextButton(onPressed: () => _abrir(context, t), child: const Text('ABRIR'))),
+                    acao: TextButton(onPressed: () => _abrir(context, t), child: const Text('ABRIR'))),
                 for (final i in itens.where((i) => i.tipo == t))
                   CheckboxListTile(
                     value: feitos.contains(i.chave),

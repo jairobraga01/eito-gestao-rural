@@ -47,7 +47,8 @@ void main() {
       await pumpEventQueue();
 
       final fila = filaDoDia('2026-10-15');
-      expect(fila.map((i) => i.tipo).toSet(), TipoFila.values.toSet());
+      // Maternidade e bezerros tem teste próprio (cria_test.dart).
+      expect(fila.map((i) => i.tipo).toSet(), TipoFila.values.toSet()..remove(TipoFila.bezerro));
       expect(fila.firstWhere((i) => i.tipo == TipoFila.sanidade).titulo, 'Aftosa · 1 animal');
       expect(fila.firstWhere((i) => i.tipo == TipoFila.sanidade).atrasado, isTrue);
       expect(fila.firstWhere((i) => i.tipo == TipoFila.protocolo).titulo, 'D8 · Retirada');

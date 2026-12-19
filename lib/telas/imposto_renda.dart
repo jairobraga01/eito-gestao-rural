@@ -1,6 +1,6 @@
 // Atividade rural do Imposto de Renda: os quadros que o contador digita no
 // programa da Receita, com a planilha para baixar.
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../dados/imposto_renda.dart';
 import '../tema.dart';

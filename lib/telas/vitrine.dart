@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -177,7 +177,7 @@ class _VitrinePageState extends State<VitrinePage> {
                           return;
                         }
                         final foi = await Plataforma.semTravar(tirarVitrine(txt(v['codigo'])));
-                        if (!mounted) return;
+                        if (!mounted || !context.mounted) return;
                         if (!foi) avisar(context, 'Sem sinal agora: a vitrine sai do ar quando a internet voltar.');
                         setState(() => publicadas = minhasVitrines());
                       },

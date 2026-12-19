@@ -2,7 +2,7 @@
 // cancelamentos, WhatsApp em lote, fazenda do cliente só leitura,
 // pagamentos e histórico da conta.
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../dados/cotacao_compra.dart' show telefoneWhats;

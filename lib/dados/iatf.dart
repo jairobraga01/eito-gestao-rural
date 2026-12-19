@@ -72,7 +72,7 @@ int ordemServico(int vacaId, String data) {
   final p = _partosAntes(vacaId, data);
   final desde = p.isEmpty ? '' : p.last;
   return 1 +
-      Db.registros('reproducoes').where((r) {
+      Db.servicosDaFemea(vacaId).where((r) {
         final d = _dia(r['data']);
         return _int(r['femea_id']) == vacaId && d.compareTo(desde) > 0 && d.compareTo(_dia(data)) < 0;
       }).length;
@@ -423,7 +423,7 @@ List<VacaNaoImplantada> naoImplantadasDo(Reg p) {
   final noLote = {for (final f in (p['femeas'] as List?) ?? const []) _int(f)};
   Reg? prenheNoD0(int id) {
     Reg? achado;
-    for (final r in Db.registros('reproducoes')) {
+    for (final r in Db.servicosDaFemea(id)) {
       if (_int(r['femea_id']) != id || _dia(r['data']).length != 10) continue;
       final prenhe = r['diagnostico'] == 'Prenhe' || r['parto_data'] != null;
       final parto = _dia(r['parto_data']);
@@ -515,7 +515,7 @@ String? dataIaProtocolo(Reg p) {
 Reg? servicoNoProtocolo(Reg p, int femeaId) {
   final ia = dataIaProtocolo(p);
   Reg? achado;
-  for (final r in Db.registros('reproducoes')) {
+  for (final r in Db.servicosDaFemea(femeaId)) {
     if (_int(r['femea_id']) != femeaId || r['tipo'] == 'Monta natural') continue;
     final ligado = _int(r['protocolo_id']);
     if (ligado == _int(p['id']) ||
@@ -616,7 +616,7 @@ List<int> vaziasParaRessinc(Reg p) {
           v.animal['descarte'] != true &&
           !jaRessinc.contains(_int(v.animal['id'])) &&
           // Emprenhou (ou foi servida de novo) depois, no repasse ou em outro serviço.
-          !Db.registros('reproducoes').any((r) =>
+          !Db.servicosDaFemea(v.animal['id']).any((r) =>
               _int(r['femea_id']) == _int(v.animal['id']) &&
               r['parto_data'] == null &&
               (r['diagnostico'] == 'Pendente' || r['diagnostico'] == 'Prenhe')))
@@ -999,7 +999,7 @@ Future<int> darBaixaEtapa(int protocoloId, int dia, String data) async {
 /// Vazias do protocolo que podem ir para o repasse (ativas, não descartadas e sem serviço aberto).
 List<int> vaziasParaRepasse(Reg p) => [
       for (final id in vaziasParaRessinc(p))
-        if (!Db.registros('reproducoes').any((r) =>
+        if (!Db.servicosDaFemea(id).any((r) =>
             _int(r['femea_id']) == id && r['parto_data'] == null && (r['diagnostico'] == 'Pendente' || r['diagnostico'] == 'Prenhe')))
           id,
     ];

@@ -1,5 +1,5 @@
 // Códigos de indicação: cadastro e adesões por código (só o administrador).
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../dados/indicacoes.dart';
 import '../tema.dart';

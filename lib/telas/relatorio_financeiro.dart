@@ -1,5 +1,5 @@
 // Relatório financeiro geral do ano. Só o dono da conta abre.
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../dados/db.dart';

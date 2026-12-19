@@ -1,5 +1,5 @@
 // Campos de venda/compra a prazo: número de parcelas e primeiro vencimento.
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../util/util.dart';
 

@@ -4,7 +4,7 @@ import 'package:eito_gestao_rural/telas/animais.dart' show NascimentoFormPage;
 import 'package:eito_gestao_rural/telas/cadastro_animal.dart';
 import 'package:eito_gestao_rural/telas/cria.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

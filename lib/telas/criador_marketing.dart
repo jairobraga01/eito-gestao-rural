@@ -1,6 +1,6 @@
 // Aba Marketing do Painel do criador: folder, livretos, posts com legenda,
 // mensagens prontas, roteiro de vídeo e plano de divulgação.
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 

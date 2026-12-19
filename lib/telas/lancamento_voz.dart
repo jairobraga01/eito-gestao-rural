@@ -5,6 +5,7 @@ import '../dados/voz.dart';
 import '../dispositivos/voz_stub.dart' if (dart.library.js_interop) '../dispositivos/voz_web.dart';
 import '../tema.dart';
 import '../util/util.dart';
+import 'atalhos_app.dart' show pedidoDeAbrir, abrirPedido;
 
 /// Fala o serviço e o app lança: peso, vacina, diagnóstico, inseminação, parto,
 /// morte, escore, piquete, leite, chuva, despesa e entrada no estoque.
@@ -31,6 +32,16 @@ class _LancamentoVozPageState extends State<LancamentoVozPage> {
   }
 
   void _entender() {
+    // "Abrir vacinação" ou "mostrar a vaca 48": abre a tela em vez de lançar.
+    final pedido = pedidoDeAbrir(frase.text);
+    if (pedido != null) {
+      final texto = frase.text;
+      frase.clear();
+      abrirPedido(context, pedido).then((achou) {
+        if (!achou && mounted) setState(() => erro = 'Não achei o animal de "$texto".');
+      });
+      return;
+    }
     final nomes = [for (final i in Db.registros('insumos')) if (i['propriedade_id'] == Db.pid) txt(i['nome'])];
     setState(() {
       comando = frase.text.trim().isEmpty ? null : interpretarVoz(frase.text, insumos: nomes);
@@ -154,4 +165,5 @@ const exemplosVoz = '• "Brinco 123 peso 450"\n'
     '• "Vaca 12 leite 18 litros"\n'
     '• "Chuva 25 milímetros"\n'
     '• "Despesa 350 reais diesel"\n'
-    '• "Entrada 20 sal mineral" (no estoque)';
+    '• "Entrada 20 sal mineral" (no estoque)\n'
+    '• "Abrir vacinação", "abrir chuva" ou "mostrar a vaca 48" (abre a tela)';

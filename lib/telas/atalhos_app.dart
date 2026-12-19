@@ -3,8 +3,11 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../dados/db.dart';
+import '../dados/desfazer.dart';
 import '../dados/preferencias_atalhos.dart';
 import '../tema.dart';
+import '../util/util.dart';
+import 'animais.dart' show FichaAnimalPage;
 import 'base.dart';
 import 'fila_do_dia.dart';
 import 'lancamento_voz.dart';
@@ -321,3 +324,61 @@ Future<void> mostrarAjustesTela(BuildContext context) => showModalBottomSheet<vo
         ),
       ),
     );
+
+/// Abre a tela de lançamento e, se algo foi salvo nela, mostra por alguns
+/// segundos "Salvo em ... · DESFAZER".
+Future<void> lancarComDesfazer(BuildContext context, String nome, Widget tela) async {
+  final mensageiro = ScaffoldMessenger.maybeOf(context);
+  final foto = FotoLancamento.comecar();
+  try {
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => tela));
+  } finally {
+    final n = foto.terminar();
+    if (n > 0 && mensageiro != null) {
+      mensageiro
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(
+          content: Text('Salvo em $nome.'),
+          duration: const Duration(seconds: 8),
+          action: SnackBarAction(
+            label: 'DESFAZER',
+            onPressed: () async {
+              await foto.desfazer();
+              mensageiro.showSnackBar(SnackBar(content: Text('$nome desfeito.')));
+            },
+          ),
+        ));
+    }
+  }
+}
+
+/// Pedido de abrir uma tela pela voz: "abrir vacinação", "mostrar a vaca 48".
+/// Devolve a seção do menu ou o brinco do animal (os dois null se não é pedido).
+({int? secao, String? brinco})? pedidoDeAbrir(String frase) {
+  final k = semAcento(frase.trim()).replaceAll(RegExp(r'[.,;!?]'), ' ').replaceAll(RegExp(r'\s+'), ' ');
+  final m = RegExp(r'^(abrir|abre|abra|mostrar|mostra|mostre|ir para|ir pra|vai para|vai pra|va para|va pra|ver|veja)\s+(.+)$')
+      .firstMatch(k);
+  if (m == null) return null;
+  var resto = m.group(2)!.trim();
+  final animal = RegExp(r'^(o |a )?(vaca|boi|animal|brinco|novilha|novilho|bezerro|bezerra|touro|garrote)( numero)? (\w+)$')
+      .firstMatch(resto);
+  if (animal != null) return (secao: null, brinco: animal.group(4));
+  resto = resto.replaceFirst(RegExp(r'^(o |a |os |as )?(tela )?(de |do |da |dos |das )?'), '');
+  final achou = buscarNoMenu(resto).where(podeVer);
+  return achou.isEmpty ? null : (secao: achou.first, brinco: null);
+}
+
+/// Faz o pedido de abrir: vai para a seção ou abre a ficha do animal.
+/// Devolve false se não achou o animal.
+Future<bool> abrirPedido(BuildContext context, ({int? secao, String? brinco}) p) async {
+  if (p.secao != null) {
+    Navigator.of(context).popUntil((r) => r.isFirst);
+    Nav.ir(p.secao!);
+    return true;
+  }
+  final lista = await Db.animais(busca: p.brinco!);
+  final a = lista.where((a) => txt(a['brinco']) == p.brinco).firstOrNull;
+  if (a == null || !context.mounted) return false;
+  await Navigator.push(context, MaterialPageRoute(builder: (_) => FichaAnimalPage(a['id'] as int)));
+  return true;
+}

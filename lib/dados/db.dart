@@ -392,6 +392,11 @@ class Db {
 
   static Set<(String, String)> comecarRegistro() => _gravando = <(String, String)>{};
 
+  /// Foto rasa de todas as tabelas, para o "Desfazer" de um lançamento: os
+  /// registros nunca são mudados no lugar (cada mudança troca o mapa inteiro),
+  /// então guardar as referências basta.
+  static Map<String, Map<String, Reg>> fotoRasa() => {for (final e in _dados.entries) e.key: Map.of(e.value)};
+
   static void pararRegistro(Set<(String, String)> r) {
     if (identical(_gravando, r)) _gravando = null;
   }

@@ -1,6 +1,7 @@
 // Estrutura comum: menu lateral, faixa da propriedade e botão + com atalhos.
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../dados/cotacao_compra.dart';
 import '../dados/db.dart';
@@ -25,7 +26,6 @@ import '../dispositivos/instalar_stub.dart' if (dart.library.js_interop) '../dis
 import 'equipe.dart';
 import 'indicacoes.dart';
 import 'criador.dart';
-import 'entradas.dart' show iconeEntrada, iconeSaida;
 import 'lancamento_voz.dart';
 import 'lancar_documento.dart';
 import 'lancar_whatsapp.dart';
@@ -130,26 +130,130 @@ const secPainel = 0, secPropriedades = 1, secLotes = 2, secRebanho = 3, secRepro
     secPesagemAvulsa = 48, secContagem = 49, secMaquinas = 50, secFuncionarios = 51, secRomaneio = 52, secPnib = 53, secSanidadeOficial = 54, secVolumoso = 55, secContratos = 56, secExtrato = 57,
     secMovInsumos = 58, secMovMedicamentos = 59, secFiscal = 60;
 
-/// Menu lateral agrupado por tópico (índices de [itensMenu]).
+/// Rebanho dividido em partes, cada uma com um título pequeno no menu.
+const subgruposRebanho = <(String, List<int>)>[
+  ('Animais e lotes', [secRebanho, secLotes, secPnib]),
+  ('Manejo', [secReproducao, secSanidade, secSanidadeOficial, secPesagem, secPesagemAvulsa, secContagem, secLeite]),
+  ('Entradas', [secEntradas, secNascimentos]),
+  ('Saídas', [secVendas, secRomaneio, secMortes, secOutrasSaidas]),
+];
+
+/// Menu lateral agrupado por tópico (índices de [itensMenu]). Rebanho segue a
+/// ordem de [subgruposRebanho].
 const gruposMenu = <(String, IconData, List<int>)>[
-  ('Rebanho', Icons.pets_outlined, [secRebanho, secLotes, secReproducao, secSanidade, secPesagem, secPesagemAvulsa, secContagem, secLeite, secPnib, secSanidadeOficial]),
-  ('Entrada: Compras e Nascimentos', iconeEntrada, [secEntradas, secNascimentos]),
-  ('Saídas: Vendas e Mortes/Outras Causas', iconeSaida, [secVendas, secRomaneio, secMortes, secOutrasSaidas]),
-  ('Pasto e fazenda', Icons.grass, [secPropriedades, secPiquetes, secPastagem, secMapa, secMaquinas]),
-  ('Recuperação ou Correção de Pastagens', Icons.eco_outlined, [secRecuperacaoPastagem, secCorrecaoPastagem]),
+  ('Rebanho', Icons.pets_outlined, [
+    secRebanho, secLotes, secPnib, //
+    secReproducao, secSanidade, secSanidadeOficial, secPesagem, secPesagemAvulsa, secContagem, secLeite, //
+    secEntradas, secNascimentos, //
+    secVendas, secRomaneio, secMortes, secOutrasSaidas,
+  ]),
+  ('Pasto e fazenda', Icons.grass,
+      [secPropriedades, secPiquetes, secPastagem, secMapa, secMaquinas, secRecuperacaoPastagem, secCorrecaoPastagem]),
   ('Clima', Icons.wb_sunny_outlined, [secChuva, secClima]),
   ('Nutrição', Icons.agriculture_outlined, [secProteinado, secDieta, secVolumoso]),
   ('Insumos', Icons.inventory_2_outlined, [secCadastroInsumos, secCotacaoInsumos, secMovInsumos, secEstoque]),
   ('Medicamentos', Icons.medication_outlined, [secCadastroMedicamentos, secCotacaoMedicamentos, secMovMedicamentos, secMedicamentos]),
-  ('Cadastro de Fornecedores', Icons.local_shipping_outlined,
-      [secFornecedoresMedicamentos, secFornecedoresInsumos, secFornecedores]),
-  ('Cadastro de Compradores', Icons.storefront_outlined, [secCompradores]),
-  ('Financeiro', Icons.attach_money,
-      [secRelatorioFinanceiro, secPatrimonio, secCustos, secContas, secExtrato, secContatos, secDividas, secContratos, secFuncionarios]),
-  ('Fiscal e normas', Icons.gavel_outlined, [secFiscal]),
+  ('Fornecedores e compradores', Icons.local_shipping_outlined,
+      [secFornecedoresMedicamentos, secFornecedoresInsumos, secFornecedores, secCompradores]),
+  ('Financeiro', Icons.attach_money, [
+    secRelatorioFinanceiro, secPatrimonio, secCustos, secContas, secExtrato, secContatos, secDividas, secContratos,
+    secFuncionarios, secFiscal,
+  ]),
   ('Análise e Previsões de Mercado', Icons.trending_up, [secCotacao, secVender]),
   ('Relatórios e dados', Icons.bar_chart, [secRelatorios, secExportacoes, secHistorico, secBackup]),
 ];
+
+/// Outras palavras que acham a seção na busca do menu ("vacina" acha Sanidade).
+const palavrasMenu = <int, String>{
+  secRebanho: 'animal boi vaca bezerro gado cadastro brinco',
+  secLotes: 'lote',
+  secReproducao: 'prenhe prenhez iatf inseminacao diagnostico dg toque monta cobertura',
+  secSanidade: 'vacina vacinacao remedio vermifugo carencia aplicacao',
+  secSanidadeOficial: 'vacina aftosa brucelose raiva adab gta declaracao',
+  secMedicamentos: 'vacina remedio',
+  secCadastroMedicamentos: 'vacina remedio',
+  secPesagem: 'peso balanca gmd ganho',
+  secPesagemAvulsa: 'peso balanca',
+  secContagem: 'contar drone video',
+  secLeite: 'leite ordenha',
+  secPnib: 'sisbov rastreabilidade chip rfid brinco oficial',
+  secEntradas: 'compra comprar entrada',
+  secNascimentos: 'parto bezerro cria maternidade',
+  secVendas: 'venda vender saida gta frigorifico',
+  secRomaneio: 'abate frigorifico',
+  secMortes: 'morte morreu obito',
+  secPiquetes: 'pasto piquete rodizio mudar',
+  secPastagem: 'capim forragem',
+  secMapa: 'mapa kml satelite',
+  secChuva: 'pluviometro chuva',
+  secClima: 'tempo previsao',
+  secProteinado: 'racao sal mineral batida',
+  secDieta: 'cocho trato',
+  secConfinamento: 'cocho trato engorda',
+  secContas: 'financeiro pagar receber despesa receita',
+  secCustos: 'custo margem',
+  secCotacao: 'arroba b3 preco boi',
+  secVender: 'arroba preco',
+  secTarefas: 'tarefa equipe',
+  secBackup: 'copia seguranca',
+  secExportacoes: 'lcdpr contador imposto',
+  secFiscal: 'imposto funrural lcdpr ibs cbs normas',
+  secRelatorios: 'relatorio pdf',
+};
+
+/// Seções que acham o texto digitado na busca do menu, na ordem do menu.
+List<int> buscarNoMenu(String texto) {
+  final k = semAcento(texto.trim());
+  if (k.isEmpty) return const [];
+  final achou = <int>[];
+  final ordem = [secPainel, secConfinamento, secTarefas, for (final g in gruposMenu) ...g.$3, secGuia, secAjuda];
+  for (final i in ordem) {
+    if (achou.contains(i)) continue;
+    final grupo = [
+      for (final g in gruposMenu)
+        if (g.$3.contains(i)) g.$1,
+      for (final g in subgruposRebanho)
+        if (g.$2.contains(i)) g.$1,
+    ].join(' ');
+    final onde = semAcento('${itensMenu[i].$1} ${palavrasMenu[i] ?? ''} $grupo');
+    if (k.split(RegExp(r'\s+')).every(onde.contains)) achou.add(i);
+  }
+  return achou;
+}
+
+/// Favoritos do menu, guardados no aparelho.
+class FavoritosMenu {
+  FavoritosMenu._();
+  static const _chave = 'favoritos_menu';
+  static final lista = ValueNotifier<List<int>>(const []);
+  static bool _lido = false;
+
+  static Future<void> ler() async {
+    if (_lido) return;
+    _lido = true;
+    try {
+      final p = await SharedPreferences.getInstance();
+      lista.value = [
+        for (final t in p.getStringList(_chave) ?? const <String>[])
+          if (int.tryParse(t) case final i? when i >= 0 && i < itensMenu.length) i,
+      ];
+    } catch (_) {}
+  }
+
+  static bool tem(int secao) => lista.value.contains(secao);
+
+  /// Põe ou tira dos favoritos; devolve true se ficou favorito.
+  static bool alternar(int secao) {
+    final nova = [...lista.value];
+    final ficou = !nova.remove(secao);
+    if (ficou) nova.add(secao);
+    lista.value = nova;
+    SharedPreferences.getInstance()
+        .then((p) => p.setStringList(_chave, [for (final i in nova) '$i']))
+        .catchError((Object _) => false);
+    return ficou;
+  }
+}
 
 /// Seções que o peão vê: o serviço de campo, sem financeiro nem cadastros da fazenda.
 const secoesPeao = {
@@ -298,12 +402,16 @@ Future<void> encerrarSessao({bool sair = true}) async {
 class MenuLateral extends StatelessWidget {
   const MenuLateral({super.key, this.fixo = false});
 
+  /// Texto do campo "Procurar função" no topo do menu.
+  static final busca = TextEditingController();
+
   /// Menu sempre aberto ao lado (telas largas, como no computador).
   final bool fixo;
 
   @override
   Widget build(BuildContext context) {
     void fechar() {
+      MenuLateral.busca.clear();
       if (!fixo) Navigator.pop(context);
     }
 
@@ -315,7 +423,7 @@ class MenuLateral extends StatelessWidget {
       backgroundColor: _MenuCores.fundo,
       shape: fixo ? const RoundedRectangleBorder() : null,
       child: ListenableBuilder(
-        listenable: Listenable.merge([Nav.secao, Nav.mostrarTudo]),
+        listenable: Listenable.merge([Nav.secao, Nav.mostrarTudo, busca, FavoritosMenu.lista]),
         builder: (context, _) => _lista(context, Nav.secao.value, fechar, item),
       ),
     );
@@ -335,11 +443,23 @@ class MenuLateral extends StatelessWidget {
             convidarParaSubir(context, texto);
           },
         );
-    return ListView(
-          padding: EdgeInsets.zero,
-          children: [
-            // Topo em degradê verde com a borda de baixo curva (estilo tênue).
-            ClipPath(
+    FavoritosMenu.ler();
+    // Item de uma seção: segurar o dedo põe ou tira dos favoritos (estrela).
+    Widget secao(int i, {String? texto}) => _ItemMenu(
+          icone: itensMenu[i].$2,
+          texto: texto ?? itensMenu[i].$1,
+          atual: i == atual,
+          seta: FavoritosMenu.tem(i) ? const Icon(Icons.star, color: Color(0xFFF9A825), size: 20) : null,
+          onTap: () {
+            fechar();
+            Nav.ir(i);
+          },
+          onLongPress: () {
+            final ficou = FavoritosMenu.alternar(i);
+            avisar(context, ficou ? '${itensMenu[i].$1} está nos favoritos.' : '${itensMenu[i].$1} saiu dos favoritos.');
+          },
+        );
+    final topo = ClipPath(
               clipper: const _CurvaTopo(),
               child: Container(
                 decoration: const BoxDecoration(
@@ -377,7 +497,49 @@ class MenuLateral extends StatelessWidget {
                   ],
                 ),
               ),
-            ),
+            );
+    final procurar = Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+      child: TextField(
+        controller: MenuLateral.busca,
+        decoration: InputDecoration(
+          isDense: true,
+          prefixIcon: const Icon(Icons.search),
+          hintText: 'Procurar função',
+          suffixIcon: MenuLateral.busca.text.isEmpty
+              ? null
+              : IconButton(icon: const Icon(Icons.close), tooltip: 'Limpar', onPressed: MenuLateral.busca.clear),
+          filled: true,
+          fillColor: const Color(0xFFF1F4F2),
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+        ),
+      ),
+    );
+    if (MenuLateral.busca.text.trim().isNotEmpty) {
+      final achou = buscarNoMenu(MenuLateral.busca.text).where(podeVer).toList();
+      return ListView(padding: EdgeInsets.zero, children: [
+        topo,
+        procurar,
+        _RotuloMenu(achou.isEmpty ? 'Nada encontrado' : 'Encontrado'),
+        for (final i in achou) secao(i),
+        if (achou.isEmpty)
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 24, vertical: 8),
+            child: Text('Tente outra palavra, como "vacina", "peso", "chuva" ou "venda".',
+                style: TextStyle(color: _MenuCores.suave)),
+          ),
+      ]);
+    }
+    final favoritos = FavoritosMenu.lista.value.where(podeVer).toList();
+    return ListView(
+          padding: EdgeInsets.zero,
+          children: [
+            topo,
+            procurar,
+            if (favoritos.isNotEmpty) ...[
+              const _RotuloMenu('Meus favoritos'),
+              for (final i in favoritos) secao(i),
+            ],
             const _RotuloMenu('Principal'),
             item(itensMenu[0].$2, itensMenu[0].$1, () {
               fechar();
@@ -459,11 +621,7 @@ class MenuLateral extends StatelessWidget {
                 ),
               ),
             ),
-            if (podeVer(secTarefas))
-            item(itensMenu[secTarefas].$2, itensMenu[secTarefas].$1, () {
-              fechar();
-              Nav.ir(secTarefas);
-            }, atual: atual == secTarefas),
+            if (podeVer(secTarefas)) secao(secTarefas),
             item(Icons.question_answer_outlined, 'Pergunte ao Eito', () {
               fechar();
               Navigator.push(context, MaterialPageRoute(builder: (_) => const AssistentePage()));
@@ -472,10 +630,7 @@ class MenuLateral extends StatelessWidget {
             // Versão simples: lista curta, sem grupos.
             if (simples)
               for (final i in menuSimples.where(podeVer))
-                item(itensMenu[i].$2, i == secContas ? 'Financeiro (contas a pagar e receber)' : itensMenu[i].$1, () {
-                  fechar();
-                  Nav.ir(i);
-                }, atual: i == atual),
+                secao(i, texto: i == secContas ? 'Financeiro (contas a pagar e receber)' : null),
             if (simples)
               _ItemMenu(
                 icone: Nav.mostrarTudo.value ? Icons.visibility_off_outlined : Icons.apps,
@@ -507,13 +662,15 @@ class MenuLateral extends StatelessWidget {
                 icone: icone,
                 titulo: titulo,
                 ativo: itens.contains(atual),
-                children: [
-                  for (final i in itens)
-                    item(itensMenu[i].$2, itensMenu[i].$1, () {
-                      fechar();
-                      Nav.ir(i);
-                    }, atual: i == atual),
-                ],
+                children: titulo == 'Rebanho'
+                    ? [
+                        for (final (sub, secoes) in subgruposRebanho)
+                          if (secoes.where(itens.contains).toList() case final daqui when daqui.isNotEmpty) ...[
+                            _SubtituloMenu(sub),
+                            for (final i in daqui) secao(i),
+                          ],
+                      ]
+                    : [for (final i in itens) secao(i)],
               ),
             const _RotuloMenu('Ferramentas'),
             item(Icons.bluetooth, 'Bastão e balança', () {
@@ -629,10 +786,12 @@ class _RotuloMenu extends StatelessWidget {
 
 /// Linha do menu: ícone fino, texto escuro sem negrito e bem espaçado.
 class _ItemMenu extends StatelessWidget {
-  const _ItemMenu({required this.icone, required this.texto, required this.onTap, this.atual = false, this.cor, this.seta});
+  const _ItemMenu(
+      {required this.icone, required this.texto, required this.onTap, this.atual = false, this.cor, this.seta, this.onLongPress});
   final IconData icone;
   final String texto;
   final VoidCallback onTap;
+  final VoidCallback? onLongPress;
   final bool atual;
   final Color? cor;
   final Widget? seta;
@@ -647,6 +806,7 @@ class _ItemMenu extends StatelessWidget {
         child: InkWell(
           borderRadius: BorderRadius.circular(10),
           onTap: onTap,
+          onLongPress: onLongPress,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
             child: Row(children: [
@@ -667,6 +827,20 @@ class _ItemMenu extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Título pequeno de uma parte dentro de um grupo (ex.: Entradas, dentro de Rebanho).
+class _SubtituloMenu extends StatelessWidget {
+  const _SubtituloMenu(this.texto);
+  final String texto;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: double.infinity,
+        padding: const EdgeInsets.fromLTRB(24, 10, 16, 2),
+        child: Text(texto.toUpperCase(),
+            style: const TextStyle(color: Cores.oliva, fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: 1.2)),
+      );
 }
 
 /// Grupo expansível com seta ">" que gira ao abrir.

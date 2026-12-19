@@ -205,6 +205,16 @@ const palavrasMenu = <int, String>{
   secRelatorios: 'relatorio pdf',
 };
 
+/// Cada palavra digitada é o começo de alguma palavra do texto ("pes" acha
+/// Pesagem, mas não "despesa").
+bool combinaBusca(String digitado, String texto) {
+  final palavras = semAcento(texto).split(RegExp(r'[\s/(),.:-]+'));
+  return semAcento(digitado.trim())
+      .split(RegExp(r'\s+'))
+      .where((k) => k.isNotEmpty)
+      .every((k) => palavras.any((w) => w.startsWith(k)));
+}
+
 /// Seções que acham o texto digitado na busca do menu, na ordem do menu.
 List<int> buscarNoMenu(String texto) {
   final k = semAcento(texto.trim());
@@ -219,8 +229,7 @@ List<int> buscarNoMenu(String texto) {
       for (final g in subgruposRebanho)
         if (g.$2.contains(i)) g.$1,
     ].join(' ');
-    final onde = semAcento('${itensMenu[i].$1} ${palavrasMenu[i] ?? ''} $grupo');
-    if (k.split(RegExp(r'\s+')).every(onde.contains)) achou.add(i);
+    if (combinaBusca(k, '${itensMenu[i].$1} ${palavrasMenu[i] ?? ''} $grupo')) achou.add(i);
   }
   return achou;
 }

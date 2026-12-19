@@ -2,12 +2,15 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../dados/avisos_celular.dart';
 import '../dados/db.dart';
+import '../dados/servicos_nuvem.dart';
 import '../tema.dart';
 import '../dados/plataforma.dart';
 import '../util/util.dart';
 
-/// Liga e desliga o e-mail diário com partos, vacinas, parcelas e tarefas.
+/// Liga e desliga os avisos no celular (véspera das fases da IATF e das
+/// vacinas) e o e-mail diário com partos, vacinas, parcelas e tarefas.
 class AvisosEmailPage extends StatefulWidget {
   const AvisosEmailPage({super.key});
 
@@ -20,6 +23,11 @@ class _AvisosEmailPageState extends State<AvisosEmailPage> {
   bool salvando = false;
   String? erro;
 
+  // Avisos no celular.
+  SituacaoAvisosCelular? celular;
+  bool mudandoCelular = false;
+  String? erroCelular;
+
   User? get _usuario => FirebaseAuth.instance.currentUser;
   DocumentReference<Map<String, dynamic>> get _doc => Db.banco.collection('avisos').doc(_usuario!.uid);
 
@@ -27,6 +35,13 @@ class _AvisosEmailPageState extends State<AvisosEmailPage> {
   void initState() {
     super.initState();
     if (_usuario == null) return;
+    if (avisosCelularDisponiveis) {
+      situacaoAvisosCelular().then((c) {
+        if (mounted) setState(() => celular = c);
+      }).catchError((Object _) {
+        if (mounted) setState(() => celular = const SituacaoAvisosCelular(false, 0));
+      });
+    }
     _doc.get().then((s) {
       if (mounted) setState(() => ativo = s.data()?['ativo'] == true);
     }).catchError((Object _) {
@@ -74,12 +89,71 @@ class _AvisosEmailPageState extends State<AvisosEmailPage> {
     if (mounted) setState(() => salvando = false);
   }
 
+  Future<void> _mudarCelular(bool v) async {
+    setState(() {
+      mudandoCelular = true;
+      erroCelular = null;
+    });
+    final falha = v ? await ligarAvisosCelular() : await desligarAvisosCelular();
+    SituacaoAvisosCelular? nova;
+    try {
+      nova = await situacaoAvisosCelular();
+    } catch (_) {}
+    if (!mounted) return;
+    setState(() {
+      mudandoCelular = false;
+      erroCelular = falha;
+      celular = nova ?? celular;
+    });
+  }
+
+  Widget _secaoCelular() {
+    final c = celular;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Row(children: [
+            Icon(Icons.notifications_active_outlined, color: Cores.oliva),
+            SizedBox(width: 8),
+            Text('Avisos no celular', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+          ]),
+          const SizedBox(height: 6),
+          const Text(
+            'Na véspera, por volta das 19h, o celular avisa o que tem para amanhã: fases da IATF (D0, D8, '
+            'inseminação...), diagnóstico de gestação e vacinas ou remédios marcados. Se não houver nada, não avisa.',
+            style: TextStyle(fontSize: 15, height: 1.35),
+          ),
+          const SizedBox(height: 4),
+          const Text('No iPhone, só funciona com o Eito instalado na tela de início.',
+              style: TextStyle(fontSize: 13, color: Colors.black54)),
+          if (c == null)
+            const Padding(padding: EdgeInsets.all(12), child: Center(child: CircularProgressIndicator()))
+          else
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              value: c.ligadoAqui,
+              onChanged: mudandoCelular ? null : _mudarCelular,
+              title: const Text('Receber neste aparelho', style: TextStyle(fontWeight: FontWeight.w700)),
+              subtitle: Text(c.aparelhos == 0
+                  ? 'Nenhum aparelho recebe ainda'
+                  : '${c.aparelhos} ${c.aparelhos == 1 ? 'aparelho recebe' : 'aparelhos recebem'} os avisos'),
+            ),
+          if (erroCelular != null) Text(erroCelular!, style: const TextStyle(color: Cores.alerta)),
+        ]),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final email = _usuario?.email ?? '';
     return Scaffold(
-      appBar: AppBar(title: const Text('Avisos por e-mail')),
+      appBar: AppBar(title: const Text('Avisos')),
       body: ListView(padding: const EdgeInsets.all(16), children: [
+        if (avisosCelularDisponiveis && Db.ehDono) ...[_secaoCelular(), gap],
+        const Text('Avisos por e-mail', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 6),
         const Text(
           'Todo dia de manhã cedo, o Eito manda para o seu e-mail o que precisa de atenção: partos previstos para a semana '
           '(e os atrasados), vacas para observar o retorno ao cio, bezerras para a vacina da brucelose, vacinas e remédios com a próxima aplicação chegando, parcelas vencendo ou vencidas e tarefas '

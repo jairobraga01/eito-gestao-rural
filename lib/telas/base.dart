@@ -700,7 +700,7 @@ class MenuLateral extends StatelessWidget {
                 Navigator.push(context, MaterialPageRoute(builder: (_) => const MeuPlanoPage()));
               }),
             if (Db.ehDono)
-              item(Icons.mark_email_unread_outlined, 'Avisos por e-mail', () {
+              item(Icons.mark_email_unread_outlined, 'Avisos no celular e e-mail', () {
                 fechar();
                 Navigator.push(context, MaterialPageRoute(builder: (_) => const AvisosEmailPage()));
               }),

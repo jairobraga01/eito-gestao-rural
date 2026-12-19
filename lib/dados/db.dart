@@ -1034,7 +1034,10 @@ class Db {
   static String codigoBrinco(String s) {
     var k = s.trim().toLowerCase().replaceFirst(RegExp(r'^(n[º°o]\.?|rg|brinco)\s*'), '');
     if (RegExp(r'^\d+[.,]0+$').hasMatch(k)) k = k.replaceFirst(RegExp(r'[.,]0+$'), '');
-    k = k.replaceAll(RegExp(r'[\s\-_./]'), '');
+    // Número de cria (4.1, 4-1, 4/1 = 1º bezerro da vaca 4) não é o brinco 41:
+    // o separador entre números vira ponto.
+    k = k.replaceAll(RegExp(r'(?<=\d)\s*[\-_./,]\s*(?=\d)'), '.');
+    k = k.replaceAll(RegExp(r'[\s\-_/]'), '').replaceAll(RegExp(r'\.(?!\d)|(?<!\d)\.'), '');
     return k.replaceAllMapped(RegExp(r'(^|\D)0+(?=\d)'), (m) => m[1]!);
   }
 

@@ -151,4 +151,57 @@ void main() {
     expect(Db.registro('animais', v3)!['descarte'], false);
     expect([for (final v in r().vacas) v.animal['brinco']], ['1', '2', '3']);
   });
+
+  test('vaca descartada ou não implantada no D0 não vira implantada pela planilha (vaca 48 do Jairo)', () async {
+    final v1 = await vaca('1');
+    final v48 = await vaca('48');
+    final v49 = await vaca('49');
+    await pumpEventQueue();
+    // Lote antigo: a 48 ficou no lote como descartada antes da IA.
+    await gravarIatf(conferirIatf('RG;DATA D0;SERVIÇO D0\n1;03/12/2026;IMPLANTADA\n48;03/12/2026;IMPLANTADA\n'));
+    await gravarIatf(conferirIatf('RG;DATA D0;SERVIÇO D0;DG NO D0\n49;03/12/2026;NÃO IMPLANTADA;VAZIA\n'));
+    await pumpEventQueue();
+    var p = Db.registros('protocolos').single;
+    await descartarDoProtocolo(p['id'] as int, v48);
+    await pumpEventQueue();
+    p = Db.registros('protocolos').single;
+    expect((resultadoProtocolo(p).implantadas.length, resultadoProtocolo(p).naoImplantadasTotal), (1, 2));
+    // A planilha do lote mostra a descartada como NÃO IMPLANTADA, com DESCARTE SIM.
+    final l48 = linhasModeloIatf(p).firstWhere((l) => l[0] == '48');
+    expect((l48[7], l48[22]), ('NÃO IMPLANTADA', 'SIM'));
+
+    // Planilha com IMPLANTADA e a IATF preenchida para todas (copiada para baixo).
+    final c = conferirIatf('RG;DATA D0;SERVIÇO D0;DATA IATF;TIPO;INSEMINADOR;DESCARTE\n'
+        '1;03/12/2026;IMPLANTADA;13/12/2026;IATF;Igor Soares;\n'
+        '48;03/12/2026;IMPLANTADA;13/12/2026;IATF;Igor Soares;SIM\n'
+        '49;03/12/2026;IMPLANTADA;13/12/2026;IATF;Igor Soares;\n');
+    for (final b in ['48', '49']) {
+      final l = c.linhas.firstWhere((l) => l.brinco == b);
+      expect(l.entraNoProtocolo, isFalse, reason: b);
+      expect(l.inseminacao, isNull, reason: b);
+      expect(l.avisos.join(), contains('Não implantada'), reason: b);
+    }
+    await gravarIatf(c);
+    await pumpEventQueue();
+    p = Db.registros('protocolos').single;
+    expect((resultadoProtocolo(p).implantadas.length, resultadoProtocolo(p).naoImplantadasTotal), (1, 2));
+    expect(Db.registros('reproducoes').where((r) => r['femea_id'] == v48 || r['femea_id'] == v49), isEmpty);
+    expect(Db.registros('reproducoes').where((r) => r['femea_id'] == v1), hasLength(1));
+  });
+
+  test('passar para Não implantada apaga a IA sem diagnóstico (conserta a vaca 48 já importada)', () async {
+    await vaca('1');
+    final v48 = await vaca('48');
+    await pumpEventQueue();
+    await gravarIatf(conferirIatf('RG;DATA D0;SERVIÇO D0;DATA IATF\n1;03/12/2026;IMPLANTADA;13/12/2026\n48;03/12/2026;IMPLANTADA;13/12/2026\n'));
+    await pumpEventQueue();
+    var p = Db.registros('protocolos').single;
+    expect(resultadoProtocolo(p).implantadas.length, 2);
+    expect(await passarParaNaoImplantada(p['id'] as int, v48), isNotNull);
+    expect(await passarParaNaoImplantada(p['id'] as int, v48, apagarIa: true), isNull);
+    await pumpEventQueue();
+    p = Db.registros('protocolos').single;
+    expect((resultadoProtocolo(p).implantadas.length, resultadoProtocolo(p).naoImplantadasTotal), (1, 1));
+    expect(Db.registros('reproducoes').where((r) => r['femea_id'] == v48), isEmpty);
+  });
 }

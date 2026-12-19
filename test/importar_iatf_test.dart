@@ -250,7 +250,7 @@ void main() {
     expect(ia['semen_id'], semen);
     expect(ia['custo_dose'], 38.5);
     expect(ia['partida'], '0042');
-    expect(Db.registro('semens', semen)!['doses'], 10); // estoque não muda na importação
+    expect(Db.registro('semens', semen)!['doses'], 9); // a dose sai do estoque, como no Modo Inseminação
   });
 
   test('vaca já cadastrada recebe os dados da planilha e reimportar completa o que faltou', () async {
@@ -314,5 +314,74 @@ void main() {
       expect(cab, contains('ESCORE DE CIO;CIO;DATA DG1'), reason: ext);
       expect(conferirIatf('$cab\n').ignoradas, isEmpty, reason: ext);
     }
+  });
+
+  test('doses de sêmen saem do estoque na importação, com o nome do touro escrito diferente', () async {
+    final v1 = await vaca('1');
+    await vaca('2');
+    await vaca('3');
+    await vaca('27');
+    final valor = await Db.inserir('semens', {'propriedade_id': Db.pid, 'touro': 'Valor FIV V3 NEJA 1801', 'doses': 40, 'preco_dose': 43});
+    final lla = await Db.inserir('semens', {'propriedade_id': Db.pid, 'touro': 'LLA Anthony 454 Canela Strauss', 'doses': 10});
+    await pumpEventQueue();
+    const csv = 'RG;DATA D0;SERVIÇO D0;DATA IATF;TOURO\n'
+        '1;03/12/2026;IMPLANTADA;13/12/2026;VALOR V3\n'
+        '2;03/12/2026;IMPLANTADA;13/12/2026;LLA ANTONY\n'
+        '3;03/12/2026;IMPLANTADA;13/12/2026;RAGAZO\n'
+        '27;03/12/2026;NÃO IMPLANTADA;;\n';
+    await gravarIatf(conferirIatf(csv));
+    await pumpEventQueue();
+    expect((Db.registro('semens', valor)!['doses'], Db.registro('semens', lla)!['doses']), (39, 9));
+    expect(servicos(v1).single['custo_dose'], 43);
+    final p = Db.registros('protocolos').single;
+    // RAGAZO não está em Sêmen e touros: fica pendente até cadastrar.
+    expect(dosesPendentesDoLote(p).map((s) => s['touro']), ['RAGAZO']);
+    expect((await baixarDosesDoLote(p['id'] as int)).$2, {'RAGAZO'});
+    final ragazo = await Db.inserir('semens', {'propriedade_id': Db.pid, 'touro': 'Ragazo', 'doses': 5});
+    await pumpEventQueue();
+    expect((await baixarDosesDoLote(p['id'] as int)).$1, 1);
+    expect(Db.registro('semens', ragazo)!['doses'], 4);
+    // Reimportar não baixa de novo.
+    await gravarIatf(conferirIatf(csv));
+    await pumpEventQueue();
+    expect((Db.registro('semens', valor)!['doses'], Db.registro('semens', lla)!['doses']), (39, 9));
+    // NÃO IMPLANTADA sem DG anotado também fica no lote, como não implantada.
+    expect(Db.registros('protocolos').single['nao_implantadas'], hasLength(1));
+    // Apagar a IA importada devolve a dose que saiu.
+    await Db.excluir('reproducoes', servicos(v1).single['id'] as int);
+    await pumpEventQueue();
+    expect(Db.registro('semens', valor)!['doses'], 40);
+  });
+
+  test('prenhe do D0 lançada sem os meses recebe os meses da planilha nova', () async {
+    final v = await vaca('12');
+    await pumpEventQueue();
+    await gravarIatf(conferirIatf('RG;DATA D0;SERVIÇO D0;DG NO D0\n12;03/12/2026;NÃO IMPLANTADA;prenha\n'));
+    await pumpEventQueue();
+    expect(servicos(v).single['parto_previsto'], isNull);
+    final c = conferirIatf('RG;DATA D0;SERVIÇO D0;DG NO D0\n12;03/12/2026;NÃO IMPLANTADA;PRENHA 5/6\n');
+    expect(c.boas, hasLength(1));
+    await gravarIatf(c);
+    await pumpEventQueue();
+    expect(servicos(v), hasLength(1));
+    expect(servicos(v).single['parto_previsto'], isNotNull);
+  });
+
+  test('vaca parida com prenhez antiga sem parto lançado recebe a IA (vaca 41)', () async {
+    final v41 = await vaca('41');
+    final v42 = await vaca('42');
+    await Db.inserir('reproducoes', {'femea_id': v41, 'data': '2025-11-20', 'tipo': 'IATF', 'diagnostico': 'Prenhe'});
+    await Db.inserir('reproducoes', {'femea_id': v42, 'data': '2026-09-01', 'tipo': 'IATF', 'diagnostico': 'Prenhe'});
+    await pumpEventQueue();
+    final c = conferirIatf('RG;DATA D0;SERVIÇO D0;DATA IATF;TOURO\n'
+        '41;03/12/2026;IMPLANTADA;13/12/2026;VALOR V3\n'
+        '42;03/12/2026;IMPLANTADA;13/12/2026;VALOR V3\n');
+    final l41 = c.linhas.firstWhere((l) => l.brinco == '41');
+    expect(l41.erros, isEmpty);
+    expect(l41.avisos.join(), contains('sem parto lançado'));
+    expect(c.linhas.firstWhere((l) => l.brinco == '42').erros.join(), contains('já está prenhe'));
+    await gravarIatf(c);
+    await pumpEventQueue();
+    expect(servicos(v41).where((s) => s['data'] == '2026-12-13'), hasLength(1));
   });
 }

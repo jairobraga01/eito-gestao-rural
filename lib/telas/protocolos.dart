@@ -8,6 +8,7 @@ import '../dados/estoque.dart' show unidadeInsumo;
 import '../dados/manejo.dart';
 import '../dados/proteinado.dart' show insumos, precoKgInsumo;
 import '../dados/custos_iatf.dart' show custosDoProtocolo;
+import '../dados/importar_iatf.dart' show baixarDosesDoLote, dosesPendentesDoLote;
 import '../dados/relatorio_iatf.dart';
 import '../dispositivos/arquivo_stub.dart' if (dart.library.js_interop) '../dispositivos/arquivo_web.dart' show imprimirHtml;
 import '../dispositivos/leitor_teclado.dart';
@@ -218,6 +219,20 @@ class ProtocoloResultadoPage extends StatelessWidget {
     if (context.mounted) avisar(context, n == 0 ? 'Nada para baixar.' : 'Baixa de $n produto(s) feita.');
   }
 
+  /// Inseminações importadas da planilha: a dose de cada uma sai do estoque de sêmen.
+  Future<void> _baixarDoses(BuildContext context, int id, int n) async {
+    if (!await confirmar(context, 'Baixar $n dose(s) do estoque de sêmen?',
+        'Uma dose por inseminação importada da planilha, do sêmen de cada touro em Sêmen e touros.', ok: 'Baixar')) {
+      return;
+    }
+    final (feitas, semCadastro) = await baixarDosesDoLote(id);
+    if (!context.mounted) return;
+    avisar(context, [
+      '$feitas dose(s) baixada(s).',
+      if (semCadastro.isNotEmpty) 'Sem cadastro em Sêmen e touros: ${semCadastro.join(', ')}. Cadastre e toque de novo.',
+    ].join(' '));
+  }
+
   Future<void> _vaca(BuildContext context, Reg p, VacaIatf v) async {
     final op = await showModalBottomSheet<String>(
       context: context,
@@ -251,7 +266,16 @@ class ProtocoloResultadoPage extends StatelessWidget {
     if (op == 'ficha') {
       await Navigator.push(context, MaterialPageRoute(builder: (_) => FichaAnimalPage(v.animal['id'] as int)));
     } else if (op == 'nao') {
-      final erro = await passarParaNaoImplantada(id, v.animal['id'] as int);
+      final ia = v.servico;
+      var apagar = false;
+      if (ia != null && iaApagavel(ia)) {
+        apagar = await confirmar(context, 'Apagar a inseminação do brinco ${v.animal['brinco']}?',
+            'Ela tem a inseminação de ${br(ia['data'])} neste lote, ainda sem diagnóstico. '
+            'Para passar para Não implantada, a inseminação é apagada.',
+            ok: 'Apagar e passar');
+        if (!apagar || !context.mounted) return;
+      }
+      final erro = await passarParaNaoImplantada(id, v.animal['id'] as int, apagarIa: apagar);
       if (context.mounted) avisar(context, erro ?? 'Brinco ${v.animal['brinco']} passou para Não implantada.');
     }
     if (op == 'descarte' && context.mounted) {
@@ -369,6 +393,12 @@ class ProtocoloResultadoPage extends StatelessWidget {
                   icon: const Icon(Icons.receipt_long_outlined),
                   label: Text('Despesas · ${moeda(custosDoProtocolo(p).total)}'),
                 ),
+                if (Db.podeGravar('semens') && dosesPendentesDoLote(p).isNotEmpty)
+                  FilledButton.tonalIcon(
+                    onPressed: () => _baixarDoses(context, id, dosesPendentesDoLote(p).length),
+                    icon: const Icon(Icons.science_outlined),
+                    label: Text('Baixar doses do sêmen (${dosesPendentesDoLote(p).length})'),
+                  ),
               ]),
             ),
             if (etapasDe(p).any((e) => produtosDaEtapa(e).isNotEmpty)) ...[

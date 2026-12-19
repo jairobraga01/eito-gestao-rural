@@ -18,7 +18,7 @@ import '../widgets/barra_sincronia.dart';
 import '../widgets/botao_instalar.dart';
 import '../widgets/logo_eito.dart';
 import 'animais.dart';
-import 'atalhos_app.dart' show BarraInferior;
+import 'atalhos_app.dart' show BarraInferior, mostrarAjustesTela;
 import 'assistente.dart';
 import 'avisos_email.dart';
 import 'conta.dart';
@@ -686,6 +686,10 @@ class MenuLateral extends StatelessWidget {
                     : [for (final i in itens) secao(i)],
               ),
             const _RotuloMenu('Ferramentas'),
+            item(Icons.format_size, 'Letra grande e sol forte', () {
+              fechar();
+              mostrarAjustesTela(context);
+            }),
             item(Icons.bluetooth, 'Bastão e balança', () {
               fechar();
               Navigator.push(context, MaterialPageRoute(builder: (_) => const TelaDispositivos()));

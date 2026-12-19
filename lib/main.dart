@@ -11,6 +11,7 @@ import 'dispositivos/leitor_teclado.dart';
 import 'firebase_options.dart';
 import 'marca.dart';
 import 'tema.dart';
+import 'dados/preferencias_atalhos.dart' show PreferenciasTela;
 import 'telas/atalhos_app.dart' show abrirAtalhoDoIcone;
 import 'telas/ajuda.dart';
 import 'telas/backup.dart';
@@ -74,6 +75,9 @@ Future<void> main() async {
   // Bastão RFID e balança no modo teclado: escuta o app inteiro.
   LeitorTeclado.instancia.iniciar();
 
+  // Letra grande e sol forte já valem na primeira tela.
+  await PreferenciasTela.ler();
+
   runApp(const EitoApp());
 }
 
@@ -82,10 +86,30 @@ class EitoApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([PreferenciasTela.letraGrande, PreferenciasTela.solForte]),
+      builder: (context, _) => _app(PreferenciasTela.letraGrande.value, PreferenciasTela.solForte.value),
+    );
+  }
+
+  Widget _app(bool letraGrande, bool solForte) {
     return MaterialApp(
       title: Marca.nome,
       debugShowCheckedModeBanner: false,
-      theme: temaEito(),
+      theme: temaEito(solForte: solForte),
+      // Letra grande aumenta tudo junto (textos e botões); sol forte põe o texto em negrito.
+      builder: (context, filho) {
+        final mq = MediaQuery.of(context);
+        return MediaQuery(
+          data: mq.copyWith(
+            textScaler: letraGrande
+                ? TextScaler.linear(mq.textScaler.scale(1) * PreferenciasTela.fatorLetraGrande)
+                : mq.textScaler,
+            boldText: solForte || mq.boldText,
+          ),
+          child: filho ?? const SizedBox.shrink(),
+        );
+      },
       locale: const Locale('pt', 'BR'),
       supportedLocales: const [Locale('pt', 'BR')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,

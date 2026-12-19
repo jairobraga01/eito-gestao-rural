@@ -1,5 +1,5 @@
-// Preferências dos atalhos guardadas no aparelho: os atalhos escolhidos para o
-// painel (e a ordem) e as últimas telas abertas ("Continuar").
+// Preferências guardadas no aparelho: os atalhos escolhidos para o painel (e a
+// ordem), as últimas telas abertas ("Continuar") e os ajustes de tela.
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -41,5 +41,39 @@ class PreferenciasAtalhos {
     if (listEquals(nova, recentes.value)) return;
     recentes.value = nova;
     _gravar((p) => p.setStringList(_chaveRecentes, [for (final s in nova) '$s']));
+  }
+}
+
+/// Ajustes de tela guardados no aparelho: letra grande e modo sol forte.
+class PreferenciasTela {
+  PreferenciasTela._();
+  static const _chaveLetra = 'tela_letra_grande';
+  static const _chaveSol = 'tela_sol_forte';
+
+  /// Letras e botões 25% maiores (quem enxerga pouco ou usa luva no curral).
+  static final letraGrande = ValueNotifier<bool>(false);
+
+  /// Alto contraste para o sol do meio-dia: fundo branco, texto preto e em negrito.
+  static final solForte = ValueNotifier<bool>(false);
+
+  /// Quanto a letra cresce com a letra grande ligada.
+  static const fatorLetraGrande = 1.25;
+
+  static Future<void> ler() async {
+    try {
+      final p = await SharedPreferences.getInstance();
+      letraGrande.value = p.getBool(_chaveLetra) ?? false;
+      solForte.value = p.getBool(_chaveSol) ?? false;
+    } catch (_) {}
+  }
+
+  static void mudarLetraGrande(bool v) {
+    letraGrande.value = v;
+    SharedPreferences.getInstance().then((p) => p.setBool(_chaveLetra, v)).catchError((Object _) => false);
+  }
+
+  static void mudarSolForte(bool v) {
+    solForte.value = v;
+    SharedPreferences.getInstance().then((p) => p.setBool(_chaveSol, v)).catchError((Object _) => false);
   }
 }

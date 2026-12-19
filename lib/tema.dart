@@ -16,25 +16,30 @@ class Cores {
   static const sucesso = Color(0xFF2E7D32);
 }
 
-ThemeData temaEito() {
+/// Tema do app. [solForte]: alto contraste para usar no sol (fundo branco,
+/// texto preto, verde mais escuro e bordas fortes).
+ThemeData temaEito({bool solForte = false}) {
   final esquema = ColorScheme.fromSeed(
     seedColor: Cores.oliva,
-    primary: Cores.oliva,
+    primary: solForte ? Cores.olivaEscuro : Cores.oliva,
     secondary: Cores.laranja,
     onSecondary: Cores.azul,
-    surface: Cores.palha,
+    surface: solForte ? Colors.white : Cores.palha,
+    onSurface: solForte ? Colors.black : null,
+    onSurfaceVariant: solForte ? Colors.black : null,
+    outline: solForte ? Colors.black : null,
   );
   final base = ThemeData(useMaterial3: true, colorScheme: esquema);
   // O textTheme padrão só traz cores; os tamanhos vêm do Typography.
   // Sem juntar os dois, o aumento de letra abaixo não teria efeito.
   final texto = Typography.englishLike2021.merge(base.textTheme);
   return base.copyWith(
-    scaffoldBackgroundColor: Cores.palha,
+    scaffoldBackgroundColor: solForte ? Colors.white : Cores.palha,
     // Letras um pouco maiores que o padrão: o app é usado no curral, de pé, no sol.
     textTheme: texto.apply(
       fontSizeFactor: 1.08,
-      bodyColor: Cores.tinta,
-      displayColor: Cores.tinta,
+      bodyColor: solForte ? Colors.black : Cores.tinta,
+      displayColor: solForte ? Colors.black : Cores.tinta,
     ),
     appBarTheme: const AppBarTheme(
       backgroundColor: Cores.olivaEscuro,
@@ -64,8 +69,8 @@ ThemeData temaEito() {
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         minimumSize: const Size(88, 52),
-        foregroundColor: Cores.oliva,
-        side: const BorderSide(color: Cores.oliva, width: 2),
+        foregroundColor: solForte ? Cores.olivaEscuro : Cores.oliva,
+        side: BorderSide(color: solForte ? Colors.black : Cores.oliva, width: solForte ? 2.5 : 2),
         textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       ),
@@ -75,8 +80,20 @@ ThemeData temaEito() {
       fillColor: Colors.white,
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
       border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+      enabledBorder: solForte
+          ? OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Colors.black, width: 2))
+          : null,
     ),
-    cardTheme: const CardThemeData(color: Colors.white, surfaceTintColor: Colors.transparent),
+    cardTheme: CardThemeData(
+      color: Colors.white,
+      surfaceTintColor: Colors.transparent,
+      shape: solForte
+          ? RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12), side: const BorderSide(color: Colors.black, width: 1.5))
+          : null,
+    ),
+    dividerTheme: solForte ? const DividerThemeData(color: Colors.black54, thickness: 1.2) : null,
     snackBarTheme: const SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
       contentTextStyle: TextStyle(fontSize: 17),

@@ -286,3 +286,38 @@ class _EscolherAtalhosPageState extends State<EscolherAtalhosPage> {
     );
   }
 }
+
+/// Ajustes da tela: letra grande e modo sol forte (valem só neste aparelho).
+Future<void> mostrarAjustesTela(BuildContext context) => showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (c) => ListenableBuilder(
+        listenable: Listenable.merge([PreferenciasTela.letraGrande, PreferenciasTela.solForte]),
+        builder: (c, _) => SafeArea(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Text('Tela do app', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+            ),
+            SwitchListTile(
+              secondary: const Icon(Icons.format_size, size: 30),
+              title: const Text('Letra grande'),
+              subtitle: const Text('Textos e botões maiores, para ler melhor ou usar com luva.'),
+              value: PreferenciasTela.letraGrande.value,
+              onChanged: PreferenciasTela.mudarLetraGrande,
+            ),
+            SwitchListTile(
+              secondary: const Icon(Icons.wb_sunny, size: 30, color: Color(0xFFF9A825)),
+              title: const Text('Modo sol forte'),
+              subtitle: const Text('Fundo branco, letra preta e em negrito, para ler no curral ao meio-dia.'),
+              value: PreferenciasTela.solForte.value,
+              onChanged: PreferenciasTela.mudarSolForte,
+            ),
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 4, 16, 16),
+              child: Text('Vale só neste aparelho.', style: TextStyle(color: Colors.black54)),
+            ),
+          ]),
+        ),
+      ),
+    );

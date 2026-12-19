@@ -1404,6 +1404,7 @@ class _ModoInseminacaoState extends State<ModoInseminacao> {
             ),
             _opcoes('Categoria', 'categoria_ia', categoriasIa),
             _opcoes('Escore de cio', 'escore_cio', escoresCio),
+            _opcoes('Manifestou cio', 'cio', opcoesCio),
             _opcoes('Implante', 'implante', statusImplante),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,

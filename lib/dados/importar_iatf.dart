@@ -6,7 +6,7 @@ import '../util/formato.dart';
 import 'analises_ia.dart' show salvarRepasse;
 import 'db.dart';
 import 'sem_brinco.dart' show proximoProvisorio, semBrincoNoProtocolo;
-import 'iatf.dart' show dataIaProtocolo, descartarDoProtocolo, opcoesCiclicidade, saidasBrete, tratamentosIa;
+import 'iatf.dart' show dataIaProtocolo, descartarDoProtocolo, escoresCio, opcoesCiclicidade, saidasBrete, tratamentosIa;
 import 'importar_animais.dart' show brincoPadrao, lerCsv;
 import 'importar_historico.dart' show dataHistorico;
 import 'indicadores.dart' show lancarEcc;
@@ -50,7 +50,8 @@ const colunasIatf = <String, List<String>>{
   'touro': ['touro', 'semen', 'touro/semen', 'reprodutor'],
   'partida': ['partida', 'lote do semen', 'partida do semen'],
   'inseminador': ['inseminador', 'tecnico'],
-  'cio': ['escore de cio', 'cio', 'manifestacao de cio'],
+  'escore_cio': ['escore de cio', 'escore do cio', 'escore cio', 'intensidade do cio'],
+  'cio': ['cio', 'manifestou cio', 'manifestacao de cio', 'cio manifestado', 'apresentou cio'],
   'data_dg1': ['data dg1', 'data 1o dg', 'data do dg1', 'data dg 1', 'data diagnostico', 'data do dg'],
   'dg1': ['dg1', '1o dg', 'dg 1', 'diagnostico', 'resultado'],
   'sexo_feto': ['sexo feto', 'sexo do feto', 'sexagem'],
@@ -115,10 +116,22 @@ String? _implante(String s) {
   return 'Retirado normal';
 }
 
-String? _cio(String s) {
-  final n = int.tryParse(_chave(s).split(RegExp(r'[^0-9]')).first);
+/// Escore de cio (1 a 3, aceita meio ponto: 1,5 e 2,5).
+String? _escoreCio(String s) {
+  final k = _chave(s);
+  final n = lerNumero(RegExp(r'^\d+(?:[.,]\d+)?').firstMatch(k)?[0] ?? '');
   if (n == null || n < 1 || n > 3) return null;
-  return const ['1 · Sem manifestação', '2 · Pouca manifestação', '3 · Boa manifestação'][n - 1];
+  final meio = (n * 2).round() / 2;
+  return escoresCio.firstWhere((e) => e.startsWith('${formatarMeses(meio)} '));
+}
+
+/// Manifestou cio: 'Sim', 'Não' ou null.
+String? _cio(String s) {
+  final k = _chave(s);
+  if (k.isEmpty) return null;
+  if (RegExp(r'^(s|x|1$)').hasMatch(k)) return 'Sim';
+  if (RegExp(r'^(n|0$|-)').hasMatch(k)) return 'Não';
+  return null;
 }
 
 /// Mais detalhes da IA lidos da planilha, nas mesmas chaves e opções da
@@ -521,7 +534,11 @@ ConferenciaIatf conferirIatf(String texto, {String protocolo = 'D0-D8-D10', int 
       final ficha = <String, Object?>{
         if (lerNumero(d['ecc'] ?? '') case final e?) 'ecc': e,
         if (_implante(d['implante'] ?? '') case final i?) 'implante': i,
-        if (_cio(d['cio'] ?? '') case final c?) 'escore_cio': c,
+        // Planilha antiga: a coluna CIO trazia o escore (1 a 3).
+        if (_escoreCio(d['escore_cio'] ?? '') ?? (_cio(d['cio'] ?? '') == null ? _escoreCio(d['cio'] ?? '') : null)
+            case final c?)
+          'escore_cio': c,
+        if (_cio(d['cio'] ?? '') case final c?) 'cio': c,
         ...detalhesIa(d),
       };
       // Já prenhe no Eito de um serviço anterior: a IA da planilha não entra.
@@ -565,7 +582,7 @@ ConferenciaIatf conferirIatf(String texto, {String protocolo = 'D0-D8-D10', int 
         };
         if (falta.isNotEmpty) {
           l.completarServico = falta;
-          l.acoes.add('completa a inseminação (${falta.keys.where((k) => k != 'custo_dose' && k != 'semen_id').map((k) => k == 'escore_cio' ? 'cio' : k).join(', ')})');
+          l.acoes.add('completa a inseminação (${falta.keys.where((k) => k != 'custo_dose' && k != 'semen_id').map((k) => k == 'escore_cio' ? 'escore de cio' : k).join(', ')})');
         }
       }
       final diag = <String, Object?>{};

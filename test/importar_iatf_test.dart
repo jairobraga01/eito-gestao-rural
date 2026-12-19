@@ -288,4 +288,31 @@ void main() {
     expect(Db.registro('animais', d), isNull);
     expect(Db.registro('animais', o)!['raca'], 'Nelore');
   });
+
+  test('colunas ESCORE DE CIO (meio ponto) e CIO (manifestou: SIM/NÃO); planilha antiga com o escore na coluna CIO', () async {
+    final v1 = await vaca('1');
+    final v2 = await vaca('2');
+    final v3 = await vaca('3');
+    await pumpEventQueue();
+    await gravarIatf(conferirIatf('RG;DATA D0;SERVIÇO D0;DATA IATF;ESCORE DE CIO;CIO\n'
+        '1;03/12/2026;IMPLANTADA;13/12/2026;2,5;SIM\n'
+        '2;03/12/2026;IMPLANTADA;13/12/2026;2;NÃO\n'));
+    await pumpEventQueue();
+    expect((servicos(v1).single['escore_cio'], servicos(v1).single['cio']), ('2,5 · Manifestação média', 'Sim'));
+    expect((servicos(v2).single['escore_cio'], servicos(v2).single['cio']), ('2 · Pouca manifestação', 'Não'));
+    final c = conferirIatf('RG;DATA D0;SERVIÇO D0;DATA IATF;CIO\n3;03/12/2026;IMPLANTADA;13/12/2026;3\n');
+    expect(c.ignoradas, isEmpty);
+    await gravarIatf(c);
+    await pumpEventQueue();
+    expect((servicos(v3).single['escore_cio'], servicos(v3).single['cio']), ('3 · Boa manifestação', null));
+  });
+
+  test('modelos (Excel e Calc) têm a coluna CIO depois do ESCORE DE CIO', () {
+    for (final ext in ['xlsx', 'ods']) {
+      final csv = planilhaParaCsv(File('web/modelos/modelo-inseminacao-eito.$ext').readAsBytesSync())!;
+      final cab = csv.split('\n').firstWhere((l) => l.startsWith('RG'));
+      expect(cab, contains('ESCORE DE CIO;CIO;DATA DG1'), reason: ext);
+      expect(conferirIatf('$cab\n').ignoradas, isEmpty, reason: ext);
+    }
+  });
 }

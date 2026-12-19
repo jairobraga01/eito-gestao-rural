@@ -144,7 +144,7 @@ List<Reg> rodadasDoProtocolo(Reg p) {
 }
 
 /// Fatores mostrados no relatório, na ordem.
-const fatoresRelatorio = ['Touro', 'Inseminador', 'Categoria', 'ECC', 'Raça da vaca', 'Escore de cio', 'Implante',
+const fatoresRelatorio = ['Touro', 'Inseminador', 'Categoria', 'ECC', 'Raça da vaca', 'Escore de cio', 'Cio', 'Implante',
   'Bezerro ao pé', 'Ordem do serviço', 'Ciclicidade', 'Técnico'];
 
 /// Página HTML do relatório completo do protocolo, pronta para imprimir/salvar em PDF.
@@ -275,7 +275,7 @@ ${graficoColunas([for (var i = 0; i < res.length; i++) ('${i + 1}ª', res[i].pre
     fichas.write('<tr><td><b>${_esc(v.animal['brinco'])}</b></td><td>${v.situacao == SituacaoIatf.descartada ? 'Não implantada' : 'Implantada'}</td><td>${_esc(s?['categoria_ia'] ?? v.animal['categoria'])}</td>'
         '<td>${_esc(v.animal['raca'])}</td><td class="n">${s?['ecc'] is num ? _n(s!['ecc'] as num) : ''}</td>'
         '<td>${_esc(s?['touro'])}</td><td>${_esc(s?['inseminador'])}</td>'
-        '<td>${_esc(_t(s?['escore_cio']).split(' ').first)}</td>'
+        '<td>${_esc([_t(s?['escore_cio']).split(' ').first, _t(s?['cio'])].where((x) => x.isNotEmpty).join(' · '))}</td>'
         '<td><span class="sit" style="background:${corSituacao[v.situacao]}">${_esc(rotuloSituacao[v.situacao])}'
         '${v.confirmada ? ' ✓' : ''}</span></td>'
         '<td class="n">${s?['data_diagnostico'] == null ? '' : _br(s!['data_diagnostico'])}</td>'

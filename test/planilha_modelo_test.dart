@@ -34,11 +34,11 @@ void main() {
     final v3 = await vaca('3');
     await vaca('10');
     await pumpEventQueue();
-    const csv = 'RG;DATA D0;SERVIÇO D0;DG NO D0;DATA IATF;TOURO;DATA DG1;DG1\n'
-        '1;01/11/2026;IMPLANTADA;;11/11/2026;Bravo;11/12/2026;P\n'
-        '10;01/11/2026;IMPLANTADA;;;;;\n'
-        '2;01/11/2026;NÃO IMPLANTADA;PRENHA 5/6;;;;\n'
-        '3;01/11/2026;NÃO IMPLANTADA;VAZIA;;;;\n';
+    const csv = 'RG;DATA D0;SERVIÇO D0;DG NO D0;DATA IATF;TOURO;ESCORE DE CIO;CIO;DATA DG1;DG1\n'
+        '1;01/11/2026;IMPLANTADA;;11/11/2026;Bravo;2,5;SIM;11/12/2026;P\n'
+        '10;01/11/2026;IMPLANTADA;;;;;;;\n'
+        '2;01/11/2026;NÃO IMPLANTADA;PRENHA 5/6;;;;;;\n'
+        '3;01/11/2026;NÃO IMPLANTADA;VAZIA;;;;;;\n';
     final c = conferirIatf(csv);
     expect(c.erroGeral, isNull);
     expect((c.noProtocolo, c.naoImplantadas), (2, 2));
@@ -74,8 +74,10 @@ void main() {
 
     // Planilha no formato do modelo: mesmas colunas, uma linha por vaca, e volta sem repetir nada.
     final linhas = linhasModeloIatf(p);
-    expect(linhas.every((l) => l.length == 35), isTrue);
+    expect(linhas.every((l) => l.length == 36), isTrue);
     expect(linhas.map((l) => l[0]), ['1', '2', '3', '10']);
+    // ESCORE DE CIO (com meio ponto) e CIO nas colunas P e Q do modelo.
+    expect((linhas.first[15], linhas.first[16]), (2.5, 'SIM'));
     expect(linhas.map((l) => (l[7], l[8])).toList(), [
       ('IMPLANTADA', null),
       ('NÃO IMPLANTADA', 'PRENHA 5/6'),

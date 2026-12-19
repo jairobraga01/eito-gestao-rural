@@ -6,7 +6,7 @@ import '../util/formato.dart';
 import 'analises_ia.dart' show salvarRepasse;
 import 'db.dart';
 import 'sem_brinco.dart' show proximoProvisorio, semBrincoNoProtocolo;
-import 'iatf.dart' show dataIaProtocolo, descartarDoProtocolo, escoresCio, opcoesCiclicidade, saidasBrete, tratamentosIa;
+import 'iatf.dart' show dataIaProtocolo, descartarDoProtocolo, resultadoProtocolo, escoresCio, servicoNoProtocolo, opcoesCiclicidade, saidasBrete, tratamentosIa;
 import 'importar_animais.dart' show brincoPadrao, lerCsv;
 import 'importar_historico.dart' show dataHistorico;
 import 'indicadores.dart' show lancarEcc;
@@ -223,6 +223,9 @@ class LinhaIatf {
   /// Prenhe já no D0 (serviço anterior): {data, parto_previsto, obs}.
   Reg? prenheAntes;
 
+  /// Prenhe do D0 já no Eito sem os meses: (id do serviço, data e parto pelos meses da planilha).
+  (int, Reg)? mesesPrenhe;
+
   /// Não implantada no D0 (prenhe ou vazia): fica ligada ao lote para os relatórios.
   bool naoImplantada = false;
 
@@ -347,6 +350,11 @@ ConferenciaIatf conferirIatf(String texto, {String protocolo = 'D0-D8-D10', int 
       Db.registros('reproducoes').any((r) =>
           _int(r['femea_id']) == animal && r['data_estimada'] == true && r['diagnostico'] == 'Prenhe' &&
           _dia(r['data_diagnostico']) == d0);
+  // Descartada do lote antes da IA (no Eito conta como Não implantada).
+  bool jaDescartada(int animal, String d0) => protocolos.any((p) =>
+      _dia(p['inicio']) == d0 &&
+      ((p['descartes'] as List?) ?? const []).map(_int).contains(animal) &&
+      servicoNoProtocolo(p, animal) == null);
 
   final lotes = <String, int>{
     for (final x in Db.registros('lotes'))
@@ -480,13 +488,19 @@ ConferenciaIatf conferirIatf(String texto, {String protocolo = 'D0-D8-D10', int 
           ? null
           : Db.registros('reproducoes').where((x) =>
               _int(x['femea_id']) == id && x['parto_data'] == null && x['diagnostico'] == 'Prenhe').firstOrNull;
-      if (aberto != null) {
-        l.avisos.add('já está prenhe no Eito (parto ${_dia(aberto['parto_previsto'])})');
+      final meses = mesesGestacao(dgD0);
+      if (aberto != null && aberto['data_estimada'] == true && _dia(aberto['parto_previsto']).isEmpty &&
+          meses != null && d0 != null) {
+        // Lançada antes sem os meses: a planilha agora traz os meses.
+        final servico = _somaDias(d0, -(meses * 30.4).round());
+        l.mesesPrenhe = (_int(aberto['id'])!, {'data': servico, 'parto_previsto': Db.partoPrevisto(servico)});
+        l.acoes.add('prenhe de ${formatarMeses(meses)} meses, parto ~${_br(Db.partoPrevisto(servico))}');
+      } else if (aberto != null) {
+        l.avisos.add('já está prenhe no Eito (parto ${_dia(aberto['parto_previsto']).isEmpty ? 'sem data' : _br(_dia(aberto['parto_previsto']))})');
       } else if (d0 == null) {
         l.erros.add('prenhe sem data (preencha a DATA D0)');
         continue;
       } else {
-        final meses = mesesGestacao(dgD0);
         final servico = meses == null ? null : _somaDias(d0, -(meses * 30.4).round());
         l.prenheAntes = {
           'tipo': 'Monta natural',
@@ -509,13 +523,24 @@ ConferenciaIatf conferirIatf(String texto, {String protocolo = 'D0-D8-D10', int 
     }
 
     // Não implantada (prenhe ou vazia no D0): aparece nos relatórios do lote, fora das taxas.
-    if (!implantada && d0 != null && diagD0 != null &&
+    // Também a NÃO IMPLANTADA sem o DG anotado (fica como vazia no D0).
+    if (!implantada && d0 != null && (diagD0 != null || servicoD0.isNotEmpty) &&
         (id == null || (!jaNaoImplantada(id, d0) && !jaNoProtocolo(id, d0)))) {
       l.naoImplantada = true;
     }
 
+    // A planilha diz IMPLANTADA, mas no Eito ela está Não implantada (ou
+    // descartada antes da IA) neste D0: não muda sozinha nem ganha a IA da
+    // planilha (planilhas antigas exportavam a descartada como IMPLANTADA).
+    final conflito = implantada && d0 != null && id != null &&
+        ((jaNaoImplantada(id, d0) && !jaNoProtocolo(id, d0)) || jaDescartada(id, d0));
+    if (conflito) {
+      l.avisos.add('no Eito está Não implantada neste D0: a IA da planilha não entra. '
+          'Se ela foi mesmo implantada, toque no brinco na tela do lote e passe para Implantada');
+    }
+
     // D0: entra no lote de IATF.
-    if (implantada && d0 != null) {
+    if (implantada && d0 != null && !conflito) {
       if (id != null && jaNoProtocolo(id, d0)) {
         // já está no lote
       } else {
@@ -527,7 +552,7 @@ ConferenciaIatf conferirIatf(String texto, {String protocolo = 'D0-D8-D10', int 
     // Inseminação e diagnósticos.
     final dg1 = diagnosticoIatf(d['dg1'] ?? '');
     final dg2 = diagnosticoIatf(d['dg2'] ?? '');
-    if (dataIa != null) {
+    if (dataIa != null && !conflito) {
       final existente = id == null
           ? null
           : Db.registros('reproducoes').where((x) => _int(x['femea_id']) == id && _dia(x['data']) == dataIa).firstOrNull;
@@ -546,7 +571,16 @@ ConferenciaIatf conferirIatf(String texto, {String protocolo = 'D0-D8-D10', int 
           _int(x['femea_id']) == id && x['parto_data'] == null && x['diagnostico'] == 'Prenhe' &&
           _dia(x['data']).compareTo(dataIa) < 0).firstOrNull;
       if (existente == null && aberto != null) {
-        l.erros.add('já está prenhe no Eito (IA de ${_br(_dia(aberto['data']))})');
+        final parto = _dia(aberto['parto_previsto']).length == 10
+            ? _dia(aberto['parto_previsto'])
+            : (Db.partoPrevisto(_dia(aberto['data'])) ?? '9999');
+        if (parto.compareTo(dataIa) <= 0) {
+          // Prenhez antiga sem o parto lançado (ela já pariu): a IA entra.
+          l.avisos.add('prenhez de ${_br(_dia(aberto['data']))} sem parto lançado (parto previsto ${_br(parto)}): '
+              'lance o parto na ficha');
+        } else {
+          l.erros.add('já está prenhe no Eito (IA de ${_br(_dia(aberto['data']))}, parto previsto ${_br(parto)})');
+        }
       }
       if (existente == null) {
         l.inseminacao = {
@@ -557,7 +591,7 @@ ConferenciaIatf conferirIatf(String texto, {String protocolo = 'D0-D8-D10', int 
           if ((d['partida'] ?? '').isNotEmpty) 'partida': d['partida'],
           // Touro cadastrado em Sêmen: liga a dose e puxa o preço (o estoque não muda).
           ...?semenDoTouro(d['touro'] ?? '', d['partida'] ?? ''),
-          // A dose não saiu do estoque: apagar este serviço não a devolve.
+          // A dose sai do estoque no fim da gravação (baixarDosesDoLote).
           'dose_baixada': false,
           if ((d['inseminador'] ?? '').isNotEmpty) 'inseminador': d['inseminador'],
           'diagnostico': 'Pendente',
@@ -605,7 +639,7 @@ ConferenciaIatf conferirIatf(String texto, {String protocolo = 'D0-D8-D10', int 
         l.acoes.add(dg2 == 'Prenhe' ? 'DG2 confirmada' : 'DG2 vazia (perda embrionária)');
       }
       if (diag.isNotEmpty) l.diagnostico = diag;
-    } else if (dg1 != null) {
+    } else if (dg1 != null && !conflito) {
       l.avisos.add('DG1 sem DATA IATF: não lançado');
     }
     // ECC tirado no D0, antes da IATF.
@@ -717,6 +751,7 @@ Future<int> gravarIatf(ConferenciaIatf c) async {
     if (l.prenheAntes case final p?) {
       await Db.inserir('reproducoes', {...p, 'femea_id': id});
     }
+    if (l.mesesPrenhe case (final rid, final v)?) await Db.atualizar('reproducoes', rid, v);
     if (l.inseminacao case final ia?) {
       // Como no lançamento manual: o serviço anterior que esperava DG fecha como Vazia.
       for (final x in Db.registros('reproducoes').where((x) =>
@@ -746,6 +781,16 @@ Future<int> gravarIatf(ConferenciaIatf c) async {
         await descartarDoProtocolo(_int(lote['id'])!, id, motivo: l.motivoDescarte);
       }
       await Db.atualizar('animais', id, {'descarte': true, if (l.motivoDescarte != null) 'descarte_motivo': l.motivoDescarte});
+    }
+  }
+  // Doses das inseminações: saem do estoque de sêmen (como no Modo Inseminação).
+  // Só chama quando há dose a baixar com o sêmen cadastrado.
+  for (final pid in {for (final l in boas) if (l.d0 != null) protocoloDoD0[l.d0]}.whereType<int>()) {
+    final p = Db.registro('protocolos', pid);
+    if (p != null &&
+        dosesPendentesDoLote(p).any((s) =>
+            Db.registro('semens', s['semen_id']) != null || semenDoTouro(_t(s['touro']), _t(s['partida'])) != null)) {
+      await baixarDosesDoLote(pid);
     }
   }
   return boas.length;
@@ -822,12 +867,24 @@ Future<int> juntarDuplicadas() async {
 
 /// Sêmen cadastrado nesta propriedade com o nome do [touro] (e a [partida],
 /// se informada): {semen_id, partida, custo_dose}. Null se não achar.
+/// Sêmen cadastrado para o touro da planilha. Aceita o nome escrito de outro
+/// jeito: todas as palavras da planilha precisam estar no cadastro, com até uma
+/// letra de diferença nas palavras de 4 letras ou mais ("LLA ANTONY" acha
+/// "LLA Anthony 454"; "VALOR V3" acha "Valor FIV V3").
 Reg? semenDoTouro(String touro, String partida) {
   if (touro.trim().isEmpty) return null;
-  final candidatos = [
-    for (final s in Db.registros('semens'))
-      if (_int(s['propriedade_id']) == Db.pid && _chave(_t(s['touro'])) == _chave(touro)) s,
-  ];
+  final todos = [for (final s in Db.registros('semens')) if (_int(s['propriedade_id']) == Db.pid) s];
+  var candidatos = [for (final s in todos) if (_chave(_t(s['touro'])) == _chave(touro)) s];
+  if (candidatos.isEmpty) {
+    final palavras = _palavras(touro);
+    if (palavras.isEmpty) return null;
+    candidatos = [
+      for (final s in todos)
+        if (palavras.every((p) => _palavras(_t(s['touro'])).any((c) => _parecida(p, c)))) s,
+    ];
+    // Nomes de touros diferentes que batem os dois: não escolhe.
+    if ({for (final s in candidatos) _chave(_t(s['touro']))}.length > 1) return null;
+  }
   if (candidatos.isEmpty) return null;
   final s = candidatos.where((s) => partida.isNotEmpty && _chave(_t(s['partida'])) == _chave(partida)).firstOrNull ??
       candidatos.first;
@@ -836,4 +893,66 @@ Reg? semenDoTouro(String touro, String partida) {
     if (_t(s['partida']).isNotEmpty && partida.isEmpty) 'partida': s['partida'],
     if (s['preco_dose'] is num) 'custo_dose': s['preco_dose'],
   };
+}
+
+List<String> _palavras(String s) =>
+    [for (final p in _chave(s).split(RegExp(r'[^a-z0-9]+'))) if (p.length >= 2) p];
+
+bool _parecida(String a, String b) {
+  if (a == b) return true;
+  if (a.length < 4 || b.length < 4 || (a.length - b.length).abs() > 1) return false;
+  // Distância de edição até 1.
+  var i = 0, j = 0, dif = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] == b[j]) {
+      i++;
+      j++;
+      continue;
+    }
+    if (++dif > 1) return false;
+    if (a.length > b.length) {
+      i++;
+    } else if (b.length > a.length) {
+      j++;
+    } else {
+      i++;
+      j++;
+    }
+  }
+  return dif + (a.length - i) + (b.length - j) <= 1;
+}
+
+/// Inseminações do lote importadas da planilha cuja dose ainda não saiu do
+/// estoque de sêmen.
+List<Reg> dosesPendentesDoLote(Reg p) => [
+      for (final v in resultadoProtocolo(p).vacas)
+        if (v.servico case final s? when s['dose_baixada'] == false && s['tipo'] != 'Monta natural') s,
+    ];
+
+/// Baixa do estoque de sêmen as doses das inseminações importadas do lote
+/// (uma por IA). Liga o sêmen pelo nome do touro quando falta. Devolve quantas
+/// doses baixou e os touros que não estão em Sêmen e touros.
+Future<(int, Set<String>)> baixarDosesDoLote(int protocoloId) async {
+  final p = Db.registro('protocolos', protocoloId);
+  if (p == null) return (0, <String>{});
+  var n = 0;
+  final semCadastro = <String>{};
+  for (final s in dosesPendentesDoLote(p)) {
+    var semenId = _int(s['semen_id']);
+    final extra = <String, Object?>{};
+    if (semenId == null || Db.registro('semens', semenId) == null) {
+      final achado = semenDoTouro(_t(s['touro']), _t(s['partida']));
+      if (achado == null) {
+        semCadastro.add(_t(s['touro']).trim().isEmpty ? 'sem touro na planilha' : _t(s['touro']).trim());
+        continue;
+      }
+      semenId = _int(achado['semen_id']);
+      extra.addAll({'semen_id': semenId, if (s['custo_dose'] == null && achado['custo_dose'] != null) 'custo_dose': achado['custo_dose']});
+    }
+    // Marca antes de baixar: se algo falhar no meio, não baixa de novo.
+    await Db.atualizar('reproducoes', _int(s['id'])!, {...extra, 'dose_baixada': true});
+    await Db.somarCampo('semens', semenId!, 'doses', -1);
+    n++;
+  }
+  return (n, semCadastro);
 }

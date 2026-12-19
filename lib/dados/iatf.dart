@@ -551,11 +551,17 @@ ResultadoIatf resultadoProtocolo(Reg p) {
 
 /// Passa a vaca do lote para Não implantada: sai das etapas e das taxas, mas
 /// continua nos relatórios do lote. Devolve o motivo quando não dá.
-Future<String?> passarParaNaoImplantada(int protocoloId, int vacaId) async {
+/// [apagarIa]: apaga a inseminação do lote que ainda não tem diagnóstico (veja
+/// [iaApagavel]) antes de passar.
+Future<String?> passarParaNaoImplantada(int protocoloId, int vacaId, {bool apagarIa = false}) async {
   final p = Db.registro('protocolos', protocoloId);
   if (p == null) return 'Protocolo não encontrado.';
-  if (servicoNoProtocolo(p, vacaId) != null) {
-    return 'Esta vaca já tem inseminação neste lote. Desfaça a inseminação antes.';
+  final ia = servicoNoProtocolo(p, vacaId);
+  if (ia != null) {
+    if (!apagarIa || !iaApagavel(ia)) {
+      return 'Esta vaca já tem inseminação com diagnóstico neste lote. Desfaça a inseminação pela ficha antes.';
+    }
+    await Db.excluir('reproducoes', _int(ia['id'])!);
   }
   List<int> sem(Object? lista) => [for (final x in (lista as List?) ?? const []) ?_int(x)]..remove(vacaId);
   await Db.atualizar('protocolos', protocoloId, {
@@ -565,6 +571,12 @@ Future<String?> passarParaNaoImplantada(int protocoloId, int vacaId) async {
   });
   return null;
 }
+
+/// Inseminação que pode ser apagada ao passar a vaca para Não implantada:
+/// sem diagnóstico e sem parto (a dose baixada volta para o estoque).
+bool iaApagavel(Reg ia) =>
+    (ia['diagnostico'] == null || ia['diagnostico'] == 'Pendente') &&
+    ia['data_diagnostico'] == null && ia['parto_data'] == null;
 
 /// Passa a vaca para Implantada: entra nas etapas e nas taxas do lote. Se
 /// estava descartada do lote, sai do descarte (também na ficha).
@@ -876,7 +888,8 @@ List<List<Object?>> linhasModeloIatf(Reg p) {
         final dg2 = s?['data_confirmacao'] == null ? null : (s!['perda'] == true || !v.confirmada ? 'VAZIA' : 'PRENHE');
         return <Object?>[
           _t(a['brinco']), a['categoria'], a['raca'], lote?['nome'], ecc is num ? ecc : null, p['nome'], data(p['inicio']),
-          'IMPLANTADA', null, s?['implante'] ?? retiradas[_int(a['id'])]?['status'], data(s?['data']), s?['tipo'], s?['touro'], s?['partida'],
+          // Descartada antes da IA conta como Não implantada (como no app).
+          v.situacao == SituacaoIatf.descartada ? 'NÃO IMPLANTADA' : 'IMPLANTADA', null, s?['implante'] ?? retiradas[_int(a['id'])]?['status'], data(s?['data']), s?['tipo'], s?['touro'], s?['partida'],
           s?['inseminador'], escore == null ? null : num.parse(escore.replaceAll(',', '.')), cio, data(s?['data_diagnostico']), dg1, s?['sexo_feto'],
           data(s?['data_confirmacao']), dg2, v.situacao == SituacaoIatf.descartada ? 'SIM' : null, s?['obs'],
           simNao(s?['bezerro']), s?['ciclicidade'], s?['saida_brete'],
@@ -891,7 +904,8 @@ List<List<Object?>> linhasModeloIatf(Reg p) {
         final ecc = d0.length == 10 ? eccEm(_int(a['id'])!, d0) : null;
         return <Object?>[
           _t(a['brinco']), a['categoria'], a['raca'], Db.registro('lotes', a['lote_id'])?['nome'], ecc, p['nome'],
-          data(p['inicio']), 'NÃO IMPLANTADA', v.dgNoD0, ...List<Object?>.filled(27, null),
+          data(p['inicio']), 'NÃO IMPLANTADA', v.dgNoD0, ...List<Object?>.filled(13, null),
+          a['descarte'] == true ? 'SIM' : null, ...List<Object?>.filled(13, null),
         ];
       }(),
   ]..sort((x, y) => Db.compararBrinco(x[0], y[0]));

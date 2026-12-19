@@ -660,6 +660,12 @@ class Db {
     (_Mudancas()..lista(tabela, id, campo, item, tirar: tirar)).enviar();
   }
 
+  /// Soma [delta] a um campo numérico (na nuvem vai como incremento).
+  static Future<void> somarCampo(String tabela, int id, String campo, int delta) async {
+    if (_reg(tabela, id) == null) return;
+    (_Mudancas()..somar(tabela, id, campo, delta)).enviar();
+  }
+
   static Future<void> atualizar(String tabela, int id, Reg valores) async {
     final atual = _reg(tabela, id);
     if (atual == null) return;

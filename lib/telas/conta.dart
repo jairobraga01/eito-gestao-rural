@@ -302,6 +302,13 @@ class _TelaContaState extends State<TelaConta> {
             ),
           const Divider(),
           ListTile(
+            leading: const Icon(Icons.privacy_tip_outlined),
+            title: const Text('Política de Privacidade'),
+            subtitle: const Text('Que dados o Eito guarda e como apagar'),
+            onTap: () => launchUrl(Uri.parse('https://eitogestao.com.br/privacidade.html'),
+                mode: LaunchMode.externalApplication),
+          ),
+          ListTile(
             leading: const Icon(Icons.delete_forever, color: Cores.alerta),
             title: Text(acesso == null ? 'Excluir a conta e todos os dados' : 'Excluir a minha conta',
                 style: const TextStyle(color: Cores.alerta, fontWeight: FontWeight.w700)),

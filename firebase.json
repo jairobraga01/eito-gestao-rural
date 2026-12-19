@@ -18,7 +18,9 @@
     "public": "build/web",
     "ignore": [
       "firebase.json",
-      "**/.*"
+      "**/.DS_Store",
+      "**/.last_build_id",
+      "**/node_modules/**"
     ],
     "rewrites": [
       {
@@ -42,6 +44,19 @@
           {
             "key": "Cache-Control",
             "value": "public, max-age=604800"
+          }
+        ]
+      },
+      {
+        "source": "/.well-known/assetlinks.json",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Access-Control-Allow-Origin",
+            "value": "*"
           }
         ]
       }

@@ -1,0 +1,72 @@
+{
+  "packageId": "br.com.eitogestao.app",
+  "host": "eitogestao.com.br",
+  "name": "Eito Gestão Rural",
+  "launcherName": "Eito",
+  "display": "standalone",
+  "themeColor": "#262E12",
+  "themeColorDark": "#000000",
+  "navigationColor": "#262E12",
+  "navigationColorDark": "#262E12",
+  "navigationDividerColor": "#000000",
+  "navigationDividerColorDark": "#000000",
+  "backgroundColor": "#262E12",
+  "enableNotifications": true,
+  "startUrl": "/",
+  "iconUrl": "https://eitogestao.com.br/icons/Icon-512.png",
+  "maskableIconUrl": "https://eitogestao.com.br/icons/Icon-maskable-512.png",
+  "splashScreenFadeOutDuration": 300,
+  "signingKey": {
+    "path": "./eito-upload.keystore",
+    "alias": "eito"
+  },
+  "appVersionName": "1.0.0",
+  "appVersionCode": 1,
+  "shortcuts": [
+    {
+      "name": "Modo Curral",
+      "shortName": "Curral",
+      "url": "/?atalho=curral",
+      "chosenIconUrl": "https://eitogestao.com.br/icons/atalhos/curral.png"
+    },
+    {
+      "name": "Lançar por voz",
+      "shortName": "Voz",
+      "url": "/?atalho=voz",
+      "chosenIconUrl": "https://eitogestao.com.br/icons/atalhos/voz.png"
+    },
+    {
+      "name": "Pesagem",
+      "shortName": "Pesagem",
+      "url": "/?atalho=pesagem",
+      "chosenIconUrl": "https://eitogestao.com.br/icons/atalhos/pesagem.png"
+    },
+    {
+      "name": "Fila do dia",
+      "shortName": "Fila do dia",
+      "url": "/?atalho=fila",
+      "chosenIconUrl": "https://eitogestao.com.br/icons/atalhos/fila.png"
+    }
+  ],
+  "generatorApp": "unknown",
+  "webManifestUrl": "https://eitogestao.com.br/manifest.json",
+  "fallbackType": "customtabs",
+  "features": {},
+  "alphaDependencies": {
+    "enabled": false
+  },
+  "enableSiteSettingsShortcut": true,
+  "isChromeOSOnly": false,
+  "isMetaQuest": false,
+  "fullScopeUrl": "https://eitogestao.com.br/",
+  "minSdkVersion": 24,
+  "orientation": "portrait",
+  "fingerprints": [],
+  "additionalTrustedOrigins": [],
+  "retainedBundles": [],
+  "protocolHandlers": [],
+  "fileHandlers": [],
+  "launchHandlerClientMode": "",
+  "displayOverride": [],
+  "appVersion": "1.0.0"
+}

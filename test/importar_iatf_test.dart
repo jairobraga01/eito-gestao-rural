@@ -384,4 +384,31 @@ void main() {
     await pumpEventQueue();
     expect(servicos(v41).where((s) => s['data'] == '2026-12-13'), hasLength(1));
   });
+
+  test('bezerro 4.1 não casa com a vaca 41; brinco repetido fica com a fêmea', () async {
+    await Db.inserir('animais', {'propriedade_id': Db.pid, 'brinco': '4.1', 'sexo': 'M', 'status': 'Ativo', 'categoria': 'Bezerro'});
+    final v41 = await vaca('41');
+    await pumpEventQueue();
+    final c = conferirIatf('RG;DATA D0;SERVIÇO D0;DATA IATF\n41;03/12/2026;IMPLANTADA;13/12/2026\n');
+    final l = c.linhas.single;
+    expect(l.erros, isEmpty);
+    expect(l.animalId, v41);
+    // 4.1 (cria da vaca 4) não é o 41.
+    expect(codigoBrinco('4.1'), isNot(codigoBrinco('41')));
+    expect(codigoBrinco('4-01'), codigoBrinco('4.1'));
+    expect(codigoBrinco('41.0'), '41');
+    await gravarIatf(c);
+    await pumpEventQueue();
+    expect(servicos(v41), hasLength(1));
+  });
+
+  test('brinco repetido de verdade (041 e 41): fica a fêmea, com aviso', () async {
+    await Db.inserir('animais', {'propriedade_id': Db.pid, 'brinco': '041', 'sexo': 'M', 'status': 'Ativo'});
+    final v41 = await vaca('41');
+    await pumpEventQueue();
+    final l = conferirIatf('RG;DATA D0;SERVIÇO D0\n41;03/12/2026;IMPLANTADA\n').linhas.single;
+    expect(l.animalId, v41);
+    expect(l.erros, isEmpty);
+    expect(l.avisos.join(), contains('brinco repetido'));
+  });
 }

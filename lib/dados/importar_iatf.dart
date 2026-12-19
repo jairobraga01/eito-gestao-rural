@@ -318,6 +318,7 @@ ConferenciaIatf conferirIatf(String texto, {String protocolo = 'D0-D8-D10', int 
   final diaIa = etapasModelo.last.$1;
 
   final porCodigo = <String, Reg>{};
+  final repetidos = <String, Set<Reg>>{};
   // Primeiro os códigos atuais; o brinco antigo de uma vaca não ganha do
   // brinco atual de outra.
   for (final antigos in [false, true]) {
@@ -331,7 +332,13 @@ ConferenciaIatf conferirIatf(String texto, {String protocolo = 'D0-D8-D10', int 
         if (k.isEmpty) continue;
         final atual = porCodigo[k];
         if (antigos && atual != null && atual['status'] == 'Ativo') continue;
-        if (atual == null || (atual['status'] != 'Ativo' && a['status'] == 'Ativo')) porCodigo[k] = a;
+        // Brinco repetido: fica a fêmea ativa (um macho ou bezerro com o mesmo
+        // número não toma o lugar da vaca).
+        int nota(Reg x) => (x['status'] == 'Ativo' ? 2 : 0) + (x['sexo'] == 'F' ? 1 : 0);
+        if (atual != null && atual['id'] != a['id'] && a['status'] == 'Ativo' && atual['status'] == 'Ativo') {
+          repetidos.putIfAbsent(k, () => {atual}).add(a);
+        }
+        if (atual == null || nota(a) > nota(atual)) porCodigo[k] = a;
       }
     }
   }
@@ -423,6 +430,13 @@ ConferenciaIatf conferirIatf(String texto, {String protocolo = 'D0-D8-D10', int 
 
     // Animal.
     var a = porCodigo[codigoBrinco(brinco)];
+    if (repetidos[codigoBrinco(brinco)] case final r? when a != null) {
+      final outros = [for (final x in r) if (x['id'] != a['id']) x];
+      if (outros.isNotEmpty) {
+        l.avisos.add('brinco repetido no Eito: também é de ${outros.map((x) => x['sexo'] == 'F' ? 'outra fêmea' : 'um macho').join(', ')}; '
+            'confira os cadastros');
+      }
+    }
     if (a != null && a['sexo'] != 'F') {
       l.erros.add('o animal $brinco não é fêmea');
       continue;

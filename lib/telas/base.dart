@@ -18,7 +18,7 @@ import '../widgets/barra_sincronia.dart';
 import '../widgets/botao_instalar.dart';
 import '../widgets/logo_eito.dart';
 import 'animais.dart';
-import 'atalhos_app.dart' show BarraInferior, mostrarAjustesTela;
+import 'atalhos_app.dart' show BarraInferior, lancarComDesfazer, mostrarAjustesTela;
 import 'assistente.dart';
 import 'avisos_email.dart';
 import 'conta.dart';
@@ -1119,6 +1119,9 @@ class AcoesFab extends StatelessWidget {
         ['pesagens']),
   ];
 
+  /// Modos (várias gravações seguidas, cada um com o seu desfazer): abrem sem o aviso de Desfazer.
+  static const _modos = {'Modo Curral', 'Lançar por voz', 'Lançar do WhatsApp', 'Lançar por foto ou PDF'};
+
   /// Atalhos que a versão simples não mostra.
   static const _soCompleta = {'Lançar do WhatsApp', 'Lançar por foto ou PDF', 'Lote', 'Reprodução'};
 
@@ -1147,7 +1150,12 @@ class AcoesFab extends StatelessWidget {
                         child: InkWell(
                           onTap: () {
                             Navigator.pop(c);
-                            Navigator.push(context, MaterialPageRoute(builder: (_) => tela()));
+                            // Cadastros e lançamentos de uma tela: aviso com Desfazer ao voltar.
+                            if (_modos.contains(texto)) {
+                              Navigator.push(context, MaterialPageRoute(builder: (_) => tela()));
+                            } else {
+                              lancarComDesfazer(context, texto, tela());
+                            }
                           },
                           child: Row(
                             mainAxisSize: MainAxisSize.min,

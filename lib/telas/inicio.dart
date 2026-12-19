@@ -4,7 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import '../dados/clima.dart';
 import '../dados/db.dart';
 import '../dados/estoque.dart' show alertasEstoque;
-import '../dados/manejo.dart' show filaDoDia;
+import '../dados/cria.dart' show previsaoDesmama;
+import '../dados/manejo.dart' show TipoFila, filaDoDia;
 import '../dados/sem_brinco.dart' show lotesComSemBrinco;
 import '../dados/mapa.dart' show Ponto, Rodizio, SituacaoPasto, rodizio;
 import '../dados/planos.dart';
@@ -14,8 +15,9 @@ import '../tema.dart';
 import '../util/util.dart';
 import 'animais.dart';
 import 'cadastro_animal.dart' show OcorrenciaAnimalPage;
+import 'cria.dart' show ModoMaternidadePage, PrevisaoDesmamaPage;
 import 'fila_do_dia.dart';
-import 'atalhos_app.dart' show EscolherAtalhosPage, atalhosDoPainel;
+import 'atalhos_app.dart' show EscolherAtalhosPage, atalhosDoPainel, lancarComDesfazer;
 import 'base.dart';
 import 'clima.dart' show iconeTempo;
 import 'cotacao_compra.dart' show CartaoCotacoesRespondidas;
@@ -37,6 +39,12 @@ class _Painel {
 
   /// Itens da Fila do dia ainda não riscados.
   int fila = 0;
+
+  /// Etapa de protocolo de IATF de hoje (ou amanhã) ainda não riscada.
+  String? protocoloHoje;
+
+  /// Bezerros com desmama prevista nos próximos 30 dias.
+  int desmamas = 0;
   List<Reg> partos = [], diagnosticos = [], aplicacoes = [], carencia = [];
   List<Rodizio> trocar = [];
   List<(Reg, int)> semBrinco = [];
@@ -60,7 +68,11 @@ Future<_Painel> _carregar() async {
   p.avisosEstoque = alertasEstoque(hojeIso()).length;
   p.semBrinco = lotesComSemBrinco();
   final feitos = Db.filaFeitos();
-  p.fila = filaDoDia(hojeIso()).where((i) => !feitos.contains(i.chave)).length;
+  final fila = filaDoDia(hojeIso()).where((i) => !feitos.contains(i.chave)).toList();
+  p.fila = fila.length;
+  p.protocoloHoje = fila.where((i) => i.tipo == TipoFila.protocolo).firstOrNull?.titulo;
+  final limite = somaDias(hojeIso(), 30);
+  p.desmamas = previsaoDesmama(hojeIso()).where((d) => d.data.compareTo(limite) <= 0).length;
   final rod = rodizio(hojeIso());
   p.trocar = rod.where((r) => r.situacao == SituacaoPasto.trocar).toList();
   final prontos = rod.where((r) => r.situacao == SituacaoPasto.pronto).toList()
@@ -133,6 +145,24 @@ class _InicioPageState extends State<InicioPage> {
       );
 
   void _abrir(Widget page) => Navigator.push(context, MaterialPageRoute(builder: (_) => page));
+
+  /// Atalhos que a época pede (protocolo de hoje, vacinas, partos, desmama, pastos).
+  List<(String, IconData, Color, VoidCallback)> _daEpoca(_Painel p, bool simples) => [
+        if (p.protocoloHoje != null && Db.podeGravar('reproducoes') && !simples)
+          ('IATF · ${p.protocoloHoje}', Icons.favorite, Cores.azul, () => abrirModoInseminacao(context)),
+        if (p.aplicacoes.isNotEmpty && podeLancar && Db.podeGravar('sanidade'))
+          ('Vacinas a dar (${p.aplicacoes.length})', Icons.vaccines, const Color(0xFF00796B),
+              () => _abrir(const ManejoEmSerie(modo: ModoSerie.sanidade))),
+        if (p.partos.isNotEmpty && podeVer(secNascimentos))
+          ('Partos chegando (${p.partos.length})', Icons.baby_changing_station, const Color(0xFF8E24AA),
+              () => _abrir(const ModoMaternidadePage())),
+        if (p.desmamas > 0 && podeVer(secNascimentos))
+          ('Desmama em 30 dias (${p.desmamas})', Icons.event_available, const Color(0xFF2E7D32),
+              () => _abrir(const PrevisaoDesmamaPage())),
+        if (p.trocar.isNotEmpty && Db.podeGravar('pastagens'))
+          ('Pastos para trocar (${p.trocar.length})', Icons.swap_horiz, const Color(0xFF6D4C41),
+              () => _abrir(MudarPastoPage(origem: p.trocar.first.piquete['id'] as int, destino: p.descansado))),
+      ];
 
   /// Número pendente no selo do atalho.
   int _selo(String id, _Painel p) => switch (id) {
@@ -338,11 +368,25 @@ class _InicioPageState extends State<InicioPage> {
                 ),
               ),
             const SizedBox(height: 4),
+            if (_daEpoca(p, simples) case final epoca when epoca.isNotEmpty) ...[
+              const _RotuloSecao('Para esta época'),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
+                child: Wrap(spacing: 8, runSpacing: 8, children: [
+                  for (final (texto, icone, cor, abrir) in epoca) _CartaoEpoca(texto, icone, cor, abrir),
+                ]),
+              ),
+            ],
             if (podeLancar) const _RotuloSecao('Modos de lançar'),
+            // Estação de monta com etapa de protocolo hoje: o Modo Inseminação sobe para o topo.
+            if (Db.podeGravar('reproducoes') && !simples && p.protocoloHoje != null)
+              _BotaoModoInseminacao(hoje: p.protocoloHoje),
             // Versão simples: falar é o jeito mais fácil de lançar, então vem primeiro e grande.
             if (podeLancar && simples) _VozDestaque(() => _abrir(const LancamentoVozPage())),
             if (podeLancar) const _BotaoModoCurral(),
-            if (Db.podeGravar('reproducoes') && !simples) const _BotaoModoInseminacao(),
+            // Fora das etapas do protocolo, o Modo Inseminação fica menor.
+            if (Db.podeGravar('reproducoes') && !simples && p.protocoloHoje == null)
+              const _BotaoModoInseminacao(compacto: true),
             if (podeLancar && simples)
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
@@ -751,15 +795,16 @@ class _AcoesRapidas extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    void abrir(Widget tela) => Navigator.push(context, MaterialPageRoute(builder: (_) => tela));
     final acoes = <(String, IconData, Color, VoidCallback)>[
       if (Db.podeGravar('pesagens'))
-        ('Pesar', Icons.monitor_weight_outlined, const Color(0xFF1565C0), () => abrir(PesagemFormPage(animal: a))),
+        ('Pesar', Icons.monitor_weight_outlined, const Color(0xFF1565C0),
+            () => lancarComDesfazer(context, 'Pesagem', PesagemFormPage(animal: a))),
       if (Db.podeGravar('sanidade'))
-        ('Vacinar', Icons.vaccines_outlined, const Color(0xFF00796B), () => abrir(SanidadeFormPage(animal: a))),
+        ('Vacinar', Icons.vaccines_outlined, const Color(0xFF00796B),
+            () => lancarComDesfazer(context, 'Sanidade', SanidadeFormPage(animal: a))),
       if (Db.podeGravar('ocorrencias'))
         ('Ocorrência', Icons.report_problem_outlined, const Color(0xFFE65100),
-            () => abrir(OcorrenciaAnimalPage(animal: a))),
+            () => lancarComDesfazer(context, 'Ocorrência', OcorrenciaAnimalPage(animal: a))),
     ];
     if (acoes.isEmpty || !podeLancar) return const SizedBox.shrink();
     return Padding(
@@ -1013,39 +1058,80 @@ class _BotaoModoCurral extends StatelessWidget {
 
 /// Atalho para o Modo Inseminação, logo abaixo do Modo Curral.
 class _BotaoModoInseminacao extends StatelessWidget {
-  const _BotaoModoInseminacao();
+  const _BotaoModoInseminacao({this.hoje, this.compacto = false});
+
+  /// Etapa do protocolo de hoje (estação de monta): aparece no lugar da descrição.
+  final String? hoje;
+
+  /// Fora das etapas do protocolo: uma linha só, mais baixa.
+  final bool compacto;
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+      padding: EdgeInsets.fromLTRB(12, hoje != null ? 4 : 0, 12, 8),
       child: Material(
         color: Cores.azul,
         borderRadius: BorderRadius.circular(18),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: () => abrirModoInseminacao(context),
-          child: const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: 18, vertical: compacto ? 10 : 14),
             child: Row(children: [
-              Icon(Icons.favorite_border, size: 44, color: Cores.laranja),
-              SizedBox(width: 16),
+              Icon(Icons.favorite_border, size: compacto ? 30 : 44, color: Cores.laranja),
+              const SizedBox(width: 16),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text('MODO INSEMINAÇÃO',
-                      style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w900)),
-                  SizedBox(height: 2),
-                  Text('IA e IATF com baixa do sêmen, e diagnóstico em série.',
-                      style: TextStyle(color: Colors.white70, fontSize: 15)),
+                      style: TextStyle(color: Colors.white, fontSize: compacto ? 17 : 20, fontWeight: FontWeight.w900)),
+                  if (!compacto) ...[
+                    const SizedBox(height: 2),
+                    Text(hoje == null ? 'IA e IATF com baixa do sêmen, e diagnóstico em série.' : 'Hoje: $hoje',
+                        style: TextStyle(
+                            color: hoje == null ? Colors.white70 : Cores.laranja,
+                            fontSize: 15,
+                            fontWeight: hoje == null ? null : FontWeight.w700)),
+                  ],
                 ]),
               ),
-              Icon(Icons.chevron_right, color: Colors.white, size: 32),
+              Icon(Icons.chevron_right, color: Colors.white, size: compacto ? 26 : 32),
             ]),
           ),
         ),
       ),
     );
   }
+}
+
+/// Atalho da época: pílula colorida com ícone e texto.
+class _CartaoEpoca extends StatelessWidget {
+  const _CartaoEpoca(this.texto, this.icone, this.cor, this.onTap);
+  final String texto;
+  final IconData icone;
+  final Color cor;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+        color: cor,
+        borderRadius: BorderRadius.circular(14),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(icone, color: Colors.white, size: 22),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(texto,
+                    style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w700)),
+              ),
+            ]),
+          ),
+        ),
+      );
 }
 
 /// Já sugeriu a versão completa nesta abertura do app?

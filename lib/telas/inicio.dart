@@ -13,6 +13,8 @@ import '../dados/plataforma.dart' show Plataforma, dataDe;
 import '../tema.dart';
 import '../util/util.dart';
 import 'animais.dart';
+import 'cadastro_animal.dart' show OcorrenciaAnimalPage;
+import 'fila_do_dia.dart';
 import 'atalhos_app.dart' show EscolherAtalhosPage, atalhosDoPainel;
 import 'base.dart';
 import 'clima.dart' show iconeTempo;
@@ -164,7 +166,7 @@ class _InicioPageState extends State<InicioPage> {
             child: TextField(
               decoration: InputDecoration(
                 prefixIcon: const Icon(Icons.search),
-                hintText: 'Buscar animal',
+                hintText: 'Buscar animal ou função',
                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
               ),
               onChanged: (v) => setState(() => busca = v),
@@ -176,15 +178,59 @@ class _InicioPageState extends State<InicioPage> {
     );
   }
 
+  /// Modos e telas fora do menu que a busca do painel também acha.
+  List<(String, IconData, String, bool, VoidCallback)> get _extras => [
+        ('Modo Curral', Icons.contactless_outlined, 'curral brete bastao manejo', podeLancar,
+            () => abrirModoCurral(context)),
+        ('Modo Inseminação', Icons.favorite_border, 'inseminacao iatf ia protocolo diagnostico',
+            podeLancar && Db.podeGravar('reproducoes') && !versaoSimples, () => abrirModoInseminacao(context)),
+        ('Lançar por voz', Icons.mic, 'voz falar audio', podeLancar, () => _abrir(const LancamentoVozPage())),
+        ('Fila do dia', Icons.format_list_bulleted, 'fila hoje fazer pendente', podeVer(secTarefas),
+            () => _abrir(const FilaDoDiaPage())),
+        ('Mudar de pasto', Icons.swap_horiz, 'mudar pasto piquete trocar lote', Db.podeGravar('pastagens'),
+            () => _abrir(const MudarPastoPage())),
+      ];
+
+  /// Funções que combinam com a busca (até 6): primeiro os modos, depois as telas do menu.
+  List<(String, IconData, VoidCallback)> _funcoes(String texto) {
+    final k = semAcento(texto.trim());
+    if (k.length < 3) return const [];
+    return [
+      for (final (nome, icone, palavras, pode, abrir) in _extras)
+        if (pode && combinaBusca(k, '$nome $palavras')) (nome, icone, abrir),
+      for (final i in buscarNoMenu(texto).where(podeVer)) (itensMenu[i].$1, itensMenu[i].$2, () => Nav.ir(i)),
+    ].take(6).toList();
+  }
+
   Widget _resultados() {
+    final funcoes = _funcoes(busca);
     return AoMudar<List<Reg>>(
       carregar: () => Db.animais(busca: busca),
-      builder: (context, lista) => lista.isEmpty
-          ? const Vazio('Nenhum animal encontrado.', icone: Icons.search_off)
-          : ListView.separated(
-              itemCount: lista.length,
-              separatorBuilder: (_, __) => const Divider(height: 1),
-              itemBuilder: (c, i) => AnimalTile(lista[i], lista: lista),
+      builder: (context, lista) => lista.isEmpty && funcoes.isEmpty
+          ? const Vazio('Nenhum animal ou função encontrada.', icone: Icons.search_off)
+          : ListView(
+              children: [
+                if (funcoes.isNotEmpty) ...[
+                  const _RotuloSecao('Funções'),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                    child: Wrap(spacing: 8, runSpacing: 8, children: [
+                      for (final (nome, icone, abrir) in funcoes)
+                        ActionChip(
+                          avatar: Icon(icone, color: Cores.oliva),
+                          label: Text(nome, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+                          onPressed: abrir,
+                        ),
+                    ]),
+                  ),
+                ],
+                if (lista.isNotEmpty) _RotuloSecao(lista.length == 1 ? '1 animal' : '${lista.length} animais'),
+                for (final a in lista) ...[
+                  AnimalTile(a, lista: lista),
+                  if (lista.length <= 5 && a['status'] == 'Ativo') _AcoesRapidas(a),
+                  const Divider(height: 1),
+                ],
+              ],
             ),
     );
   }
@@ -694,6 +740,43 @@ class _Botao extends StatelessWidget {
               style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: Color(0xFF2A3530))),
         ],
       ),
+    );
+  }
+}
+
+/// Lançar direto no animal achado na busca, sem abrir a ficha inteira.
+class _AcoesRapidas extends StatelessWidget {
+  const _AcoesRapidas(this.a);
+  final Reg a;
+
+  @override
+  Widget build(BuildContext context) {
+    void abrir(Widget tela) => Navigator.push(context, MaterialPageRoute(builder: (_) => tela));
+    final acoes = <(String, IconData, Color, VoidCallback)>[
+      if (Db.podeGravar('pesagens'))
+        ('Pesar', Icons.monitor_weight_outlined, const Color(0xFF1565C0), () => abrir(PesagemFormPage(animal: a))),
+      if (Db.podeGravar('sanidade'))
+        ('Vacinar', Icons.vaccines_outlined, const Color(0xFF00796B), () => abrir(SanidadeFormPage(animal: a))),
+      if (Db.podeGravar('ocorrencias'))
+        ('Ocorrência', Icons.report_problem_outlined, const Color(0xFFE65100),
+            () => abrir(OcorrenciaAnimalPage(animal: a))),
+    ];
+    if (acoes.isEmpty || !podeLancar) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(68, 0, 12, 10),
+      child: Wrap(spacing: 8, runSpacing: 6, children: [
+        for (final (texto, icone, cor, onTap) in acoes)
+          OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+              foregroundColor: cor,
+              side: BorderSide(color: cor.withValues(alpha: 0.5)),
+              visualDensity: VisualDensity.compact,
+            ),
+            icon: Icon(icone, size: 20),
+            label: Text(texto),
+            onPressed: onTap,
+          ),
+      ]),
     );
   }
 }

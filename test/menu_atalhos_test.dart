@@ -25,5 +25,8 @@ void main() {
     expect(buscarNoMenu('previsão'), contains(secClima));
     expect(buscarNoMenu('pluviometro'), [secChuva]);
     expect(buscarNoMenu('xyzw'), isEmpty);
+    // Começo de palavra: "pes" acha Pesagem, mas não "despesa" (Contas).
+    expect(buscarNoMenu('pes'), containsAll([secPesagem, secPesagemAvulsa]));
+    expect(buscarNoMenu('pes'), isNot(contains(secContas)));
   });
 }

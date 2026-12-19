@@ -1,5 +1,7 @@
 // Custos e margem, calendário sanitário, ranking de matrizes, genealogia,
 // chuva e resumo semanal da propriedade aberta.
+import 'analises_ia.dart' show proximasEtapas;
+import 'cadastro_animal.dart' show paraDescarte;
 import 'db.dart';
 import 'manejo.dart';
 import 'resumo_periodo.dart';
@@ -324,6 +326,18 @@ String resumoSemanal(String hoje) {
   final fila = filaDoDia(hoje).length;
   final chuva = chuvaEntre(de, hoje);
   final g = s.gmdMedio;
+  // Reprodução: fases da IATF dos próximos 7 dias, partos previstos e descarte.
+  final fases = proximasEtapas(Db.dataEtapa(hoje, 1), dias: 6);
+  final partos = <String>[];
+  final de1 = Db.dataEtapa(hoje, 1), ate7 = Db.dataEtapa(hoje, 7);
+  for (final r in Db.registros('reproducoes')) {
+    if (r['diagnostico'] != 'Prenhe' || r['parto_data'] != null) continue;
+    final v = Db.registro('animais', r['femea_id']);
+    if (v == null || v['propriedade_id'] != Db.pid || (v['status'] ?? 'Ativo') != 'Ativo') continue;
+    final pp = _dia(r['parto_previsto']);
+    if (pp.compareTo(de1) >= 0 && pp.compareTo(ate7) <= 0) partos.add('${_t(v['brinco'])} (${_br(pp)})');
+  }
+  final descarte = paraDescarte();
   return [
     '*${_t(Db.prop.value?['nome'])}*',
     'Resumo de ${_br(de)} a ${_br(hoje)}',
@@ -339,5 +353,8 @@ String resumoSemanal(String hoje) {
     '🌧️ Chuva: ${_n(chuva)} mm',
     '',
     '📋 Próximos 7 dias: ${proxima.partosPrevistos} partos previstos · $fila tarefas na fila de hoje',
+    if (partos.isNotEmpty) '🐣 Para parir: ${partos.join(', ')}',
+    for (final f in fases) '🗓️ ${_br(f.data)}: ${f.etapa} · ${_t(f.protocolo['nome'])} · ${f.vacas.length} vaca(s)',
+    if (descarte.isNotEmpty) '🚫 Marcadas para descarte: ${descarte.length} (${descarte.take(10).map((a) => _t(a['brinco'])).join(', ')}${descarte.length > 10 ? '…' : ''})',
   ].join('\n');
 }

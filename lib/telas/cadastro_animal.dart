@@ -1,13 +1,17 @@
 // Partes da ficha do animal: resumo, alertas, linha do tempo, desempenho com
 // gráfico, avaliação (EPMURAS, dentição, temperamento, medidas), ocorrências,
 // fotos e documentos, descarte, editar vários e a ficha em PDF/WhatsApp.
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../dados/cadastro_animal.dart';
 import '../dados/db.dart';
 import '../dados/documentos_fazenda.dart';
 import '../dispositivos/arquivo_stub.dart' if (dart.library.js_interop) '../dispositivos/arquivo_web.dart';
+import '../dispositivos/voz_stub.dart' if (dart.library.js_interop) '../dispositivos/voz_web.dart';
 import '../tema.dart';
 import '../util/util.dart';
 
@@ -278,10 +282,49 @@ class _OcorrenciaAnimalPageState extends State<OcorrenciaAnimalPage> {
   late final descricao = TextEditingController(text: txt(widget.ocorrencia?['descricao']));
   late bool resolvida = widget.ocorrencia?['resolvida'] != false;
 
+  /// Foto do curral (JPEG em base64), guardada com o id da ocorrência.
+  String? foto;
+  bool fotoMudou = false, ouvindo = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final id = widget.ocorrencia?['id'] as int?;
+    if (id != null) {
+      Db.foto(id).then((f) {
+        if (mounted && !fotoMudou) setState(() => foto = f);
+      });
+    }
+  }
+
   @override
   void dispose() {
     descricao.dispose();
     super.dispose();
+  }
+
+  Future<void> _tirarFoto(bool camera) async {
+    final img = await ImagePicker().pickImage(
+        source: camera ? ImageSource.camera : ImageSource.gallery, maxWidth: 800, maxHeight: 800, imageQuality: 70);
+    if (img == null) return;
+    final bytes = await img.readAsBytes();
+    if (!mounted) return;
+    if (bytes.length > 700 * 1024) return avisar(context, 'Foto grande demais. Tente de novo mais de longe.');
+    setState(() {
+      foto = base64Encode(bytes);
+      fotoMudou = true;
+    });
+  }
+
+  /// Fala o que aconteceu e o texto entra na descrição.
+  Future<void> _ditar() async {
+    setState(() => ouvindo = true);
+    final (frase, erro) = await ouvirFrase();
+    if (!mounted) return;
+    setState(() => ouvindo = false);
+    if (frase == null || frase.trim().isEmpty) return avisar(context, erro ?? 'Não entendi. Fale de novo, mais perto do celular.');
+    final atual = descricao.text.trim();
+    descricao.text = atual.isEmpty ? frase.trim() : '$atual ${frase.trim()}';
   }
 
   @override
@@ -297,6 +340,41 @@ class _OcorrenciaAnimalPageState extends State<OcorrenciaAnimalPage> {
         DateField(label: 'Data', value: data, obrigatorio: true, permitirFuturo: false, onChanged: (v) => setState(() => data = v!)),
         const SizedBox(height: 12),
         campoTexto(descricao, 'O que aconteceu, tratamento', linhas: 3),
+        const SizedBox(height: 8),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          if (vozDisponivel)
+            OutlinedButton.icon(
+              key: const Key('ocorrencia-falar'),
+              onPressed: ouvindo ? null : _ditar,
+              icon: Icon(ouvindo ? Icons.hearing : Icons.mic),
+              label: Text(ouvindo ? 'Ouvindo…' : 'Falar'),
+            ),
+          OutlinedButton.icon(
+              onPressed: () => _tirarFoto(true), icon: const Icon(Icons.photo_camera), label: const Text('Foto')),
+          OutlinedButton.icon(
+              onPressed: () => _tirarFoto(false), icon: const Icon(Icons.photo_library_outlined), label: const Text('Galeria')),
+        ]),
+        if (foto != null) ...[
+          const SizedBox(height: 8),
+          Stack(children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: Image.memory(base64Decode(foto!), height: 220, width: double.infinity, fit: BoxFit.cover),
+            ),
+            Positioned(
+              right: 4,
+              top: 4,
+              child: IconButton.filled(
+                tooltip: 'Tirar a foto',
+                onPressed: () => setState(() {
+                  foto = null;
+                  fotoMudou = true;
+                }),
+                icon: const Icon(Icons.close),
+              ),
+            ),
+          ]),
+        ],
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           value: !resolvida,
@@ -309,9 +387,11 @@ class _OcorrenciaAnimalPageState extends State<OcorrenciaAnimalPage> {
           icon: const Icon(Icons.save),
           label: const Text('Salvar'),
           onPressed: () async {
-            await salvarOcorrenciaAnimal(widget.animal,
-                {'tipo': tipo, 'data': data, 'descricao': nulo(descricao.text), 'resolvida': resolvida},
+            final id = await salvarOcorrenciaAnimal(widget.animal,
+                {'tipo': tipo, 'data': data, 'descricao': nulo(descricao.text), 'resolvida': resolvida,
+                  if (fotoMudou) 'tem_foto': foto != null},
                 id: widget.ocorrencia?['id'] as int?);
+            if (fotoMudou) await Db.salvarFoto(id, foto);
             if (context.mounted) Navigator.pop(context);
           },
         ),

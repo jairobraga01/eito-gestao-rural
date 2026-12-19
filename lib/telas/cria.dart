@@ -10,6 +10,7 @@ import '../dados/cadastro_animal.dart' show marcarDescarte;
 import '../dados/cria.dart';
 import '../dados/db.dart';
 import '../dados/estacao.dart' show MesPartos;
+import '../dispositivos/leitor_teclado.dart';
 import '../tema.dart';
 import '../util/util.dart';
 import 'animais.dart' show FichaAnimalPage, NascimentoFormPage;
@@ -200,6 +201,35 @@ class ModoMaternidadePage extends StatefulWidget {
 class _ModoMaternidadePageState extends State<ModoMaternidadePage> {
   /// 'todas', 'novilhas' ou 'vacas'.
   String filtro = 'todas';
+  VoidCallback? _cancelarLeitor;
+
+  @override
+  void initState() {
+    super.initState();
+    // Bastão no brinco: vaca para parir abre o registro do parto; as outras, a ficha.
+    _cancelarLeitor = LeitorTeclado.instancia.assinar((codigo) {
+      if (!(ModalRoute.of(context)?.isCurrent ?? false) || parecePeso(codigo)) return;
+      _abrirPeloBrinco(codigo);
+    });
+  }
+
+  @override
+  void dispose() {
+    _cancelarLeitor?.call();
+    super.dispose();
+  }
+
+  Future<void> _abrirPeloBrinco(String codigo) async {
+    final a = await Db.buscarPorCodigo(codigo.trim(), soDestaFazenda: true);
+    if (!mounted) return;
+    if (a == null) return avisar(context, 'Nenhum animal com o brinco $codigo nesta propriedade.');
+    final parir = vacasParaParir(hojeIso(), ate: 3650).where((v) => v.vaca['id'] == a['id']).firstOrNull;
+    if (parir != null && Db.podeGravar('animais')) {
+      _ir(context, NascimentoFormPage(mae: parir.vaca, reproducao: parir.servico));
+    } else {
+      _ir(context, FichaAnimalPage(a['id'] as int));
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -235,7 +265,8 @@ class _ModoMaternidadePageState extends State<ModoMaternidadePage> {
                 'Ronda do pasto: ${nascidos.length} recém-nascido(s) nos últimos 7 dias · '
                 '${parir.where((v) => v.falta <= 7).length} vaca(s) para parir nesta semana'
                 '${parir.where((v) => v.falta < 0).isEmpty ? '' : ' · ${parir.where((v) => v.falta < 0).length} atrasada(s)'}.\n'
-                'Passe no pasto de manhã e à tarde. Não mexa no bezerro nas primeiras horas, a não ser que haja problema.',
+                'Passe no pasto de manhã e à tarde. Não mexa no bezerro nas primeiras horas, a não ser que haja problema.\n'
+                'Com o bastão: encoste no brinco da vaca e o registro do parto abre sozinho.',
                 style: const TextStyle(fontSize: 15),
               ),
             ),

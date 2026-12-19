@@ -8,14 +8,15 @@ import '../dados/manejo.dart' show filaDoDia;
 import '../dados/sem_brinco.dart' show lotesComSemBrinco;
 import '../dados/mapa.dart' show Ponto, Rodizio, SituacaoPasto, rodizio;
 import '../dados/planos.dart';
+import '../dados/preferencias_atalhos.dart';
 import '../dados/plataforma.dart' show Plataforma, dataDe;
 import '../tema.dart';
 import '../util/util.dart';
 import 'animais.dart';
+import 'atalhos_app.dart' show EscolherAtalhosPage, atalhosDoPainel;
 import 'base.dart';
 import 'clima.dart' show iconeTempo;
 import 'cotacao_compra.dart' show CartaoCotacoesRespondidas;
-import 'fila_do_dia.dart';
 import 'lancamento_voz.dart';
 import 'lancar_documento.dart';
 import 'lancar_whatsapp.dart';
@@ -82,9 +83,23 @@ class _InicioPageState extends State<InicioPage> {
   /// Mostra todos os alertas (senão só os 3 primeiros, os mais urgentes).
   bool _todosAlertas = false;
 
+  void _prefsMudaram() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    PreferenciasAtalhos.escolhidos.removeListener(_prefsMudaram);
+    PreferenciasAtalhos.recentes.removeListener(_prefsMudaram);
+    super.dispose();
+  }
+
   @override
   void initState() {
     super.initState();
+    PreferenciasAtalhos.escolhidos.addListener(_prefsMudaram);
+    PreferenciasAtalhos.recentes.addListener(_prefsMudaram);
+    PreferenciasAtalhos.ler();
     // Dono e gerente marcam o dia em que o rebanho passou do limite do plano.
     if (!Db.ehCampo && podeLancar) {
       WidgetsBinding.instance.addPostFrameCallback((_) => conferirLimiteAnimais(hojeIso()));
@@ -116,6 +131,21 @@ class _InicioPageState extends State<InicioPage> {
       );
 
   void _abrir(Widget page) => Navigator.push(context, MaterialPageRoute(builder: (_) => page));
+
+  /// Número pendente no selo do atalho.
+  int _selo(String id, _Painel p) => switch (id) {
+        'reproducao' => p.diagnosticos.length,
+        'sanidade' => p.aplicacoes.length,
+        'nascimentos' => p.partos.length,
+        'mudar_pasto' => p.trocar.length,
+        'estoque' => p.avisosEstoque,
+        'fila' => p.fila,
+        _ => 0,
+      };
+
+  /// Até 3 telas abertas por último que o papel ainda vê.
+  List<int> _continuar() =>
+      PreferenciasAtalhos.recentes.value.where((s) => s < itensMenu.length && podeVer(s)).take(3).toList();
 
   /// Vai para a seção só se o papel a vê; senão o toque não faz nada.
   VoidCallback? _ir(int secao) => podeVer(secao) ? () => Nav.ir(secao) : null;
@@ -314,7 +344,18 @@ class _InicioPageState extends State<InicioPage> {
                         () => _abrir(const LancarDocumentoPage()))),
               ])),
             ),
-            const _RotuloSecao('Acesso rápido'),
+            if (_continuar().isNotEmpty) ...[
+              const _RotuloSecao('Continuar de onde parou'),
+              _Continuar(_continuar()),
+            ],
+            _RotuloSecao('Acesso rápido',
+                acao: simples
+                    ? null
+                    : IconButton(
+                        tooltip: 'Escolher atalhos',
+                        icon: const Icon(Icons.edit_outlined, color: Color(0xFF55645B)),
+                        onPressed: () => _abrir(const EscolherAtalhosPage()),
+                      )),
             if (simples) _AtalhosSimples(largo: largo, p: p),
             if (!simples)
             Padding(
@@ -327,44 +368,8 @@ class _InicioPageState extends State<InicioPage> {
                 crossAxisSpacing: 12,
                 childAspectRatio: largo ? 2.0 : 0.95,
                 children: [
-                  for (final (texto, icone, cor, secao, ir, selo) in <(String, IconData, Color, int, VoidCallback, int)>[
-                    ('Animais', Icons.pets, const Color(0xFF2E7D32), secRebanho, () => Nav.ir(secRebanho), 0),
-                    ('Lotes', Icons.workspaces_outline, Cores.olivaEscuro, secLotes, () => Nav.ir(secLotes), 0),
-                    ('Reprodução', Icons.favorite_border, const Color(0xFFAD1457), secReproducao,
-                        () => Nav.ir(secReproducao), p.diagnosticos.length),
-                    ('Sanidade', Icons.vaccines_outlined, const Color(0xFF00796B), secSanidade,
-                        () => Nav.ir(secSanidade), p.aplicacoes.length),
-                    ('Pesagem', Icons.monitor_weight_outlined, const Color(0xFF1565C0), secPesagem,
-                        () => Nav.ir(secPesagem), 0),
-                    // Nascimentos já tem o Modo Maternidade no topo da tela.
-                    ('Nascimentos e maternidade', Icons.child_friendly_outlined, const Color(0xFF6A1B9A),
-                        secNascimentos, () => Nav.ir(secNascimentos), p.partos.length),
-                    ('Pastos e piquetes', Icons.fence, const Color(0xFF558B2F), secPiquetes,
-                        () => Nav.ir(secPiquetes), 0),
-                    ('Mudar de pasto', Icons.swap_horiz, const Color(0xFF6D4C41),
-                        Db.podeGravar('pastagens') ? secPiquetes : -1, () => _abrir(const MudarPastoPage()),
-                        p.trocar.length),
-                    ('Confinamento', Icons.warehouse_outlined, const Color(0xFF827717), secConfinamento,
-                        () => Nav.ir(secConfinamento), 0),
-                    ('Pesagem Avulsa', Icons.scale_outlined, const Color(0xFF0277BD), secPesagemAvulsa,
-                        () => Nav.ir(secPesagemAvulsa), 0),
-                    ('Contagem do gado', Icons.format_list_numbered, const Color(0xFF4E342E), secContagem,
-                        () => Nav.ir(secContagem), 0),
-                    ('Compras', Icons.arrow_circle_down_outlined, const Color(0xFF00695C), secEntradas,
-                        () => Nav.ir(secEntradas), 0),
-                    ('Vendas', Icons.arrow_circle_up_outlined, Cores.alerta, secVendas, () => Nav.ir(secVendas), 0),
-                    ('Estoque', Icons.inventory_2_outlined, const Color(0xFF5D4037), secEstoque,
-                        () => Nav.ir(secEstoque), p.avisosEstoque),
-                    ('Financeiro', Icons.receipt_long_outlined, const Color(0xFF37474F), secContas,
-                        () => Nav.ir(secContas), 0),
-                    ('Chuva', Icons.water_drop_outlined, Cores.azul, secChuva, () => Nav.ir(secChuva), 0),
-                    // Fila do dia: o que fazer hoje; as tarefas da equipe abrem de dentro dela.
-                    ('Fila do dia', Icons.format_list_bulleted, const Color(0xFFE65100), secTarefas,
-                        () => _abrir(const FilaDoDiaPage()), p.fila),
-                    ('Relatórios', Icons.bar_chart, const Color(0xFF455A64), secRelatorios,
-                        () => Nav.ir(secRelatorios), 0),
-                  ])
-                    if (podeVer(secao)) _Botao(texto, icone, cor, ir, selo: selo),
+                  for (final a in atalhosDoPainel())
+                    _Botao(a.texto, a.icone, a.cor, () => a.abrir(context), selo: _selo(a.id, p)),
                 ],
               ),
             ),
@@ -567,15 +572,56 @@ class _Indicador extends StatelessWidget {
 
 /// Rótulo de seção do painel, em letras pequenas e espaçadas.
 class _RotuloSecao extends StatelessWidget {
-  const _RotuloSecao(this.texto);
+  const _RotuloSecao(this.texto, {this.acao});
   final String texto;
+
+  /// Botão à direita do rótulo (ex.: lápis para escolher os atalhos).
+  final Widget? acao;
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
-        child: Text(texto.toUpperCase(),
-            style: const TextStyle(
-                color: Color(0xFF55645B), fontSize: 13, fontWeight: FontWeight.w700, letterSpacing: 1.4)),
+        padding: EdgeInsets.fromLTRB(16, acao == null ? 14 : 4, acao == null ? 16 : 4, acao == null ? 10 : 0),
+        child: Row(children: [
+          Expanded(
+            child: Text(texto.toUpperCase(),
+                style: const TextStyle(
+                    color: Color(0xFF55645B), fontSize: 13, fontWeight: FontWeight.w700, letterSpacing: 1.4)),
+          ),
+          ?acao,
+        ]),
+      );
+}
+
+/// "Continuar de onde parou": as últimas telas abertas, em cartões baixos.
+class _Continuar extends StatelessWidget {
+  const _Continuar(this.secoes);
+  final List<int> secoes;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
+        child: Row(children: [
+          for (final (i, s) in secoes.indexed) ...[
+            if (i > 0) const SizedBox(width: 8),
+            Expanded(
+              child: _CartaoSuave(
+                onTap: () => Nav.ir(s),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+                child: Row(children: [
+                  Icon(itensMenu[s].$2, color: Cores.oliva, size: 24),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(itensMenu[s].$1,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: Color(0xFF2A3530))),
+                  ),
+                ]),
+              ),
+            ),
+          ],
+          for (var i = secoes.length; i < 3; i++) ...[const SizedBox(width: 8), const Expanded(child: SizedBox())],
+        ]),
       );
 }
 

@@ -28,7 +28,11 @@ String _num(num v, [int casas = 1]) => v.toStringAsFixed(casas).replaceAll('.', 
 // ---------- Opções da ficha ----------
 
 const categoriasIa = ['Novilha', 'Primípara', 'Multípara'];
-const escoresCio = ['1 · Sem manifestação', '2 · Pouca manifestação', '3 · Boa manifestação'];
+const escoresCio = ['1 · Sem manifestação', '1,5 · Quase sem manifestação', '2 · Pouca manifestação',
+  '2,5 · Manifestação média', '3 · Boa manifestação'];
+
+/// Se a vaca manifestou cio (coluna CIO da planilha).
+const opcoesCio = ['Sim', 'Não'];
 const statusImplante = ['Retirado normal', 'Perda antecipada', 'Não retirado', 'Desconhecido'];
 const opcoesCiclicidade = ['Sim', 'Não', 'Não avaliado'];
 const saidasBrete = ['Andando', 'Trotando', 'Correndo'];
@@ -662,6 +666,7 @@ final fatoresConcepcao = <String, String Function(Reg servico, Reg? vaca)>{
   'Bezerro ao pé': (r, _) => _simNao(r['bezerro']),
   'Implante': (r, _) => _t(r['implante']),
   'Escore de cio': (r, _) => _t(r['escore_cio']),
+  'Cio': (r, _) => _t(r['cio']),
   'Ciclicidade': (r, _) => _t(r['ciclicidade']),
   'Técnico': (r, _) => _t(r['tecnico']),
   'Protocolo': (r, _) => _t(r['protocolo']),
@@ -709,6 +714,7 @@ String _linhaFicha(Reg? s) {
     if (s['dias_parida'] != null) '${s['dias_parida']} d parida',
     if (s['ecc'] is num) 'ECC ${_num(s['ecc'] as num)}',
     if (_t(s['escore_cio']).isNotEmpty) 'cio ${_t(s['escore_cio']).split(' ').first}',
+    if (_t(s['cio']).isNotEmpty) 'manifestou cio: ${_t(s['cio']).toLowerCase()}',
     if (_t(s['implante']).isNotEmpty && s['implante'] != 'Retirado normal') 'implante: ${s['implante']}',
     if (s['bezerro'] == true) 'bezerro ao pé',
     if (_t(s['ciclicidade']).isNotEmpty) 'cíclica: ${s['ciclicidade']}',
@@ -808,10 +814,10 @@ TabelaPlanilha tabelaProtocolo(Reg p, {bool numeros = true}) {
       aba: 'Lote IATF',
       titulo: 'LOTE DE IATF ${_t(p['nome'])} · D0 ${_br(p['inicio'])} · ${r.implantadas.length} implantadas'
           '${r.naoImplantadasTotal == 0 ? '' : ' + ${r.naoImplantadasTotal} não implantadas'} · EITO GESTÃO RURAL',
-      larguras: const [10, 12, 16, 14, 12, 12, 10, 6, 7, 22, 10, 14, 14, 11, 7, 12, 14, 10, 12, 12, 18, 9, 11, 10, 10, 12, 11, 14, 12, 24],
+      larguras: const [10, 12, 16, 14, 12, 12, 10, 6, 7, 22, 10, 14, 14, 11, 7, 12, 7, 14, 10, 12, 12, 18, 9, 11, 10, 10, 12, 11, 14, 12, 24],
       cabecalho: [
     'Brinco', 'Brinco provisório', 'Serviço D0', 'Nome', 'Raça', 'Categoria', 'Dias de parida', 'ECC', 'Ordem', 'Touro', 'Partida', 'Inseminador',
-    'Técnico', 'Data IA', 'Hora', 'Escore de cio', 'Implante', 'Bezerro ao pé', 'Ciclicidade', 'Saída do brete',
+    'Técnico', 'Data IA', 'Hora', 'Escore de cio', 'Cio', 'Implante', 'Bezerro ao pé', 'Ciclicidade', 'Saída do brete',
     'Tratamentos', 'Peso (kg)', 'Temperatura', 'Folículo D (mm)', 'Folículo E (mm)', 'Resultado', 'Data DG',
     'Confirmação', 'Parto previsto', 'Observação',
   ], linhas: [
@@ -822,7 +828,7 @@ TabelaPlanilha tabelaProtocolo(Reg p, {bool numeros = true}) {
         v.situacao == SituacaoIatf.descartada ? 'Não implantada' : 'Implantada', v.animal['nome'], v.animal['raca'],
         v.servico?['categoria_ia'], n(v.servico?['dias_parida']), n(v.servico?['ecc']), n(v.servico?['ordem']),
         v.servico?['touro'], v.servico?['partida'], v.servico?['inseminador'], v.servico?['tecnico'],
-        v.servico == null ? '' : _br(v.servico!['data']), v.servico?['hora'], v.servico?['escore_cio'],
+        v.servico == null ? '' : _br(v.servico!['data']), v.servico?['hora'], v.servico?['escore_cio'], v.servico?['cio'],
         v.servico?['implante'] ?? retiradas[_int(v.animal['id'])]?['status'], v.servico?['bezerro'] == null ? '' : _simNao(v.servico!['bezerro']),
         v.servico?['ciclicidade'], v.servico?['saida_brete'],
         ((v.servico?['tratamentos'] as List?) ?? const []).join(', '),
@@ -837,7 +843,7 @@ TabelaPlanilha tabelaProtocolo(Reg p, {bool numeros = true}) {
       [
         v.animal['brinco'],
         brincoProvisorio(v.animal['brinco']) ? v.animal['brinco'] : _t(v.animal['brinco_provisorio']),
-        'Não implantada', v.animal['nome'], v.animal['raca'], v.animal['categoria'], ...List<Object?>.filled(19, ''),
+        'Não implantada', v.animal['nome'], v.animal['raca'], v.animal['categoria'], ...List<Object?>.filled(20, ''),
         v.rotulo, v.prenhe ? _br(p['inicio']) : '', '',
         v.partoPrevisto == null ? '' : _br(v.partoPrevisto), v.servico?['obs'],
       ],
@@ -847,7 +853,7 @@ TabelaPlanilha tabelaProtocolo(Reg p, {bool numeros = true}) {
 /// Linhas do lote no formato da planilha modelo de inseminação (as mesmas
 /// colunas, na mesma ordem: RG, CATEGORIA, RAÇA, LOTE, ECC, PROTOCOLO, DATA D0,
 /// SERVIÇO D0, DG NO D0, IMPLANTE, DATA IATF, TIPO, TOURO, PARTIDA,
-/// INSEMINADOR, ESCORE DE CIO, DATA DG1, DG1, SEXO FETO, DATA DG2, DG2,
+/// INSEMINADOR, ESCORE DE CIO, CIO, DATA DG1, DG1, SEXO FETO, DATA DG2, DG2,
 /// DESCARTE, OBS, BEZERRO AO PÉ, CICLICIDADE, SAÍDA DO BRETE, TRATAMENTOS,
 /// PESO, TEMPERATURA, FOLÍCULO D, FOLÍCULO E, HORA DA IA, TÉCNICO, TOURO DE
 /// REPASSE, ENTRADA DO TOURO). Datas vão como DateTime e números como num.
@@ -864,13 +870,14 @@ List<List<Object?>> linhasModeloIatf(Reg p) {
         final a = v.animal, s = v.servico;
         final lote = Db.registro('lotes', a['lote_id']);
         final ecc = s?['ecc'] ?? (d0.length == 10 ? eccEm(_int(a['id'])!, d0) : null);
-        final cio = RegExp(r'\d').firstMatch(_t(s?['escore_cio']))?[0];
+        final escore = RegExp(r'^\d+(?:[.,]\d+)?').firstMatch(_t(s?['escore_cio']))?[0];
+        final cio = _t(s?['cio']).isEmpty ? null : _t(s?['cio']).toUpperCase();
         final dg1 = s?['data_diagnostico'] == null ? null : (s!['diagnostico'] == 'Prenhe' ? 'PRENHE' : (s['diagnostico'] == 'Vazia' ? 'VAZIA' : null));
         final dg2 = s?['data_confirmacao'] == null ? null : (s!['perda'] == true || !v.confirmada ? 'VAZIA' : 'PRENHE');
         return <Object?>[
           _t(a['brinco']), a['categoria'], a['raca'], lote?['nome'], ecc is num ? ecc : null, p['nome'], data(p['inicio']),
           'IMPLANTADA', null, s?['implante'] ?? retiradas[_int(a['id'])]?['status'], data(s?['data']), s?['tipo'], s?['touro'], s?['partida'],
-          s?['inseminador'], cio == null ? null : int.parse(cio), data(s?['data_diagnostico']), dg1, s?['sexo_feto'],
+          s?['inseminador'], escore == null ? null : num.parse(escore.replaceAll(',', '.')), cio, data(s?['data_diagnostico']), dg1, s?['sexo_feto'],
           data(s?['data_confirmacao']), dg2, v.situacao == SituacaoIatf.descartada ? 'SIM' : null, s?['obs'],
           simNao(s?['bezerro']), s?['ciclicidade'], s?['saida_brete'],
           ((s?['tratamentos'] as List?) ?? const []).join(', '), s?['peso'], s?['temperatura'], s?['foliculo_d'],
@@ -884,7 +891,7 @@ List<List<Object?>> linhasModeloIatf(Reg p) {
         final ecc = d0.length == 10 ? eccEm(_int(a['id'])!, d0) : null;
         return <Object?>[
           _t(a['brinco']), a['categoria'], a['raca'], Db.registro('lotes', a['lote_id'])?['nome'], ecc, p['nome'],
-          data(p['inicio']), 'NÃO IMPLANTADA', v.dgNoD0, ...List<Object?>.filled(26, null),
+          data(p['inicio']), 'NÃO IMPLANTADA', v.dgNoD0, ...List<Object?>.filled(27, null),
         ];
       }(),
   ]..sort((x, y) => Db.compararBrinco(x[0], y[0]));

@@ -294,6 +294,7 @@ List<(String, String)> linhasFichaIa(Reg s) {
   final custo = _num(s['custo_dose']);
   return [
     if (_t(s['escore_cio']).isNotEmpty) ('Escore de cio', _t(s['escore_cio'])),
+    if (_t(s['cio']).isNotEmpty) ('Manifestou cio', _t(s['cio'])),
     if (_t(s['implante']).isNotEmpty) ('Implante', _t(s['implante'])),
     if (s['bezerro'] is bool) ('Bezerro ao pé', s['bezerro'] == true ? 'Sim' : 'Não'),
     if (_numTxt(s['dias_parida']).isNotEmpty) ('Parida há', '${_numTxt(s['dias_parida'])} dias'),

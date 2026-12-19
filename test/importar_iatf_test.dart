@@ -411,4 +411,46 @@ void main() {
     expect(l.erros, isEmpty);
     expect(l.avisos.join(), contains('brinco repetido'));
   });
+
+  test('planilha diferente do Eito (touro e DG): avisa e não muda', () async {
+    final v = await vaca('7');
+    await pumpEventQueue();
+    await gravarIatf(conferirIatf('RG;DATA D0;SERVIÇO D0;DATA IATF;TOURO;DATA DG1;DG1\n7;01/11/2026;IMPLANTADA;11/11/2026;Bravo;11/12/2026;P\n'));
+    await pumpEventQueue();
+    // Mesmo touro escrito de outro jeito não avisa.
+    final igual = conferirIatf('RG;DATA D0;SERVIÇO D0;DATA IATF;TOURO;DATA DG1;DG1\n7;01/11/2026;IMPLANTADA;11/11/2026;BRAVO;11/12/2026;P\n');
+    expect(igual.linhas.single.avisos, isEmpty);
+    final c = conferirIatf('RG;DATA D0;SERVIÇO D0;DATA IATF;TOURO;DATA DG1;DG1\n7;01/11/2026;IMPLANTADA;11/11/2026;Valente;11/12/2026;VAZIA\n');
+    final avisos = c.linhas.single.avisos.join(' | ');
+    expect(avisos, contains('touro no Eito é Bravo, na planilha Valente'));
+    expect(avisos, contains('DG no Eito é Prenhe, na planilha Vazia'));
+    await gravarIatf(c);
+    await pumpEventQueue();
+    expect((servicos(v).single['touro'], servicos(v).single['diagnostico']), ('Bravo', 'Prenhe'));
+  });
+
+  test('desfazer a última importação volta tudo o que ela lançou', () async {
+    final v1 = await vaca('1');
+    final semen = await Db.inserir('semens', {'propriedade_id': Db.pid, 'touro': 'Bravo', 'doses': 10});
+    await pumpEventQueue();
+    final antes = Db.registros('animais').length;
+    await gravarIatf(conferirIatf('RG;CATEGORIA;ECC;DATA D0;SERVIÇO D0;DATA IATF;TOURO\n'
+        '1;Novilha;3;01/11/2026;IMPLANTADA;11/11/2026;Bravo\n'
+        '2;;;01/11/2026;IMPLANTADA;11/11/2026;Bravo\n'));
+    await pumpEventQueue();
+    expect(Db.registros('animais').length, antes + 1);
+    expect(Db.registros('protocolos'), hasLength(1));
+    expect(Db.registro('semens', semen)!['doses'], 8);
+    expect(ultimaImportacaoIatf?.animais, 2);
+    expect(await desfazerUltimaImportacao(), greaterThan(0));
+    await pumpEventQueue();
+    expect(Db.registros('animais').length, antes);
+    expect(Db.registros('reproducoes'), isEmpty);
+    expect(Db.registros('protocolos'), isEmpty);
+    expect(Db.registros('escores'), isEmpty);
+    expect(Db.registro('semens', semen)!['doses'], 10);
+    expect(Db.registro('animais', v1)!['categoria'], 'Vaca');
+    expect(ultimaImportacaoIatf, isNull);
+    expect(await desfazerUltimaImportacao(), 0);
+  });
 }

@@ -11,6 +11,7 @@ import 'importar_animais.dart' show brincoPadrao, lerCsv;
 import 'importar_historico.dart' show dataHistorico;
 import 'indicadores.dart' show lancarEcc;
 import 'manejo.dart' show protocolosIatf;
+import 'modo_ia.dart' show FotoIa, fotoIa, desfazerIa;
 
 int? _int(Object? v) => v is num ? v.toInt() : int.tryParse('${v ?? ''}');
 String _t(Object? v) => v == null ? '' : '$v';
@@ -628,6 +629,18 @@ ConferenciaIatf conferirIatf(String texto, {String protocolo = 'D0-D8-D10', int 
           }.entries)
             if (_t(existente[e.key]).trim().isEmpty) e.key: e.value,
         };
+        // O que a planilha diz diferente do que já está lançado: não muda, só avisa.
+        for (final (campo, nome) in const [('touro', 'touro'), ('inseminador', 'inseminador')]) {
+          final noEito = _t(existente[campo]).trim(), naPlanilha = (d[campo] ?? '').trim();
+          if (noEito.isNotEmpty && naPlanilha.isNotEmpty && !_mesmoNome(noEito, naPlanilha)) {
+            l.avisos.add('$nome no Eito é $noEito, na planilha $naPlanilha (fica o do Eito)');
+          }
+        }
+        final dgNoEito = existente['diagnostico'];
+        if (dg1 != null && dgNoEito != null && dgNoEito != 'Pendente' && dgNoEito != dg1 &&
+            !(dgNoEito == 'Vazia' && existente['perda'] == true)) {
+          l.avisos.add('DG no Eito é $dgNoEito, na planilha $dg1 (fica o do Eito; corrija na ficha se a planilha estiver certa)');
+        }
         if (falta.isNotEmpty) {
           l.completarServico = falta;
           l.acoes.add('completa a inseminação (${falta.keys.where((k) => k != 'custo_dose' && k != 'semen_id').map((k) => k == 'escore_cio' ? 'escore de cio' : k).join(', ')})');
@@ -694,7 +707,33 @@ String _br(Object? iso) {
 String formatarMeses(double m) => m == m.roundToDouble() ? '${m.round()}' : m.toStringAsFixed(1).replaceAll('.', ',');
 
 /// Grava as linhas boas. Devolve quantas linhas entraram.
+/// Última importação gravada neste aparelho, para o "Desfazer": a foto do que
+/// estava antes e quantos animais ela lançou. Fica até o app fechar.
+({FotoIa foto, int animais, DateTime quando, int propriedade})? ultimaImportacaoIatf;
+
+/// Grava a conferência e guarda a foto para [desfazerUltimaImportacao].
 Future<int> gravarIatf(ConferenciaIatf c) async {
+  final foto = fotoIa();
+  try {
+    final n = await _gravarIatf(c);
+    ultimaImportacaoIatf = (foto: foto, animais: n, quando: DateTime.now(), propriedade: Db.pid);
+    return n;
+  } finally {
+    foto.terminar();
+  }
+}
+
+/// Volta o que a última importação gravou neste aparelho: apaga as vacas
+/// novas, as inseminações, os diagnósticos, o ECC e os lotes que ela criou,
+/// devolve as doses de sêmen e o que ela completou. Devolve quantos registros mudou.
+Future<int> desfazerUltimaImportacao() async {
+  final u = ultimaImportacaoIatf;
+  if (u == null || u.propriedade != Db.pid) return 0;
+  ultimaImportacaoIatf = null;
+  return desfazerIa(u.foto);
+}
+
+Future<int> _gravarIatf(ConferenciaIatf c) async {
   final boas = c.boas.toList();
   final etapasModelo = protocolosIatf[c.protocolo] ?? protocolosIatf.values.first;
   final agora = DateTime.now().toIso8601String();
@@ -911,6 +950,15 @@ Reg? semenDoTouro(String touro, String partida) {
 
 List<String> _palavras(String s) =>
     [for (final p in _chave(s).split(RegExp(r'[^a-z0-9]+'))) if (p.length >= 2) p];
+
+/// Mesmo nome escrito de outro jeito: todas as palavras do nome mais curto
+/// aparecem no outro, com até uma letra de diferença ("LLA ANTONY" = "LLA Anthony 454").
+bool _mesmoNome(String a, String b) {
+  var x = _palavras(a), y = _palavras(b);
+  if (x.isEmpty || y.isEmpty) return _chave(a) == _chave(b);
+  if (x.length > y.length) (x, y) = (y, x);
+  return x.every((p) => y.any((q) => _parecida(p, q)));
+}
 
 bool _parecida(String a, String b) {
   if (a == b) return true;

@@ -2,6 +2,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../dados/clima.dart';
+import '../dados/cobranca.dart';
 import '../dados/db.dart';
 import '../dados/estoque.dart' show alertasEstoque;
 import '../dados/cria.dart' show previsaoDesmama;
@@ -1172,15 +1173,42 @@ Future<bool> sugerirVersaoCompleta(BuildContext context) async {
   return true;
 }
 
-/// Aviso do limite de animais do plano (a partir de 90% do limite).
+/// Aviso do limite de animais do plano (a partir de 90% do limite) e do
+/// vencimento do plano pago (com a cobrança por Pix ligada).
 class _AvisoPlano extends StatelessWidget {
   const _AvisoPlano();
+
+  Widget _faixaVencimento(BuildContext context, String texto, Map<String, dynamic>? conta) {
+    final vencido = (diasParaVencer(conta, DateTime.now()) ?? -1) < 0;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
+      child: Material(
+        color: vencido ? Cores.alerta : Colors.orange.shade800,
+        borderRadius: BorderRadius.circular(12),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MeuPlanoPage())),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Row(children: [
+              const Icon(Icons.qr_code_2, color: Colors.white),
+              const SizedBox(width: 12),
+              Expanded(child: Text(texto, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600))),
+              const Icon(Icons.chevron_right, color: Colors.white),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder<int>(
       valueListenable: Db.changes,
-      builder: (context, _, __) => ValueListenableBuilder<String?>(
+      builder: (context, _, __) => ValueListenableBuilder<bool>(
+        valueListenable: Cobranca.ligada,
+        builder: (context, _, __) => ValueListenableBuilder<String?>(
         valueListenable: Db.planoDaFazenda,
         builder: (context, _, __) {
           final p = planoAtual();
@@ -1188,6 +1216,8 @@ class _AvisoPlano extends StatelessWidget {
           final situacao = p.situacao(n);
           final conta = Plataforma.conta.value;
           final venceu = Db.ehDono && conta?['plano'] == 'Teste' && testeVencido(conta!, DateTime.now());
+          final vencimento = Db.ehDono ? avisoVencimento(conta, DateTime.now(), cobrancaLigada: Cobranca.ligada.value) : null;
+          if (vencimento != null && situacao == 'ok' && !venceu) return _faixaVencimento(context, vencimento, conta);
           if ((situacao == 'ok' && !venceu) || Db.ehCampo) return const SizedBox.shrink();
           final dias = diasParaTravar(hojeIso());
           final texto = situacao == 'ok'
@@ -1218,6 +1248,7 @@ class _AvisoPlano extends StatelessWidget {
             ),
           );
         },
+      ),
       ),
     );
   }

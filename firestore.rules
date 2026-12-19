@@ -18,6 +18,10 @@ service cloud.firestore {
     function logado() {
       return request.auth != null;
     }
+    function cobrancaLigada() {
+      return exists(/databases/$(database)/documents/sistema/cobranca)
+        && get(/databases/$(database)/documents/sistema/cobranca).data.get('ligada', false) == true;
+    }
     function meuEmail() {
       return request.auth.token.get('email', '').lower();
     }
@@ -208,8 +212,10 @@ service cloud.firestore {
         || (resource.data.plano == 'Teste'
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['versao'])
           && request.resource.data.versao in ['simples', 'completa'])
-        // O dono muda de plano sozinho (por enquanto sem cobrança); cortesia só o criador muda.
+        // O dono muda de plano sozinho enquanto a cobrança por Pix estiver desligada
+        // (sistema/cobranca.ligada); ligada, só o pagamento muda o plano. Cortesia só o criador muda.
         || (resource.data.get('plano', 'Teste') != 'Cortesia'
+          && !cobrancaLigada()
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['plano', 'plano_mudado_em'])
           && request.resource.data.plano in ['Simples', 'Simples PRO', 'Média', 'Plus'])));
       allow delete: if admin();
@@ -217,6 +223,16 @@ service cloud.firestore {
 
     match /contas_notas/{uid} {
       allow read, write: if admin();
+    }
+    // Cobrança por Pix (functions/index.js grava com a conta do servidor):
+    // cada um lê as próprias cobranças; ninguém escreve pelo app.
+    match /cobrancas/{id} {
+      allow read: if admin() || (logado() && resource.data.uid == request.auth.uid);
+    }
+    // Chaves do sistema (sistema/cobranca: a cobrança por Pix está ligada?).
+    match /sistema/{id} {
+      allow read: if logado();
+      allow write: if admin();
     }
     // Pagamentos, histórico das mudanças e respostas prontas: só o criador.
     match /pagamentos/{id} {

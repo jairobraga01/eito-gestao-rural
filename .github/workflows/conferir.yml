@@ -38,3 +38,6 @@ jobs:
 
       - name: Compilar
         run: flutter build web --release --no-web-resources-cdn
+
+      - name: Testes da cobrança por Pix (functions)
+        run: cd functions && npm ci && npm test

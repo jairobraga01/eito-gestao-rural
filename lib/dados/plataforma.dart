@@ -14,6 +14,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/foundation.dart';
 
 import '../marca.dart';
+import 'cobranca.dart';
 import 'db.dart';
 import 'equipe.dart';
 import 'painel_criador.dart';
@@ -287,6 +288,7 @@ class Plataforma {
   /// Liga o sininho (respostas dos chamados) e os comunicados.
   static void iniciarAvisos(String uid) {
     pararAvisos();
+    Cobranca.escutar();
     _subs.add(chamados.where('uid', isEqualTo: uid).snapshots().listen((s) {
       naoLidos.value = s.docs.where((d) => d.data()['lido_cliente'] == false).length;
     }, onError: (Object e) => debugPrint('Eito: chamados: $e')));
@@ -338,6 +340,7 @@ class Plataforma {
     _subs.clear();
     naoLidos.value = 0;
     avisos.value = const [];
+    Cobranca.parar();
   }
 
   // ---------- Chamados ----------

@@ -2,7 +2,12 @@
 //
 // Os dados ficam sempre em usuarios/{dono}. O dono convida pelo e-mail ou cria
 // um login de peão (usuário e senha, sem e-mail de verdade):
-// - convites/{email}: quem convidou, nome e papel. O convidado lê o seu ao entrar.
+// - convites/{email}/de/{dono}: quem convidou, nome e papel. O convidado lista
+//   os seus ao entrar. Cada dono tem o seu documento: ninguém "prende" o e-mail
+//   de outra pessoa criando um convite antes do dono verdadeiro.
+// - usuarios/{dono}/convites_enviados/{email}: cópia para o dono listar os pendentes.
+// - convites/{email}: formato antigo (até dez/2026). Ainda é lido e apagado,
+//   mas não é mais criado.
 // - usuarios/{dono}/equipe/{uid}: quem faz parte e o papel. É isso que as regras
 //   do Firestore conferem para liberar a leitura e a gravação dos dados do dono.
 // Papéis: gerente (tudo, menos a equipe) e peão (serviço de campo, sem financeiro).
@@ -85,8 +90,63 @@ class Equipe {
   Equipe._();
 
   static FirebaseFirestore get _banco => Db.banco;
+  /// Convite no formato antigo (convites/{email}).
   static DocumentReference<Map<String, dynamic>> _convite(String email) =>
       _banco.collection('convites').doc(email.trim().toLowerCase());
+
+  /// Convites deste e-mail, um por dono.
+  static CollectionReference<Map<String, dynamic>> _convitesDe(String email) =>
+      _banco.collection('convites').doc(email.trim().toLowerCase()).collection('de');
+
+  static DocumentReference<Map<String, dynamic>> _conviteDoDono(String email, String dono) =>
+      _convitesDe(email).doc(dono);
+
+  static DocumentReference<Map<String, dynamic>> _enviado(String dono, String email) =>
+      _banco.collection('usuarios').doc(dono).collection('convites_enviados').doc(email.trim().toLowerCase());
+
+  /// Apaga o convite em todos os formatos (o que não existir ou não puder, fica).
+  static Future<void> _apagarConvite(String email, String dono, {bool copia = true}) async {
+    for (final ref in [_conviteDoDono(email, dono), if (copia) _enviado(dono, email)]) {
+      try {
+        await ref.delete();
+      } catch (_) {}
+    }
+    try {
+      final antigo = await _convite(email).get();
+      if (antigo.exists && antigo.data()?['dono'] == dono) await _convite(email).delete();
+    } catch (_) {}
+  }
+
+  /// Lê o convite deste e-mail: os novos (um por dono) e o antigo. Prefere o
+  /// dono em cuja equipe a pessoa já está; senão, o mais recente.
+  static Future<Map<String, dynamic>?> _lerConvite(String uid, String email) async {
+    final achados = <Map<String, dynamic>>[];
+    Object? erro;
+    try {
+      achados.addAll([for (final d in (await _convitesDe(email).get()).docs) d.data()]);
+    } on FirebaseException catch (e) {
+      if (e.code != 'permission-denied') erro = e;
+    }
+    try {
+      final antigo = (await _convite(email).get()).data();
+      if (antigo != null && !achados.any((c) => c['dono'] == antigo['dono'])) achados.add(antigo);
+    } on FirebaseException catch (e) {
+      if (e.code != 'permission-denied') erro ??= e;
+    }
+    if (achados.isEmpty) {
+      if (erro != null) throw erro;
+      return null;
+    }
+    achados.sort((a, b) => '${b['criado_em'] ?? ''}'.compareTo('${a['criado_em'] ?? ''}'));
+    for (final c in achados) {
+      final dono = c['dono'] as String?;
+      if (dono == null || dono == uid) continue;
+      try {
+        if ((await _equipe(dono).doc(uid).get()).exists) return c;
+      } catch (_) {}
+    }
+    return achados.firstWhere((c) => c['dono'] != uid, orElse: () => achados.first);
+  }
   static CollectionReference<Map<String, dynamic>> _equipe(String dono) =>
       _banco.collection('usuarios').doc(dono).collection('equipe');
 
@@ -102,13 +162,8 @@ class Equipe {
     if (email == null || email.isEmpty) return null;
     final Map<String, dynamic>? c;
     try {
-      c = (await _convite(email).get()).data();
+      c = await _lerConvite(uid, email);
     } on FirebaseException catch (e) {
-      // Sem convite (ou e-mail ainda não confirmado) as regras negam a leitura.
-      if (e.code == 'permission-denied') {
-        await _lembrar(uid, null);
-        return null;
-      }
       if (ehLoginDePeao(email)) rethrow;
       // Sem sinal: usa o último acesso conhecido, para não abrir a conta errada.
       final guardado = await _ultimo(uid);
@@ -128,9 +183,7 @@ class Equipe {
         final ok = await aceitar('${c['dono_nome'] ?? ''}', '${c['papel'] ?? ''}');
         if (!ok) {
           // Recusou: apaga o convite para não perguntar de novo.
-          try {
-            await _convite(email).delete();
-          } catch (_) {}
+          await _apagarConvite(email, dono, copia: false);
           await _lembrar(uid, null);
           return null;
         }
@@ -187,8 +240,7 @@ class Equipe {
     String? usuario,
   }) async {
     final e = email.trim().toLowerCase();
-    try {
-      await _convite(e).set({
+    final convite = {
       'dono': dono,
       'dono_nome': donoNome,
       'email': e,
@@ -197,14 +249,15 @@ class Equipe {
       if (uid != null) 'uid': uid,
       if (usuario != null) 'usuario': usuario,
       'criado_em': DateTime.now().toIso8601String(),
-      });
-    } on FirebaseException catch (x) {
-      // O e-mail já tem convite de outra fazenda (só quem convidou ou a pessoa apagam).
-      if (x.code == 'permission-denied') {
-        throw 'Este e-mail já tem um convite de outra fazenda. Peça para a pessoa entrar no Eito com ele e recusar o convite; depois convide de novo.';
-      }
-      rethrow;
-    }
+    };
+    // Um documento por dono: o convite de outra fazenda para o mesmo e-mail não atrapalha.
+    await _conviteDoDono(e, dono).set(convite);
+    await _enviado(dono, e).set(convite);
+    // Convite antigo deste dono para o mesmo e-mail: sai, para não ficar em dobro.
+    try {
+      final antigo = await _convite(e).get();
+      if (antigo.exists && antigo.data()?['dono'] == dono) await _convite(e).delete();
+    } catch (_) {}
     // Login de peão: o dono já sabe o uid e põe a pessoa na equipe direto.
     if (uid != null) {
       await _equipe(dono).doc(uid).set({
@@ -230,7 +283,11 @@ class Equipe {
   /// Equipe do dono: quem já entrou e os convites pendentes.
   static Future<List<Membro>> membros(String dono) async {
     final equipe = await _equipe(dono).get();
-    final convites = await _banco.collection('convites').where('dono', isEqualTo: dono).get();
+    final enviados = await _banco.collection('usuarios').doc(dono).collection('convites_enviados').get();
+    QuerySnapshot<Map<String, dynamic>>? antigos;
+    try {
+      antigos = await _banco.collection('convites').where('dono', isEqualTo: dono).get();
+    } catch (_) {}
     final lista = <Membro>[
       for (final d in equipe.docs)
         Membro(
@@ -242,13 +299,26 @@ class Equipe {
         ),
     ];
     final emails = {for (final m in lista) m.email};
-    for (final c in convites.docs) {
+    final pendentes = <String, Map<String, dynamic>>{};
+    for (final c in enviados.docs) {
       if (emails.contains(c.id)) continue;
+      // A pessoa recusou ou saiu (apagou o convite): a cópia some também.
+      final vale = await _conviteDoDono(c.id, dono).get().then((d) => d.exists, onError: (_) => true);
+      if (!vale) {
+        await c.reference.delete().catchError((_) {});
+        continue;
+      }
+      pendentes[c.id] = c.data();
+    }
+    for (final c in antigos?.docs ?? const <QueryDocumentSnapshot<Map<String, dynamic>>>[]) {
+      if (!emails.contains(c.id)) pendentes.putIfAbsent(c.id, c.data);
+    }
+    for (final MapEntry(key: email, value: c) in pendentes.entries) {
       lista.add(Membro(
-        email: c.id,
-        nome: '${c.data()['nome'] ?? ''}',
-        papel: '${c.data()['papel'] ?? 'peao'}',
-        usuario: c.data()['usuario'] as String?,
+        email: email,
+        nome: '${c['nome'] ?? ''}',
+        papel: '${c['papel'] ?? 'peao'}',
+        usuario: c['usuario'] as String?,
       ));
     }
     lista.sort((a, b) => a.nome.toLowerCase().compareTo(b.nome.toLowerCase()));
@@ -256,13 +326,19 @@ class Equipe {
   }
 
   static Future<void> mudarPapel(String dono, Membro m, String papel) async {
-    await _convite(m.email).set({'papel': papel}, SetOptions(merge: true));
+    for (final ref in [_conviteDoDono(m.email, dono), _enviado(dono, m.email)]) {
+      if ((await ref.get().then((d) => d.exists, onError: (_) => false))) await ref.update({'papel': papel});
+    }
+    try {
+      final antigo = await _convite(m.email).get();
+      if (antigo.exists && antigo.data()?['dono'] == dono) await _convite(m.email).update({'papel': papel});
+    } catch (_) {}
     if (m.uid != null) await _equipe(dono).doc(m.uid).update({'papel': papel});
   }
 
   /// Tira da equipe: some o convite e a ligação. A pessoa perde o acesso na hora.
   static Future<void> remover(String dono, Membro m) async {
-    await _convite(m.email).delete();
+    await _apagarConvite(m.email, dono);
     if (m.uid != null) await _equipe(dono).doc(m.uid).delete();
   }
 
@@ -271,7 +347,7 @@ class Equipe {
     final a = atual;
     if (a == null) return;
     await _equipe(a.dono).doc(uid).delete();
-    await _convite(email).delete();
+    await _apagarConvite(email, a.dono, copia: false);
     atual = null;
   }
 
@@ -293,8 +369,14 @@ class Equipe {
     for (final d in (await _equipe(dono).get()).docs) {
       await d.reference.delete();
     }
-    for (final c in (await _banco.collection('convites').where('dono', isEqualTo: dono).get()).docs) {
+    for (final c in (await _banco.collection('usuarios').doc(dono).collection('convites_enviados').get()).docs) {
+      await _conviteDoDono(c.id, dono).delete().catchError((_) {});
       await c.reference.delete();
     }
+    try {
+      for (final c in (await _banco.collection('convites').where('dono', isEqualTo: dono).get()).docs) {
+        await c.reference.delete();
+      }
+    } catch (_) {}
   }
 }

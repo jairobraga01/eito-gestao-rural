@@ -93,6 +93,33 @@ void main() {
     expect(aceitou?.dono, 'b');
   });
 
+  test('convite de outra fazenda para o mesmo e-mail não atrapalha o dono', () async {
+    // Vizinho convida primeiro; o dono verdadeiro convida depois sem erro.
+    await Equipe.convidar(dono: 'viz', donoNome: 'Vizinho', email: 'peao@x.com', nome: 'P', papel: 'peao');
+    await Equipe.convidar(dono: 'dono', donoNome: 'Jairo', email: 'peao@x.com', nome: 'P', papel: 'gerente');
+    expect((await banco.collection('convites/peao@x.com/de').get()).docs.map((d) => d.id), unorderedEquals(['viz', 'dono']));
+    expect((await Equipe.membros('dono')).single.email, 'peao@x.com');
+    // Recusa o do vizinho (o mais recente vem primeiro: o do dono).
+    final a = await Equipe.procurarAcesso('p', 'peao@x.com', aceitar: (quem, _) async => quem == 'Jairo');
+    expect(a?.dono, 'dono');
+    expect(a?.papel, 'gerente');
+    // Já na equipe do dono: entra direto da próxima vez.
+    expect((await Equipe.procurarAcesso('p', 'peao@x.com'))?.dono, 'dono');
+    await Equipe.sair('p', 'peao@x.com');
+    expect((await banco.doc('convites/peao@x.com/de/dono').get()).exists, isFalse);
+    // A cópia do dono some quando a pessoa sai.
+    expect(await Equipe.membros('dono'), isEmpty);
+  });
+
+  test('convite antigo (convites/{email}) ainda vale', () async {
+    await banco.doc('convites/velho@x.com').set({'dono': 'dono', 'dono_nome': 'Jairo', 'email': 'velho@x.com', 'nome': 'V', 'papel': 'veterinario'});
+    expect((await Equipe.membros('dono')).single.papel, 'veterinario');
+    final a = await Equipe.procurarAcesso('v', 'velho@x.com', aceitar: (_, __) async => true);
+    expect(a?.papel, 'veterinario');
+    await Equipe.remover('dono', (await Equipe.membros('dono')).single);
+    expect((await banco.doc('convites/velho@x.com').get()).exists, isFalse);
+  });
+
   test('sem convite a pessoa usa os próprios dados', () async {
     expect(await Equipe.procurarAcesso('outro', 'outro@gmail.com'), isNull);
   });

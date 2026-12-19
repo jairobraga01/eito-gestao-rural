@@ -904,19 +904,26 @@ class BotaoMenu extends StatelessWidget {
 class AcoesFab extends StatelessWidget {
   const AcoesFab({super.key});
 
-  /// (rótulo, ícone, tela, tabelas que o lançamento grava)
-  static final _itens = <(String, IconData, Widget Function(), List<String>)>[
-    ('Modo Curral', Icons.contactless_outlined, () => const ModoCurral(), ['pesagens']),
-    ('Lançar por voz', Icons.mic, () => const LancamentoVozPage(), ['pesagens']),
-    ('Lançar do WhatsApp', Icons.chat_outlined, () => const LancarWhatsAppPage(), ['pesagens']),
-    ('Lançar por foto ou PDF', Icons.document_scanner_outlined, () => const LancarDocumentoPage(), ['estoque']),
-    ('Propriedade', Icons.home_work_outlined, () => const PropriedadeFormPage(), ['propriedades']),
-    ('Lote', Icons.workspaces_outline, () => const LoteFormPage(), ['lotes']),
-    ('Animal', Icons.pets, () => const AnimalFormPage(), ['animais']),
-    ('Nascimento', Icons.child_friendly_outlined, () => const NascimentoFormPage(), ['animais', 'reproducoes']),
-    ('Reprodução', Icons.favorite_border, () => const ReproducaoFormPage(), ['reproducoes']),
-    ('Sanidade', Icons.vaccines_outlined, () => const SanidadeFormPage(), ['sanidade']),
-    ('Pesagem', Icons.monitor_weight_outlined, () => const PesagemFormPage(), ['pesagens']),
+  /// (rótulo, ícone, cor, tela, tabelas que o lançamento grava). As cores são as
+  /// mesmas dos atalhos do painel, para reconhecer sem ler.
+  static final _itens = <(String, IconData, Color, Widget Function(), List<String>)>[
+    ('Modo Curral', Icons.contactless_outlined, Cores.olivaEscuro, () => const ModoCurral(), ['pesagens']),
+    ('Lançar por voz', Icons.mic, const Color(0xFF6A1B9A), () => const LancamentoVozPage(), ['pesagens']),
+    ('Lançar do WhatsApp', Icons.chat_outlined, const Color(0xFF2E7D32), () => const LancarWhatsAppPage(),
+        ['pesagens']),
+    ('Lançar por foto ou PDF', Icons.document_scanner_outlined, const Color(0xFF5D4037),
+        () => const LancarDocumentoPage(), ['estoque']),
+    ('Propriedade', Icons.home_work_outlined, const Color(0xFF558B2F), () => const PropriedadeFormPage(),
+        ['propriedades']),
+    ('Lote', Icons.workspaces_outline, Cores.olivaEscuro, () => const LoteFormPage(), ['lotes']),
+    ('Animal', Icons.pets, const Color(0xFF2E7D32), () => const AnimalFormPage(), ['animais']),
+    ('Nascimento', Icons.child_friendly_outlined, const Color(0xFF6A1B9A), () => const NascimentoFormPage(),
+        ['animais', 'reproducoes']),
+    ('Reprodução', Icons.favorite_border, const Color(0xFFAD1457), () => const ReproducaoFormPage(),
+        ['reproducoes']),
+    ('Sanidade', Icons.vaccines_outlined, const Color(0xFF00796B), () => const SanidadeFormPage(), ['sanidade']),
+    ('Pesagem', Icons.monitor_weight_outlined, const Color(0xFF1565C0), () => const PesagemFormPage(),
+        ['pesagens']),
   ];
 
   /// Atalhos que a versão simples não mostra.
@@ -940,15 +947,14 @@ class AcoesFab extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
-                    for (final (i, it) in _itens
-                        .where((it) => it.$4.every(Db.podeGravar) && !(versaoSimples && _soCompleta.contains(it.$1)))
-                        .indexed)
+                    for (final (texto, icone, cor, tela, _) in _itens
+                        .where((it) => it.$5.every(Db.podeGravar) && !(versaoSimples && _soCompleta.contains(it.$1))))
                       Padding(
                         padding: const EdgeInsets.only(bottom: 12, right: 4),
                         child: InkWell(
                           onTap: () {
                             Navigator.pop(c);
-                            Navigator.push(context, MaterialPageRoute(builder: (_) => it.$3()));
+                            Navigator.push(context, MaterialPageRoute(builder: (_) => tela()));
                           },
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
@@ -956,20 +962,17 @@ class AcoesFab extends StatelessWidget {
                               Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                                 decoration: BoxDecoration(
-                                  color: i == 0 ? Cores.laranja : Cores.palha,
+                                  color: Colors.white,
                                   borderRadius: BorderRadius.circular(6),
                                 ),
-                                child: Text(it.$1.toUpperCase(),
-                                    style: TextStyle(
-                                        color: i == 0 ? Colors.white : Cores.tinta,
-                                        fontWeight: FontWeight.w700,
-                                        letterSpacing: 0.4)),
+                                child: Text(texto.toUpperCase(),
+                                    style: TextStyle(color: cor, fontWeight: FontWeight.w800, letterSpacing: 0.4)),
                               ),
                               const SizedBox(width: 12),
                               CircleAvatar(
                                 radius: 22,
-                                backgroundColor: i == 0 ? Cores.laranja : Cores.palha,
-                                child: Icon(it.$2, color: i == 0 ? Colors.white : Cores.oliva),
+                                backgroundColor: cor,
+                                child: Icon(icone, color: Colors.white),
                               ),
                             ],
                           ),

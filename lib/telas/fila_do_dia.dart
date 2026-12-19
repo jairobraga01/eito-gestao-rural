@@ -4,6 +4,7 @@ import '../dados/db.dart';
 import '../dados/manejo.dart';
 import '../tema.dart';
 import '../util/util.dart';
+import 'base.dart' show Nav, podeVer, secTarefas;
 import 'calendario_sanitario.dart';
 import 'cria.dart' show ModoMaternidadePage;
 import 'modo_inseminacao.dart';
@@ -42,6 +43,17 @@ class FilaDoDiaPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: Text('Fila do dia · ${br(hojeIso())}'), actions: [
+        // As tarefas da equipe ficam junto da fila (o atalho "Tarefas" saiu do painel).
+        if (podeVer(secTarefas))
+          TextButton.icon(
+            style: TextButton.styleFrom(foregroundColor: Colors.white),
+            icon: const Icon(Icons.task_alt),
+            label: const Text('Tarefas'),
+            onPressed: () {
+              Navigator.pop(context);
+              Nav.ir(secTarefas);
+            },
+          ),
         IconButton(
           tooltip: 'Calendário sanitário',
           icon: const Icon(Icons.calendar_month_outlined),

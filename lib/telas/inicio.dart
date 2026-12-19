@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../dados/clima.dart';
 import '../dados/db.dart';
 import '../dados/estoque.dart' show alertasEstoque;
+import '../dados/manejo.dart' show filaDoDia;
 import '../dados/sem_brinco.dart' show lotesComSemBrinco;
 import '../dados/mapa.dart' show Ponto, Rodizio, SituacaoPasto, rodizio;
 import '../dados/planos.dart';
@@ -13,7 +14,6 @@ import '../util/util.dart';
 import 'animais.dart';
 import 'base.dart';
 import 'clima.dart' show iconeTempo;
-import 'cria.dart' show ModoMaternidadePage;
 import 'cotacao_compra.dart' show CartaoCotacoesRespondidas;
 import 'fila_do_dia.dart';
 import 'lancamento_voz.dart';
@@ -31,6 +31,9 @@ import 'nps.dart';
 
 class _Painel {
   int ativos = 0, femeas = 0, machos = 0, prenhes = 0, lotes = 0, avisosEstoque = 0;
+
+  /// Itens da Fila do dia ainda não riscados.
+  int fila = 0;
   List<Reg> partos = [], diagnosticos = [], aplicacoes = [], carencia = [];
   List<Rodizio> trocar = [];
   List<(Reg, int)> semBrinco = [];
@@ -53,6 +56,8 @@ Future<_Painel> _carregar() async {
   p.carencia = await animaisEmCarencia();
   p.avisosEstoque = alertasEstoque(hojeIso()).length;
   p.semBrinco = lotesComSemBrinco();
+  final feitos = Db.filaFeitos();
+  p.fila = filaDoDia(hojeIso()).where((i) => !feitos.contains(i.chave)).length;
   final rod = rodizio(hojeIso());
   p.trocar = rod.where((r) => r.situacao == SituacaoPasto.trocar).toList();
   final prontos = rod.where((r) => r.situacao == SituacaoPasto.pronto).toList()
@@ -68,8 +73,14 @@ class InicioPage extends StatefulWidget {
   State<InicioPage> createState() => _InicioPageState();
 }
 
+/// Alertas que aparecem antes do botão "Ver todos".
+const _alertasVisiveis = 3;
+
 class _InicioPageState extends State<InicioPage> {
   String busca = '';
+
+  /// Mostra todos os alertas (senão só os 3 primeiros, os mais urgentes).
+  bool _todosAlertas = false;
 
   @override
   void initState() {
@@ -222,7 +233,10 @@ class _InicioPageState extends State<InicioPage> {
                   color: Cores.palha,
                   borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
                 ),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                // Material próprio: os alertas (ListTile) mostram o toque por cima do fundo claro.
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             const _PrevisaoTopo(),
             const _AtalhoArroba(),
             const CartaoCotacoesRespondidas(),
@@ -234,7 +248,19 @@ class _InicioPageState extends State<InicioPage> {
                 child: Text('Nada pendente. Partos dos próximos 30 dias, diagnósticos atrasados, '
                     'aplicações dos próximos 15 dias, pastos para trocar e animais em carência aparecem aqui.'),
               ),
-            ...alertas,
+            ...(_todosAlertas ? alertas : alertas.take(_alertasVisiveis)),
+            if (alertas.length > _alertasVisiveis)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: TextButton.icon(
+                    icon: Icon(_todosAlertas ? Icons.expand_less : Icons.expand_more),
+                    label: Text(_todosAlertas ? 'Mostrar menos' : 'Ver todos os alertas (${alertas.length})'),
+                    onPressed: () => setState(() => _todosAlertas = !_todosAlertas),
+                  ),
+                ),
+              ),
             const SizedBox(height: 4),
             if (podeLancar) const _RotuloSecao('Modos de lançar'),
             // Versão simples: falar é o jeito mais fácil de lançar, então vem primeiro e grande.
@@ -289,7 +315,7 @@ class _InicioPageState extends State<InicioPage> {
               ])),
             ),
             const _RotuloSecao('Acesso rápido'),
-            if (simples) _AtalhosSimples(largo: largo),
+            if (simples) _AtalhosSimples(largo: largo, p: p),
             if (!simples)
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
@@ -301,38 +327,49 @@ class _InicioPageState extends State<InicioPage> {
                 crossAxisSpacing: 12,
                 childAspectRatio: largo ? 2.0 : 0.95,
                 children: [
-                  for (final (texto, icone, cor, secao, ir) in <(String, IconData, Color, int, VoidCallback)>[
-                    ('Animais', Icons.pets, const Color(0xFF2E7D32), secRebanho, () => Nav.ir(secRebanho)),
-                    ('Lotes', Icons.workspaces_outline, Cores.olivaEscuro, secLotes, () => Nav.ir(secLotes)),
+                  for (final (texto, icone, cor, secao, ir, selo) in <(String, IconData, Color, int, VoidCallback, int)>[
+                    ('Animais', Icons.pets, const Color(0xFF2E7D32), secRebanho, () => Nav.ir(secRebanho), 0),
+                    ('Lotes', Icons.workspaces_outline, Cores.olivaEscuro, secLotes, () => Nav.ir(secLotes), 0),
                     ('Reprodução', Icons.favorite_border, const Color(0xFFAD1457), secReproducao,
-                        () => Nav.ir(secReproducao)),
+                        () => Nav.ir(secReproducao), p.diagnosticos.length),
                     ('Sanidade', Icons.vaccines_outlined, const Color(0xFF00796B), secSanidade,
-                        () => Nav.ir(secSanidade)),
+                        () => Nav.ir(secSanidade), p.aplicacoes.length),
                     ('Pesagem', Icons.monitor_weight_outlined, const Color(0xFF1565C0), secPesagem,
-                        () => Nav.ir(secPesagem)),
-                    ('Nascimentos', Icons.child_friendly_outlined, const Color(0xFF6A1B9A), secNascimentos,
-                        () => Nav.ir(secNascimentos)),
-                    ('Maternidade', Icons.baby_changing_station_outlined, const Color(0xFF8E24AA), secNascimentos,
-                        () => _abrir(const ModoMaternidadePage())),
-                    ('Piquete/Pasto', Icons.fence, const Color(0xFF558B2F), secPiquetes, () => Nav.ir(secPiquetes)),
+                        () => Nav.ir(secPesagem), 0),
+                    // Nascimentos já tem o Modo Maternidade no topo da tela.
+                    ('Nascimentos e maternidade', Icons.child_friendly_outlined, const Color(0xFF6A1B9A),
+                        secNascimentos, () => Nav.ir(secNascimentos), p.partos.length),
+                    ('Pastos e piquetes', Icons.fence, const Color(0xFF558B2F), secPiquetes,
+                        () => Nav.ir(secPiquetes), 0),
                     ('Mudar de pasto', Icons.swap_horiz, const Color(0xFF6D4C41),
-                        Db.podeGravar('pastagens') ? secPiquetes : -1, () => _abrir(const MudarPastoPage())),
-                    ('Pastagem', Icons.grass, const Color(0xFF33691E), secPastagem, () => Nav.ir(secPastagem)),
+                        Db.podeGravar('pastagens') ? secPiquetes : -1, () => _abrir(const MudarPastoPage()),
+                        p.trocar.length),
+                    ('Confinamento', Icons.warehouse_outlined, const Color(0xFF827717), secConfinamento,
+                        () => Nav.ir(secConfinamento), 0),
+                    ('Pesagem Avulsa', Icons.scale_outlined, const Color(0xFF0277BD), secPesagemAvulsa,
+                        () => Nav.ir(secPesagemAvulsa), 0),
+                    ('Contagem do gado', Icons.format_list_numbered, const Color(0xFF4E342E), secContagem,
+                        () => Nav.ir(secContagem), 0),
                     ('Compras', Icons.arrow_circle_down_outlined, const Color(0xFF00695C), secEntradas,
-                        () => Nav.ir(secEntradas)),
-                    ('Vendas', Icons.arrow_circle_up_outlined, Cores.alerta, secVendas, () => Nav.ir(secVendas)),
-                    ('Chuva', Icons.water_drop_outlined, Cores.azul, secChuva, () => Nav.ir(secChuva)),
+                        () => Nav.ir(secEntradas), 0),
+                    ('Vendas', Icons.arrow_circle_up_outlined, Cores.alerta, secVendas, () => Nav.ir(secVendas), 0),
+                    ('Estoque', Icons.inventory_2_outlined, const Color(0xFF5D4037), secEstoque,
+                        () => Nav.ir(secEstoque), p.avisosEstoque),
+                    ('Financeiro', Icons.receipt_long_outlined, const Color(0xFF37474F), secContas,
+                        () => Nav.ir(secContas), 0),
+                    ('Chuva', Icons.water_drop_outlined, Cores.azul, secChuva, () => Nav.ir(secChuva), 0),
+                    // Fila do dia: o que fazer hoje; as tarefas da equipe abrem de dentro dela.
                     ('Fila do dia', Icons.format_list_bulleted, const Color(0xFFE65100), secTarefas,
-                        () => _abrir(const FilaDoDiaPage())),
-                    ('Tarefas', Icons.task_alt, const Color(0xFFEF6C00), secTarefas, () => Nav.ir(secTarefas)),
-                    ('Relatórios', Icons.bar_chart, const Color(0xFF37474F), secRelatorios,
-                        () => Nav.ir(secRelatorios)),
+                        () => _abrir(const FilaDoDiaPage()), p.fila),
+                    ('Relatórios', Icons.bar_chart, const Color(0xFF455A64), secRelatorios,
+                        () => Nav.ir(secRelatorios), 0),
                   ])
-                    if (podeVer(secao)) _Botao(texto, icone, cor, ir),
+                    if (podeVer(secao)) _Botao(texto, icone, cor, ir, selo: selo),
                 ],
               ),
             ),
                 ]),
+                ),
               ),
             ),
           ],
@@ -430,20 +467,21 @@ class _VozDestaque extends StatelessWidget {
 
 /// Versão simples: poucos atalhos, grandes, e o convite para ver as outras funções.
 class _AtalhosSimples extends StatelessWidget {
-  const _AtalhosSimples({required this.largo});
+  const _AtalhosSimples({required this.largo, required this.p});
   final bool largo;
+  final _Painel p;
 
   @override
   Widget build(BuildContext context) {
-    final itens = <(String, IconData, Color, int)>[
-      ('Animais', Icons.pets, const Color(0xFF2E7D32), secRebanho),
-      ('Pesagem', Icons.monitor_weight_outlined, const Color(0xFF1565C0), secPesagem),
-      ('Vacinas e remédios', Icons.vaccines_outlined, const Color(0xFF00796B), secSanidade),
-      ('Nascimentos', Icons.child_friendly_outlined, const Color(0xFF6A1B9A), secNascimentos),
-      ('Compras', Icons.arrow_circle_down_outlined, const Color(0xFF00695C), secEntradas),
-      ('Vendas', Icons.arrow_circle_up_outlined, Cores.alerta, secVendas),
-      ('Financeiro', Icons.receipt_long_outlined, const Color(0xFF37474F), secContas),
-      ('Cotação da arroba', Icons.trending_up, const Color(0xFFE65100), secCotacao),
+    final itens = <(String, IconData, Color, int, int)>[
+      ('Animais', Icons.pets, const Color(0xFF2E7D32), secRebanho, 0),
+      ('Pesagem', Icons.monitor_weight_outlined, const Color(0xFF1565C0), secPesagem, 0),
+      ('Vacinas e remédios', Icons.vaccines_outlined, const Color(0xFF00796B), secSanidade, p.aplicacoes.length),
+      ('Nascimentos', Icons.child_friendly_outlined, const Color(0xFF6A1B9A), secNascimentos, p.partos.length),
+      ('Compras', Icons.arrow_circle_down_outlined, const Color(0xFF00695C), secEntradas, 0),
+      ('Vendas', Icons.arrow_circle_up_outlined, Cores.alerta, secVendas, 0),
+      ('Financeiro', Icons.receipt_long_outlined, const Color(0xFF37474F), secContas, 0),
+      ('Contagem do gado', Icons.format_list_numbered, const Color(0xFF4E342E), secContagem, 0),
     ].where((it) => podeVer(it.$4)).toList();
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
@@ -456,12 +494,12 @@ class _AtalhosSimples extends StatelessWidget {
           crossAxisSpacing: 12,
           childAspectRatio: largo ? 2.2 : 1.45,
           children: [
-            for (final (texto, icone, cor, secao) in itens)
+            for (final (texto, icone, cor, secao, selo) in itens)
               _CartaoSuave(
                 onTap: () => Nav.ir(secao),
                 padding: const EdgeInsets.all(8),
                 child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  _IconeSuave(icone, cor, tamanho: 60),
+                  _ComSelo(selo, child: _IconeSuave(icone, cor, tamanho: 60)),
                   const SizedBox(height: 8),
                   Text(texto,
                       textAlign: TextAlign.center,
@@ -584,11 +622,14 @@ class _IconeSuave extends StatelessWidget {
 
 /// Atalho da tela inicial: cartão branco, ícone colorido num quadrado claro e texto escuro.
 class _Botao extends StatelessWidget {
-  const _Botao(this.texto, this.icone, this.cor, this.onTap);
+  const _Botao(this.texto, this.icone, this.cor, this.onTap, {this.selo = 0});
   final String texto;
   final IconData icone;
   final Color cor;
   final VoidCallback onTap;
+
+  /// Quantos itens pendentes (0 = sem selo).
+  final int selo;
 
   @override
   Widget build(BuildContext context) {
@@ -598,7 +639,7 @@ class _Botao extends StatelessWidget {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          _IconeSuave(icone, cor),
+          _ComSelo(selo, child: _IconeSuave(icone, cor)),
           const SizedBox(height: 10),
           Text(texto,
               textAlign: TextAlign.center,
@@ -609,6 +650,25 @@ class _Botao extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Selo vermelho com o número de pendências no canto do ícone do atalho.
+class _ComSelo extends StatelessWidget {
+  const _ComSelo(this.n, {required this.child});
+  final int n;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => n <= 0
+      ? child
+      : Badge(
+          label: Text(n > 99 ? '99+' : '$n', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+          backgroundColor: Cores.alerta,
+          largeSize: 22,
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          offset: const Offset(6, -6),
+          child: child,
+        );
 }
 
 /// Modo de trabalho em série (cartão médio, abaixo do Modo Curral e do Modo Inseminação).

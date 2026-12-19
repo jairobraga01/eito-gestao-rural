@@ -2,7 +2,7 @@
 // fechamento em R$/@ e variação. Abre pelo atalho do Painel e a cada vez que a página é atualizada (e fecha sozinho em 5 segundos).
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../dados/mercado.dart';

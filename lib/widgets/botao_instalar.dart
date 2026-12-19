@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../dispositivos/instalar_stub.dart' if (dart.library.js_interop) '../dispositivos/instalar_web.dart';
 import '../tema.dart';

@@ -1,5 +1,5 @@
 // Cadastro de fornecedores e de compradores, com o histórico de negócios.
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../dados/contatos.dart';
 import '../dados/db.dart';

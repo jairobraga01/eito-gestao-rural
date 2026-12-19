@@ -484,7 +484,7 @@ List<IatfDaVaca> iatfDaVaca(int vacaId, String hoje) {
     var sit = situacaoServico(s);
     if (sit == SituacaoIatf.semIa && descartada) sit = SituacaoIatf.descartada;
     Reg? repasse;
-    for (final r in Db.registros('reproducoes')) {
+    for (final r in Db.servicosDaFemea(vacaId)) {
       if (_int(r['femea_id']) == vacaId && _int(r['repasse_de']) == _int(p['id'])) repasse = r;
     }
     Reg? ressinc;

@@ -7,7 +7,7 @@ import 'analises_ia.dart' show iatfDaVaca, estacaoDe;
 import 'cria.dart' show configCria, motivosMaternidade;
 import 'andrologico.dart' show situacaoTouros;
 import 'db.dart';
-import 'estacao.dart' show vacasProblema;
+import 'estacao.dart' show VacaProblema, vacasProblema;
 import 'genetica.dart' show AvaliacaoAnimal, avaliarRebanho, mediaPorTouro;
 import 'gestao.dart' show ajustesArroba, rankingMatrizes, NotaMatriz;
 import 'iatf.dart';
@@ -354,7 +354,7 @@ Future<String> lancarGestacao(int femeaId, String opcao, String data) async {
 String? situacaoReprodutiva(Reg a, String hoje) {
   final id = _int(a['id'])!;
   final servicos = [
-    for (final s in Db.registros('reproducoes'))
+    for (final s in Db.servicosDaFemea(id))
       if (_int(s['femea_id']) == id) s,
   ]..sort((x, y) => _dia(x['data']).compareTo(_dia(y['data'])));
   final aberto = servicos.where((s) => s['parto_data'] == null && s['diagnostico'] != 'Vazia').lastOrNull;
@@ -430,6 +430,17 @@ class AlertaAnimal {
   final String? acao;
 }
 
+/// A lista de vacas problema é do rebanho todo: calcula uma vez e reaproveita
+/// enquanto os dados e o dia não mudam (antes era refeita para cada vaca).
+(int, String, List<VacaProblema>)? _cacheProblema;
+List<VacaProblema> _vacasProblema(String hoje) {
+  final c = _cacheProblema;
+  if (c != null && c.$1 == Db.versao && c.$2 == hoje) return c.$3;
+  final l = vacasProblema(hoje);
+  _cacheProblema = (Db.versao, hoje, l);
+  return l;
+}
+
 /// Motivos de descarte pelos critérios da Embrapa (vaca vazia em duas
 /// estações, intervalo entre partos longo, idade, úbere, aprumos, dentes,
 /// temperamento) somados aos da tela Vacas problema.
@@ -437,12 +448,12 @@ List<String> motivosDescarteSugerido(Reg a, String hoje) {
   if (a['sexo'] != 'F' || a['status'] != 'Ativo') return const [];
   final id = _int(a['id'])!;
   final m = <String>[];
-  for (final v in vacasProblema(hoje)) {
+  for (final v in _vacasProblema(hoje)) {
     if (_int(v.vaca['id']) == id) m.addAll(v.motivos.where((x) => x != 'já marcada para descarte'));
   }
   // Vazia em duas estações seguidas.
   final vaziasPorEstacao = <String, bool>{};
-  for (final s in Db.registros('reproducoes')) {
+  for (final s in Db.servicosDaFemea(id)) {
     if (_int(s['femea_id']) != id || _dia(s['data']).length < 10) continue;
     final e = estacaoDe(_dia(s['data']));
     final prenhe = situacaoServico(s) == SituacaoIatf.prenhe;
@@ -516,14 +527,14 @@ List<AlertaAnimal> alertasAnimal(Reg a, String hoje) {
         'Em quarentena até ${_br(a['quarentena_ate'])}: manter separado, vacinar, vermifugar e observar.'));
   }
   if (a['sexo'] == 'F') {
-    for (final s in Db.registros('reproducoes')) {
+    for (final s in Db.servicosDaFemea(id)) {
       if (_int(s['femea_id']) != id || s['diagnostico'] != 'Pendente' || _dia(s['data']).length < 10) continue;
       final dg = _int(Db.registro('protocolos', s['protocolo_id'])?['dg_dias']) ?? 30;
       final atraso = _dias(_somaDias(_dia(s['data']), dg), hoje);
       if (atraso > 7) r.add(AlertaAnimal(NivelAlerta.atencao, 'DG atrasado: ${s['tipo']} de ${_br(s['data'])} sem diagnóstico há $atraso dias.'));
     }
     final partos = partosDaVaca(id);
-    final prenhe = Db.registros('reproducoes')
+    final prenhe = Db.servicosDaFemea(id)
         .any((s) => _int(s['femea_id']) == id && s['parto_data'] == null && s['diagnostico'] == 'Prenhe');
     if (!prenhe && partos.isNotEmpty && _dias(partos.last, hoje) > 548) {
       r.add(AlertaAnimal(NivelAlerta.atencao, 'Sem parir há ${(_dias(partos.last, hoje) / 30.4).round()} meses e não está prenhe.'));
@@ -701,7 +712,7 @@ List<EventoAnimal> linhaDoTempo(Reg a, String hoje) {
   for (final e in escoresDoAnimal(id)) {
     if (_num(e['ecc']) != null) ev.add(EventoAnimal(_dia(e['data']), 'ecc', 'ECC ${_n(_num(e['ecc'])!, 2)}'));
   }
-  for (final r in Db.registros('reproducoes')) {
+  for (final r in Db.servicosDaFemea(id)) {
     if (_int(r['femea_id']) != id) continue;
     ev.add(EventoAnimal(_dia(r['data']), 'servico', '${r['tipo']}${_t(r['touro']).isEmpty ? '' : ' · ${r['touro']}'}',
         _t(r['protocolo'])));

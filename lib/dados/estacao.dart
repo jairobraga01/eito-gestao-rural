@@ -80,7 +80,7 @@ class ResultadoEstacao {
 }
 
 /// Serviço prenhe (ou que pariu) da fêmea, ainda sem parto, feito antes de [data].
-bool _prenheAntes(int vaca, String data) => Db.registros('reproducoes').any((r) =>
+bool _prenheAntes(int vaca, String data) => Db.servicosDaFemea(vaca).any((r) =>
     _int(r['femea_id']) == vaca &&
     _dia(r['data']).compareTo(data) < 0 &&
     situacaoServico(r) == SituacaoIatf.prenhe &&

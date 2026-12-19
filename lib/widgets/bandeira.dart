@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Bandeira do Brasil desenhada pelo app (não depende de imagem nem de internet).
 /// Proporção oficial 20 x 14.

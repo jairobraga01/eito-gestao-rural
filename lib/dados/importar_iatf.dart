@@ -2,6 +2,10 @@
 // D0 (implante), retirada, inseminação, 1º e 2º diagnóstico e descarte.
 // A mesma planilha pode ser importada de novo ao longo da estação: o que já
 // está no Eito não se repete, e o que foi preenchido depois (IA, DG) entra.
+import 'dart:convert';
+
+import 'package:shared_preferences/shared_preferences.dart';
+
 import '../util/formato.dart';
 import 'analises_ia.dart' show salvarRepasse;
 import 'db.dart';
@@ -11,7 +15,7 @@ import 'importar_animais.dart' show brincoPadrao, lerCsv;
 import 'importar_historico.dart' show dataHistorico;
 import 'indicadores.dart' show lancarEcc;
 import 'manejo.dart' show protocolosIatf;
-import 'modo_ia.dart' show FotoIa, fotoIa, desfazerIa;
+import 'modo_ia.dart' show desfazerMudancas, fotoIa, mudancasDesde;
 
 int? _int(Object? v) => v is num ? v.toInt() : int.tryParse('${v ?? ''}');
 String _t(Object? v) => v == null ? '' : '$v';
@@ -707,16 +711,67 @@ String _br(Object? iso) {
 String formatarMeses(double m) => m == m.roundToDouble() ? '${m.round()}' : m.toStringAsFixed(1).replaceAll('.', ',');
 
 /// Grava as linhas boas. Devolve quantas linhas entraram.
-/// Última importação gravada neste aparelho, para o "Desfazer": a foto do que
-/// estava antes e quantos animais ela lançou. Fica até o app fechar.
-({FotoIa foto, int animais, DateTime quando, int propriedade})? ultimaImportacaoIatf;
+/// Última importação gravada neste aparelho, para o "Desfazer": o valor de
+/// antes de cada registro que ela mudou e quantos animais lançou. Fica guardada
+/// no aparelho (vale depois de fechar o app) até a próxima importação.
+typedef ImportacaoFeita = ({Map<String, Map<int, Reg?>> antes, int animais, DateTime quando, int propriedade});
+ImportacaoFeita? ultimaImportacaoIatf;
 
-/// Grava a conferência e guarda a foto para [desfazerUltimaImportacao].
+const _chaveUltima = 'ultima_importacao_iatf';
+
+/// Lê do aparelho a última importação (ao abrir a tela de importação).
+Future<ImportacaoFeita?> carregarUltimaImportacao() async {
+  if (ultimaImportacaoIatf != null) return ultimaImportacaoIatf;
+  try {
+    final t = (await SharedPreferences.getInstance()).getString('${_chaveUltima}_${Db.dono}');
+    if (t == null || t.isEmpty) return null;
+    final j = jsonDecode(t) as Map<String, dynamic>;
+    return ultimaImportacaoIatf = (
+      antes: {
+        for (final MapEntry(key: tab, value: regs) in (j['antes'] as Map<String, dynamic>).entries)
+          tab: {
+            for (final MapEntry(key: id, value: r) in (regs as Map<String, dynamic>).entries)
+              int.parse(id): r == null ? null : Map<String, Object?>.from(r as Map),
+          },
+      },
+      animais: j['animais'] as int,
+      quando: DateTime.parse(j['quando'] as String),
+      propriedade: j['propriedade'] as int,
+    );
+  } catch (_) {
+    return null;
+  }
+}
+
+Future<void> _guardarUltima(ImportacaoFeita? u) async {
+  try {
+    final p = await SharedPreferences.getInstance();
+    final chave = '${_chaveUltima}_${Db.dono}';
+    if (u == null) {
+      await p.remove(chave);
+      return;
+    }
+    await p.setString(chave, jsonEncode({
+      'antes': {
+        for (final MapEntry(key: tab, value: regs) in u.antes.entries) tab: {for (final e in regs.entries) '${e.key}': e.value},
+      },
+      'animais': u.animais,
+      'quando': u.quando.toIso8601String(),
+      'propriedade': u.propriedade,
+    }));
+  } catch (_) {
+    // Sem espaço no aparelho: o Desfazer vale só até fechar o app.
+  }
+}
+
+/// Grava a conferência e guarda o que mudou para [desfazerUltimaImportacao].
 Future<int> gravarIatf(ConferenciaIatf c) async {
   final foto = fotoIa();
   try {
     final n = await _gravarIatf(c);
-    ultimaImportacaoIatf = (foto: foto, animais: n, quando: DateTime.now(), propriedade: Db.pid);
+    foto.terminar();
+    ultimaImportacaoIatf = (antes: mudancasDesde(foto), animais: n, quando: DateTime.now(), propriedade: Db.pid);
+    await _guardarUltima(ultimaImportacaoIatf);
     return n;
   } finally {
     foto.terminar();
@@ -727,10 +782,11 @@ Future<int> gravarIatf(ConferenciaIatf c) async {
 /// novas, as inseminações, os diagnósticos, o ECC e os lotes que ela criou,
 /// devolve as doses de sêmen e o que ela completou. Devolve quantos registros mudou.
 Future<int> desfazerUltimaImportacao() async {
-  final u = ultimaImportacaoIatf;
+  final u = ultimaImportacaoIatf ?? await carregarUltimaImportacao();
   if (u == null || u.propriedade != Db.pid) return 0;
   ultimaImportacaoIatf = null;
-  return desfazerIa(u.foto);
+  await _guardarUltima(null);
+  return desfazerMudancas(u.antes);
 }
 
 Future<int> _gravarIatf(ConferenciaIatf c) async {

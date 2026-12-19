@@ -1,7 +1,7 @@
 // Planilhas da IATF num lugar só: os modelos em branco (inseminação e
 // orçamento/despesas) e as do lote já preenchidas (vacas, orçamento e
 // despesas), cada uma em Excel (.xlsx) ou LibreOffice Calc (.ods).
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 

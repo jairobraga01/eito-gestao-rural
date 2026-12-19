@@ -144,7 +144,7 @@ double? _gmd(List<Reg>? ps) {
 
 Reg? _ultimoServico(int femeaId) {
   Reg? r;
-  for (final s in Db.registros('reproducoes')) {
+  for (final s in Db.servicosDaFemea(femeaId)) {
     if (_int(s['femea_id']) != femeaId) continue;
     if (r == null || _dia(s['data']).compareTo(_dia(r['data'])) > 0) r = s;
   }

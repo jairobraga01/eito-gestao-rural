@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../dados/db.dart' show Db, RegistroDuplicado;
 import '../dados/importar_iatf.dart';
@@ -29,6 +29,15 @@ class _ImportarIatfPageState extends State<ImportarIatfPage> {
 
   /// Filtro da lista de conferência: todas, com erro, com aviso, vão lançar, já no Eito.
   String filtro = 'Todas';
+
+  @override
+  void initState() {
+    super.initState();
+    // O "Desfazer" da última importação vale também depois de fechar o app.
+    carregarUltimaImportacao().then((u) {
+      if (u != null && mounted) setState(() {});
+    });
+  }
 
   void _conferir() {
     final t = texto;

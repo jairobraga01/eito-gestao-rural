@@ -1,7 +1,7 @@
 // Relação total das fêmeas ativas para montar o lote do protocolo de IATF:
 // marcar uma por uma, todas, ou por categoria. Prenhes e vacas em outro
 // protocolo em andamento aparecem marcadas e ficam fora do "Todas".
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../dados/cadastro_animal.dart' show situacaoReprodutiva;
 import '../dados/db.dart';

@@ -1,7 +1,7 @@
 // Retirada do implante (D7, D8 ou D9): vaca por vaca no curral, lendo o
 // brinco, com Retirado normal, Perda antecipada ou Não retirado. A situação
 // vai para o lote e preenche o campo Implante da ficha da IA.
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../dados/db.dart';
 import '../dados/iatf.dart';

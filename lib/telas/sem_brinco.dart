@@ -1,7 +1,7 @@
 // Telas das vacas sem brinco no protocolo: incluir vaca nova no lote (com
 // brinco ou número provisório), dar o brinco à vaca SN e, no curral, o brinco
 // não cadastrado que pode ser de uma SN do lote.
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../dados/db.dart';
 import '../dados/sem_brinco.dart';

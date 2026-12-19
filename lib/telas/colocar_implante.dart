@@ -3,7 +3,7 @@
 // (opcional) vai para o histórico de escores da vaca. Com [ultrassom], é a
 // avaliação antes do implante: Vazia segue para o implante; Prenha fica fora
 // e a gestação vai para a ficha.
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../dados/db.dart';
 import '../dados/iatf.dart';

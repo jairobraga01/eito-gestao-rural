@@ -7,6 +7,7 @@ import 'package:eito_gestao_rural/dados/importar_iatf.dart';
 import 'package:eito_gestao_rural/util/planilha.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   late int pid;
@@ -430,6 +431,7 @@ void main() {
   });
 
   test('desfazer a última importação volta tudo o que ela lançou', () async {
+    SharedPreferences.setMockInitialValues({});
     final v1 = await vaca('1');
     final semen = await Db.inserir('semens', {'propriedade_id': Db.pid, 'touro': 'Bravo', 'doses': 10});
     await pumpEventQueue();
@@ -442,6 +444,10 @@ void main() {
     expect(Db.registros('protocolos'), hasLength(1));
     expect(Db.registro('semens', semen)!['doses'], 8);
     expect(ultimaImportacaoIatf?.animais, 2);
+    // Fechou e abriu o app: o Desfazer vem do que ficou guardado no aparelho.
+    ultimaImportacaoIatf = null;
+    expect((await carregarUltimaImportacao())?.animais, 2);
+    ultimaImportacaoIatf = null;
     expect(await desfazerUltimaImportacao(), greaterThan(0));
     await pumpEventQueue();
     expect(Db.registros('animais').length, antes);

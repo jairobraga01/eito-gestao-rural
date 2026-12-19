@@ -4,7 +4,7 @@
 // um login recente; por isso cada ação pede a senha atual antes (reautenticação).
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../dados/db.dart';
 import '../dados/equipe.dart';
@@ -121,6 +121,7 @@ class _TelaContaState extends State<TelaConta> {
           await _usuario?.reload().timeout(const Duration(seconds: 5));
         } catch (_) {}
         final u = FirebaseAuth.instance.currentUser ?? _usuario!;
+        if (!mounted) return;
         if (_fatores.isNotEmpty) {
           if (!await confirmar(context, 'Desligar a verificação em duas etapas?',
               'A conta volta a entrar só com e-mail e senha.',

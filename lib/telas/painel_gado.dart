@@ -2,7 +2,7 @@
 // Vendas, Saídas, Despesas e Pesagens). Só o dono abre, pelo Relatório financeiro.
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../dados/db.dart';
 import '../dados/painel_gado.dart';

@@ -188,6 +188,7 @@ class _Mudancas {
     v = Db._carimbar(tabela, Db._dados[tabela]?[id], v);
     _guardar(tabela, id);
     Db._dados[tabela]?[id] = Map.of(v);
+    Db._versao++;
     _ops.add((tabela, id, Map.of(v), false));
   }
 
@@ -198,6 +199,7 @@ class _Mudancas {
     v = Db._carimbar(tabela, atual, v, mesclando: true);
     _guardar(tabela, '$id');
     Db._dados[tabela]!['$id'] = {...atual, ...v};
+    Db._versao++;
     _ops.add((tabela, '$id', Map.of(v), true));
   }
 
@@ -209,6 +211,7 @@ class _Mudancas {
     if (atual == null) return;
     _guardar(tabela, '$id');
     Db._dados[tabela]!['$id'] = {...atual, campo: (_int(atual[campo]) ?? 0) + delta};
+    Db._versao++;
     _ops.add((tabela, '$id', {campo: FieldValue.increment(delta)}, true));
   }
 
@@ -229,6 +232,7 @@ class _Mudancas {
       l.add(item);
     }
     Db._dados[tabela]!['$id'] = {...atual, ...carimbo, campo: l};
+    Db._versao++;
     _ops.add((tabela, '$id', {...carimbo, campo: tirar ? FieldValue.arrayRemove([item]) : FieldValue.arrayUnion([item])}, true));
   }
 
@@ -248,6 +252,7 @@ class _Mudancas {
     }
     _guardar(tabela, '$id');
     Db._dados[tabela]?.remove('$id');
+    Db._versao++;
     _ops.add((tabela, '$id', null, false));
   }
 
@@ -257,8 +262,10 @@ class _Mudancas {
       for (final MapEntry(key: (t, id), value: v) in _antes.entries) {
         if (v == null) {
           Db._dados[t]?.remove(id);
+          Db._versao++;
         } else {
           Db._dados[t]?[id] = v;
+          Db._versao++;
         }
       }
       _ops.clear();
@@ -483,6 +490,7 @@ class Db {
     final prontos = <Future<void>>[];
     for (final t in tabelas) {
       _dados[t] = {};
+      _versao++;
       if (ehCampo && tabelasSemPeao.contains(t)) continue;
       final pronto = Completer<void>();
       _subs.add(_col(t).snapshots(includeMetadataChanges: true).listen(
@@ -535,6 +543,7 @@ class Db {
     }
     _subs.clear();
     _dados.clear();
+    _versao++;
     _fotos.clear();
     _pendentesPorTabela.clear();
     pendentes.value = 0;
@@ -554,11 +563,13 @@ class Db {
       final id = c.doc.id;
       if (c.type == DocumentChangeType.removed) {
         if (mapa.remove(id) != null) mudou = true;
+        _versao++;
       } else {
         final novo = _normalizar(c.doc.data() ?? const {});
         if (!_iguais(mapa[id], novo)) {
           mapa[id] = novo;
           mudou = true;
+          _versao++;
         }
       }
     }
@@ -615,6 +626,7 @@ class Db {
     final m = _Mudancas();
     if (_reg('config', 'app') == null) {
       _dados['config']?['app'] = {'propriedade': id};
+      _versao++;
       m._ops.add(('config', 'app', {'propriedade': id}, true));
     } else {
       m.mesclar('config', 'app', {'propriedade': id});
@@ -625,6 +637,50 @@ class Db {
   // ---------- Acesso direto (somente leitura) ----------
 
   static List<Reg> _todos(String t) => [...?_dados[t]?.values];
+
+  /// Muda a cada alteração nos dados deste aparelho (gravação ou o que veio da
+  /// nuvem). Os índices abaixo se refazem quando ela muda.
+  static int _versao = 0;
+
+  /// Para guardar contas pesadas enquanto os dados não mudam.
+  static int get versao => _versao;
+  static int _versaoIndice = -1;
+  static Map<int, List<Reg>> _servicosPorFemea = {};
+  static Map<int, List<Reg>> _filhosPorMae = {};
+
+  static void _conferirIndices() {
+    if (_versaoIndice == _versao) return;
+    final s = <int, List<Reg>>{};
+    for (final r in _dados['reproducoes']?.values ?? const <Reg>[]) {
+      final f = _int(r['femea_id']);
+      if (f != null) s.putIfAbsent(f, () => []).add(r);
+    }
+    final m = <int, List<Reg>>{};
+    for (final a in _dados['animais']?.values ?? const <Reg>[]) {
+      final mae = _int(a['mae_id']);
+      if (mae != null) m.putIfAbsent(mae, () => []).add(a);
+    }
+    _servicosPorFemea = s;
+    _filhosPorMae = m;
+    _versaoIndice = _versao;
+  }
+
+  /// Serviços (reproducoes) da fêmea, sem percorrer a tabela inteira a cada vaca.
+  /// Não altere os mapas.
+  static List<Reg> servicosDaFemea(Object? femeaId) {
+    final id = _int(femeaId);
+    if (id == null) return const [];
+    _conferirIndices();
+    return [...?_servicosPorFemea[id]];
+  }
+
+  /// Animais com esta mãe (mae_id). Não altere os mapas.
+  static List<Reg> filhosDe(Object? maeId) {
+    final id = _int(maeId);
+    if (id == null) return const [];
+    _conferirIndices();
+    return [...?_filhosPorMae[id]];
+  }
   static Reg? _reg(String t, Object? id) => id == null ? null : _dados[t]?['$id'];
 
   /// Todos os registros de uma tabela (todas as propriedades). Não altere os mapas.

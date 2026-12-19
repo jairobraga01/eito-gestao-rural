@@ -1,5 +1,5 @@
 // Painel: busca, previsão do tempo, alertas, modos, indicadores e atalhos da propriedade.
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../dados/clima.dart';
 import '../dados/db.dart';

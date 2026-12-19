@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Identidade visual do Eito: cores da bandeira do Brasil.
 /// Os nomes antigos foram mantidos para não mexer no app inteiro:

@@ -198,9 +198,9 @@ List<ItemFila> filaDoDia(String hoje) {
 /// Datas de parto da vaca: partos lançados na reprodução e nascimento das crias.
 List<String> partosDaVaca(int vacaId) {
   final datas = <String>{
-    for (final r in Db.registros('reproducoes'))
+    for (final r in Db.servicosDaFemea(vacaId))
       if (_int(r['femea_id']) == vacaId && _t(r['parto_data']).isNotEmpty) _dia(r['parto_data']),
-    for (final a in Db.registros('animais'))
+    for (final a in Db.filhosDe(vacaId))
       if (_int(a['mae_id']) == vacaId && _t(a['nascimento']).isNotEmpty) _dia(a['nascimento']),
   };
   // Gêmeos ou lançamento duplicado: partos com menos de 60 dias contam como um.

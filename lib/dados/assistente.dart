@@ -51,8 +51,15 @@ String normalizar(String s) {
 }
 
 class Resposta {
-  Resposta(this.texto, {this.animais = const [], this.detalhes = const [], this.ficha = false});
+  Resposta(this.texto,
+      {this.animais = const [], this.detalhes = const [], this.ficha = false, this.entendeu = true, this.daIa = false});
   final String texto;
+
+  /// false quando o app não reconheceu a pergunta (aí a tela pode perguntar à IA).
+  final bool entendeu;
+
+  /// Resposta escrita pela IA (Gemini), não pelas contas do app.
+  final bool daIa;
 
   /// Resumo de um animal só (os detalhes são dele, não uma linha por animal).
   final bool ficha;
@@ -234,7 +241,8 @@ Resposta responder(String pergunta, String hoje) {
   if (RegExp(r'vale|valor do rebanho|patrimonio|quanto vale').hasMatch(q)) return _valor();
   if (RegExp(r'quant|total|tenho|cabecas|rebanho|animais').hasMatch(q)) return _contagem(q, local);
 
-  return Resposta('Ainda não sei responder isso. Tente uma destas perguntas:', detalhes: exemplosPergunta);
+  return Resposta('Ainda não sei responder isso. Tente uma destas perguntas:',
+      detalhes: exemplosPergunta, entendeu: false);
 }
 
 Resposta _animal(String codigo, String hoje) {

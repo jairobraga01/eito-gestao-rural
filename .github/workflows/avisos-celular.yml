@@ -1,0 +1,27 @@
+# Avisos no celular na véspera (fases da IATF, diagnóstico e vacinas de
+# amanhã) para quem ligou em Conta › Avisos. Usa o Firebase Cloud Messaging,
+# que é gratuito e não precisa do plano Blaze.
+name: Avisos no celular
+
+on:
+  schedule:
+    - cron: '13 22 * * *' # 19h13 em Brasília
+  workflow_dispatch:
+
+concurrency:
+  group: avisos-celular
+  cancel-in-progress: true
+
+jobs:
+  avisos:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install --quiet google-auth requests
+      - name: Montar e enviar
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: python scripts/avisos_celular.py

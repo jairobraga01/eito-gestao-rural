@@ -1,13 +1,16 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../dados/assistente.dart';
+import '../dados/assistente_ia.dart';
+import '../dados/servicos_nuvem.dart';
 import '../dispositivos/voz_stub.dart' if (dart.library.js_interop) '../dispositivos/voz_web.dart';
 import '../tema.dart';
 import '../util/util.dart';
 import 'animais.dart' show FichaAnimalPage;
 
 /// "Pergunte ao Eito": perguntas por texto ou voz, respondidas com os dados
-/// do aparelho (funciona sem internet; a voz depende do navegador).
+/// do aparelho (funciona sem internet; a voz depende do navegador). O que o
+/// app não reconhece vai para a IA, quando ela está ligada e há internet.
 class AssistentePage extends StatefulWidget {
   const AssistentePage({super.key});
 
@@ -20,6 +23,7 @@ class _AssistentePageState extends State<AssistentePage> {
   final rolagem = ScrollController();
   final conversa = <(String, Resposta)>[];
   bool ouvindo = false;
+  bool pensando = false;
   String? erro;
 
   @override
@@ -29,20 +33,53 @@ class _AssistentePageState extends State<AssistentePage> {
     super.dispose();
   }
 
-  void _perguntar([String? texto]) {
-    final q = (texto ?? pergunta.text).trim();
-    if (q.isEmpty) return;
-    setState(() {
-      conversa.add((q, responder(q, hojeIso())));
-      pergunta.clear();
-      erro = null;
-    });
+  void _rolar() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (rolagem.hasClients) {
         rolagem.animateTo(rolagem.position.maxScrollExtent,
             duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
       }
     });
+  }
+
+  void _perguntar([String? texto]) {
+    final q = (texto ?? pergunta.text).trim();
+    if (q.isEmpty || pensando) return;
+    final r = responder(q, hojeIso());
+    if (!r.entendeu && iaDisponivel) {
+      _perguntarIa(q);
+      return;
+    }
+    setState(() {
+      conversa.add((q, r));
+      pergunta.clear();
+      erro = null;
+    });
+    _rolar();
+  }
+
+  Future<void> _perguntarIa(String q) async {
+    final historico = [for (final (p, r) in conversa) (p, r.texto)];
+    setState(() {
+      pensando = true;
+      pergunta.clear();
+      erro = null;
+      conversa.add((q, Resposta('Pensando...', daIa: true)));
+    });
+    _rolar();
+    Resposta r;
+    try {
+      r = await perguntarIa(q, hojeIso(), historico: historico);
+    } catch (e) {
+      r = Resposta(e is String ? e : 'A IA não respondeu agora. Confira a internet e tente de novo.',
+          detalhes: exemplosPergunta.take(6).toList(), entendeu: false);
+    }
+    if (!mounted) return;
+    setState(() {
+      pensando = false;
+      conversa[conversa.length - 1] = (q, r);
+    });
+    _rolar();
   }
 
   Future<void> _ouvir() async {
@@ -89,9 +126,20 @@ class _AssistentePageState extends State<AssistentePage> {
           border: Border.all(color: Colors.black12),
         ),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (r.daIa)
+            const Padding(
+              padding: EdgeInsets.fromLTRB(14, 10, 14, 0),
+              child: Row(children: [
+                Icon(Icons.auto_awesome, size: 16, color: Cores.azul),
+                SizedBox(width: 6),
+                Text('Resposta da IA · confira antes de decidir',
+                    style: TextStyle(fontSize: 12, color: Cores.azul, fontWeight: FontWeight.w700)),
+              ]),
+            ),
           Padding(
             padding: const EdgeInsets.fromLTRB(14, 10, 14, 6),
-            child: Text(r.texto, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+            child: Text(r.texto,
+                style: TextStyle(fontSize: 16, fontWeight: r.daIa ? FontWeight.w500 : FontWeight.w700, height: 1.35)),
           ),
           if (comAnimais)
             for (final (i, a) in r.animais.take(50).indexed)
@@ -138,8 +186,12 @@ class _AssistentePageState extends State<AssistentePage> {
               const Text('Pergunte sobre a sua fazenda',
                   style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
               const SizedBox(height: 6),
-              const Text('A resposta sai dos seus lançamentos, aqui no aparelho, mesmo sem internet.',
-                  style: TextStyle(fontSize: 16)),
+              Text(
+                  iaDisponivel
+                      ? 'A resposta sai dos seus lançamentos, aqui no aparelho, mesmo sem internet. '
+                          'O que o Eito não souber, ele pergunta à IA (com internet).'
+                      : 'A resposta sai dos seus lançamentos, aqui no aparelho, mesmo sem internet.',
+                  style: const TextStyle(fontSize: 16)),
               gap,
               Wrap(spacing: 8, runSpacing: 8, children: [
                 for (final e in exemplosPergunta) ActionChip(label: Text(e), onPressed: () => _perguntar(e)),
@@ -177,7 +229,7 @@ class _AssistentePageState extends State<AssistentePage> {
                   icon: Icon(ouvindo ? Icons.hearing : Icons.mic),
                 ),
               const SizedBox(width: 4),
-              IconButton.filled(tooltip: 'Perguntar', onPressed: _perguntar, icon: const Icon(Icons.send)),
+              IconButton.filled(tooltip: 'Perguntar', onPressed: pensando ? null : _perguntar, icon: const Icon(Icons.send)),
             ]),
           ),
         ),

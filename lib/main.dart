@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_app_check/firebase_app_check.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,6 +8,7 @@ import 'dados/db.dart';
 import 'dados/equipe.dart';
 import 'dados/cotacao_compra.dart';
 import 'dados/plataforma.dart';
+import 'dados/servicos_nuvem.dart';
 import 'dispositivos/leitor_teclado.dart';
 import 'firebase_options.dart';
 import 'marca.dart';
@@ -62,6 +64,13 @@ import 'widgets/logo_eito.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  // App Check (reCAPTCHA v3): o Google exige para a IA do "Pergunte ao Eito".
+  // Sem esperar: sem sinal, o app abre do mesmo jeito.
+  if (iaDisponivel) {
+    FirebaseAppCheck.instance
+        .activate(providerWeb: ReCaptchaV3Provider(chaveRecaptcha))
+        .catchError((Object _) {});
+  }
 
   // Modo offline obrigatório: tudo é gravado primeiro no aparelho e a
   // nuvem recebe sozinha quando o celular pega sinal.

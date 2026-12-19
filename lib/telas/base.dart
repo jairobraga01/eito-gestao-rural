@@ -17,6 +17,7 @@ import '../widgets/barra_sincronia.dart';
 import '../widgets/botao_instalar.dart';
 import '../widgets/logo_eito.dart';
 import 'animais.dart';
+import 'atalhos_app.dart' show BarraInferior;
 import 'assistente.dart';
 import 'avisos_email.dart';
 import 'conta.dart';
@@ -989,6 +990,8 @@ class Pagina extends StatelessWidget {
     ]);
     return Scaffold(
       drawer: largo ? null : const MenuLateral(),
+      // No celular, Painel, Animais, Fila do dia, Curral e Menu ficam sempre embaixo.
+      bottomNavigationBar: largo ? null : const BarraInferior(),
       appBar: AppBar(
         automaticallyImplyLeading: false,
         // Menu com nome escrito: o ícone sozinho passa despercebido.

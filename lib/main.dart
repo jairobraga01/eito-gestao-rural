@@ -11,6 +11,7 @@ import 'dispositivos/leitor_teclado.dart';
 import 'firebase_options.dart';
 import 'marca.dart';
 import 'tema.dart';
+import 'telas/atalhos_app.dart' show abrirAtalhoDoIcone;
 import 'telas/ajuda.dart';
 import 'telas/backup.dart';
 import 'telas/clima.dart';
@@ -231,6 +232,10 @@ class _InicioState extends State<Inicio> {
     Nav.usuario = widget.usuario;
     _cancelarLeitor = LeitorTeclado.instancia.assinar(_aoLer);
     Db.recusado.addListener(_avisarRecusa);
+    // Aberto por um atalho do ícone do app (segurar o dedo no ícone do Eito).
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) abrirAtalhoDoIcone(context, Uri.base);
+    });
   }
 
   @override

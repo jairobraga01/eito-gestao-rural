@@ -10,6 +10,7 @@ import '../dados/painel_criador.dart';
 import '../dados/plataforma.dart';
 import '../dados/indicacoes.dart';
 import '../dados/planos.dart';
+import '../dados/preferencias_atalhos.dart';
 import '../marca.dart';
 import '../tema.dart';
 import '../util/util.dart';
@@ -45,6 +46,8 @@ class Nav {
   static void ir(int i) {
     secao.value = i;
     if (i < itensMenu.length) PainelCriador.contarTela(itensMenu[i].$1);
+    // O painel, a ajuda e o guia não entram no "Continuar".
+    if (i != secPainel && i != secAjuda && i != secGuia) PreferenciasAtalhos.anotar(i);
   }
 
   /// Usuário logado (mostrado no menu).

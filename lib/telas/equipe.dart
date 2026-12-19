@@ -4,6 +4,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
+import '../dados/cobranca.dart';
 import '../dados/db.dart';
 import '../dados/equipe.dart';
 import '../dados/historico.dart';
@@ -15,6 +16,7 @@ import '../tema.dart';
 import '../util/util.dart';
 import 'base.dart';
 import 'conta.dart' show mensagemConta;
+import 'pagar_pix.dart';
 
 String _uidAtual() => FirebaseAuth.instance.currentUser?.uid ?? '';
 
@@ -674,6 +676,17 @@ class _MudarPlano extends StatelessWidget {
     if (!context.mounted) return;
     final ativos = animaisAtivos();
     final m = q.maxAnimais;
+    if (Cobranca.ligada.value) {
+      // Com a cobrança ligada, o plano só muda depois do Pix pago.
+      if (m != null && ativos > m &&
+          !await confirmar(context, 'O rebanho não cabe no ${q.titulo}',
+              'A fazenda tem $ativos animais, acima do limite de $m. Depois de $diasDeTolerancia dias, novos cadastros ficam travados. Pagar mesmo assim?',
+              ok: 'Pagar')) {
+        return;
+      }
+      if (context.mounted) Navigator.push(context, MaterialPageRoute(builder: (_) => PagarPixPage(plano: q)));
+      return;
+    }
     final ok = await confirmar(
       context,
       'Mudar para o ${q.titulo}?',
@@ -707,12 +720,16 @@ class _MudarPlano extends StatelessWidget {
           );
         }
         final atual = planoEfetivo(conta, DateTime.now());
-        return Padding(
+        return ValueListenableBuilder<bool>(
+          valueListenable: Cobranca.ligada,
+          builder: (context, cobrar, _) => Padding(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text('Mudar de plano', style: Theme.of(context).textTheme.titleLarge),
+            Text(cobrar ? 'Pagar o plano com Pix' : 'Mudar de plano', style: Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: 4),
-            const Text('Por enquanto a mudança é livre, sem cobrança. Toque no plano que quer usar.'),
+            Text(cobrar
+                ? 'Toque no plano para pagar com Pix (mensal ou anual). O plano muda sozinho assim que o pagamento cair.'
+                : 'Por enquanto a mudança é livre, sem cobrança. Toque no plano que quer usar.'),
             const SizedBox(height: 12),
             for (final q in PlanoEito.todos)
               Padding(
@@ -733,13 +750,17 @@ class _MudarPlano extends StatelessWidget {
                     subtitle: Text('${q.resumoLimite} · ${q.versao}\nR\$ ${q.mes}/mês ou R\$ ${q.ano}/ano'),
                     isThreeLine: true,
                     trailing: q.nome == atual
-                        ? const Text('Atual', style: TextStyle(color: Cores.oliva, fontWeight: FontWeight.w800))
-                        : null,
-                    onTap: q.nome == atual ? null : () => _escolher(context, q),
+                        ? Text(cobrar ? 'Atual\nRenovar' : 'Atual', textAlign: TextAlign.center,
+                            style: const TextStyle(color: Cores.oliva, fontWeight: FontWeight.w800))
+                        : cobrar
+                            ? const Icon(Icons.qr_code_2, color: Cores.oliva)
+                            : null,
+                    onTap: q.nome == atual && !cobrar ? null : () => _escolher(context, q),
                   ),
                 ),
               ),
           ]),
+          ),
         );
       },
     );
@@ -781,6 +802,11 @@ class _CartaoPlano extends StatelessWidget {
               Text(p.mes.isEmpty ? 'Plano ${p.nome}' : 'Plano ${p.titulo}', style: Theme.of(context).textTheme.titleLarge),
               Text(preco),
               if (p.mes.isNotEmpty) Text('App na ${p.versao}', style: const TextStyle(fontWeight: FontWeight.w600)),
+              if (Db.ehDono && dataDe(conta?['plano_ate']) != null && p.mes.isNotEmpty)
+                Text('Pago até ${br(dataDe(conta!['plano_ate'])!.toIso8601String())}',
+                    style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: (diasParaVencer(conta, DateTime.now()) ?? 99) < 0 ? Cores.alerta : Cores.sucesso)),
               if (teste) ...[
                 const SizedBox(height: 12),
                 const Text('Versão do app no teste', style: TextStyle(fontWeight: FontWeight.w700)),

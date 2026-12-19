@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../dados/cobranca.dart';
 import '../dados/cotacao_compra.dart' show telefoneWhats;
 import '../dados/equipe.dart' show ehLoginDePeao;
 import '../dados/financeiro.dart' show csv;
@@ -166,6 +167,45 @@ class CriadorPage extends StatelessWidget {
 
 // ---------- Visão geral ----------
 
+/// Liga a cobrança por Pix para todos (sistema/cobranca). Desligada, o dono
+/// troca de plano livremente em "Meu plano", como antes.
+class _ChaveCobranca extends StatelessWidget {
+  const _ChaveCobranca();
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<bool>(
+        valueListenable: Cobranca.ligada,
+        builder: (context, ligada, _) => Card(
+          color: ligada ? const Color(0xFFEAF2E6) : null,
+          child: SwitchListTile(
+            secondary: const Icon(Icons.qr_code_2, color: Cores.oliva),
+            title: const Text('Cobrança por Pix (Mercado Pago)', style: TextStyle(fontWeight: FontWeight.w700)),
+            subtitle: Text(ligada
+                ? 'Ligada: o dono só muda de plano pagando o Pix; o pagamento entra aqui sozinho.'
+                : 'Desligada: o dono troca de plano livremente em "Meu plano", sem pagar.'),
+            value: ligada,
+            onChanged: (v) async {
+              final ok = await confirmar(
+                context,
+                v ? 'Ligar a cobrança por Pix?' : 'Desligar a cobrança?',
+                v
+                    ? 'Todos os donos passam a pagar o plano com Pix em "Meu plano", e quem está num plano pago sem pagamento '
+                        'vê um aviso no painel. Confira antes se a conta do Mercado Pago e as funções estão prontas (COBRANCA.md).'
+                    : 'Os donos voltam a trocar de plano livremente, sem pagar.',
+                ok: v ? 'Ligar' : 'Desligar',
+              );
+              if (!ok) return;
+              try {
+                await Cobranca.ligar(v);
+              } catch (e) {
+                if (context.mounted) avisar(context, 'Não foi possível mudar: $e');
+              }
+            },
+          ),
+        ),
+      );
+}
+
 class _VisaoGeral extends StatelessWidget {
   const _VisaoGeral({required this.contas, required this.pagamentos});
   final _Docs contas;
@@ -257,6 +297,7 @@ class _VisaoGeral extends StatelessWidget {
         card('Animais cadastrados', animais, Icons.pets_outlined),
       ]),
       const Secao('Receita'),
+      const _ChaveCobranca(),
       Wrap(spacing: 8, runSpacing: 8, children: [
         card('Recebido neste mês', _reais(recebidoMes), Icons.price_check, cor: Cores.sucesso),
         card('Por mês (preço de tabela)', _reais(receita), Icons.payments_outlined, cor: Cores.sucesso),

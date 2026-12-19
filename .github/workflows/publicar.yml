@@ -77,3 +77,26 @@ jobs:
           export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
           npx --yes firebase-tools@latest deploy --only hosting,firestore:rules --project caderneta-rebanho --non-interactive
           echo "### Publicado em https://caderneta-rebanho.web.app" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publicar a cobrança por Pix (funções do Firebase)
+        # Só roda depois que o Mercado Pago estiver configurado (COBRANCA.md):
+        # segredos MP_ACCESS_TOKEN e MP_WEBHOOK_SECRET no GitHub e plano Blaze no Firebase.
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          MP_ACCESS_TOKEN: ${{ secrets.MP_ACCESS_TOKEN }}
+          MP_WEBHOOK_SECRET: ${{ secrets.MP_WEBHOOK_SECRET }}
+        run: |
+          if [ -z "$FIREBASE_SA" ] || [ -z "$MP_ACCESS_TOKEN" ] || [ -z "$MP_WEBHOOK_SECRET" ]; then
+            echo "Cobrança por Pix ainda não configurada (veja COBRANCA.md). Funções não publicadas."
+            exit 0
+          fi
+          printf '%s' "$FIREBASE_SA" > "$RUNNER_TEMP/sa.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
+          (cd functions && npm ci --omit=dev)
+          printf '%s' "$MP_ACCESS_TOKEN" > "$RUNNER_TEMP/mp1"
+          printf '%s' "$MP_WEBHOOK_SECRET" > "$RUNNER_TEMP/mp2"
+          npx --yes firebase-tools@latest functions:secrets:set MP_ACCESS_TOKEN --data-file "$RUNNER_TEMP/mp1" --project caderneta-rebanho --non-interactive --force
+          npx --yes firebase-tools@latest functions:secrets:set MP_WEBHOOK_SECRET --data-file "$RUNNER_TEMP/mp2" --project caderneta-rebanho --non-interactive --force
+          rm -f "$RUNNER_TEMP/mp1" "$RUNNER_TEMP/mp2"
+          npx --yes firebase-tools@latest deploy --only functions --project caderneta-rebanho --non-interactive --force
+          echo "### Cobrança por Pix publicada" >> "$GITHUB_STEP_SUMMARY"

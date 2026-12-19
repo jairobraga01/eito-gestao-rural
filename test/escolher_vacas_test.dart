@@ -55,4 +55,28 @@ void main() {
     await t.pumpAndSettle();
     expect([for (final a in escolhidas!) a['brinco']], ['2', '7']);
   });
+
+  testWidgets('só as prontas: tira a recém-parida e a de ECC baixo', (t) async {
+    t.view.physicalSize = const Size(800, 2000);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final hoje = DateTime.now();
+    String dia(int d) => hoje.subtract(Duration(days: d)).toIso8601String().substring(0, 10);
+    // Vaca 2 pariu há 10 dias; vaca 10 está com ECC 2.
+    await Db.inserir('reproducoes', {
+      'femea_id': vacas[1], 'tipo': 'IATF', 'data': dia(300), 'diagnostico': 'Prenhe', 'parto_data': dia(10),
+    });
+    await Db.inserir('escores', {'animal_id': vacas[0], 'data': dia(5), 'ecc': 2.0});
+    await t.runAsync(pumpEventQueue);
+    await t.pumpWidget(const MaterialApp(home: EscolherVacasPage()));
+    await t.runAsync(pumpEventQueue);
+    await t.pumpAndSettle();
+    expect(find.textContaining('ainda não: parida há só 10 dias'), findsOneWidget);
+    expect(find.textContaining('ainda não: ECC baixo'), findsOneWidget);
+    expect(find.text('Só as prontas (0)'), findsOneWidget);
+    await t.tap(find.byKey(const Key('vacas-prontas')));
+    await t.pumpAndSettle();
+    expect(find.text('Brinco 2'), findsNothing);
+    expect(find.text('Brinco 10'), findsNothing);
+  });
 }

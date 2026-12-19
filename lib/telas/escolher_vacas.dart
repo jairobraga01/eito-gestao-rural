@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 
 import '../dados/cadastro_animal.dart' show situacaoReprodutiva;
 import '../dados/db.dart';
+import '../dados/iatf.dart' show diasDeParida;
+import '../dados/indicadores.dart' show eccEm;
 import '../tema.dart';
 import '../util/util.dart';
 
@@ -19,14 +21,41 @@ class EscolherVacasPage extends StatefulWidget {
   State<EscolherVacasPage> createState() => _EscolherVacasPageState();
 }
 
+/// Dias depois do parto em que a vaca já pode entrar no protocolo (puerpério).
+const diasMinimosPosParto = 35;
+
+/// ECC mínimo para entrar no protocolo sem aviso.
+const eccMinimoProtocolo = 2.5;
+
 class _Vaca {
-  _Vaca(this.animal, this.situacao, this.outro);
+  _Vaca(this.animal, this.situacao, this.outro, this.diasParida, this.ecc);
   final Reg animal;
   final String? situacao;
   final String? outro;
+  final int? diasParida;
+  final double? ecc;
   int get id => animal['id'] as int;
   bool get prenhe => (situacao ?? '').startsWith('Prenhe');
   bool get livre => !prenhe && outro == null;
+
+  /// Pronta para o protocolo: livre, sem DG pendente, fora do descarte, com
+  /// $diasMinimosPosParto dias ou mais de parida e ECC de 2,5 para cima (quando medido).
+  bool get pronta =>
+      livre &&
+      animal['descarte'] != true &&
+      !(situacao ?? '').startsWith('Aguardando') &&
+      (diasParida == null || diasParida! >= diasMinimosPosParto) &&
+      (ecc == null || ecc! >= eccMinimoProtocolo);
+
+  /// Por que não está pronta (para mostrar na lista).
+  String? get motivoNaoPronta {
+    if (!livre || pronta) return null;
+    if (animal['descarte'] == true) return 'marcada para descarte';
+    if ((situacao ?? '').startsWith('Aguardando')) return 'esperando DG';
+    if (diasParida != null && diasParida! < diasMinimosPosParto) return 'parida há só $diasParida dias';
+    if (ecc != null && ecc! < eccMinimoProtocolo) return 'ECC baixo';
+    return null;
+  }
 }
 
 class _EscolherVacasPageState extends State<EscolherVacasPage> {
@@ -34,6 +63,7 @@ class _EscolherVacasPageState extends State<EscolherVacasPage> {
   late final Set<int> _sel = {...widget.iniciais};
   String _busca = '';
   String? _categoria;
+  bool _soProntas = false;
 
   @override
   void initState() {
@@ -44,7 +74,8 @@ class _EscolherVacasPageState extends State<EscolherVacasPage> {
       l.sort((x, y) => Db.compararBrinco(x['brinco'], y['brinco']));
       setState(() => _vacas = [
             for (final a in l)
-              _Vaca(a, situacaoReprodutiva(a, hoje), widget.emOutroProtocolo?.call(a['id'] as int)),
+              _Vaca(a, situacaoReprodutiva(a, hoje), widget.emOutroProtocolo?.call(a['id'] as int),
+                  diasDeParida(a['id'] as int, hoje), eccEm(a['id'] as int, hoje)),
           ]);
     });
   }
@@ -54,6 +85,7 @@ class _EscolherVacasPageState extends State<EscolherVacasPage> {
     return [
       for (final v in _vacas ?? const <_Vaca>[])
         if ((_categoria == null || txt(v.animal['categoria']) == _categoria) &&
+            (!_soProntas || v.pronta) &&
             (b.isEmpty ||
                 '${v.animal['brinco']} ${txt(v.animal['nome'])} ${txt(v.animal['lote_nome'])}'.toLowerCase().contains(b)))
           v,
@@ -109,6 +141,16 @@ class _EscolherVacasPageState extends State<EscolherVacasPage> {
                 ]),
               ],
               const SizedBox(height: 8),
+              SwitchListTile(
+                key: const Key('vacas-prontas'),
+                contentPadding: EdgeInsets.zero,
+                value: _soProntas,
+                onChanged: (v) => setState(() => _soProntas = v),
+                title: Text('Só as prontas (${vacas.where((v) => v.pronta).length})',
+                    style: const TextStyle(fontWeight: FontWeight.w800)),
+                subtitle: const Text('Vazias ou novilhas, com $diasMinimosPosParto dias ou mais de parida, ECC 2,5 ou mais '
+                    '(quando medido), sem DG pendente e fora do descarte.'),
+              ),
               Material(
                 color: Cores.olivaEscuro,
                 borderRadius: BorderRadius.circular(14),
@@ -144,6 +186,8 @@ class _EscolherVacasPageState extends State<EscolherVacasPage> {
                       txt(v.animal['categoria']),
                       txt(v.animal['lote_nome']),
                       if (v.outro != null) 'em outro protocolo: ${v.outro}' else if (v.situacao != null) v.situacao!,
+                      if (v.ecc != null) 'ECC ${v.ecc!.toString().replaceAll('.', ',')}',
+                      if (v.motivoNaoPronta case final m?) 'ainda não: $m',
                     ].where((x) => x.isNotEmpty).join(' · '),
                     style: TextStyle(color: v.livre ? Colors.black54 : Cores.alerta, fontWeight: v.livre ? null : FontWeight.w700),
                   ),

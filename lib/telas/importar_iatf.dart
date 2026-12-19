@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../dados/db.dart' show RegistroDuplicado;
+import '../dados/db.dart' show Db, RegistroDuplicado;
 import '../dados/importar_iatf.dart';
 import '../dados/planos.dart' show bloqueioDeAnimais;
 import '../dados/manejo.dart' show protocolosIatf;
@@ -27,6 +27,9 @@ class _ImportarIatfPageState extends State<ImportarIatfPage> {
   ConferenciaIatf? c;
   bool gravando = false;
 
+  /// Filtro da lista de conferência: todas, com erro, com aviso, vão lançar, já no Eito.
+  String filtro = 'Todas';
+
   void _conferir() {
     final t = texto;
     if (t != null) setState(() => c = conferirIatf(t, protocolo: protocolo, dgDias: dgDias, semNumeroNoLote: semNumeroNoLote));
@@ -42,6 +45,7 @@ class _ImportarIatfPageState extends State<ImportarIatfPage> {
     }
     if (t == null || !mounted) return;
     texto = t;
+    filtro = 'Todas';
     _conferir();
   }
 
@@ -78,6 +82,23 @@ class _ImportarIatfPageState extends State<ImportarIatfPage> {
     avisar(context, '$n animal(is) lançado(s). Veja o lote em Protocolos de IATF.');
   }
 
+  Future<void> _desfazer() async {
+    final u = ultimaImportacaoIatf;
+    if (u == null) return;
+    if (!await confirmar(context, 'Desfazer a última importação?',
+        'Apaga as vacas novas, as inseminações, os diagnósticos, o ECC e os lotes que a planilha lançou, devolve as '
+        'doses de sêmen e volta o que ela completou. O que foi mudado à mão nesses registros depois da importação '
+        'também volta.', ok: 'Desfazer')) {
+      return;
+    }
+    setState(() => gravando = true);
+    final n = await desfazerUltimaImportacao();
+    if (!mounted) return;
+    setState(() => gravando = false);
+    avisar(context, n == 0 ? 'Não havia nada para desfazer.' : 'Importação desfeita ($n registro(s) voltaram).');
+    _conferir();
+  }
+
   Future<void> _juntar() async {
     final n = duplicadasDaImportacao().length;
     if (!await confirmar(context, 'Juntar $n vaca(s) duplicada(s)?',
@@ -91,6 +112,14 @@ class _ImportarIatfPageState extends State<ImportarIatfPage> {
     avisar(context, '$feitas vaca(s) juntada(s).');
     _conferir();
   }
+
+  bool _passa(LinhaIatf l) => switch (filtro) {
+        'Com erro' => l.erros.isNotEmpty,
+        'Com aviso' => l.erros.isEmpty && l.avisos.isNotEmpty,
+        'Vão lançar' => l.ok,
+        'Já no Eito' => l.erros.isEmpty && l.acoes.isEmpty,
+        _ => true,
+      };
 
   Widget _linha(String rotulo, int n, IconData icone, [Color? cor]) => n == 0
       ? const SizedBox.shrink()
@@ -108,6 +137,35 @@ class _ImportarIatfPageState extends State<ImportarIatfPage> {
         const Text('Traga a planilha do manejo da estação de monta. Cada linha é uma vaca, com as fases: '
             'D0 (implante), retirada, IATF, 1º e 2º diagnóstico e descarte. Pode importar a mesma planilha '
             'de novo depois de cada manejo: o que já está no Eito não se repete.'),
+        if (ultimaImportacaoIatf case final u? when u.propriedade == Db.pid && x == null) ...[
+          gap,
+          Card(
+            color: const Color(0xFFE8F1FB),
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: [
+                  const Icon(Icons.undo, color: Color(0xFF1F4E79)),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                        'Última importação: ${u.animais} animal(is) às ${u.quando.hour.toString().padLeft(2, '0')}:'
+                        '${u.quando.minute.toString().padLeft(2, '0')}',
+                        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+                  ),
+                ]),
+                const SizedBox(height: 4),
+                const Text('Importou a planilha errada ou com erro? Desfaça e importe de novo.'),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                    key: const Key('desfazer-importacao'),
+                    onPressed: gravando ? null : _desfazer,
+                    icon: const Icon(Icons.undo),
+                    label: const Text('DESFAZER A IMPORTAÇÃO')),
+              ]),
+            ),
+          ),
+        ],
         if (duplicadasDaImportacao() case final dup when dup.isNotEmpty) ...[
           gap,
           Card(
@@ -178,17 +236,47 @@ class _ImportarIatfPageState extends State<ImportarIatfPage> {
             _linha('para descarte', x.descartes, Icons.block, Cores.alerta),
             if (x.ignoradas.isNotEmpty)
               Text('Colunas ignoradas: ${x.ignoradas.join(', ')}', style: const TextStyle(color: Colors.black54)),
-            for (final l in x.linhas)
+            if (x.linhas.where((l) => l.erros.isEmpty && l.avisos.isNotEmpty).length case final n when n > 0)
+              Card(
+                color: const Color(0xFFFFF4E5),
+                child: ListTile(
+                  leading: const Icon(Icons.warning_amber_rounded, color: Color(0xFFB45F06)),
+                  title: Text('$n linha(s) com aviso: confira antes de lançar'),
+                  subtitle: const Text('A planilha diz uma coisa e o Eito outra (DG, touro, categoria, prenhez...). '
+                      'Toque em "Com aviso" para ver só elas.'),
+                ),
+              ),
+            gap,
+            Wrap(spacing: 6, runSpacing: 6, children: [
+              for (final (nome, n) in [
+                ('Todas', x.linhas.length),
+                ('Com erro', x.linhas.where((l) => l.erros.isNotEmpty).length),
+                ('Com aviso', x.linhas.where((l) => l.erros.isEmpty && l.avisos.isNotEmpty).length),
+                ('Vão lançar', x.boas.length),
+                ('Já no Eito', x.jaNoEito.length),
+              ])
+                ChoiceChip(
+                  label: Text('$nome ($n)'),
+                  selected: filtro == nome,
+                  onSelected: (_) => setState(() => filtro = nome),
+                ),
+            ]),
+            for (final l in x.linhas.where(_passa))
               ListTile(
                 dense: true,
                 leading: Icon(
                     l.erros.isNotEmpty ? Icons.error_outline : (l.ok ? Icons.check_circle_outline : Icons.copy),
                     color: l.erros.isNotEmpty ? Cores.alerta : (l.ok ? Cores.oliva : Colors.grey)),
                 title: Text('Brinco ${l.brinco} · linha ${l.numero}'),
-                subtitle: Text([
-                  if (l.erros.isNotEmpty) l.erros.join('; ') else if (l.acoes.isEmpty) 'Já está no Eito' else l.acoes.join(' · '),
-                  ...l.avisos,
-                ].join('\n')),
+                subtitle: Text.rich(TextSpan(children: [
+                  TextSpan(
+                      text: l.erros.isNotEmpty
+                          ? l.erros.join('; ')
+                          : (l.acoes.isEmpty ? 'Já está no Eito' : l.acoes.join(' · '))),
+                  for (final a in l.avisos)
+                    TextSpan(
+                        text: '\n⚠ $a', style: const TextStyle(color: Color(0xFFB45F06), fontWeight: FontWeight.w600)),
+                ])),
               ),
             if (x.semNumero.isNotEmpty) ...[
               gap,

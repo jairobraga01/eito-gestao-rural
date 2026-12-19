@@ -142,4 +142,22 @@ void main() {
     expect(texto, contains('Chuva: 32,5 mm'));
     expect(texto, contains('Rebanho: 0 cabeças'));
   });
+
+  test('resumo da semana traz vacas para parir, fases da IATF e descarte', () async {
+    final v1 = await animal('31');
+    final v2 = await animal('32');
+    final v3 = await animal('33');
+    await Db.atualizar('animais', v3, {'descarte': true});
+    await Db.inserir('reproducoes', {
+      'femea_id': v1, 'tipo': 'IATF', 'data': '2026-01-20', 'diagnostico': 'Prenhe', 'parto_previsto': '2026-10-18',
+    });
+    await Db.salvarProtocolo(nome: 'D0-D8-D10', inicio: '2026-10-12', etapas: [
+      {'dia': 0, 'nome': 'D0'}, {'dia': 8, 'nome': 'Retirada'}, {'dia': 10, 'nome': 'IATF'},
+    ], femeas: [v2]);
+    await pumpEventQueue();
+    final texto = resumoSemanal('2026-10-15');
+    expect(texto, contains('Para parir: 31 (18/10)'));
+    expect(texto, contains('20/10: D8 · Retirada · D0-D8-D10 · 1 vaca(s)'));
+    expect(texto, contains('Marcadas para descarte: 1 (33)'));
+  });
 }

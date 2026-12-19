@@ -1516,7 +1516,8 @@ class FichaAnimalPage extends StatelessWidget {
       for (final o in lista)
         ListTile(
           dense: true,
-          leading: Icon(Icons.report_outlined, color: o['resolvida'] == false ? Cores.alerta : Colors.grey),
+          leading: Icon(o['tem_foto'] == true ? Icons.photo_camera_outlined : Icons.report_outlined,
+              color: o['resolvida'] == false ? Cores.alerta : Colors.grey),
           title: Text('${o['tipo']}${o['resolvida'] == false ? ' · em tratamento' : ''}'),
           subtitle: Text([br(o['data']), if (txt(o['descricao']).isNotEmpty) txt(o['descricao'])].join(' · ')),
           onTap: () => Navigator.push(

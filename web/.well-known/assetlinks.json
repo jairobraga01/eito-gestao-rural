@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "br.com.eitogestao.app",
+      "sha256_cert_fingerprints": [
+        "F7:C9:FC:5D:A3:14:08:E3:78:00:CB:A2:43:E5:DB:1D:31:62:8B:46:E6:E3:60:67:9A:1C:44:07:2E:B0:BC:B4"
+      ]
+    }
+  }
+]

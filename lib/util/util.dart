@@ -145,6 +145,9 @@ const racasBovinas = [
   'Nelore Pintado', 'Pardo-Suíço', 'Senepol', 'Simental', 'Sindi', 'Tabapuã', 'Wagyu', 'Outra',
 ];
 
+/// Texto em minúsculas e sem acento, para buscas ("Vacinação" = "vacinacao").
+String semAcento(String s) => _semAcento(s);
+
 String _semAcento(String s) {
   const de = 'áàâãäéèêëíìîïóòôõöúùûüç';
   const para = 'aaaaaeeeeiiiiooooouuuuc';

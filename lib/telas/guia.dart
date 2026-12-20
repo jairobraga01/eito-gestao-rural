@@ -149,6 +149,7 @@ const _assuntos = <_Assunto>[
     'Em Vender ou esperar, compare o preço de hoje com o ganho do lote para decidir a hora da venda.',
   ]),
   (Icons.bar_chart, 'Relatórios e documentos', 'Para o veterinário, o contador e a Agrodefesa.', [
+    'Menu › Relatórios e dados › Painel de indicadores: desembolso por cabeça/mês, GMD, lotação (UA/ha), mortalidade e valor médio de venda em relógios verde, amarelo e vermelho, com a nota da fazenda. Toque num relógio para ver como é calculado e como melhorar.',
     'Menu › Relatórios › escolha mensal ou anual.',
     'O relatório da fazenda em PDF resume o rebanho e a propriedade.',
     'Em Exportações, gere planilhas para o contador, o LCDPR e o resumo para a GTA com as faixas do SIDAGO.',

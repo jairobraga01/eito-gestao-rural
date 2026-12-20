@@ -38,6 +38,7 @@ import 'telas/funcionarios.dart';
 import 'telas/maquinas.dart';
 import 'telas/pnib.dart';
 import 'telas/fiscal.dart';
+import 'telas/painel_indicadores.dart';
 import 'telas/romaneio.dart';
 import 'telas/sanidade_oficial.dart';
 import 'telas/volumoso.dart';
@@ -344,6 +345,7 @@ class _InicioState extends State<Inicio> {
         secRomaneio => const RomaneioPage(),
         secPnib => const PnibPage(),
         secFiscal => const FiscalPage(),
+        secIndicadores => const PainelIndicadoresPage(),
         secSanidadeOficial => const SanidadeOficialPage(),
         secVolumoso => const VolumosoPage(),
         secContratos => const ContratosPage(),

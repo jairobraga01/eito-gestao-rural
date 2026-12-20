@@ -119,6 +119,7 @@ const itensMenu = <(String, IconData)>[
   ('Entrada/Saída de Insumos', Icons.swap_vert),
   ('Entrada/Saída de Medicamentos', Icons.swap_vert),
   ('Fiscal e normas', Icons.gavel_outlined),
+  ('Painel de indicadores', Icons.speed),
 ];
 
 // Índices usados pelos atalhos.
@@ -132,7 +133,7 @@ const secPainel = 0, secPropriedades = 1, secLotes = 2, secRebanho = 3, secRepro
     secFornecedoresInsumos = 40, secFornecedores = 41, secCompradores = 42, secCadastroMedicamentos = 43,
     secCadastroInsumos = 44, secRecuperacaoPastagem = 45, secCorrecaoPastagem = 46, secConfinamento = 47,
     secPesagemAvulsa = 48, secContagem = 49, secMaquinas = 50, secFuncionarios = 51, secRomaneio = 52, secPnib = 53, secSanidadeOficial = 54, secVolumoso = 55, secContratos = 56, secExtrato = 57,
-    secMovInsumos = 58, secMovMedicamentos = 59, secFiscal = 60;
+    secMovInsumos = 58, secMovMedicamentos = 59, secFiscal = 60, secIndicadores = 61;
 
 /// Rebanho dividido em partes, cada uma com um título pequeno no menu.
 const subgruposRebanho = <(String, List<int>)>[
@@ -164,7 +165,7 @@ const gruposMenu = <(String, IconData, List<int>)>[
     secFuncionarios, secFiscal,
   ]),
   ('Análise e Previsões de Mercado', Icons.trending_up, [secCotacao, secVender]),
-  ('Relatórios e dados', Icons.bar_chart, [secRelatorios, secExportacoes, secHistorico, secBackup]),
+  ('Relatórios e dados', Icons.bar_chart, [secIndicadores, secRelatorios, secExportacoes, secHistorico, secBackup]),
 ];
 
 /// Outras palavras que acham a seção na busca do menu ("vacina" acha Sanidade).
@@ -203,6 +204,7 @@ const palavrasMenu = <int, String>{
   secExportacoes: 'lcdpr contador imposto',
   secFiscal: 'imposto funrural lcdpr ibs cbs normas',
   secRelatorios: 'relatorio pdf',
+  secIndicadores: 'indicador gmd lotacao ua mortalidade desembolso nota relogio',
 };
 
 /// Cada palavra digitada é o começo de alguma palavra do texto ("pes" acha
@@ -291,7 +293,7 @@ const secoesZootecnista = {
 const secoesContador = {
   secPainel, secRelatorioFinanceiro, secCustos, secContas, secContatos, secDividas, secPatrimonio, secCotacao,
   secFornecedoresMedicamentos, secFornecedoresInsumos, secFornecedores, secCompradores,
-  secEntradas, secVendas, secRelatorios, secExportacoes, secAjuda, secGuia, secFuncionarios, secRomaneio, secContratos, secExtrato, secFiscal,
+  secEntradas, secVendas, secRelatorios, secExportacoes, secAjuda, secGuia, secFuncionarios, secRomaneio, secContratos, secExtrato, secFiscal, secIndicadores,
 };
 
 /// Seções só do dono (nem o gerente vê).
@@ -301,7 +303,7 @@ const secoesDono = {secRelatorioFinanceiro};
 /// Em ordem, como aparece no menu curto.
 const menuSimples = [
   secRebanho, secPesagem, secPesagemAvulsa, secContagem, secSanidade, secNascimentos, secEntradas, secVendas, secMortes, secOutrasSaidas,
-  secContas, secCotacao, secPropriedades, secBackup,
+  secContas, secCotacao, secIndicadores, secPropriedades, secBackup,
 ];
 
 /// Seções abertas na versão simples (as do menu curto, mais painel, guia e ajuda).

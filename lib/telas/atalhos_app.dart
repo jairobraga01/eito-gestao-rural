@@ -165,6 +165,7 @@ final catalogoAtalhos = <AtalhoPainel>[
   AtalhoPainel('fila', 'Fila do dia', Icons.format_list_bulleted, const Color(0xFFE65100), secTarefas,
       tela: () => const FilaDoDiaPage()),
   const AtalhoPainel('relatorios', 'Relatórios', Icons.bar_chart, Color(0xFF455A64), secRelatorios),
+  const AtalhoPainel('indicadores', 'Painel de indicadores', Icons.speed, Color(0xFFD84315), secIndicadores),
 ];
 
 AtalhoPainel? atalhoPorId(String id) => catalogoAtalhos.where((a) => a.id == id).firstOrNull;
@@ -189,7 +190,7 @@ List<String> atalhosDoPapel() {
   }
   return ['animais', 'lotes', 'reproducao', 'sanidade', 'pesagem', 'nascimentos', 'piquetes', 'mudar_pasto',
       'confinamento', 'pesagem_avulsa', 'contagem', 'compras', 'vendas', 'estoque', 'financeiro', 'chuva', 'fila',
-      'relatorios'];
+      'relatorios', 'indicadores'];
 }
 
 /// Atalhos que o painel mostra agora: os escolhidos ou os do papel, só os que o papel vê.

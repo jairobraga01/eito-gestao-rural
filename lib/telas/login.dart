@@ -13,6 +13,7 @@ import '../util/telefone.dart';
 import '../widgets/botao_instalar.dart';
 import '../widgets/fundo_foto.dart';
 import '../widgets/logo_eito.dart';
+import '../widgets/relogio.dart';
 
 class TelaLogin extends StatefulWidget {
   const TelaLogin({super.key});
@@ -250,6 +251,8 @@ class _TelaLoginState extends State<TelaLogin> {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 440),
               child: Column(children: [
+                const CartaoDiagnostico(),
+                const SizedBox(height: 16),
                 if (mostrarMarca) ...[
                   const _Marca(),
                   const SizedBox(height: 20),
@@ -396,13 +399,6 @@ class _Marca extends StatelessWidget {
         onPressed: () => launchUrl(Uri.base.resolve('/folder.html'), webOnlyWindowName: '_blank'),
         icon: const Icon(Icons.menu_book_outlined),
         label: const Text('Conheça o Eito: folder com todas as funções', style: TextStyle(fontWeight: FontWeight.w800)),
-      ),
-      const SizedBox(height: 8),
-      FilledButton.icon(
-        style: FilledButton.styleFrom(backgroundColor: Cores.laranja, foregroundColor: Cores.azul),
-        onPressed: () => launchUrl(Uri.base.resolve('/diagnostico.html'), webOnlyWindowName: '_blank'),
-        icon: const Icon(Icons.speed),
-        label: const Text('Diagnóstico grátis da sua fazenda', style: TextStyle(fontWeight: FontWeight.w800)),
       ),
       const SizedBox(height: 8),
       Container(
@@ -571,3 +567,68 @@ class _Promocao extends StatelessWidget {
   }
 }
 
+
+/// Convite do diagnóstico grátis, no topo da tela inicial (antes do login).
+class CartaoDiagnostico extends StatelessWidget {
+  const CartaoDiagnostico({super.key});
+
+  void _abrir() => launchUrl(Uri.base.resolve('/diagnostico.html'), webOnlyWindowName: '_blank');
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: _abrir,
+        borderRadius: BorderRadius.circular(20),
+        child: Ink(
+          padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(colors: [Color(0xFF002776), Color(0xFF0B4AA8)]),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: Cores.laranja, width: 2),
+          ),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Row(children: [
+              const Relogio(posicao: 0.78, limites: (0.35, 0.6), tamanho: 74),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+                    decoration: BoxDecoration(color: Cores.laranja, borderRadius: BorderRadius.circular(20)),
+                    child: const Text('GRÁTIS',
+                        style: TextStyle(color: Cores.azul, fontWeight: FontWeight.w900, fontSize: 12, letterSpacing: 1)),
+                  ),
+                  const SizedBox(height: 4),
+                  const Text('Diagnóstico da sua fazenda',
+                      style: TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.w900, height: 1.15)),
+                ]),
+              ),
+            ]),
+            const SizedBox(height: 10),
+            const Text(
+              'Responda em 3 minutos e veja na hora a nota da sua fazenda: custo por cabeça, ganho de peso, '
+              'lotação, mortalidade e preço de venda, com os pontos para melhorar.',
+              style: TextStyle(color: Color(0xFFDCE6FF), fontSize: 15, height: 1.35),
+            ),
+            const SizedBox(height: 14),
+            FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: Cores.laranja,
+                foregroundColor: Cores.azul,
+                padding: const EdgeInsets.symmetric(vertical: 14),
+              ),
+              onPressed: _abrir,
+              icon: const Icon(Icons.speed),
+              label: const Text('FAZER MEU DIAGNÓSTICO', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+            ),
+            const SizedBox(height: 6),
+            const Text('Sem cadastro. Não precisa ser assinante.',
+                textAlign: TextAlign.center, style: TextStyle(color: Color(0xFFB8C8F0), fontSize: 13)),
+          ]),
+        ),
+      ),
+    );
+  }
+}

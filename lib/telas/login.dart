@@ -39,6 +39,24 @@ class _TelaLoginState extends State<TelaLogin> {
   /// Versão do app escolhida no cadastro: 'simples' ou 'completa'.
   String _versao = _doDiagnostico ? 'completa' : 'simples';
 
+  /// Plano tocado na tela inicial (abre o cadastro com a versão dele).
+  PlanoEito? _plano;
+  final _chaveForm = GlobalKey();
+
+  /// Toque num plano: abre "Criar conta" com a versão do plano e rola até o formulário.
+  void _escolherPlano(PlanoEito? p) {
+    setState(() {
+      _plano = p;
+      _criando = true;
+      _erro = null;
+      _versao = p == null || p.completo ? 'completa' : 'simples';
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final c = _chaveForm.currentContext;
+      if (c != null) Scrollable.ensureVisible(c, duration: const Duration(milliseconds: 450), curve: Curves.easeOutCubic);
+    });
+  }
+
   @override
   void dispose() {
     _email.dispose();
@@ -86,6 +104,7 @@ class _TelaLoginState extends State<TelaLogin> {
         // falhar (e-mail já usado), não pode ir parar na conta que já existe.
         Plataforma.telefoneNovo = fone;
         Plataforma.versaoNova = _versao;
+        Plataforma.planoInteresse = _plano?.nome;
         final UserCredential cred;
         try {
           cred = await auth.createUserWithEmailAndPassword(email: email, password: senha);
@@ -226,7 +245,7 @@ class _TelaLoginState extends State<TelaLogin> {
                   padding: const EdgeInsets.all(40),
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 520),
-                    child: const _Marca(),
+                    child: _Marca(escolhido: _plano, onPlano: _escolherPlano),
                   ),
                 ),
               ),
@@ -254,19 +273,24 @@ class _TelaLoginState extends State<TelaLogin> {
                 const CartaoDiagnostico(),
                 const SizedBox(height: 16),
                 if (mostrarMarca) ...[
-                  const _Marca(),
+                  _Marca(escolhido: _plano, onPlano: _escolherPlano),
                   const SizedBox(height: 20),
                 ] else ...[
                   const LogoEito(tamanho: 72),
                   const SizedBox(height: 20),
                 ],
                 Container(
+                  key: _chaveForm,
                   padding: const EdgeInsets.all(20),
                   decoration: BoxDecoration(color: Cores.palha, borderRadius: BorderRadius.circular(20)),
                   child: AutofillGroup(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                       Text(_criando ? 'Criar conta' : 'Entrar',
                           style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
+                      if (_criando && _plano != null) ...[
+                        const SizedBox(height: 10),
+                        _PlanoEscolhido(_plano!, onTrocar: () => setState(() => _plano = null)),
+                      ],
                       const SizedBox(height: 16),
                       TextField(
                         controller: _email,
@@ -386,13 +410,15 @@ class _TelaLoginState extends State<TelaLogin> {
 
 /// Promoção, logomarca e frases, em cartões claros como o fundo da imagem.
 class _Marca extends StatelessWidget {
-  const _Marca();
+  const _Marca({required this.escolhido, required this.onPlano});
+  final PlanoEito? escolhido;
+  final ValueChanged<PlanoEito?> onPlano;
 
   @override
   Widget build(BuildContext context) {
     const frase = TextStyle(color: Cores.tinta, fontSize: 17, height: 1.35);
     return Column(children: [
-      const _Promocao(),
+      _Promocao(escolhido: escolhido, onPlano: onPlano),
       const SizedBox(height: 8),
       FilledButton.icon(
         style: FilledButton.styleFrom(backgroundColor: const Color(0xFFFAFBFA), foregroundColor: Cores.olivaEscuro),
@@ -493,14 +519,29 @@ class EscolhaVersao extends StatelessWidget {
 
 /// Faixa da promoção de assinatura, no topo da tela de login.
 class _Promocao extends StatelessWidget {
-  const _Promocao();
+  const _Promocao({required this.escolhido, required this.onPlano});
+  final PlanoEito? escolhido;
+  final ValueChanged<PlanoEito?> onPlano;
 
   @override
   Widget build(BuildContext context) {
-    Widget plano(PlanoEito p) => Expanded(
-          child: Container(
-            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
-            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14)),
+    Widget plano(PlanoEito p) {
+      final marcado = escolhido == p;
+      return Expanded(
+          child: Material(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(14),
+            clipBehavior: Clip.antiAlias,
+            elevation: marcado ? 6 : 1,
+            child: InkWell(
+              onTap: () => onPlano(p),
+              child: AnimatedContainer(
+            duration: const Duration(milliseconds: 250),
+            padding: const EdgeInsets.fromLTRB(6, 10, 6, 10),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: marcado ? Cores.oliva : Colors.transparent, width: 3),
+            ),
             child: Column(children: [
               Text(p.titulo,
                   textAlign: TextAlign.center,
@@ -532,9 +573,30 @@ class _Promocao extends StatelessWidget {
                 child: Text('ou R\$ ${p.ano}/ano',
                     style: const TextStyle(color: Cores.tinta, fontSize: 13, fontWeight: FontWeight.w700)),
               ),
+              const SizedBox(height: 8),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(vertical: 7),
+                decoration: BoxDecoration(
+                  color: marcado ? Cores.olivaEscuro : Cores.oliva,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  Icon(marcado ? Icons.check_circle : Icons.touch_app, color: Colors.white, size: 16),
+                  const SizedBox(width: 4),
+                  Flexible(
+                    child: Text(marcado ? 'Escolhido' : 'Começar grátis',
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w800)),
+                  ),
+                ]),
+              ),
             ]),
           ),
+            ),
+          ),
         );
+    }
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(16),
@@ -554,6 +616,20 @@ class _Promocao extends StatelessWidget {
           ),
           const SizedBox(height: 8),
         ],
+        const SizedBox(height: 4),
+        FilledButton.icon(
+          style: FilledButton.styleFrom(
+            backgroundColor: Cores.olivaEscuro,
+            foregroundColor: Colors.white,
+            minimumSize: const Size.fromHeight(52),
+          ),
+          onPressed: () => onPlano(escolhido),
+          icon: const Icon(Icons.rocket_launch_outlined),
+          label: const Text('TESTAR 30 DIAS GRÁTIS', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+        ),
+        const SizedBox(height: 4),
+        const Text('Toque num plano para começar. Sem cartão de crédito.',
+            textAlign: TextAlign.center, style: TextStyle(color: Cores.olivaEscuro, fontSize: 13, fontWeight: FontWeight.w600)),
         const SizedBox(height: 10),
         const Text('Com código de indicação: $descontoIndicacao% de desconto.',
             textAlign: TextAlign.center,
@@ -629,6 +705,38 @@ class CartaoDiagnostico extends StatelessWidget {
           ]),
         ),
       ),
+    );
+  }
+}
+
+/// Faixa no cadastro com o plano tocado na tela inicial.
+class _PlanoEscolhido extends StatelessWidget {
+  const _PlanoEscolhido(this.plano, {required this.onTrocar});
+  final PlanoEito plano;
+  final VoidCallback onTrocar;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+      decoration: BoxDecoration(
+        color: const Color(0xFFE4F4E8),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Cores.oliva, width: 1.5),
+      ),
+      child: Row(children: [
+        const Icon(Icons.check_circle, color: Cores.oliva),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('${plano.titulo} · R\$ ${plano.mes}/mês',
+                style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: Cores.olivaEscuro)),
+            const Text('Começa com 30 dias grátis. Paga só se continuar.',
+                style: TextStyle(fontSize: 13, color: Cores.tinta)),
+          ]),
+        ),
+        TextButton(onPressed: onTrocar, child: const Text('Trocar')),
+      ]),
     );
   }
 }

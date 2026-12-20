@@ -17,6 +17,7 @@ import '../util/util.dart';
 import 'ajuda.dart' show ItemChamado;
 import 'base.dart' show itensMenu;
 import 'criador_marketing.dart';
+import 'diagnosticos_criador.dart';
 import 'criador_mais.dart';
 import 'financeiro.dart' show entregarArquivo;
 
@@ -97,7 +98,7 @@ class CriadorPage extends StatelessWidget {
 
   Widget _painel(BuildContext context) {
     return DefaultTabController(
-      length: 7,
+      length: 8,
       child: Scaffold(
         appBar: AppBar(
           title: const Text('Painel do criador'),
@@ -129,6 +130,7 @@ class CriadorPage extends StatelessWidget {
               Tab(text: 'Chamados'),
               Tab(text: 'Comunicados'),
               Tab(text: 'Marketing'),
+              Tab(text: 'Diagnósticos'),
             ],
           ),
         ),
@@ -155,6 +157,7 @@ class CriadorPage extends StatelessWidget {
                   const _Chamados(),
                   const _Comunicados(),
                   const MarketingCriador(),
+                  const DiagnosticosCriador(),
                 ]);
               },
             );

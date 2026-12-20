@@ -1,0 +1,457 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Diagnóstico grátis da fazenda · Eito Gestão Rural</title>
+<meta name="description" content="Responda algumas perguntas e receba na hora um diagnóstico da sua fazenda de gado de corte: desembolso por cabeça, GMD, lotação, mortalidade e valor de venda, com pontos de melhoria.">
+<meta name="theme-color" content="#00602A">
+<link rel="icon" href="favicon.png">
+<style>
+/* Diagnóstico grátis: o produtor responde sem conta e recebe o relatório na
+   hora. As faixas de referência são as mesmas do Painel de indicadores do
+   app (lib/dados/painel_indicadores.dart): mudou lá, mude aqui. */
+:root{--verde:#00602A;--verde2:#009C3B;--amarelo:#FFDF00;--azul:#002776;--fundo:#f3f7f1;--tinta:#0B1F14;--cartao:#fff;--borda:#d9e3d4;--suave:#5b6b60;
+  --bom:#2E9D48;--atencao:#F2B705;--ruim:#D93A2B}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--fundo);color:var(--tinta);line-height:1.45}
+header{background:linear-gradient(135deg,var(--verde),var(--verde2));color:#fff;padding:26px 16px 30px;text-align:center}
+header .marca{font-weight:900;font-size:1.1rem;letter-spacing:.02em}
+header .marca span{color:var(--amarelo)}
+header h1{margin:10px 0 6px;font-size:1.8rem;line-height:1.15}
+header h1 em{font-style:normal;color:var(--amarelo)}
+header p{margin:0 auto;max-width:560px;color:#dff3e4}
+main{max-width:760px;margin:-16px auto 0;padding:0 14px 24px}
+.cartao{background:var(--cartao);border:1px solid var(--borda);border-radius:18px;padding:18px;margin-bottom:14px;box-shadow:0 2px 8px rgba(0,0,0,.04)}
+.passos{display:flex;gap:6px;margin-bottom:14px}
+.passos i{flex:1;height:7px;border-radius:9px;background:#dfe7da}
+.passos i.feito{background:var(--verde2)}
+h2{font-size:1.25rem;margin:0 0 4px}
+.sub{color:var(--suave);margin:0 0 14px}
+label.campo{display:block;font-weight:700;margin:14px 0 6px}
+label.campo small{font-weight:400;color:var(--suave)}
+input[type=text],input[type=tel],input[type=email],input[type=number],input[inputmode]{width:100%;padding:13px 12px;font-size:1.05rem;border:1.5px solid var(--borda);border-radius:12px;background:#fff;color:var(--tinta)}
+input:focus{outline:3px solid #b7e4c2;border-color:var(--verde2)}
+.opcoes{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.opcoes button,.sn button{padding:13px 10px;border-radius:12px;border:1.5px solid var(--borda);background:#f6f9f5;font-size:1rem;font-weight:600;color:var(--tinta);cursor:pointer}
+.opcoes button.on,.sn button.on{background:var(--verde2);border-color:var(--verde2);color:#fff}
+.pratica{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--borda)}
+.pratica:last-child{border-bottom:0}
+.sn{display:flex;gap:6px;flex-shrink:0}
+.sn button{padding:8px 14px}
+.botoes{display:flex;gap:10px;margin-top:18px}
+.btn{flex:1;padding:15px;border:0;border-radius:14px;font-size:1.05rem;font-weight:800;cursor:pointer;text-align:center;text-decoration:none;display:inline-block}
+.btn.prim{background:var(--verde2);color:#fff}
+.btn.sec{background:#e8efe5;color:var(--verde)}
+.btn.ouro{background:var(--amarelo);color:var(--azul)}
+.erro{color:var(--ruim);font-weight:700;margin-top:10px}
+.privado{font-size:.85rem;color:var(--suave);margin-top:10px}
+.privado a{color:var(--verde)}
+/* Relatório */
+.nota{display:flex;align-items:center;gap:16px;background:linear-gradient(135deg,var(--verde),var(--verde2));color:#fff;border-radius:18px;padding:18px;margin-bottom:14px}
+.nota .circ{width:92px;height:92px;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;font-size:2.1rem;font-weight:900;border:7px solid var(--bom);flex-shrink:0}
+.nota h2{color:#fff}
+.nota p{margin:2px 0 0;color:#dff3e4}
+.relogios{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:10px;margin-bottom:14px}
+.rel{background:#fff;border:1px solid var(--borda);border-radius:16px;overflow:hidden;text-align:center}
+.rel .topo{color:#fff;font-weight:800;padding:8px 10px;text-align:left}
+.rel svg{width:140px;height:88px;margin-top:10px}
+.rel .valor{font-size:1.35rem;font-weight:900}
+.rel .un{color:var(--suave);font-size:.8rem}
+.rel .selo{display:inline-block;margin:8px 0 12px;padding:3px 12px;border-radius:20px;font-weight:800;font-size:.85rem}
+.ponto{border-left:6px solid var(--ruim);background:#fff;border-radius:12px;padding:12px 14px;margin-bottom:10px;border-top:1px solid var(--borda);border-right:1px solid var(--borda);border-bottom:1px solid var(--borda)}
+.ponto.amarelo{border-left-color:var(--atencao)}
+.ponto.verde{border-left-color:var(--bom)}
+.ponto b{display:block;margin-bottom:2px}
+.ponto .eito{margin-top:6px;color:var(--verde);font-weight:600}
+.ganho{background:#fff8d6;border:1px solid #f0d97a;border-radius:14px;padding:14px;margin-bottom:14px}
+.ganho b{color:#7a5a00}
+.convite{background:linear-gradient(135deg,#002776,#0b4aa8);color:#fff;border-radius:18px;padding:20px;text-align:center;margin-bottom:14px}
+.convite h2{color:#fff;font-size:1.35rem}
+.convite p{color:#d8e4ff;margin:6px 0 14px}
+.convite .btn{max-width:420px;width:100%}
+footer{text-align:center;color:var(--suave);font-size:.85rem;padding:8px 16px 32px}
+footer a{color:var(--verde)}
+.oculto{display:none}
+@media print{header,.botoes,.convite .btn,#acoes,footer{display:none}body{background:#fff}.cartao,.rel{box-shadow:none}}
+</style>
+</head>
+<body>
+<header>
+  <div class="marca">Eito <span>Gestão Rural</span></div>
+  <h1>Diagnóstico <em>grátis</em> da sua fazenda</h1>
+  <p>Responda umas perguntas rápidas (uns 3 minutos) e veja na hora como sua fazenda está em desembolso, ganho de peso, lotação, mortalidade e venda, comparada com fazendas de referência.</p>
+</header>
+<main>
+<form id="form" class="cartao" novalidate>
+  <div class="passos" id="passos"></div>
+
+  <section data-passo="0">
+    <h2>Quem é você?</h2>
+    <p class="sub">Qual seu perfil no setor pecuário?</p>
+    <div class="opcoes" data-campo="perfil">
+      <button type="button" data-v="Pecuarista">Pecuarista</button>
+      <button type="button" data-v="Gerente de fazenda">Gerente de fazenda</button>
+      <button type="button" data-v="Técnico/consultor">Técnico / consultor</button>
+      <button type="button" data-v="Estudante">Estudante</button>
+    </div>
+    <label class="campo">Qual a atividade principal da fazenda?</label>
+    <div class="opcoes" data-campo="sistema">
+      <button type="button" data-v="Cria">Cria (bezerros)</button>
+      <button type="button" data-v="Recria e engorda">Recria e engorda</button>
+      <button type="button" data-v="Ciclo completo">Ciclo completo</button>
+    </div>
+  </section>
+
+  <section data-passo="1" class="oculto">
+    <h2>Rebanho e pasto</h2>
+    <p class="sub">Pode ser aproximado.</p>
+    <label class="campo" for="cabecas">Quantas cabeças tem hoje?</label>
+    <input id="cabecas" inputmode="numeric" placeholder="Ex.: 350">
+    <label class="campo" for="area">Área de pastagem <small>(hectares)</small></label>
+    <input id="area" inputmode="decimal" placeholder="Ex.: 280">
+    <label class="campo" for="peso">Peso médio do rebanho <small>(kg; deixe em branco se não souber)</small></label>
+    <input id="peso" inputmode="decimal" placeholder="Ex.: 380">
+  </section>
+
+  <section data-passo="2" class="oculto">
+    <h2>Números dos últimos 12 meses</h2>
+    <p class="sub">Sem a compra de gado.</p>
+    <label class="campo" for="despesas">Quanto a fazenda gasta por mês? <small>(R$: salários, sal, ração, vacinas, combustível, manutenção…)</small></label>
+    <input id="despesas" inputmode="decimal" placeholder="Ex.: 28.000">
+    <label class="campo" for="mortes">Quantos animais morreram nos últimos 12 meses?</label>
+    <input id="mortes" inputmode="numeric" placeholder="Ex.: 6">
+    <label class="campo">Quanto o gado ganha de peso por dia, em média?</label>
+    <div class="opcoes" data-campo="gmd">
+      <button type="button" data-v="0.25">Menos de 0,300 kg</button>
+      <button type="button" data-v="0.4">0,300 a 0,500 kg</button>
+      <button type="button" data-v="0.6">0,500 a 0,700 kg</button>
+      <button type="button" data-v="0.8">Mais de 0,700 kg</button>
+      <button type="button" data-v="">Não sei</button>
+    </div>
+    <label class="campo" for="preco">Preço médio que recebeu na venda <small>(R$ por arroba; em branco se não vendeu)</small></label>
+    <input id="preco" inputmode="decimal" placeholder="Ex.: 310">
+  </section>
+
+  <section data-passo="3" class="oculto">
+    <h2>Como a fazenda é tocada</h2>
+    <p class="sub">Responda sim ou não.</p>
+    <div id="praticas"></div>
+  </section>
+
+  <section data-passo="4" class="oculto">
+    <h2>Para onde mandamos o diagnóstico?</h2>
+    <p class="sub">Seu relatório aparece logo em seguida.</p>
+    <label class="campo" for="nome">Seu nome</label>
+    <input id="nome" type="text" autocomplete="name" maxlength="80">
+    <label class="campo" for="whats">WhatsApp com DDD</label>
+    <input id="whats" type="tel" autocomplete="tel" placeholder="(62) 99999-9999" maxlength="20">
+    <label class="campo" for="cidade">Cidade / UF da fazenda</label>
+    <input id="cidade" type="text" placeholder="Goianésia - GO" maxlength="80">
+    <label class="campo" for="email">E-mail <small>(opcional)</small></label>
+    <input id="email" type="email" autocomplete="email" maxlength="120">
+    <p class="privado">Usamos seus dados só para falar com você sobre o Eito. Nada é vendido ou passado a terceiros. <a href="/privacidade.html" target="_blank">Privacidade</a>.</p>
+  </section>
+
+  <div class="erro" id="erro"></div>
+  <div class="botoes">
+    <button type="button" class="btn sec oculto" id="voltar">Voltar</button>
+    <button type="submit" class="btn prim" id="seguir">Continuar</button>
+  </div>
+</form>
+
+<div id="relatorio" class="oculto"></div>
+</main>
+<footer>Eito Gestão Rural · <a href="/">eitogestao.com.br</a> · <a href="/folder.html">Conheça todas as funções</a></footer>
+
+<script type="module">
+// ---------- Referências (as mesmas do app) ----------
+const REF = {
+  desembolso: {verde: 90, amarelo: 130, min: 0, max: 200, menor: true},
+  gmd: {verde: 0.5, amarelo: 0.35, min: 0, max: 1},
+  lotacao: {verde: 1.5, amarelo: 0.9, min: 0, max: 3},
+  mortalidade: {verde: 0.02, amarelo: 0.04, min: 0, max: 0.08, menor: true},
+  venda: {verde: 1.0, amarelo: 0.95, min: 0.85, max: 1.1},
+};
+const COR = {verde: '#2E9D48', amarelo: '#F2B705', vermelho: '#D93A2B', sem: '#78909C'};
+const ROTULO = {verde: 'Bom', amarelo: 'Atenção', vermelho: 'Melhorar', sem: 'Sem dados'};
+const PESO_TIPICO = {'Cria': 400, 'Recria e engorda': 360, 'Ciclo completo': 380};
+
+const PRATICAS = [
+  ['pesa', 'Pesa o gado pelo menos a cada 3 meses?', 'Pesar o gado com frequência',
+    'Sem pesar, não dá para saber o ganho de peso nem a hora certa de vender.',
+    'No Eito você pesa no curral com balança Bluetooth, bastão ou digitando, e o GMD de cada animal e lote sai na hora.'],
+  ['despesas', 'Anota todas as despesas da fazenda?', 'Anotar as despesas',
+    'Quem não anota não sabe o custo da arroba produzida nem onde está gastando demais.',
+    'O Eito lança despesas por voz, foto da nota ou WhatsApp e mostra o desembolso por cabeça e por categoria.'],
+  ['rodizio', 'Faz rodízio de pastos / piquetes?', 'Rodízio de pastagem',
+    'Pasto sem descanso perde capacidade e derruba a lotação e o ganho de peso.',
+    'O Eito tem mapa dos piquetes, lotação em UA/ha e avisa quando é hora de trocar o gado de pasto.'],
+  ['sanitario', 'Segue um calendário de vacinas e vermífugos?', 'Calendário sanitário',
+    'Vacina e vermífugo fora de hora aumentam a mortalidade e atrasam o ganho.',
+    'O Eito monta o calendário sanitário, avisa as vacinas da época e controla a carência antes da venda.'],
+  ['seca', 'Suplementa o gado na seca (proteinado, ração)?', 'Suplementação na seca',
+    'Sem suplemento na seca o gado perde o peso que ganhou nas águas.',
+    'O Eito calcula fórmulas de proteinado e ração, o custo da batida e o estoque do cocho.'],
+  ['monta', 'Tem estação de monta ou IATF?', 'Estação de monta / IATF',
+    'Sem estação de monta, os partos se espalham e a taxa de prenhez cai.',
+    'O Modo Inseminação do Eito guia o protocolo de IATF fase a fase e mostra a taxa de prenhez por touro e lote.'],
+  ['controle', 'Usa aplicativo ou planilha para o rebanho?', 'Controle do rebanho',
+    'No caderno os dados se perdem e nada vira indicador.',
+    'O Eito funciona sem internet no curral e transforma os lançamentos em relatórios e indicadores.'],
+];
+
+// ---------- Estado e passos ----------
+const estado = {perfil: '', sistema: '', gmd: null, praticas: {}};
+let passo = 0;
+const total = 5;
+const $ = (id) => document.getElementById(id);
+const secoes = [...document.querySelectorAll('section[data-passo]')];
+
+$('praticas').innerHTML = PRATICAS.map(([k, p]) =>
+  `<div class="pratica"><span>${p}</span><div class="sn" data-pratica="${k}"><button type="button" data-v="1">Sim</button><button type="button" data-v="0">Não</button></div></div>`).join('');
+
+document.querySelectorAll('.opcoes').forEach((g) => g.addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  g.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
+  const v = b.dataset.v;
+  estado[g.dataset.campo] = g.dataset.campo === 'gmd' ? (v === '' ? 'nao_sei' : Number(v)) : v;
+}));
+document.querySelectorAll('.sn').forEach((g) => g.addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  g.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
+  estado.praticas[g.dataset.pratica] = b.dataset.v === '1';
+}));
+
+function num(id) {
+  const t = $(id).value.trim();
+  if (!t) return null;
+  // Aceita 28.000,50 ou 28000.50
+  const limpo = t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : (/^\d{1,3}(\.\d{3})+$/.test(t) ? t.replace(/\./g, '') : t);
+  const n = Number(limpo.replace(/[^\d.]/g, ''));
+  return Number.isFinite(n) ? n : null;
+}
+
+function mostrar() {
+  secoes.forEach((s, i) => s.classList.toggle('oculto', i !== passo));
+  $('passos').innerHTML = Array.from({length: total}, (_, i) => `<i class="${i <= passo ? 'feito' : ''}"></i>`).join('');
+  $('voltar').classList.toggle('oculto', passo === 0);
+  $('seguir').textContent = passo === total - 1 ? 'Ver meu diagnóstico' : 'Continuar';
+  $('erro').textContent = '';
+  // A pergunta da estação de monta só faz sentido em cria e ciclo completo.
+  const monta = document.querySelector('[data-pratica="monta"]')?.closest('.pratica');
+  if (monta) monta.style.display = estado.sistema === 'Recria e engorda' ? 'none' : '';
+}
+
+function validar() {
+  if (passo === 0 && (!estado.perfil || !estado.sistema)) return 'Escolha seu perfil e a atividade da fazenda.';
+  if (passo === 1) {
+    if (!(num('cabecas') > 0)) return 'Informe quantas cabeças tem hoje.';
+    if (!(num('area') > 0)) return 'Informe a área de pastagem em hectares.';
+  }
+  if (passo === 2) {
+    if (!(num('despesas') >= 0) || $('despesas').value.trim() === '') return 'Informe quanto a fazenda gasta por mês (pode ser aproximado).';
+    if ($('mortes').value.trim() === '') return 'Informe quantos animais morreram (0 se nenhum).';
+    if (estado.gmd === null) return 'Escolha o ganho de peso (ou "Não sei").';
+  }
+  if (passo === 3) {
+    const faltam = PRATICAS.filter(([k]) => !(k === 'monta' && estado.sistema === 'Recria e engorda') && estado.praticas[k] === undefined);
+    if (faltam.length) return 'Responda sim ou não em todas as perguntas.';
+  }
+  if (passo === 4) {
+    if ($('nome').value.trim().length < 2) return 'Informe seu nome.';
+    if ($('whats').value.replace(/\D/g, '').length < 10) return 'Informe o WhatsApp com DDD.';
+  }
+  return '';
+}
+
+$('voltar').addEventListener('click', () => { passo--; mostrar(); window.scrollTo(0, 0); });
+$('form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const erro = validar();
+  if (erro) { $('erro').textContent = erro; return; }
+  if (passo < total - 1) { passo++; mostrar(); window.scrollTo(0, 0); return; }
+  $('seguir').disabled = true;
+  $('seguir').textContent = 'Preparando…';
+  const r = calcular(await cotacaoB3());
+  relatorio(r);
+  salvar(r);
+});
+mostrar();
+
+// ---------- Cálculo ----------
+function cor(ref, v) {
+  if (v == null) return 'sem';
+  if (ref.menor) return v <= ref.verde ? 'verde' : v <= ref.amarelo ? 'amarelo' : 'vermelho';
+  return v >= ref.verde ? 'verde' : v >= ref.amarelo ? 'amarelo' : 'vermelho';
+}
+const pos = (ref, v) => Math.max(0, Math.min(1, (v - ref.min) / (ref.max - ref.min)));
+const br = (v, c = 0) => v.toLocaleString('pt-BR', {minimumFractionDigits: c, maximumFractionDigits: c});
+
+function calcular(b3) {
+  const cab = num('cabecas'), area = num('area'), desp = num('despesas'), mortes = num('mortes') || 0;
+  const peso = num('peso') || PESO_TIPICO[estado.sistema] || 380;
+  const gmd = typeof estado.gmd === 'number' ? estado.gmd : null;
+  const preco = num('preco');
+  const desembolso = cab > 0 && desp > 0 ? desp / cab : null;
+  const lotacao = area > 0 ? cab * peso / 450 / area : null;
+  const mortalidade = cab + mortes > 0 ? mortes / (cab + mortes) : null;
+  const venda = preco > 0 && b3 > 0 ? preco / b3 : null;
+  const ind = [
+    {k: 'desembolso', nome: 'Desembolso', icone: '💵', ref: REF.desembolso, v: desembolso, medida: desembolso,
+      texto: desembolso == null ? 'sem dados' : `R$ ${br(desembolso, 2)}`, un: 'por cabeça por mês',
+      ruim: 'O custo por cabeça está alto. Veja onde o dinheiro mais vai: sal e ração, mão de obra, combustível.',
+      eito: 'No Eito as despesas saem por categoria e você cota insumos e medicamentos com vários fornecedores pelo WhatsApp.'},
+    {k: 'gmd', nome: 'GMD global', icone: '⚖️', ref: REF.gmd, v: gmd, medida: gmd,
+      texto: gmd == null ? 'não sabe' : `${br(gmd, 3)} kg`, un: 'ganho por dia',
+      ruim: 'O gado está ganhando pouco peso. Pasto cansado ou falta de suplemento na seca são as causas mais comuns.',
+      eito: 'O Eito mostra o GMD de cada animal e lote a cada pesagem e separa quem não está ganhando.'},
+    {k: 'lotacao', nome: 'Lotação', icone: '🌱', ref: REF.lotacao, v: lotacao, medida: lotacao,
+      texto: lotacao == null ? 'sem dados' : `${br(lotacao, 2)} UA/ha`, un: 'unidades animais por hectare',
+      ruim: 'A fazenda põe pouco gado por hectare. Recuperar pastos, adubar e dividir em piquetes aumenta a lotação.',
+      eito: 'O Eito calcula a lotação de cada piquete, o orçamento forrageiro da seca e o rodízio de pastejo.'},
+    {k: 'mortalidade', nome: 'Mortalidade', icone: '❤️', ref: REF.mortalidade, v: mortalidade, medida: mortalidade,
+      texto: mortalidade == null ? 'sem dados' : `${br(mortalidade * 100, 1)}%`, un: 'dos animais em 12 meses',
+      ruim: 'A mortalidade está alta. Anotar a causa de cada morte mostra se o problema é sanitário, bezerro ou seca.',
+      eito: 'O Eito registra a causa das mortes, o calendário sanitário e a carência dos remédios.'},
+    {k: 'venda', nome: 'Valor de venda', icone: '🏷️', ref: REF.venda, v: preco, medida: venda,
+      texto: preco ? `R$ ${br(preco, 2)}/@` : 'não vendeu', un: b3 ? `referência B3: R$ ${br(b3, 2)}/@` : 'preço por arroba',
+      ruim: 'Você vendeu abaixo da cotação. Acompanhar o mercado e vender lotes mais pesados ajuda a melhorar o preço.',
+      eito: 'O Eito traz a cotação da arroba da B3 todo dia e o "Vender ou esperar" mostra a melhor hora de vender.'},
+  ];
+  ind.forEach((i) => { i.cor = cor(i.ref, i.medida); });
+  const com = ind.filter((i) => i.cor !== 'sem');
+  const pontos = {verde: 100, amarelo: 60, vermelho: 20};
+  const praticasSim = PRATICAS.filter(([k]) => estado.praticas[k] === true).length;
+  const praticasTotal = PRATICAS.filter(([k]) => estado.praticas[k] !== undefined).length;
+  const notaInd = com.length ? com.reduce((s, i) => s + pontos[i.cor], 0) / com.length : 50;
+  const notaPrat = praticasTotal ? praticasSim / praticasTotal * 100 : 50;
+  const nota = Math.round(notaInd * 0.7 + notaPrat * 0.3);
+  // Quanto pode ganhar: GMD até 0,500 e desembolso até R$ 90.
+  const arroba = b3 || 300;
+  const ganhoGmd = gmd != null && gmd < 0.5 ? cab * (0.5 - gmd) * 365 * 0.52 / 15 : 0;
+  const economia = desembolso != null && desembolso > 90 ? (desembolso - 90) * cab * 12 : 0;
+  return {ind, nota, cab, area, peso, desp, mortes, gmd, preco, b3, ganhoGmd, arroba, economia, praticasSim, praticasTotal};
+}
+
+// ---------- Relógio em SVG ----------
+function relogio(i) {
+  const ref = i.ref, cores = ref.menor ? [COR.verde, COR.amarelo, COR.vermelho] : [COR.vermelho, COR.amarelo, COR.verde];
+  let a = pos(ref, ref.verde), b = pos(ref, ref.amarelo);
+  if (a > b) [a, b] = [b, a];
+  const cx = 75, cy = 75, r = 60, w = 18;
+  const pt = (p, rr) => [cx + rr * Math.cos(Math.PI + p * Math.PI), cy + rr * Math.sin(Math.PI + p * Math.PI)];
+  const arco = (p0, p1, c) => {
+    const [x0, y0] = pt(p0, r), [x1, y1] = pt(p1, r);
+    return `<path d="M${x0} ${y0} A${r} ${r} 0 0 1 ${x1} ${y1}" stroke="${c}" stroke-width="${w}" fill="none" opacity="${i.medida == null ? .3 : 1}"/>`;
+  };
+  let s = `<svg viewBox="0 0 150 94" role="img" aria-label="${i.nome}">` + arco(0, a, cores[0]) + arco(a, b, cores[1]) + arco(b, 1, cores[2]);
+  if (i.medida != null) {
+    const [x, y] = pt(pos(ref, i.medida), r - 4);
+    s += `<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="#263238" stroke-width="5" stroke-linecap="round"/><circle cx="${cx}" cy="${cy}" r="9" fill="#263238"/><circle cx="${cx}" cy="${cy}" r="3.5" fill="#fff"/>`;
+  }
+  return s + '</svg>';
+}
+
+// ---------- Relatório ----------
+const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+
+function relatorio(r) {
+  const nome = $('nome').value.trim().split(' ')[0];
+  const corNota = r.nota >= 80 ? COR.verde : r.nota >= 50 ? '#E09A00' : COR.vermelho;
+  const ordem = {vermelho: 0, amarelo: 1, sem: 2, verde: 3};
+  const ind = [...r.ind].sort((a, b) => ordem[a.cor] - ordem[b.cor]);
+  const pontos = ind.filter((i) => i.cor === 'vermelho' || i.cor === 'amarelo').map((i) =>
+    `<div class="ponto ${i.cor}"><b>${i.icone} ${i.nome}: ${esc(i.texto)}</b>${i.ruim}<div class="eito">✔ ${i.eito}</div></div>`);
+  const praticas = PRATICAS.filter(([k]) => estado.praticas[k] === false).map(([, , t, por, eito]) =>
+    `<div class="ponto amarelo"><b>📋 ${t}</b>${por}<div class="eito">✔ ${eito}</div></div>`);
+  const fortes = ind.filter((i) => i.cor === 'verde').map((i) => `${i.icone} ${i.nome}`);
+  const ganho = [];
+  if (r.ganhoGmd > 1) ganho.push(`Subindo o ganho de peso para <b>0,500 kg/dia</b>, o rebanho produziria cerca de <b>${br(r.ganhoGmd)} arrobas a mais por ano</b> (≈ <b>R$ ${br(r.ganhoGmd * r.arroba)}</b>).`);
+  if (r.economia > 1) ganho.push(`Trazendo o desembolso para <b>R$ 90 por cabeça/mês</b>, a economia seria de <b>R$ ${br(r.economia)} por ano</b>.`);
+  const tel = r.ind.map((i) => `${i.nome}: ${i.texto} (${ROTULO[i.cor]})`).join('\n');
+  const msg = encodeURIComponent(`Diagnóstico da minha fazenda no Eito: nota ${r.nota}/100\n${tel}\nFaça o seu grátis: https://eitogestao.com.br/diagnostico.html`);
+  $('form').classList.add('oculto');
+  const el = $('relatorio');
+  el.classList.remove('oculto');
+  el.innerHTML = `
+  <div class="nota"><div class="circ" style="color:${corNota};border-color:${corNota}">${r.nota}</div>
+    <div><h2>${esc(nome)}, esta é a nota da sua fazenda</h2>
+    <p>${esc(estado.sistema)} · ${br(r.cab)} cabeças · ${br(r.area, 1)} ha · de 0 a 100, pelos indicadores e pelas práticas de gestão.</p></div></div>
+  <div class="relogios">${r.ind.map((i) => `
+    <div class="rel"><div class="topo" style="background:${COR[i.cor]}">${i.icone} ${i.nome}</div>${relogio(i)}
+      <div class="valor">${esc(i.texto)}</div><div class="un">${esc(i.un)}</div>
+      <span class="selo" style="background:${COR[i.cor]}22;color:${COR[i.cor]}">${ROTULO[i.cor]}</span></div>`).join('')}
+  </div>
+  ${ganho.length ? `<div class="ganho"><b>💰 Quanto a fazenda pode ganhar</b><p>${ganho.join('</p><p>')}</p></div>` : ''}
+  <div class="cartao"><h2>Pontos de melhoria</h2>
+    <p class="sub">${pontos.length + praticas.length ? 'Do mais urgente para o menos urgente.' : 'Parabéns: nenhum ponto fraco nos indicadores e nas práticas!'}</p>
+    ${pontos.join('')}${praticas.join('')}
+    ${fortes.length ? `<div class="ponto verde"><b>Pontos fortes</b>${fortes.join(' · ')}</div>` : ''}
+  </div>
+  <div class="convite">
+    <h2>Teste o Eito grátis por 30 dias</h2>
+    <p>Versão completa liberada, sem cartão de crédito. Lance o rebanho, as pesagens e as despesas e o app passa a calcular estes indicadores sozinho, até sem internet no curral.</p>
+    <a class="btn ouro" href="/?cadastro=completa">Criar minha conta grátis</a>
+  </div>
+  <div class="botoes" id="acoes">
+    <a class="btn sec" href="https://wa.me/?text=${msg}" target="_blank" rel="noopener">Mandar no WhatsApp</a>
+    <button class="btn sec" type="button" onclick="window.print()">Salvar em PDF</button>
+  </div>
+  <p class="privado">As faixas verde, amarela e vermelha são referências aproximadas da pecuária de corte a pasto no Brasil (lotação média do país perto de 1 UA/ha e GMD a pasto perto de 0,4 kg/dia). O cálculo usa os números que você informou; 1 UA = 450 kg.</p>`;
+  window.scrollTo(0, 0);
+}
+
+// ---------- Firebase: cotação da B3 e gravação do contato ----------
+const CONFIG = {
+  apiKey: 'AIzaSyCqFQD2TOyqMoRQPNGpr7KpWj5fvU_2iIQ',
+  authDomain: 'caderneta-rebanho.firebaseapp.com',
+  projectId: 'caderneta-rebanho',
+  appId: '1:776125088832:web:692a6d0fa9dec625bc8ba5',
+};
+let fb = null;
+async function banco() {
+  if (fb) return fb;
+  const app = await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js');
+  const fs = await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-lite.js');
+  fb = {fs, db: fs.getFirestore(app.initializeApp(CONFIG))};
+  return fb;
+}
+
+async function cotacaoB3() {
+  try {
+    const {fs, db} = await banco();
+    const s = await Promise.race([fs.getDoc(fs.doc(db, 'mercado', 'boi_gordo_b3')), new Promise((_, n) => setTimeout(n, 5000))]);
+    const l = s.data()?.linhas;
+    return Array.isArray(l) && typeof l[0]?.fechamento === 'number' ? l[0].fechamento : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+async function salvar(r) {
+  try {
+    const {fs, db} = await banco();
+    const arred = (v, c) => v == null ? null : Number(v.toFixed(c));
+    await fs.addDoc(fs.collection(db, 'diagnosticos'), {
+      nome: $('nome').value.trim().slice(0, 80),
+      whatsapp: $('whats').value.replace(/\D/g, '').slice(0, 15),
+      cidade: $('cidade').value.trim().slice(0, 80),
+      email: $('email').value.trim().slice(0, 120),
+      perfil: estado.perfil,
+      sistema: estado.sistema,
+      cabecas: Math.round(r.cab),
+      area: arred(r.area, 1),
+      nota: r.nota,
+      indicadores: Object.fromEntries(r.ind.map((i) => [i.k, arred(i.v, 4)])),
+      cores: Object.fromEntries(r.ind.map((i) => [i.k, i.cor])),
+      praticas: estado.praticas,
+      criado_em: fs.serverTimestamp(),
+    });
+  } catch (e) {
+    console.warn('Eito: diagnóstico não foi gravado', e);
+  }
+}
+</script>
+</body>
+</html>

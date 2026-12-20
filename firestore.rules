@@ -362,8 +362,30 @@ service cloud.firestore {
 
     // Cotação do boi gordo na B3 (o GitHub Actions grava todo dia).
     match /mercado/{doc} {
-      allow read: if logado();
+      // A cotação do boi gordo é pública: o diagnóstico grátis do site compara o preço de venda com ela.
+      allow get: if logado() || doc == 'boi_gordo_b3';
+      allow list: if logado();
       allow write: if admin();
+    }
+
+    // Diagnóstico grátis do site (web/diagnostico.html): qualquer um grava
+    // uma vez, sem login; só o criador lê (Painel do criador › Diagnósticos).
+    match /diagnosticos/{id} {
+      allow read, delete: if admin();
+      allow update: if admin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['contatado']);
+      allow create: if request.resource.data.keys().hasOnly(['nome', 'whatsapp', 'cidade', 'email', 'perfil', 'sistema',
+          'cabecas', 'area', 'nota', 'indicadores', 'cores', 'praticas', 'criado_em'])
+        && request.resource.data.nome is string && request.resource.data.nome.size() >= 2 && request.resource.data.nome.size() <= 80
+        && request.resource.data.whatsapp is string && request.resource.data.whatsapp.size() >= 10 && request.resource.data.whatsapp.size() <= 15
+        && request.resource.data.get('cidade', '') is string && request.resource.data.get('cidade', '').size() <= 80
+        && request.resource.data.get('email', '') is string && request.resource.data.get('email', '').size() <= 120
+        && request.resource.data.get('perfil', '') is string && request.resource.data.get('perfil', '').size() <= 40
+        && request.resource.data.get('sistema', '') is string && request.resource.data.get('sistema', '').size() <= 40
+        && request.resource.data.nota is int && request.resource.data.nota >= 0 && request.resource.data.nota <= 100
+        && request.resource.data.get('indicadores', {}) is map && request.resource.data.get('indicadores', {}).size() <= 5
+        && request.resource.data.get('cores', {}) is map && request.resource.data.get('cores', {}).size() <= 5
+        && request.resource.data.get('praticas', {}) is map && request.resource.data.get('praticas', {}).size() <= 7
+        && request.resource.data.criado_em == request.time;
     }
 
     // Todo o resto fica bloqueado

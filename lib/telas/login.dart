@@ -28,13 +28,15 @@ class _TelaLoginState extends State<TelaLogin> {
   final _ddd = TextEditingController();
   final _telefone = TextEditingController();
   final _focoSenha = FocusNode();
-  bool _criando = false;
+  /// Link do diagnóstico grátis (/?cadastro=completa) já abre o cadastro na versão completa.
+  static final _doDiagnostico = Uri.base.queryParameters['cadastro'] == 'completa';
+  bool _criando = _doDiagnostico;
   bool _ocupado = false;
   bool _verSenha = false;
   String? _erro;
 
   /// Versão do app escolhida no cadastro: 'simples' ou 'completa'.
-  String _versao = 'simples';
+  String _versao = _doDiagnostico ? 'completa' : 'simples';
 
   @override
   void dispose() {
@@ -394,6 +396,13 @@ class _Marca extends StatelessWidget {
         onPressed: () => launchUrl(Uri.base.resolve('/folder.html'), webOnlyWindowName: '_blank'),
         icon: const Icon(Icons.menu_book_outlined),
         label: const Text('Conheça o Eito: folder com todas as funções', style: TextStyle(fontWeight: FontWeight.w800)),
+      ),
+      const SizedBox(height: 8),
+      FilledButton.icon(
+        style: FilledButton.styleFrom(backgroundColor: Cores.laranja, foregroundColor: Cores.azul),
+        onPressed: () => launchUrl(Uri.base.resolve('/diagnostico.html'), webOnlyWindowName: '_blank'),
+        icon: const Icon(Icons.speed),
+        label: const Text('Diagnóstico grátis da sua fazenda', style: TextStyle(fontWeight: FontWeight.w800)),
       ),
       const SizedBox(height: 8),
       Container(

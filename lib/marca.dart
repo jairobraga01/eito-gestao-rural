@@ -16,4 +16,7 @@ class Marca {
 
   /// E-mail de contato do Eito (suporte e envio das mensagens).
   static const email = 'eitogestaorural@gmail.com';
+
+  /// WhatsApp de atendimento (com 55 e DDD), usado no botão "Fale com a gente".
+  static const whatsapp = '5562984651680';
 }

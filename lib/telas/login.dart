@@ -612,7 +612,7 @@ class _ConhecaEito extends StatelessWidget {
           child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             botao(Icons.menu_book, '1. Folder completo', 'Todas as funções', const Color(0xFF2E7D32), '/folder.html'),
             const SizedBox(width: 10),
-            botao(Icons.play_circle_fill, '2. Assista ao vídeo', '30 segundos', const Color(0xFFC62828), '/video/eito-30s.mp4'),
+            botao(Icons.play_circle_fill, '2. Assista ao vídeo', '30 segundos', const Color(0xFFC62828), '/video/assistir.html'),
           ]),
         ),
       ]),

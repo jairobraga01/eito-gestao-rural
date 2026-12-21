@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Conheça o Eito em 30 segundos</title>
+  <meta name="theme-color" content="#1B5E20">
+  <link rel="icon" type="image/png" href="/favicon.png">
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; background: #0f2a12; color: #fff;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+    main { min-height: 100%; display: flex; flex-direction: column; align-items: center;
+      padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom)); gap: 14px; }
+    header { width: 100%; max-width: 420px; display: flex; align-items: center; justify-content: space-between; }
+    header a { color: #fff; text-decoration: none; font-size: 15px; padding: 8px 4px; }
+    header strong { font-size: 17px; }
+    video { width: 100%; max-width: 420px; max-height: 72vh; aspect-ratio: 9 / 16; background: #000;
+      border-radius: 14px; object-fit: contain; }
+    .btn { display: block; width: 100%; max-width: 420px; text-align: center; padding: 15px;
+      border-radius: 12px; font-weight: 700; font-size: 16px; text-decoration: none; }
+    .ouro { background: #F9A825; color: #1B1B1B; }
+    .linha { background: transparent; color: #fff; border: 1px solid rgba(255,255,255,.4); }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <a href="/">‹ Voltar</a>
+      <strong>Eito em 30 segundos</strong>
+      <span style="width:60px"></span>
+    </header>
+    <!-- playsinline: o iPhone toca aqui mesmo, sem abrir em tela cheia. -->
+    <video controls playsinline preload="metadata" poster="eito-30s-capa.jpg">
+      <source src="eito-30s.mp4" type="video/mp4">
+      Seu aparelho não conseguiu abrir o vídeo.
+    </video>
+    <a class="btn ouro" href="/?cadastro=completa">Testar grátis</a>
+    <a class="btn linha" href="eito-30s.mp4" download>Baixar o vídeo</a>
+  </main>
+</body>
+</html>

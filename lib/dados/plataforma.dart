@@ -101,6 +101,9 @@ class Plataforma {
   /// Versão escolhida no cadastro ('simples' ou 'completa'), gravada na conta nova.
   static String versaoNova = 'simples';
 
+  /// Plano tocado na tela inicial antes do cadastro (fica na conta como interesse).
+  static String? planoInteresse;
+
   /// A conta foi criada agora (mostra as boas-vindas no app).
   static final contaNova = ValueNotifier<bool>(false);
 
@@ -152,6 +155,7 @@ class Plataforma {
           'criado_em': FieldValue.serverTimestamp(),
           'plano': 'Teste',
           'versao': versaoNova,
+          if (planoInteresse != null) 'plano_interesse': planoInteresse,
           'teste_ate': Timestamp.fromDate(DateTime.now().add(const Duration(days: diasDeTeste))),
           'status': 'ativa',
           'boas_vindas_whats': 'pendente',

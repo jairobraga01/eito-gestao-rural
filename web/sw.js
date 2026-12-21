@@ -31,9 +31,9 @@ self.addEventListener('install', (e) => {
     caches.open(CACHE).then(async (c) => {
       await c.addAll(ESSENCIAIS.map((u) => new Request(u, { cache: 'reload' })));
       // Os outros um a um: um arquivo que falhe não impede a atualização.
-      // Material de divulgação (marketing/) não vai para o aparelho: só abre com sinal.
+      // Material de divulgação (marketing/) e vídeo não vão para o aparelho: só abrem com sinal.
       await Promise.all(
-        DO_BUILD.filter((u) => !u.startsWith('marketing/')).map((u) =>
+        DO_BUILD.filter((u) => !u.startsWith('marketing/') && !u.startsWith('video/')).map((u) =>
           fetch(new Request(u, { cache: 'reload' }))
             .then((r) => (r.ok ? c.put(u, r) : null))
             .catch(() => null)
@@ -92,6 +92,11 @@ self.addEventListener('fetch', (e) => {
     );
     return;
   }
+
+  // Vídeo e pedidos com Range: sempre direto da rede. O Safari do iPhone só
+  // toca vídeo se receber os pedaços (206); uma resposta inteira do cache
+  // deixa o vídeo riscado.
+  if (req.headers.has('range') || url.pathname.startsWith('/video/') || /\.(mp4|webm|mov)$/.test(url.pathname)) return;
 
   // Páginas avulsas (folder, cotação do fornecedor): sempre da rede, sem
   // trocar o app guardado.

@@ -1,5 +1,6 @@
 // Códigos de indicação: cadastro e adesões por código (só o administrador).
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 
 import '../dados/indicacoes.dart';
 import '../tema.dart';
@@ -135,6 +136,17 @@ class _IndicacoesPageState extends State<IndicacoesPage> {
                 subtitle: Text([i.nome, i.tipoNome, if (!i.ativo) 'desativado'].where((t) => t.isNotEmpty).join(' · ')),
                 trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                   Text('$n', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+                  IconButton(
+                    tooltip: 'Copiar link de indicação',
+                    icon: const Icon(Icons.link),
+                    onPressed: () async {
+                      await Clipboard.setData(ClipboardData(text: linkIndicacao(i.codigo)));
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context)
+                            .showSnackBar(SnackBar(content: Text('Link copiado: ${linkIndicacao(i.codigo)}')));
+                      }
+                    },
+                  ),
                   IconButton(
                     tooltip: 'Apagar',
                     icon: const Icon(Icons.delete_outline),

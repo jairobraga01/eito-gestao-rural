@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -44,6 +46,21 @@ class _TelaLoginState extends State<TelaLogin> {
   final _chaveForm = GlobalKey();
 
   /// Toque num plano: abre "Criar conta" com a versão do plano e rola até o formulário.
+  /// "Já sou cliente": volta o formulário para Entrar e rola até ele.
+  void _irParaEntrar() {
+    setState(() {
+      _criando = false;
+      _plano = null;
+      _erro = null;
+    });
+    _rolarAteForm();
+  }
+
+  void _rolarAteForm() => WidgetsBinding.instance.addPostFrameCallback((_) {
+        final c = _chaveForm.currentContext;
+        if (c != null) Scrollable.ensureVisible(c, duration: const Duration(milliseconds: 450), curve: Curves.easeOutCubic);
+      });
+
   void _escolherPlano(PlanoEito? p) {
     setState(() {
       _plano = p;
@@ -270,6 +287,10 @@ class _TelaLoginState extends State<TelaLogin> {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 440),
               child: Column(children: [
+                if (mostrarMarca) ...[
+                  _BarraEntrar(onEntrar: _irParaEntrar),
+                  const SizedBox(height: 12),
+                ],
                 const CartaoDiagnostico(),
                 const SizedBox(height: 16),
                 if (mostrarMarca) ...[
@@ -418,8 +439,12 @@ class _Marca extends StatelessWidget {
   Widget build(BuildContext context) {
     const frase = TextStyle(color: Cores.tinta, fontSize: 17, height: 1.35);
     return Column(children: [
+      const _Vantagens(),
+      const SizedBox(height: 12),
       _Promocao(escolhido: escolhido, onPlano: onPlano),
-      const SizedBox(height: 8),
+      const SizedBox(height: 12),
+      const PreviaDoApp(),
+      const SizedBox(height: 12),
       FilledButton.icon(
         style: FilledButton.styleFrom(backgroundColor: const Color(0xFFFAFBFA), foregroundColor: Cores.olivaEscuro),
         onPressed: () => launchUrl(Uri.base.resolve('/folder.html'), webOnlyWindowName: '_blank'),
@@ -462,6 +487,8 @@ class _Marca extends StatelessWidget {
           ),
         ]),
       ),
+      const SizedBox(height: 12),
+      const PerguntasFrequentes(),
     ]);
   }
 }
@@ -523,12 +550,8 @@ class _Promocao extends StatelessWidget {
   final PlanoEito? escolhido;
   final ValueChanged<PlanoEito?> onPlano;
 
-  @override
-  Widget build(BuildContext context) {
-    Widget plano(PlanoEito p) {
-      final marcado = escolhido == p;
-      return Expanded(
-          child: Material(
+
+  Widget _cartaoPlano(PlanoEito p, bool marcado) => Material(
             color: Colors.white,
             borderRadius: BorderRadius.circular(14),
             clipBehavior: Clip.antiAlias,
@@ -594,9 +617,37 @@ class _Promocao extends StatelessWidget {
             ]),
           ),
             ),
+          );
+
+  @override
+  Widget build(BuildContext context) {
+    Widget plano(PlanoEito p) {
+      final marcado = escolhido == p;
+      final destaque = p == PlanoEito.media;
+      return Expanded(child: Stack(fit: StackFit.expand, clipBehavior: Clip.none, children: [
+        Padding(padding: const EdgeInsets.only(top: 10), child: _cartaoPlano(p, marcado)),
+        if (destaque)
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: Center(
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                decoration: BoxDecoration(color: const Color(0xFFD84315), borderRadius: BorderRadius.circular(20)),
+                child: const Row(mainAxisSize: MainAxisSize.min, children: [
+                  Icon(Icons.star, color: Cores.laranja, size: 14),
+                  SizedBox(width: 3),
+                  Text('MAIS ESCOLHIDO',
+                      style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: .5)),
+                ]),
+              ),
+            ),
           ),
-        );
+      ]));
     }
+
+
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(16),
@@ -616,7 +667,21 @@ class _Promocao extends StatelessWidget {
           ),
           const SizedBox(height: 8),
         ],
-        const SizedBox(height: 4),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          decoration: BoxDecoration(color: Colors.white.withValues(alpha: .7), borderRadius: BorderRadius.circular(12)),
+          child: const Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            Icon(Icons.savings_outlined, color: Color(0xFFD84315)),
+            SizedBox(width: 6),
+            Flexible(
+              child: Text('No plano anual, cerca de 2 meses saem grátis',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: Color(0xFFBF360C), fontSize: 15, fontWeight: FontWeight.w800)),
+            ),
+          ]),
+        ),
+        const SizedBox(height: 10),
         FilledButton.icon(
           style: FilledButton.styleFrom(
             backgroundColor: Cores.olivaEscuro,
@@ -737,6 +802,214 @@ class _PlanoEscolhido extends StatelessWidget {
         ),
         TextButton(onPressed: onTrocar, child: const Text('Trocar')),
       ]),
+    );
+  }
+}
+
+/// No celular, quem já tem conta vai direto ao Entrar (o formulário fica no fim da tela).
+class _BarraEntrar extends StatelessWidget {
+  const _BarraEntrar({required this.onEntrar});
+  final VoidCallback onEntrar;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
+      decoration: BoxDecoration(color: Colors.white.withValues(alpha: .95), borderRadius: BorderRadius.circular(16)),
+      child: Row(children: [
+        const Icon(Icons.person_outline, color: Cores.olivaEscuro),
+        const SizedBox(width: 8),
+        const Expanded(
+          child: Text('Já é cliente?', style: TextStyle(color: Cores.tinta, fontSize: 16, fontWeight: FontWeight.w700)),
+        ),
+        FilledButton.icon(
+          style: FilledButton.styleFrom(backgroundColor: Cores.olivaEscuro, foregroundColor: Colors.white),
+          onPressed: onEntrar,
+          icon: const Icon(Icons.login),
+          label: const Text('ENTRAR', style: TextStyle(fontWeight: FontWeight.w900)),
+        ),
+      ]),
+    );
+  }
+}
+
+/// Quatro vantagens do Eito com ícones coloridos.
+class _Vantagens extends StatelessWidget {
+  const _Vantagens();
+
+  static const _itens = [
+    (Icons.wifi_off, 'Funciona sem internet no curral', Color(0xFF1565C0)),
+    (Icons.bluetooth, 'Balança e bastão Bluetooth', Color(0xFF6A1B9A)),
+    (Icons.mic_none, 'Lança por voz e pelo WhatsApp', Color(0xFFD84315)),
+    (Icons.verified_user_outlined, 'Seus dados protegidos', Color(0xFF2E7D32)),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    Widget item((IconData, String, Color) v) => Expanded(
+          child: Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14)),
+            child: Row(children: [
+              CircleAvatar(radius: 18, backgroundColor: v.$3, child: Icon(v.$1, color: Colors.white, size: 20)),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(v.$2,
+                    style: const TextStyle(color: Cores.tinta, fontSize: 13.5, fontWeight: FontWeight.w700, height: 1.2)),
+              ),
+            ]),
+          ),
+        );
+    return Column(children: [
+      for (final (n, linha) in [_itens.sublist(0, 2), _itens.sublist(2)].indexed) ...[
+        IntrinsicHeight(
+          child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            item(linha[0]),
+            const SizedBox(width: 8),
+            item(linha[1]),
+          ]),
+        ),
+        if (n == 0) const SizedBox(height: 8),
+      ],
+    ]);
+  }
+}
+
+/// Telas do app que passam sozinhas (as mesmas da Google Play).
+class PreviaDoApp extends StatefulWidget {
+  const PreviaDoApp({super.key, this.automatico = true});
+
+  /// Passa de tela sozinho (desligado nos testes).
+  final bool automatico;
+
+  @override
+  State<PreviaDoApp> createState() => _PreviaDoAppState();
+}
+
+class _PreviaDoAppState extends State<PreviaDoApp> {
+  static const total = 7;
+  final _paginas = PageController(viewportFraction: .62);
+  Timer? _timer;
+  int _atual = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.automatico) {
+      _timer = Timer.periodic(const Duration(seconds: 3), (_) {
+        if (!_paginas.hasClients) return;
+        _paginas.animateToPage((_atual + 1) % total,
+            duration: const Duration(milliseconds: 500), curve: Curves.easeInOut);
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _paginas.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(0, 14, 0, 12),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(colors: [Cores.olivaEscuro, Cores.oliva], begin: Alignment.topCenter, end: Alignment.bottomCenter),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Column(children: [
+        const Text('Veja o Eito por dentro',
+            style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w900)),
+        const SizedBox(height: 10),
+        SizedBox(
+          height: 380,
+          child: PageView.builder(
+            controller: _paginas,
+            itemCount: total,
+            onPageChanged: (i) => setState(() => _atual = i),
+            itemBuilder: (_, i) => AnimatedScale(
+              scale: i == _atual ? 1 : .9,
+              duration: const Duration(milliseconds: 300),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(16),
+                  child: Image.asset('assets/imagens/telas/tela-${i + 1}.jpg', fit: BoxFit.contain),
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          for (var i = 0; i < total; i++)
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 250),
+              margin: const EdgeInsets.symmetric(horizontal: 3),
+              width: i == _atual ? 20 : 8,
+              height: 8,
+              decoration: BoxDecoration(
+                color: i == _atual ? Cores.laranja : Colors.white54,
+                borderRadius: BorderRadius.circular(4),
+              ),
+            ),
+        ]),
+      ]),
+    );
+  }
+}
+
+/// Dúvidas de quem ainda não assinou.
+class PerguntasFrequentes extends StatelessWidget {
+  const PerguntasFrequentes({super.key});
+
+  static const perguntas = [
+    ('Preciso de cartão de crédito para testar?',
+        'Não. Os 30 dias de teste são grátis e não pedem cartão.'),
+    ('Funciona sem internet?',
+        'Sim. Depois do primeiro acesso com sinal, você lança no curral sem internet e o Eito envia tudo sozinho quando o sinal volta.'),
+    ('Tem para iPhone e Android?',
+        'Sim. O Eito abre no navegador de qualquer celular, tablet ou computador e pode ser instalado na tela inicial pelo botão "Instalar app".'),
+    ('Posso trocar de plano ou parar quando quiser?',
+        'Sim. Você troca de plano em "Meu plano" e não há fidelidade.'),
+    ('Meus dados ficam seguros?',
+        'Ficam na nuvem do Google (Firebase), com cópia no aparelho. Só você e quem você convidar para a equipe veem a fazenda, e dá para ligar a verificação em duas etapas.'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: const Color(0xFFFAFBFA),
+      borderRadius: BorderRadius.circular(20),
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+      padding: const EdgeInsets.fromLTRB(8, 14, 8, 8),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 8),
+          child: Text('Perguntas frequentes',
+              style: TextStyle(color: Cores.olivaEscuro, fontSize: 20, fontWeight: FontWeight.w900)),
+        ),
+        for (final (p, r) in perguntas)
+          Theme(
+            data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+            child: ExpansionTile(
+              tilePadding: const EdgeInsets.symmetric(horizontal: 8),
+              childrenPadding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
+              iconColor: Cores.oliva,
+              title: Text(p, style: const TextStyle(color: Cores.tinta, fontSize: 16, fontWeight: FontWeight.w700)),
+              children: [
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(r, style: const TextStyle(color: Cores.tinta, fontSize: 15, height: 1.4)),
+                ),
+              ],
+            ),
+          ),
+      ]),
+      ),
     );
   }
 }

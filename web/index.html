@@ -109,6 +109,56 @@
         });
       }
     }
+    // Vídeo "Conheça o Eito": janela por cima da tela, com o player do próprio
+    // navegador (playsinline: no iPhone toca dentro da janela, sem sair do app).
+    window.eitoVideo = {
+      abrir: function (src, titulo) {
+        if (document.getElementById('eito-video')) return true;
+        var fundo = document.createElement('div');
+        fundo.id = 'eito-video';
+        fundo.setAttribute('role', 'dialog');
+        fundo.style.cssText = 'position:fixed;inset:0;z-index:2147483000;background:rgba(0,0,0,.82);display:flex;align-items:center;justify-content:center;padding:max(12px,env(safe-area-inset-top)) 12px max(12px,env(safe-area-inset-bottom))';
+        var caixa = document.createElement('div');
+        caixa.style.cssText = 'position:relative;width:min(100%,calc((100vh - 110px) * 9 / 16),440px);display:flex;flex-direction:column;gap:10px';
+        var topo = document.createElement('div');
+        topo.style.cssText = 'display:flex;align-items:center;justify-content:space-between;color:#fff;font:700 16px -apple-system,BlinkMacSystemFont,Roboto,sans-serif';
+        var nome = document.createElement('span');
+        nome.textContent = titulo || 'Conheça o Eito';
+        var fechar = document.createElement('button');
+        fechar.type = 'button';
+        fechar.setAttribute('aria-label', 'Fechar vídeo');
+        fechar.textContent = '✕';
+        fechar.style.cssText = 'width:44px;height:44px;border-radius:22px;border:0;background:rgba(255,255,255,.18);color:#fff;font-size:22px;cursor:pointer';
+        topo.appendChild(nome);
+        topo.appendChild(fechar);
+        var v = document.createElement('video');
+        v.src = src;
+        v.controls = true;
+        v.playsInline = true;
+        v.setAttribute('playsinline', '');
+        v.setAttribute('webkit-playsinline', '');
+        v.preload = 'auto';
+        v.style.cssText = 'width:100%;aspect-ratio:9/16;background:#000;border-radius:16px;box-shadow:0 10px 40px rgba(0,0,0,.5)';
+        caixa.appendChild(topo);
+        caixa.appendChild(v);
+        fundo.appendChild(caixa);
+        function sair() {
+          try { v.pause(); } catch (e) {}
+          v.removeAttribute('src');
+          try { v.load(); } catch (e) {}
+          fundo.remove();
+          document.removeEventListener('keydown', tecla);
+        }
+        function tecla(e) { if (e.key === 'Escape') sair(); }
+        fechar.addEventListener('click', sair);
+        fundo.addEventListener('click', function (e) { if (e.target === fundo) sair(); });
+        document.addEventListener('keydown', tecla);
+        document.body.appendChild(fundo);
+        var p = v.play();
+        if (p && p.catch) p.catch(function () {});
+        return true;
+      },
+    };
     // Botão "Instalar app": guarda o convite do navegador (Android/Chrome) para o app usar.
     window.eitoInstalar = {
       evento: null,

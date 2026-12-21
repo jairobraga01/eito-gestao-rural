@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../dados/equipe.dart';
+import '../dispositivos/video_stub.dart' if (dart.library.js_interop) '../dispositivos/video_web.dart';
 import '../dados/indicacoes.dart';
 import '../dados/planos.dart';
 import '../dados/plataforma.dart';
@@ -576,15 +577,20 @@ class _ConhecaEito extends StatelessWidget {
 
   static void _abrir(String caminho) => launchUrl(Uri.base.resolve(caminho), webOnlyWindowName: '_blank');
 
+  /// Vídeo numa janela por cima da tela; se não der, abre a página do vídeo.
+  static void _video() {
+    if (!abrirJanelaVideo('/video/eito-30s.mp4?v=2', 'Eito em 30 segundos')) _abrir('/video/assistir.html');
+  }
+
   @override
   Widget build(BuildContext context) {
-    Widget botao(IconData icone, String titulo, String sub, Color cor, String caminho) => Expanded(
+    Widget botao(IconData icone, String titulo, String sub, Color cor, VoidCallback aoTocar) => Expanded(
           child: Material(
             color: cor,
             borderRadius: BorderRadius.circular(14),
             clipBehavior: Clip.antiAlias,
             child: InkWell(
-              onTap: () => _abrir(caminho),
+              onTap: aoTocar,
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(10, 14, 10, 14),
                 child: Column(children: [
@@ -610,9 +616,9 @@ class _ConhecaEito extends StatelessWidget {
         const SizedBox(height: 12),
         IntrinsicHeight(
           child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            botao(Icons.menu_book, '1. Folder completo', 'Todas as funções', const Color(0xFF2E7D32), '/folder.html'),
+            botao(Icons.menu_book, '1. Folder completo', 'Todas as funções', const Color(0xFF2E7D32), () => _abrir('/folder.html')),
             const SizedBox(width: 10),
-            botao(Icons.play_circle_fill, '2. Assista ao vídeo', '30 segundos', const Color(0xFFC62828), '/video/assistir.html'),
+            botao(Icons.play_circle_fill, '2. Assista ao vídeo', '30 segundos', const Color(0xFFC62828), _video),
           ]),
         ),
       ]),

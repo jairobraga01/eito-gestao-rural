@@ -30,13 +30,15 @@
       <strong>Eito em 30 segundos</strong>
       <span style="width:60px"></span>
     </header>
-    <!-- playsinline: o iPhone toca aqui mesmo, sem abrir em tela cheia. -->
+    <!-- playsinline: o iPhone toca aqui mesmo, sem abrir em tela cheia.
+         ?v=2: endereço novo, que a versão antiga do app guardada no aparelho
+         não tem; assim o vídeo vem sempre do servidor, em pedaços. -->
     <video controls playsinline preload="metadata" poster="eito-30s-capa.jpg">
-      <source src="eito-30s.mp4" type="video/mp4">
+      <source src="eito-30s.mp4?v=2" type="video/mp4">
       Seu aparelho não conseguiu abrir o vídeo.
     </video>
     <a class="btn ouro" href="/?cadastro=completa">Testar grátis</a>
-    <a class="btn linha" href="eito-30s.mp4" download>Baixar o vídeo</a>
+    <a class="btn linha" href="eito-30s.mp4?v=2" download>Baixar o vídeo</a>
   </main>
 </body>
 </html>

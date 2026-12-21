@@ -16,6 +16,7 @@ import '../widgets/botao_instalar.dart';
 import '../widgets/fundo_foto.dart';
 import '../widgets/logo_eito.dart';
 import '../widgets/relogio.dart';
+import 'login_secoes.dart';
 
 class TelaLogin extends StatefulWidget {
   const TelaLogin({super.key});
@@ -27,7 +28,9 @@ class TelaLogin extends StatefulWidget {
 class _TelaLoginState extends State<TelaLogin> {
   final _email = TextEditingController();
   final _senha = TextEditingController();
-  final _indicacao = TextEditingController();
+  /// Link de indicação (/?indicacao=codigo): o cupom aparece no topo e o código já vem preenchido.
+  static final _cupom = codigoIndicacao(Uri.base.queryParameters['indicacao'] ?? '');
+  final _indicacao = TextEditingController(text: _cupom);
   final _ddd = TextEditingController();
   final _telefone = TextEditingController();
   final _focoSenha = FocusNode();
@@ -262,7 +265,7 @@ class _TelaLoginState extends State<TelaLogin> {
                   padding: const EdgeInsets.all(40),
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 520),
-                    child: _Marca(escolhido: _plano, onPlano: _escolherPlano),
+                    child: _Marca(escolhido: _plano, onPlano: _escolherPlano, cupom: _cupom),
                   ),
                 ),
               ),
@@ -304,7 +307,7 @@ class _TelaLoginState extends State<TelaLogin> {
               constraints: const BoxConstraints(maxWidth: 440),
               child: Column(children: [
                 if (mostrarMarca) ...[
-                  _Marca(escolhido: _plano, onPlano: _escolherPlano, onEntrar: _irParaEntrar),
+                  _Marca(escolhido: _plano, onPlano: _escolherPlano, onEntrar: _irParaEntrar, cupom: _cupom),
                   const SizedBox(height: 20),
                 ] else ...[
                   const LogoEito(tamanho: 72),
@@ -441,8 +444,11 @@ class _TelaLoginState extends State<TelaLogin> {
 
 /// Tela inicial: logomarca no topo, vantagens, diagnóstico, planos, prévia e perguntas.
 class _Marca extends StatelessWidget {
-  const _Marca({required this.escolhido, required this.onPlano, this.onEntrar});
+  const _Marca({required this.escolhido, required this.onPlano, this.onEntrar, this.cupom = ''});
   final PlanoEito? escolhido;
+
+  /// Código que veio no link de indicação ('' quando não veio).
+  final String cupom;
   final ValueChanged<PlanoEito?> onPlano;
 
   /// Só no celular: no computador o formulário já aparece ao lado.
@@ -452,17 +458,23 @@ class _Marca extends StatelessWidget {
   Widget build(BuildContext context) {
     const frase = TextStyle(color: Cores.tinta, fontSize: 17, height: 1.35);
     return Column(children: [
+      if (cupom.isNotEmpty) ...[
+        CartaoCupom(codigo: cupom, onUsar: () => onPlano(escolhido)),
+        const SizedBox(height: 12),
+      ],
       Container(
         padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
         decoration: BoxDecoration(color: const Color(0xFFFAFBFA), borderRadius: BorderRadius.circular(20)),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Center(child: Image.asset('assets/logo/eito_logomarca.png', width: 230, semanticLabel: Marca.nome)),
+          Center(child: Image.asset('assets/logo/eito_logomarca.jpg', width: 230, semanticLabel: Marca.nome)),
           const SizedBox(height: 14),
           Center(
             child: Container(
                 width: 56, height: 3, decoration: BoxDecoration(color: Cores.laranja, borderRadius: BorderRadius.circular(2))),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
+          const Center(child: SeloGoias()),
+          const SizedBox(height: 12),
           const Text(Marca.slogan,
               textAlign: TextAlign.center,
               style: TextStyle(color: Cores.olivaEscuro, fontSize: 20, height: 1.3, fontWeight: FontWeight.w700)),
@@ -520,12 +532,23 @@ class _Marca extends StatelessWidget {
       ),
       const SizedBox(height: 12),
       const _Vantagens(),
+      const SizedBox(height: 12),
+      const TresPassos(),
+      const SizedBox(height: 12),
+      const PlanilhaXEito(),
+      const SizedBox(height: 16),
+      const _Titulo('O Eito para você'),
+      const CartoesPerfil(),
       const SizedBox(height: 16),
       const _Titulo('Descubra como está sua fazenda'),
       const CartaoDiagnostico(),
       const SizedBox(height: 16),
       const _Titulo('Planos'),
+      CalculadoraPlano(onPlano: onPlano),
+      const SizedBox(height: 12),
       _Promocao(escolhido: escolhido, onPlano: onPlano),
+      const SizedBox(height: 12),
+      const FaixaConfianca(),
       const SizedBox(height: 16),
       const PreviaDoApp(),
       const SizedBox(height: 12),

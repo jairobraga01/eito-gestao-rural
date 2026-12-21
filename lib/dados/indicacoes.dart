@@ -19,6 +19,9 @@ const tiposIndicacao = {
 };
 
 /// Código sem espaços e em minúsculas: " Carol Nutroeste " vira "carolnutroeste".
+/// Link da tela inicial que já traz o código (o cupom aparece no topo).
+String linkIndicacao(String codigo) => 'https://eitogestao.com.br/?indicacao=${Uri.encodeQueryComponent(codigo)}';
+
 String codigoIndicacao(String digitado) => digitado.replaceAll(RegExp(r'\s+'), '').toLowerCase();
 
 class Indicacao {

@@ -268,14 +268,30 @@ class _TelaLoginState extends State<TelaLogin> {
               ),
             ),
           ),
-          Expanded(flex: 4, child: _conteudo(mostrarMarca: false)),
+          Expanded(
+            flex: 4,
+            child: Stack(children: [
+              Positioned.fill(child: _conteudo(mostrarMarca: false)),
+              const Positioned(right: 24, bottom: 24, child: BotaoWhatsApp()),
+            ]),
+          ),
         ]),
       );
     }
     // Celular: foto de fundo inteira, escurecida para o formulário aparecer.
     return Scaffold(
       backgroundColor: Cores.olivaEscuro,
-      body: FundoFoto(escurecer: 0.55, child: _conteudo(mostrarMarca: true)),
+      body: FundoFoto(
+        escurecer: 0.55,
+        child: Stack(children: [
+          Positioned.fill(child: _conteudo(mostrarMarca: true)),
+          // Botão fixo no rodapé: fica à vista enquanto a pessoa rola a página.
+          if (!_criando && MediaQuery.viewInsetsOf(context).bottom == 0)
+            Positioned(left: 0, right: 0, bottom: 0, child: _BarraTestar(onTestar: () => _escolherPlano(_plano))),
+          if (MediaQuery.viewInsetsOf(context).bottom == 0)
+            Positioned(right: 16, bottom: _criando ? 16 : 96, child: const BotaoWhatsApp()),
+        ]),
+      ),
     );
   }
 
@@ -283,18 +299,12 @@ class _TelaLoginState extends State<TelaLogin> {
     return SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(20),
+            padding: EdgeInsets.fromLTRB(20, 20, 20, mostrarMarca ? 100 : 20),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 440),
               child: Column(children: [
                 if (mostrarMarca) ...[
-                  _BarraEntrar(onEntrar: _irParaEntrar),
-                  const SizedBox(height: 12),
-                ],
-                const CartaoDiagnostico(),
-                const SizedBox(height: 16),
-                if (mostrarMarca) ...[
-                  _Marca(escolhido: _plano, onPlano: _escolherPlano),
+                  _Marca(escolhido: _plano, onPlano: _escolherPlano, onEntrar: _irParaEntrar),
                   const SizedBox(height: 20),
                 ] else ...[
                   const LogoEito(tamanho: 72),
@@ -429,36 +439,29 @@ class _TelaLoginState extends State<TelaLogin> {
   }
 }
 
-/// Promoção, logomarca e frases, em cartões claros como o fundo da imagem.
+/// Tela inicial: logomarca no topo, vantagens, diagnóstico, planos, prévia e perguntas.
 class _Marca extends StatelessWidget {
-  const _Marca({required this.escolhido, required this.onPlano});
+  const _Marca({required this.escolhido, required this.onPlano, this.onEntrar});
   final PlanoEito? escolhido;
   final ValueChanged<PlanoEito?> onPlano;
+
+  /// Só no celular: no computador o formulário já aparece ao lado.
+  final VoidCallback? onEntrar;
 
   @override
   Widget build(BuildContext context) {
     const frase = TextStyle(color: Cores.tinta, fontSize: 17, height: 1.35);
     return Column(children: [
-      const _Vantagens(),
-      const SizedBox(height: 12),
-      _Promocao(escolhido: escolhido, onPlano: onPlano),
-      const SizedBox(height: 12),
-      const PreviaDoApp(),
-      const SizedBox(height: 12),
-      FilledButton.icon(
-        style: FilledButton.styleFrom(backgroundColor: const Color(0xFFFAFBFA), foregroundColor: Cores.olivaEscuro),
-        onPressed: () => launchUrl(Uri.base.resolve('/folder.html'), webOnlyWindowName: '_blank'),
-        icon: const Icon(Icons.menu_book_outlined),
-        label: const Text('Conheça o Eito: folder com todas as funções', style: TextStyle(fontWeight: FontWeight.w800)),
-      ),
-      const SizedBox(height: 8),
       Container(
-        padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
         decoration: BoxDecoration(color: const Color(0xFFFAFBFA), borderRadius: BorderRadius.circular(20)),
-        child: Column(children: [
-          Image.asset('assets/logo/eito_logomarca.png', width: 230, semanticLabel: Marca.nome),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Center(child: Image.asset('assets/logo/eito_logomarca.png', width: 230, semanticLabel: Marca.nome)),
           const SizedBox(height: 14),
-          Container(width: 56, height: 3, decoration: BoxDecoration(color: Cores.laranja, borderRadius: BorderRadius.circular(2))),
+          Center(
+            child: Container(
+                width: 56, height: 3, decoration: BoxDecoration(color: Cores.laranja, borderRadius: BorderRadius.circular(2))),
+          ),
           const SizedBox(height: 14),
           const Text(Marca.slogan,
               textAlign: TextAlign.center,
@@ -473,7 +476,6 @@ class _Marca extends StatelessWidget {
               style: TextStyle(color: Cores.olivaEscuro, fontSize: 18, fontWeight: FontWeight.w800)),
           const SizedBox(height: 18),
           Container(
-            width: double.infinity,
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
             decoration: BoxDecoration(color: const Color(0xFFEAF2E6), borderRadius: BorderRadius.circular(14)),
             child: const Column(children: [
@@ -485,12 +487,191 @@ class _Marca extends StatelessWidget {
                   textAlign: TextAlign.center, style: TextStyle(color: Cores.tinta, fontSize: 15, height: 1.4)),
             ]),
           ),
+          const SizedBox(height: 18),
+          FilledButton.icon(
+            style: FilledButton.styleFrom(
+              backgroundColor: Cores.laranja,
+              foregroundColor: Cores.azul,
+              minimumSize: const Size.fromHeight(54),
+            ),
+            onPressed: () => onPlano(escolhido),
+            icon: const Icon(Icons.rocket_launch_outlined),
+            label: const Text('TESTAR 30 DIAS GRÁTIS', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 17)),
+          ),
+          if (onEntrar != null) ...[
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Cores.olivaEscuro,
+                side: const BorderSide(color: Cores.olivaEscuro, width: 2),
+                minimumSize: const Size.fromHeight(50),
+              ),
+              onPressed: onEntrar,
+              icon: const Icon(Icons.login),
+              label: const Text('JÁ SOU CLIENTE · ENTRAR', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+            ),
+          ],
+          const SizedBox(height: 8),
+          const Text('Sem cartão de crédito. Funciona no celular e no computador.',
+              textAlign: TextAlign.center, style: TextStyle(color: Cores.tinta, fontSize: 13.5)),
+          const SizedBox(height: 12),
+          const Center(child: SeloGooglePlay()),
         ]),
       ),
       const SizedBox(height: 12),
+      const _Vantagens(),
+      const SizedBox(height: 16),
+      const _Titulo('Descubra como está sua fazenda'),
+      const CartaoDiagnostico(),
+      const SizedBox(height: 16),
+      const _Titulo('Planos'),
+      _Promocao(escolhido: escolhido, onPlano: onPlano),
+      const SizedBox(height: 16),
+      const PreviaDoApp(),
+      const SizedBox(height: 12),
+      const _ConhecaEito(),
+      const SizedBox(height: 16),
       const PerguntasFrequentes(),
+      const SizedBox(height: 10),
+      FilledButton.icon(
+        style: FilledButton.styleFrom(
+          backgroundColor: BotaoWhatsApp.verde,
+          foregroundColor: Colors.white,
+          minimumSize: const Size.fromHeight(52),
+        ),
+        onPressed: BotaoWhatsApp.abrir,
+        icon: const Icon(Icons.chat),
+        label: const Text('Ficou com dúvida? Fale com a gente', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+      ),
     ]);
   }
+}
+
+/// "Conheça o Eito": folder completo e vídeo de 30 segundos, lado a lado.
+class _ConhecaEito extends StatelessWidget {
+  const _ConhecaEito();
+
+  static void _abrir(String caminho) => launchUrl(Uri.base.resolve(caminho), webOnlyWindowName: '_blank');
+
+  @override
+  Widget build(BuildContext context) {
+    Widget botao(IconData icone, String titulo, String sub, Color cor, String caminho) => Expanded(
+          child: Material(
+            color: cor,
+            borderRadius: BorderRadius.circular(14),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: () => _abrir(caminho),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(10, 14, 10, 14),
+                child: Column(children: [
+                  Icon(icone, color: Colors.white, size: 34),
+                  const SizedBox(height: 6),
+                  Text(titulo,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w900)),
+                  const SizedBox(height: 2),
+                  Text(sub, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 13)),
+                ]),
+              ),
+            ),
+          ),
+        );
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
+      decoration: BoxDecoration(color: const Color(0xFFFAFBFA), borderRadius: BorderRadius.circular(20)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        const Text('Conheça o Eito',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: Cores.olivaEscuro, fontSize: 20, fontWeight: FontWeight.w900)),
+        const SizedBox(height: 12),
+        IntrinsicHeight(
+          child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            botao(Icons.menu_book, '1. Folder completo', 'Todas as funções', const Color(0xFF2E7D32), '/folder.html'),
+            const SizedBox(width: 10),
+            botao(Icons.play_circle_fill, '2. Assista ao vídeo', '30 segundos', const Color(0xFFC62828), '/video/eito-30s.mp4'),
+          ]),
+        ),
+      ]),
+    );
+  }
+}
+
+/// Selo "Disponível no Google Play", que abre a ficha do app na loja.
+class SeloGooglePlay extends StatelessWidget {
+  const SeloGooglePlay({super.key});
+
+  static const pacote = 'br.com.eitogestao.app';
+
+  @override
+  Widget build(BuildContext context) => Material(
+        color: Colors.black,
+        borderRadius: BorderRadius.circular(10),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => launchUrl(Uri.parse('https://play.google.com/store/apps/details?id=$pacote'),
+              mode: LaunchMode.externalApplication),
+          child: const Padding(
+            padding: EdgeInsets.fromLTRB(12, 8, 18, 8),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(Icons.shop, color: Color(0xFF34A853), size: 32),
+              SizedBox(width: 10),
+              Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                Text('DISPONÍVEL NO', style: TextStyle(color: Colors.white, fontSize: 10.5, letterSpacing: .8)),
+                Text('Google Play', style: TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.w700, height: 1.1)),
+              ]),
+            ]),
+          ),
+        ),
+      );
+}
+
+/// Botão redondo do WhatsApp de atendimento, flutuando no canto da tela.
+class BotaoWhatsApp extends StatelessWidget {
+  const BotaoWhatsApp({super.key});
+
+  static const verde = Color(0xFF25D366);
+
+  static void abrir() => launchUrl(
+        Uri.parse('https://wa.me/${Marca.whatsapp}?text=${Uri.encodeComponent('Olá! Quero saber mais sobre o Eito.')}'),
+        mode: LaunchMode.externalApplication,
+      );
+
+  @override
+  Widget build(BuildContext context) => const Tooltip(
+        message: 'Fale com a gente no WhatsApp',
+        child: Material(
+          color: verde,
+          shape: CircleBorder(side: BorderSide(color: Colors.white, width: 3)),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            customBorder: CircleBorder(),
+            onTap: abrir,
+            child: SizedBox(width: 60, height: 60, child: Icon(Icons.chat, color: Colors.white, size: 34)),
+          ),
+        ),
+      );
+}
+
+/// Título de seção da tela inicial, em branco sobre a foto.
+class _Titulo extends StatelessWidget {
+  const _Titulo(this.texto);
+  final String texto;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(left: 4, bottom: 8),
+        child: Row(children: [
+          Container(width: 4, height: 22, decoration: BoxDecoration(color: Cores.laranja, borderRadius: BorderRadius.circular(2))),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(texto,
+                style: const TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w900, shadows: [
+                  Shadow(color: Colors.black54, blurRadius: 6),
+                ])),
+          ),
+        ]),
+      );
 }
 
 /// Dois cartões para escolher a versão do app: simples ou completa.
@@ -806,29 +987,40 @@ class _PlanoEscolhido extends StatelessWidget {
   }
 }
 
-/// No celular, quem já tem conta vai direto ao Entrar (o formulário fica no fim da tela).
-class _BarraEntrar extends StatelessWidget {
-  const _BarraEntrar({required this.onEntrar});
-  final VoidCallback onEntrar;
+/// Rodapé fixo do celular com o convite para o teste grátis.
+class _BarraTestar extends StatelessWidget {
+  const _BarraTestar({required this.onTestar});
+  final VoidCallback onTestar;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
-      decoration: BoxDecoration(color: Colors.white.withValues(alpha: .95), borderRadius: BorderRadius.circular(16)),
-      child: Row(children: [
-        const Icon(Icons.person_outline, color: Cores.olivaEscuro),
-        const SizedBox(width: 8),
-        const Expanded(
-          child: Text('Já é cliente?', style: TextStyle(color: Cores.tinta, fontSize: 16, fontWeight: FontWeight.w700)),
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        boxShadow: [BoxShadow(color: Colors.black38, blurRadius: 12, offset: Offset(0, -2))],
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 440),
+              child: FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: Cores.laranja,
+                  foregroundColor: Cores.azul,
+                  minimumSize: const Size.fromHeight(52),
+                ),
+                onPressed: onTestar,
+                icon: const Icon(Icons.rocket_launch_outlined),
+                label: const Text('TESTAR 30 DIAS GRÁTIS', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 17)),
+              ),
+            ),
+          ),
         ),
-        FilledButton.icon(
-          style: FilledButton.styleFrom(backgroundColor: Cores.olivaEscuro, foregroundColor: Colors.white),
-          onPressed: onEntrar,
-          icon: const Icon(Icons.login),
-          label: const Text('ENTRAR', style: TextStyle(fontWeight: FontWeight.w900)),
-        ),
-      ]),
+      ),
     );
   }
 }

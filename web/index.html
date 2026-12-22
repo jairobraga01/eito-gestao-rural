@@ -131,21 +131,35 @@
         fechar.style.cssText = 'width:44px;height:44px;border-radius:22px;border:0;background:rgba(255,255,255,.18);color:#fff;font-size:22px;cursor:pointer';
         topo.appendChild(nome);
         topo.appendChild(fechar);
-        var v = document.createElement('video');
-        v.src = src;
-        v.controls = true;
-        v.playsInline = true;
-        v.setAttribute('playsinline', '');
-        v.setAttribute('webkit-playsinline', '');
-        v.preload = 'auto';
-        v.style.cssText = 'width:100%;aspect-ratio:9/16;background:#000;border-radius:16px;box-shadow:0 10px 40px rgba(0,0,0,.5)';
+        // "yt:CODIGO" abre o player do YouTube; outro endereço, o vídeo do próprio site.
+        var yt = /^yt:(.+)$/.exec(src);
+        var v;
+        if (yt) {
+          v = document.createElement('iframe');
+          v.src = 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(yt[1]) + '?autoplay=1&playsinline=1&rel=0&modestbranding=1';
+          v.title = titulo || 'Vídeo';
+          v.setAttribute('allow', 'autoplay; encrypted-media; picture-in-picture; fullscreen');
+          v.setAttribute('allowfullscreen', '');
+          v.setAttribute('frameborder', '0');
+        } else {
+          v = document.createElement('video');
+          v.src = src;
+          v.controls = true;
+          v.playsInline = true;
+          v.setAttribute('playsinline', '');
+          v.setAttribute('webkit-playsinline', '');
+          v.preload = 'auto';
+        }
+        v.style.cssText = 'width:100%;aspect-ratio:9/16;border:0;background:#000;border-radius:16px;box-shadow:0 10px 40px rgba(0,0,0,.5)';
         caixa.appendChild(topo);
         caixa.appendChild(v);
         fundo.appendChild(caixa);
         function sair() {
-          try { v.pause(); } catch (e) {}
-          v.removeAttribute('src');
-          try { v.load(); } catch (e) {}
+          if (!yt) {
+            try { v.pause(); } catch (e) {}
+            v.removeAttribute('src');
+            try { v.load(); } catch (e) {}
+          }
           fundo.remove();
           document.removeEventListener('keydown', tecla);
         }
@@ -154,8 +168,10 @@
         fundo.addEventListener('click', function (e) { if (e.target === fundo) sair(); });
         document.addEventListener('keydown', tecla);
         document.body.appendChild(fundo);
-        var p = v.play();
-        if (p && p.catch) p.catch(function () {});
+        if (!yt) {
+          var p = v.play();
+          if (p && p.catch) p.catch(function () {});
+        }
         return true;
       },
     };

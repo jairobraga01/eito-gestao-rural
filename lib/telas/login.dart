@@ -578,8 +578,13 @@ class _ConhecaEito extends StatelessWidget {
   static void _abrir(String caminho) => launchUrl(Uri.base.resolve(caminho), webOnlyWindowName: '_blank');
 
   /// Vídeo numa janela por cima da tela; se não der, abre a página do vídeo.
+  /// Vídeo de 30 segundos no YouTube (Short do canal do Eito).
+  static const youtubeVideo = 'XvZL2mIC2ig';
+
   static void _video() {
-    if (!abrirJanelaVideo('/video/eito-30s.mp4?v=2', 'Eito em 30 segundos')) _abrir('/video/assistir.html');
+    if (!abrirJanelaVideo('yt:$youtubeVideo', 'Eito em 30 segundos')) {
+      launchUrl(Uri.parse('https://youtube.com/shorts/$youtubeVideo'), mode: LaunchMode.externalApplication);
+    }
   }
 
   @override

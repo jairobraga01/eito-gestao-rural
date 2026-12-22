@@ -317,6 +317,12 @@ class _RelatoriosPageState extends State<RelatoriosPage> {
     ];
   }
 
+  /// Um grupo de relatórios com título; some quando o papel não vê nenhum.
+  List<Widget> _grupo(String titulo, List<_Relatorio> itens) =>
+      itens.isEmpty ? const [] : [Secao(titulo), _GradeRelatorios(itens)];
+
+  void _abrir(Widget tela) => Navigator.push(context, MaterialPageRoute(builder: (_) => tela));
+
   Widget _linha(String rotulo, String valor) => ListTile(dense: true, title: Text(rotulo), trailing: Text(valor));
 
   Map<String, int> _ordenado(Map<String, int> m) =>
@@ -338,160 +344,45 @@ class _RelatoriosPageState extends State<RelatoriosPage> {
           title: const Text('Intervalo entre partos'),
           trailing: Text('${iep.round()} dias ($n ${n == 1 ? 'vaca' : 'vacas'})'),
         ),
-      ListTile(
-        leading: const Icon(Icons.trending_up),
-        title: const Text('Projeção de abate'),
-        subtitle: const Text('Quando cada lote chega ao peso de venda e quanto vale'),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ProjecaoAbatePage())),
-      ),
-      ListTile(
-        leading: const Icon(Icons.emoji_events_outlined),
-        title: const Text('Ranking de matrizes'),
-        subtitle: const Text('Prenhez, intervalo entre partos e desmama das crias'),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const RankingMatrizesPage())),
-      ),
-      ListTile(
-        leading: const Icon(Icons.child_care),
-        title: const Text('Indicadores de cria'),
-        subtitle: const Text('Natalidade, desmame, kg por matriz, mortes e prenhez pelo ECC'),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const IndicadoresCriaPage())),
-      ),
-      ListTile(
-        leading: const Icon(Icons.account_balance_wallet_outlined),
-        title: const Text('Fluxo de caixa projetado'),
-        subtitle: const Text('Vendas previstas, parcelas e custos dos próximos 6 meses'),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const FluxoCaixaPage())),
-      ),
-      if (!Db.ehCampo)
-        ListTile(
-          leading: const Icon(Icons.tune),
-          title: const Text('Simulador "e se…"'),
-          subtitle: const Text('Mude lotação, ganho, arroba ou custo e veja o efeito em arrobas e margem'),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SimuladorPage())),
-        ),
-      if (!Db.ehCampo)
-        ListTile(
-          leading: const Icon(Icons.storefront_outlined),
-          title: const Text('Vitrine de venda'),
-          subtitle: const Text('Página do lote à venda para mandar aos compradores'),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const VitrinePage())),
-        ),
-      ListTile(
-        leading: const Icon(Icons.public),
-        title: const Text('Dossiê de origem (frigorífico e EUDR)'),
-        subtitle: const Text('CAR, localização, compras com GTA e CAR da origem, vendas'),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DossieOrigemPage())),
-      ),
-      ListTile(
-        leading: const Icon(Icons.cloud_outlined),
-        title: const Text('Pegada de carbono'),
-        subtitle: const Text('Metano do rebanho e emissão por kg de peso ganho'),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CarbonoPage())),
-      ),
-      if (!Db.ehCampo)
-        ListTile(
-          leading: const Icon(Icons.receipt_outlined),
-          title: const Text('Reforma Tributária'),
-          subtitle: const Text('Faturamento perto do limite de R\$ 3,6 milhões e despesas com nota'),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ReformaTributariaPage())),
-        ),
-      ListTile(
-        leading: const Icon(Icons.balance),
-        title: const Text('Balanço do rebanho'),
-        subtitle: const Text('Início, nascimentos, compras, vendas, mortes e fim por faixa; confere com o órgão e as contagens'),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const BalancoRebanhoPage())),
-      ),
-      ListTile(
-        leading: const Icon(Icons.grid_on),
-        title: const Text('Mapa de pastejo'),
-        subtitle: const Text('Dias de ocupação de cada piquete mês a mês e para onde levar o gado'),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PastejoPage())),
-      ),
-      ListTile(
-        leading: const Icon(Icons.male),
-        title: const Text('Exame andrológico dos touros'),
-        subtitle: const Text('Touros aptos, validade do exame e fêmeas por touro na estação de monta'),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AndrologicoPage())),
-      ),
-      ListTile(
-        leading: const Icon(Icons.flag_outlined),
-        title: const Text('Metas × realizado'),
-        subtitle: const Text('GMD, prenhez, natalidade, desmama, mortalidade e custo por arroba com farol'),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MetasPage())),
-      ),
-      ListTile(
-        leading: const Icon(Icons.grass),
-        title: const Text('Orçamento forrageiro da seca'),
-        subtitle: const Text('O pasto aguenta o rebanho? Quanto volumoso falta ou quantas UA tirar'),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ForragemPage())),
-      ),
-      if (!Db.ehCampo)
-        ListTile(
-          leading: const Icon(Icons.swap_horiz),
-          title: const Text('Relação de troca'),
-          subtitle: const Text('Quantos bezerros o boi gordo compra hoje'),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TrocaPage())),
-        ),
-      ListTile(
-        leading: const Icon(Icons.science_outlined),
-        title: const Text('Genética e seleção'),
-        subtitle: const Text('Pesos ajustados (205, 365, 550 dias), índice, reposição e descarte, touros'),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const GeneticaPage())),
-      ),
-      ListTile(
-        leading: const Icon(Icons.question_answer_outlined),
-        title: const Text('Pergunte ao Eito'),
-        subtitle: const Text('Pergunte por texto ou voz: vacas vazias, partos, GMD, custos...'),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AssistentePage())),
-      ),
-      if (!Db.ehCampo)
-        ListTile(
-          leading: const Icon(Icons.account_balance_outlined),
-          title: const Text('Dossiê para crédito rural'),
-          subtitle: const Text('Patrimônio, dívidas, resultado, fluxo de caixa e índices em PDF para o banco'),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DossieCreditoPage())),
-        ),
-      // O código fica no animal: quem não grava animais criaria fichas soltas.
-      if (Db.podeGravar('animais'))
-      ListTile(
-        leading: const Icon(Icons.qr_code_2),
-        title: const Text('Etiquetas de rastreio (QR code)'),
-        subtitle: const Text('Ficha pública de cada animal para o comprador ou o frigorífico'),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: () => imprimirEtiquetasRastreio(context),
-      ),
-      ListTile(
-        leading: const Icon(Icons.assignment_outlined),
-        title: const Text('Declaração de rebanho'),
-        subtitle: const Text('Saldo nas colunas do SIDAGO (Agrodefesa) e conferência'),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DeclaracaoRebanhoPage())),
-      ),
-      ListTile(
-        leading: const Icon(Icons.share),
-        title: const Text('Resumo da semana'),
-        subtitle: const Text('Para mandar pelo WhatsApp'),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ResumoSemanalPage())),
-      ),
+      ..._grupo('Rebanho e reprodução', [
+        _Relatorio(Icons.emoji_events_outlined, 'Ranking de matrizes', 'Prenhez, partos e desmama', const Color(0xFFB8860B), () => _abrir(const RankingMatrizesPage())),
+        _Relatorio(Icons.child_care, 'Indicadores de cria', 'Natalidade e desmame', const Color(0xFFAD1457), () => _abrir(const IndicadoresCriaPage())),
+        _Relatorio(Icons.male, 'Exame andrológico', 'Touros aptos e validade', const Color(0xFF0277BD), () => _abrir(const AndrologicoPage())),
+        _Relatorio(Icons.science_outlined, 'Genética e seleção', 'Pesos ajustados e índice', const Color(0xFF7B1FA2), () => _abrir(const GeneticaPage())),
+        _Relatorio(Icons.balance, 'Balanço do rebanho', 'Entradas, saídas e saldo', const Color(0xFF283593), () => _abrir(const BalancoRebanhoPage())),
+      ]),
+      ..._grupo('Pasto e alimentação', [
+        _Relatorio(Icons.grid_on, 'Mapa de pastejo', 'Ocupação dos piquetes', const Color(0xFF558B2F), () => _abrir(const PastejoPage())),
+        _Relatorio(Icons.grass, 'Orçamento da seca', 'O pasto aguenta o rebanho?', const Color(0xFF827717), () => _abrir(const ForragemPage())),
+      ]),
+      ..._grupo('Venda e mercado', [
+        _Relatorio(Icons.trending_up, 'Projeção de abate', 'Peso de venda e valor', const Color(0xFF2E7D32), () => _abrir(const ProjecaoAbatePage())),
+        if (!Db.ehCampo)
+        _Relatorio(Icons.storefront_outlined, 'Vitrine de venda', 'Para os compradores', const Color(0xFFE65100), () => _abrir(const VitrinePage())),
+        if (!Db.ehCampo)
+        _Relatorio(Icons.swap_horiz, 'Relação de troca', 'Bezerros por boi gordo', const Color(0xFF00838F), () => _abrir(const TrocaPage())),
+      ]),
+      ..._grupo('Financeiro e metas', [
+        _Relatorio(Icons.account_balance_wallet_outlined, 'Fluxo de caixa', 'Próximos 6 meses', const Color(0xFF1565C0), () => _abrir(const FluxoCaixaPage())),
+        if (!Db.ehCampo)
+        _Relatorio(Icons.tune, 'Simulador "e se…"', 'Lotação, arroba e custo', const Color(0xFF6A1B9A), () => _abrir(const SimuladorPage())),
+        _Relatorio(Icons.flag_outlined, 'Metas × realizado', 'Indicadores com farol', const Color(0xFFC62828), () => _abrir(const MetasPage())),
+        if (!Db.ehCampo)
+        _Relatorio(Icons.account_balance_outlined, 'Dossiê para crédito', 'PDF para o banco', const Color(0xFF37474F), () => _abrir(const DossieCreditoPage())),
+        if (!Db.ehCampo)
+        _Relatorio(Icons.receipt_outlined, 'Reforma Tributária', 'Limite de R\$ 3,6 milhões', const Color(0xFF4E342E), () => _abrir(const ReformaTributariaPage())),
+      ]),
+      ..._grupo('Documentos e rastreio', [
+        _Relatorio(Icons.public, 'Dossiê de origem', 'Frigorífico e EUDR', const Color(0xFF00695C), () => _abrir(const DossieOrigemPage())),
+        _Relatorio(Icons.assignment_outlined, 'Declaração de rebanho', 'Colunas do SIDAGO', const Color(0xFF5D4037), () => _abrir(const DeclaracaoRebanhoPage())),
+        if (Db.podeGravar('animais'))
+        _Relatorio(Icons.qr_code_2, 'Etiquetas QR code', 'Ficha pública de cada animal', const Color(0xFF424242), () => imprimirEtiquetasRastreio(context)),
+        _Relatorio(Icons.cloud_outlined, 'Pegada de carbono', 'Metano e emissão por kg', const Color(0xFF546E7A), () => _abrir(const CarbonoPage())),
+      ]),
+      ..._grupo('Resumos e perguntas', [
+        _Relatorio(Icons.share, 'Resumo da semana', 'Para mandar pelo WhatsApp', const Color(0xFF2E7D32), () => _abrir(const ResumoSemanalPage())),
+        _Relatorio(Icons.question_answer_outlined, 'Pergunte ao Eito', 'Por texto ou voz', const Color(0xFF1B5E20), () => _abrir(const AssistentePage())),
+      ]),
       Secao('Partos previstos (próximos 90 dias): ${r.partos.length}'),
       if (r.partos.isEmpty) const Padding(padding: EdgeInsets.symmetric(horizontal: 16), child: Text('Nenhum.')),
       for (final p in r.partos)
@@ -568,6 +459,63 @@ class _MesAMes extends StatelessWidget {
             ]),
         ],
       ),
+    );
+  }
+}
+
+class _Relatorio {
+  const _Relatorio(this.icone, this.nome, this.detalhe, this.cor, this.acao);
+  final IconData icone;
+  final String nome;
+  final String detalhe;
+  final Color cor;
+  final VoidCallback acao;
+}
+
+/// Relatórios em botões coloridos, dois por linha (três ou mais em telas largas).
+class _GradeRelatorios extends StatelessWidget {
+  const _GradeRelatorios(this.itens);
+  final List<_Relatorio> itens;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+      child: LayoutBuilder(builder: (context, c) {
+        final colunas = c.maxWidth >= 900 ? 4 : (c.maxWidth >= 560 ? 3 : 2);
+        final w = (c.maxWidth - (colunas - 1) * 10) / colunas;
+        return Wrap(spacing: 10, runSpacing: 10, children: [
+          for (final r in itens)
+            SizedBox(
+              width: w,
+              height: 108,
+              child: Material(
+                color: r.cor,
+                borderRadius: BorderRadius.circular(14),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: r.acao,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Icon(r.icone, color: Colors.white, size: 30),
+                      const Spacer(),
+                      Text(r.nome,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w800, height: 1.1)),
+                      const SizedBox(height: 2),
+                      Text(r.detalhe,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: Colors.white.withValues(alpha: 0.85), fontSize: 11.5)),
+                    ]),
+                  ),
+                ),
+              ),
+            ),
+        ]);
+      }),
     );
   }
 }

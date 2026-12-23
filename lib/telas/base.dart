@@ -791,9 +791,19 @@ class _MenuCores {
   static const icone = Color(0xFF2F3A34);
   static const suave = Color(0xFF66736B);
   static const rotulo = Color(0xFF8A968F);
-  static const fundoTitulo = Color(0xFFF2D86B); // título do grupo: amarelo mais forte
-  static const fundoItens = Color(0xFFFFF3C4); // itens do grupo: amarelo claro
-  static const linhaGrupo = Color(0xFFD9B21C);
+  /// Cor do cartão de cada grupo do menu (fundo claro, ícone e título na cor).
+  static const corGrupo = <String, Color>{
+    'Rebanho': Color(0xFF2E7D32),
+    'Pasto e fazenda': Color(0xFF558B2F),
+    'Clima': Color(0xFF0277BD),
+    'Nutrição': Color(0xFF8D6E00),
+    'Insumos': Color(0xFF6D4C41),
+    'Medicamentos': Color(0xFF00838F),
+    'Fornecedores e compradores': Color(0xFF4527A0),
+    'Financeiro': Color(0xFF00695C),
+    'Análise e Previsões de Mercado': Color(0xFFE65100),
+    'Relatórios e dados': Color(0xFF455A64),
+  };
   static const seta = Color(0xFFB0B8B3);
   static const sair = Cores.alerta;
 }
@@ -837,16 +847,9 @@ class _ItemMenu extends StatelessWidget {
       this.atual = false,
       this.cor,
       this.seta,
-      this.onLongPress,
-      this.fundo,
-      this.negrito = false});
+      this.onLongPress});
   final IconData icone;
 
-  /// Fundo do item (os títulos dos grupos têm um sombreado mais escuro).
-  final Color? fundo;
-
-  /// Texto em negrito (títulos dos grupos).
-  final bool negrito;
   final String texto;
   final VoidCallback onTap;
   final VoidCallback? onLongPress;
@@ -859,7 +862,7 @@ class _ItemMenu extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
       child: Material(
-        color: atual ? Cores.oliva.withValues(alpha: 0.16) : (fundo ?? Colors.transparent),
+        color: atual ? Cores.oliva.withValues(alpha: 0.16) : Colors.transparent,
         borderRadius: BorderRadius.circular(10),
         child: InkWell(
           borderRadius: BorderRadius.circular(10),
@@ -875,7 +878,7 @@ class _ItemMenu extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 17,
                       color: cor ?? (atual ? _MenuCores.titulo : _MenuCores.texto),
-                      fontWeight: atual || negrito ? FontWeight.w700 : FontWeight.w400,
+                      fontWeight: atual ? FontWeight.w700 : FontWeight.w400,
                     )),
               ),
               if (seta != null) seta!,
@@ -918,18 +921,34 @@ class _GrupoMenuState extends State<_GrupoMenu> {
 
   @override
   Widget build(BuildContext context) {
+    // Cada grupo é um cartão colorido, como os modos do topo do menu.
+    final cor = _MenuCores.corGrupo[widget.titulo] ?? Cores.olivaEscuro;
     return Column(children: [
-      _ItemMenu(
-        icone: widget.icone,
-        texto: widget.titulo,
-        atual: widget.ativo && !aberto,
-        fundo: _MenuCores.fundoTitulo,
-        negrito: true,
-        onTap: () => setState(() => aberto = !aberto),
-        seta: AnimatedRotation(
-          turns: aberto ? 0.25 : 0,
-          duration: const Duration(milliseconds: 180),
-          child: const Icon(Icons.chevron_right, color: _MenuCores.seta, size: 24),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        child: Material(
+          color: cor.withValues(alpha: widget.ativo && !aberto ? 0.20 : 0.12),
+          borderRadius: BorderRadius.circular(12),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: () => setState(() => aberto = !aberto),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+              child: Row(children: [
+                Icon(widget.icone, size: 28, color: cor),
+                const SizedBox(width: 18),
+                Expanded(
+                  child: Text(widget.titulo,
+                      style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: cor)),
+                ),
+                AnimatedRotation(
+                  turns: aberto ? 0.25 : 0,
+                  duration: const Duration(milliseconds: 180),
+                  child: Icon(Icons.chevron_right, color: cor, size: 26),
+                ),
+              ]),
+            ),
+          ),
         ),
       ),
       AnimatedSize(
@@ -937,13 +956,13 @@ class _GrupoMenuState extends State<_GrupoMenu> {
         alignment: Alignment.topCenter,
         child: aberto
             ? Container(
-                margin: const EdgeInsets.only(left: 20, right: 8, top: 2, bottom: 6),
+                margin: const EdgeInsets.only(left: 24, right: 12, top: 2, bottom: 6),
                 padding: const EdgeInsets.symmetric(vertical: 4),
-                // Itens do grupo num sombreado mais claro que o do título.
+                // Itens do grupo num tom bem mais claro da cor do cartão.
                 decoration: BoxDecoration(
-                  color: _MenuCores.fundoItens,
+                  color: cor.withValues(alpha: 0.05),
                   borderRadius: BorderRadius.circular(10),
-                  border: const Border(left: BorderSide(color: _MenuCores.linhaGrupo, width: 3)),
+                  border: Border(left: BorderSide(color: cor.withValues(alpha: 0.45), width: 3)),
                 ),
                 child: Column(children: widget.children),
               )

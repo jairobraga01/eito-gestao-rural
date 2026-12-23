@@ -63,7 +63,13 @@ const statusPorSaida = {
   'Consumo': 'Consumido',
   'Transferência': 'Transferido',
   'Doação': 'Doado',
+  'Troca': 'Trocado',
+  'Empréstimo': 'Emprestado',
+  'Desaparecido': 'Desaparecido',
 };
+
+/// Saídas que podem voltar ao rebanho (animal achado, touro emprestado que voltou).
+const saidasQueVoltam = {'Empréstimo', 'Desaparecido'};
 
 String _hoje() {
   final d = DateTime.now();
@@ -1866,7 +1872,7 @@ class Db {
     }
     return [
       for (final s in _todos('saidas'))
-        if (_int(s['propriedade_id']) == pid) {...s, 'brincos': brincos[_int(s['id'])]?.join(', ')},
+        if (_int(s['propriedade_id']) == pid) {...s, 'brincos': brincos[_int(s['id'])]?.join(', ') ?? s['brincos']},
     ]..sort((x, y) {
         final c = _comparaDataDesc(x['data'], y['data']);
         return c != 0 ? c : _comparaId(y['id'], x['id']);
@@ -1901,6 +1907,57 @@ class Db {
     return id;
   }
 
+  /// Transfere os animais para outra fazenda da conta: eles continuam ativos,
+  /// mudam de propriedade (sem lote e sem pasto) e ficam registradas a saída
+  /// aqui e a entrada lá, com a mesma data, peso e GTA.
+  static Future<int> transferirAnimais(List<int> animalIds, int destino, Reg saida) async {
+    if (destino == pid) throw RegistroDuplicado('Escolha outra fazenda.');
+    final bichos = [for (final a in animalIds) ?_reg('animais', a)];
+    final inativos = [for (final a in bichos) if (a['status'] != 'Ativo') '${a['brinco']}'];
+    if (inativos.isNotEmpty) throw RegistroDuplicado('Já saíram do rebanho: ${inativos.join(', ')}.');
+    final ocupados = {
+      for (final a in _todos('animais'))
+        if (_int(a['propriedade_id']) == destino && a['status'] == 'Ativo') codigoBrinco('${a['brinco']}'),
+    };
+    final repetidos = [for (final a in bichos) if (ocupados.contains(codigoBrinco('${a['brinco']}'))) '${a['brinco']}'];
+    if (repetidos.isNotEmpty) throw RegistroDuplicado('A outra fazenda já tem os brincos: ${repetidos.join(', ')}.');
+    final origemNome = '${_reg('propriedades', pid)?['nome'] ?? 'outra fazenda'}';
+    final destinoNome = '${_reg('propriedades', destino)?['nome'] ?? 'outra fazenda'}';
+    final brincos = bichos.map((a) => '${a['brinco']}').join(', ');
+    final id = novoId(), entrada = novoId();
+    final m = _Mudancas()
+      ..gravar('saidas', {
+        ...saida,
+        'id': id,
+        'tipo': 'Transferência',
+        'quantidade': bichos.length,
+        'propriedade_id': pid,
+        'destino': destinoNome,
+        'interna_para': destino,
+        'entrada_id': entrada,
+        'brincos': brincos,
+      })
+      ..gravar('entradas', {
+        'id': entrada,
+        'tipo': 'Transferência',
+        'data': saida['data'],
+        'quantidade': bichos.length,
+        'propriedade_id': destino,
+        'peso_total': saida['peso_total'],
+        'origem': origemNome,
+        'gta': saida['gta'],
+        'obs': saida['obs'],
+        'interna_de': pid,
+        'saida_id': id,
+        'brincos': brincos,
+      });
+    for (final a in bichos) {
+      m.mesclar('animais', a['id']!, {'propriedade_id': destino, 'lote_id': null, 'piquete_id': null});
+    }
+    m.enviar();
+    return id;
+  }
+
   /// Exclui a saída e devolve os animais ao rebanho ativo.
   /// Lança [RegistroDuplicado] se algum animal voltaria a ficar ativo com o
   /// brinco de outro animal ativo (por exemplo, o brinco foi reaproveitado).
@@ -1930,7 +1987,7 @@ class Db {
     }
     return [
       for (final e in _todos('entradas'))
-        if (_int(e['propriedade_id']) == pid) {...e, 'brincos': brincos[_int(e['id'])]?.join(', ')},
+        if (_int(e['propriedade_id']) == pid) {...e, 'brincos': brincos[_int(e['id'])]?.join(', ') ?? e['brincos']},
     ]..sort((x, y) {
         final c = _comparaDataDesc(x['data'], y['data']);
         return c != 0 ? c : _comparaId(y['id'], x['id']);

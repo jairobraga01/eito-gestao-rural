@@ -55,6 +55,13 @@ List<Carencia> emCarencia(Iterable<int> animalIds, String data) {
     if (a == null) continue;
     if (pior[id] == null || libera.compareTo(pior[id]!.libera) > 0) pior[id] = Carencia(a, _t(s['produto']), libera);
   }
+  // Remédio dado na fazenda de origem (anotado na compra).
+  for (final id in ids) {
+    final a = Db.registro('animais', id);
+    final ate = _dia(a?['carencia_ate']);
+    if (a == null || ate.length < 10 || ate.compareTo(data) <= 0) continue;
+    if (pior[id] == null || ate.compareTo(pior[id]!.libera) > 0) pior[id] = Carencia(a, 'remédio na origem', ate);
+  }
   return pior.values.toList()..sort((a, b) => a.libera.compareTo(b.libera));
 }
 

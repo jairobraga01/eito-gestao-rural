@@ -177,6 +177,13 @@ const camposDocumentoVenda = {
   'outro': 'Outro',
 };
 
+/// Anexos de uma morte (guardados como os da venda, pelo id da saída).
+const camposDocumentoMorte = {
+  'foto': 'Foto do animal',
+  'laudo': 'Laudo do veterinário',
+  'outro': 'Outro',
+};
+
 /// Anexos da venda, do mais novo para o mais antigo.
 Future<List<DocumentoFazenda>> documentosDaVenda(int saidaId) => _anexosDe('saida_id', saidaId);
 

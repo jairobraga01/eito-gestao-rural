@@ -31,6 +31,8 @@ const indicadoresMeta = [
   IndicadorMeta('peso_desmama', 'Peso médio à desmama (ano passado)', 'kg'),
   IndicadorMeta('mortalidade', 'Mortalidade de bezerros (ano passado)', '%', menorMelhor: true, percentual: true),
   IndicadorMeta('custo_arroba', 'Custo por arroba produzida', 'R\$/@', menorMelhor: true, casas: 2),
+  IndicadorMeta('vendas_cabecas', 'Cabeças vendidas no ano (até hoje)', 'cab.', casas: 0),
+  IndicadorMeta('vendas_valor', 'Valor vendido no ano (até hoje)', 'R\$', casas: 0),
 ];
 
 Reg metasSalvas() => Db.registro('config', 'metas') ?? const {};
@@ -103,6 +105,7 @@ Map<String, double?> realizado(String hoje) {
     'peso_desmama': cria.pesoMedioDesmama,
     'mortalidade': cria.mortalidadeBezerros,
     'custo_arroba': custoPorArroba(),
+    ..._vendasDoAno(ano),
   };
 }
 
@@ -119,3 +122,15 @@ Farol farol(IndicadorMeta i, double? meta, double? valor) {
 }
 
 double? metaDe(String chave) => _num(metasSalvas()[chave]);
+
+/// Vendas do ano na propriedade: cabeças e valor (para a meta de vendas).
+Map<String, double?> _vendasDoAno(int ano) {
+  var cab = 0.0, valor = 0.0, n = 0;
+  for (final s in Db.registros('saidas')) {
+    if (_int(s['propriedade_id']) != Db.pid || s['tipo'] != 'Venda' || !_t(s['data']).startsWith('$ano')) continue;
+    n++;
+    cab += _num(s['quantidade']) ?? 0;
+    valor += _num(s['valor_total']) ?? 0;
+  }
+  return {'vendas_cabecas': n == 0 ? null : cab, 'vendas_valor': n == 0 ? null : valor};
+}

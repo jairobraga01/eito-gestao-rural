@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../dados/db.dart';
+import '../dados/vendas_extras.dart' show prontosAte;
 import '../dados/manejo.dart';
 import '../util/util.dart';
 
@@ -91,7 +92,25 @@ class _ProjecaoAbatePageState extends State<ProjecaoAbatePage> {
               if (lotes.isEmpty) {
                 return const Vazio('Nenhum animal ativo com pesagem.', icone: Icons.monitor_weight_outlined);
               }
+              final pr = prontosAte([for (final l in lotes) for (final a in l.animais) a.dias]);
               return Column(children: [
+                Card(
+                  key: const Key('previsao-vendas'),
+                  margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      const Text('Previsão de vendas', style: TextStyle(fontWeight: FontWeight.w700)),
+                      const SizedBox(height: 6),
+                      Text('Já no peso: ${pr.ja} · em 30 dias: ${pr.d30} · em 60: ${pr.d60} · em 90: ${pr.d90}'),
+                      if (preco != null && preco > 0 && pr.d90 > 0)
+                        Text('Valor dos que chegam em 90 dias: ${moeda(pr.d90 * valorArroba(pesoAlvo, rend, preco))}',
+                            style: const TextStyle(color: Colors.black54)),
+                      if (pr.semGmd > 0)
+                        Text('${pr.semGmd} sem duas pesagens para calcular.', style: const TextStyle(color: Colors.black54)),
+                    ]),
+                  ),
+                ),
                 for (final l in lotes) _lote(l, pesoAlvo, rend, preco, hoje),
                 Padding(
                   padding: const EdgeInsets.all(16),

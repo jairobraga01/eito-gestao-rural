@@ -1420,6 +1420,17 @@ class FichaAnimalPage extends StatelessWidget {
                           if (a['peso_entrada'] is num) kg(a['peso_entrada'] as num),
                           if (a['valor_entrada'] is num) moeda(a['valor_entrada'] as num),
                         ].join(' · ')),
+                      if (a['entrada_id'] is num)
+                        if (Db.registro('entradas', (a['entrada_id'] as num).toInt()) case final ent?)
+                          Info('Comprado de', [
+                            if (txt(ent['origem']).isNotEmpty) txt(ent['origem']),
+                            if (txt(ent['municipio_origem']).isNotEmpty) txt(ent['municipio_origem']),
+                            if (txt(ent['car_origem']).isNotEmpty) 'CAR ${txt(ent['car_origem'])}',
+                            if (txt(ent['gta']).isNotEmpty) 'GTA ${txt(ent['gta'])}',
+                            br(ent['data']),
+                          ].join(' · ')),
+                      if (txt(a['carencia_ate']).isNotEmpty && txt(a['carencia_ate']).compareTo(hojeIso()) >= 0)
+                        Info('Carência (remédio na origem)', 'até ${br(a['carencia_ate'])}'),
                       if (femea && partosDaVaca(id).isNotEmpty)
                         Info(
                           'Partos',

@@ -51,6 +51,50 @@ Reg? vendaDoRomaneio(RomaneioLido l, List<Reg> vendas) {
   return vendas.where((v) => txt(v['data']).startsWith(l.data!)).firstOrNull;
 }
 
+/// Romaneio de balança (peso vivo do lote no caminhão): cadastra a venda com o
+/// peso, a data e a empresa já preenchidos; os animais são escolhidos na venda.
+Future<void> vendaPelaBalanca(BuildContext context, RomaneioLido l, List<Reg> daProp) async {
+  final k = {for (final b in l.brincos) Db.codigoBrinco(b)};
+  final ativos = [
+    for (final a in daProp)
+      if (a['status'] == 'Ativo' && k.contains(Db.codigoBrinco(txt(a['brinco'])))) a,
+  ];
+  final resumo = [
+    if (l.data != null) br(l.data),
+    if (l.cabecas != null) '${l.cabecas} cab.',
+    'peso vivo ${kg(l.pesoVivoTotal!)}',
+    if (l.pesoMedio != null) 'média ${kg(l.pesoMedio!)} por cabeça',
+  ].join(' · ');
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (d) => AlertDialog(
+      title: const Text('Romaneio de balança'),
+      content: Text('${l.frigorifico ?? 'Empresa não lida'}${l.numero == null ? '' : ' · nº ${l.numero}'}\n$resumo\n\n'
+          'Cadastrar a venda com esse peso? Na tela da venda, escolha os ${l.cabecas ?? ''} animais e o preço.'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Cancelar')),
+        if (Db.podeGravar('saidas'))
+          FilledButton(key: const Key('balanca-venda'), onPressed: () => Navigator.pop(d, true), child: const Text('Cadastrar a venda')),
+      ],
+    ),
+  );
+  if (ok != true || !context.mounted) return;
+  final id = await Navigator.push<Object?>(
+    context,
+    MaterialPageRoute(
+      builder: (_) => SaidaFormPage(
+        animais: ativos,
+        dataInicial: l.data,
+        destinoInicial: l.frigorifico,
+        pesoInicial: l.pesoVivoTotal,
+        obsInicial: ['Romaneio de balança', if (l.numero != null) 'nº ${l.numero}', if (l.cabecas != null) '${l.cabecas} cab.']
+            .join(' '),
+      ),
+    ),
+  );
+  if (id is int && context.mounted) avisar(context, 'Venda cadastrada com o peso do romaneio.');
+}
+
 /// Botão da tela de romaneios: lê o romaneio e liga a uma venda (ou cria a venda).
 Future<void> lerRomaneioECadastrar(BuildContext context) async {
   final daProp = [
@@ -59,6 +103,10 @@ Future<void> lerRomaneioECadastrar(BuildContext context) async {
   ];
   final l = await lerRomaneioDoArquivo(context, [for (final a in daProp) txt(a['brinco'])]);
   if (l == null || !context.mounted) return;
+  if (l.deBalanca) {
+    await vendaPelaBalanca(context, l, daProp);
+    return;
+  }
   final vendas = vendasParaRomaneio();
   var venda = vendaDoRomaneio(l, vendas);
   if (venda == null) {
@@ -143,7 +191,8 @@ class RomaneioPage extends StatelessWidget {
               padding: EdgeInsets.all(16),
               child: Text(
                 'Lance o que o frigorífico devolveu de cada venda: peso de carcaça (por animal ou o total), acabamento, '
-                'preço da arroba, bônus e descontos. O app calcula o rendimento real de carcaça da sua fazenda.',
+                'preço da arroba, bônus e descontos. O app calcula o rendimento real de carcaça da sua fazenda. '
+                'O romaneio de balança (peso do caminhão) também serve: ele cadastra a venda com o peso vivo.',
                 style: TextStyle(fontSize: 15, height: 1.35),
               ),
             ),

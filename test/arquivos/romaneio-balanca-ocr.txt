@@ -1,0 +1,24 @@
+ser VERA CRUZ AGROPECUÁRIA LTDA
+Romaneio
+góncia ERA CRUZ AGROPECUARIA LTDA
+pestin NíNum Mov
+f DIVERSOS
+Motorista NGUIM Veículo: OVRSJ01
+carga GRANEL Quantidade : 7
+1º Pesagem 026 13:45:20 Balanceiro : ANTONIO JARES SILVA Peso 5.940
+2º Pesagem 2026 15.29.19 Balanceiro : ANTONIO JARES SILVA Peso 8.580
+Analista:
+Dados da Análise
+Umidade % Dedução: 000% — 000Kg
+Impureza % Dedução: 0.00%  000Kg
+Quebrado % Dedução: 000% 0,00Kg PesoLiquidosem Deduções 2.640
+Ardido % Dedução: 000% 000Kg Peso Deduzido 0.00
+Avariado Dedução: — 0.00% Ko Peso Liquido 2.640,00
+Esverdiado Dedução: — 0.00% RE E Ras Mntataor 2.640,00
+DM Leve DM Grave :
+Total de Deduções: — 0,00%
+Observação
+Goianésia, 22/12/2
+IEADS Assinatura do Recebedor
+1º Pesagem: 22/12/2026 13:45:20 2º Pesagem: 22/12/2026 15:29:19
+

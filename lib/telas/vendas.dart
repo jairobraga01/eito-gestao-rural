@@ -173,10 +173,12 @@ class SaidasPage extends StatelessWidget {
 }
 
 class SaidaFormPage extends StatefulWidget {
-  const SaidaFormPage({super.key, this.animais = const [], this.tipoInicial = 'Venda', this.dataInicial, this.destinoInicial});
+  const SaidaFormPage(
+      {super.key, this.animais = const [], this.tipoInicial = 'Venda', this.dataInicial, this.destinoInicial, this.pesoInicial, this.obsInicial});
 
-  /// Data e destino já sabidos (ex.: lidos do romaneio do frigorífico).
-  final String? dataInicial, destinoInicial;
+  /// Data, destino, peso total e observação já sabidos (ex.: lidos do romaneio).
+  final String? dataInicial, destinoInicial, obsInicial;
+  final double? pesoInicial;
 
   /// Animais já escolhidos (ex.: saída lançada da ficha ou do Modo Curral).
   final List<Reg> animais;
@@ -192,7 +194,7 @@ class _SaidaFormPageState extends State<SaidaFormPage> {
   late String? tipo = widget.tipoInicial;
   late String data = widget.dataInicial ?? hojeIso();
   late List<Reg> animais = [...widget.animais];
-  final peso = TextEditingController();
+  late final peso = TextEditingController(text: widget.pesoInicial == null ? '' : num1(widget.pesoInicial!));
   final valor = TextEditingController();
   bool porArroba = true;
   late final rendimento = TextEditingController(text: num1(rendimentoVendaPadrao()));
@@ -206,7 +208,7 @@ class _SaidaFormPageState extends State<SaidaFormPage> {
   late String primeiro = vencimentoSugerido(data);
   late final destino = TextEditingController(text: widget.destinoInicial ?? '');
   String? causa;
-  final obs = TextEditingController();
+  late final obs = TextEditingController(text: widget.obsInicial ?? '');
   bool salvando = false;
 
   @override

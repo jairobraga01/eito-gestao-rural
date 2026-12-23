@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:eito_gestao_rural/dados/db.dart';
 import 'package:eito_gestao_rural/dados/romaneio.dart';
 import 'package:eito_gestao_rural/dados/romaneio_leitura.dart';
@@ -95,5 +97,31 @@ Minerva Foods - Unidade Mozarlândia
     expect(find.text('289,4'), findsOneWidget);
     expect(find.text('301,2'), findsOneWidget);
     expect(find.text('318,50'), findsOneWidget);
+  });
+
+  test('romaneio de balança (foto real lida pelo OCR): peso vivo do lote e cabeças', () {
+    final r = lerRomaneioTexto(File('test/arquivos/romaneio-balanca-ocr.txt').readAsStringSync());
+    expect(r.frigorifico, 'VERA CRUZ AGROPECUÁRIA LTDA');
+    expect(r.data, '2026-12-22');
+    expect(r.cabecas, 7);
+    expect(r.pesoVivoTotal, 2640);
+    expect(r.deBalanca, isTrue);
+    expect(r.pesoMedio, closeTo(377.1, 0.1));
+    expect(r.itens, isEmpty);
+  });
+
+  testWidgets('romaneio de balança abre a venda com peso, data e empresa', (tester) async {
+    final l = lerRomaneioTexto(File('test/arquivos/romaneio-balanca-ocr.txt').readAsStringSync());
+    await tester.binding.setSurfaceSize(const Size(900, 2400));
+    await tester.pumpWidget(MaterialApp(
+        home: Builder(builder: (c) => Scaffold(body: TextButton(onPressed: () => vendaPelaBalanca(c, l, const []), child: const Text('ir'))))));
+    await tester.tap(find.text('ir'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('peso vivo'), findsWidgets);
+    await tester.tap(find.byKey(const Key('balanca-venda')));
+    await tester.pumpAndSettle();
+    expect(find.text('VERA CRUZ AGROPECUÁRIA LTDA'), findsOneWidget);
+    expect(find.textContaining('Romaneio de balança'), findsWidgets);
+    expect(find.text('22/12/2026'), findsWidgets);
   });
 }

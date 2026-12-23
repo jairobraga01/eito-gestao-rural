@@ -88,8 +88,12 @@ int diasNaFazenda(Reg a, String hoje) {
 }
 
 /// Custo de cada animal da propriedade aberta: a compra dele, o sêmen e as
-/// despesas divididas por cabeça-dia (as do lote entre os animais do lote,
-/// as gerais entre todos), de modo que quem ficou mais tempo leva mais custo.
+/// despesas. Despesa do lote com data vai só para os animais que estavam no
+/// lote naquele dia (pesando os dias de cada um nos 30 dias antes dela):
+/// assim, na venda parcial, quem saiu leva o custo até o dia da venda e o que
+/// vier depois fica só com quem continuou. Despesa geral (ou sem data) é
+/// dividida por cabeça-dia entre todos, como antes (decisão do Jairo: a
+/// despesa geral de um ano entra também nos vendidos de outros anos).
 Map<int, double> custoPorAnimal({String? hoje}) {
   final h = hoje ?? _hojeIso();
   final animais = [
@@ -111,23 +115,60 @@ Map<int, double> custoPorAnimal({String? hoje}) {
     final f = _int(r['femea_id']);
     if (custo.containsKey(f) && r['custo_dose'] is num) custo[f!] = custo[f]! + (r['custo_dose'] as num);
   }
-  final porLote = <int?, double>{};
-  for (final c in Db.registros('custos')) {
-    if (_int(c['propriedade_id']) == Db.pid && c['valor'] is num) {
-      porLote[_int(c['lote_id'])] = (porLote[_int(c['lote_id'])] ?? 0) + (c['valor'] as num);
-    }
+  final periodo = {for (final a in animais) _int(a['id'])!: periodoNaFazenda(a, h)};
+  List<Reg>? doLote(int? lote) {
+    if (lote == null) return null;
+    final g = animais.where((a) => _int(a['lote_id']) == lote).toList();
+    return g.isEmpty ? null : g; // lote sem animais: entra como custo geral
   }
-  for (final MapEntry(key: lote, value: total) in porLote.entries) {
-    var grupo = lote == null ? animais : animais.where((a) => _int(a['lote_id']) == lote).toList();
-    if (grupo.isEmpty) grupo = animais; // lote sem animais: entra como custo geral
+
+  void porCabecaDia(List<Reg> grupo, double total) {
     final somaDias = grupo.fold<int>(0, (s, a) => s + dias[_int(a['id'])]!);
-    if (somaDias == 0) continue;
+    if (somaDias == 0) return;
     for (final a in grupo) {
       final id = _int(a['id'])!;
       custo[id] = custo[id]! + total * dias[id]! / somaDias;
     }
   }
+
+  for (final c in Db.registros('custos')) {
+    if (_int(c['propriedade_id']) != Db.pid || c['valor'] is! num) continue;
+    final total = (c['valor'] as num).toDouble();
+    final grupo = doLote(_int(c['lote_id']));
+    final dc = _dia(c['data']);
+    if (grupo == null || dc.length != 10) {
+      porCabecaDia(grupo ?? animais, total);
+      continue;
+    }
+    // Quem estava na fazenda no dia da despesa, pesado pelos dias nos 30 dias antes.
+    final pesos = <int, int>{};
+    for (final a in grupo) {
+      final id = _int(a['id'])!;
+      final (de, ate) = periodo[id]!;
+      if (de.compareTo(dc) > 0 || ate.compareTo(dc) < 0) continue;
+      final dias30 = _dias(de, dc);
+      pesos[id] = dias30 > 30 ? 30 : dias30;
+    }
+    final soma = pesos.values.fold<int>(0, (s, v) => s + v);
+    if (soma == 0) {
+      porCabecaDia(grupo, total); // ninguém no dia (lançada antes da compra): como antes
+      continue;
+    }
+    for (final MapEntry(key: id, value: p) in pesos.entries) {
+      custo[id] = custo[id]! + total * p / soma;
+    }
+  }
   return custo;
+}
+
+/// Primeiro e último dia do animal na fazenda (entrada ou nascimento ou
+/// cadastro, até a saída ou [hoje]).
+(String, String) periodoNaFazenda(Reg a, String hoje) {
+  final e = Db.registro('entradas', a['entrada_id']);
+  final de = [_dia(e?['data']), _dia(a['nascimento']), _dia(a['criado_em'])].firstWhere((x) => x.length == 10,
+      orElse: () => hoje);
+  final s = Db.registro('saidas', a['saida_id']);
+  return (de, s != null && _dia(s['data']).length == 10 ? _dia(s['data']) : hoje);
 }
 
 /// Custo dos animais de uma venda (compra + despesas por cabeça-dia + sêmen)
@@ -141,6 +182,75 @@ Map<int, double> custoPorAnimal({String? hoje}) {
     if (_int(a['saida_id']) == _int(saida['id'])) custo += cpa[_int(a['id'])] ?? 0;
   }
   return custo > 0 ? (custo: custo, lucro: liquido - custo) : null;
+}
+
+/// Lucro (ou prejuízo, negativo) das vendas de gado de cada mês do ano, só
+/// dos meses com venda que tem custo para comparar. Chave: 1 a 12.
+Map<int, double> lucroPorMes(int ano, {String? hoje}) {
+  final custos = custoPorAnimal(hoje: hoje);
+  final r = <int, double>{};
+  for (final s in Db.registros('saidas')) {
+    final d = _dia(s['data']);
+    if (_int(s['propriedade_id']) != Db.pid || !d.startsWith('$ano-') || s['voltou_em'] != null) continue;
+    final l = lucroDaVenda(s, custos: custos);
+    if (l == null) continue;
+    final m = int.parse(d.substring(5, 7));
+    r[m] = (r[m] ?? 0) + l.lucro;
+  }
+  return r;
+}
+
+/// Uma venda (parcial ou final) de um lote: cabeças, custo delas até o dia da
+/// venda, líquido recebido e lucro.
+class VendaDoLote {
+  VendaDoLote(this.saida, this.cabecas, this.custo);
+  final Reg saida;
+  final int cabecas;
+  final double custo;
+  double? get liquido {
+    final total = _num(saida['valor_total']);
+    final q = _int(saida['quantidade']) ?? 0;
+    if (total == null || q <= 0) return null;
+    return q == cabecas ? total : total * cabecas / q; // venda que levou animais de outros lotes
+  }
+
+  double? get lucro => liquido == null ? null : liquido! - custo;
+}
+
+/// Conta das vendas parciais de um lote: cada venda leva o custo dos seus
+/// animais até o dia dela; o que ficou no pasto carrega o custo acumulado até
+/// hoje e segue somando até a venda final.
+class ContaVendaParcial {
+  final vendas = <VendaDoLote>[];
+  int ficaram = 0;
+  double custoFicaram = 0;
+  double get custoVendido => vendas.fold(0, (s, v) => s + v.custo);
+  double get lucroVendas => vendas.fold(0, (s, v) => s + (v.lucro ?? 0));
+  double? get custoPorCabecaFicou => ficaram == 0 ? null : custoFicaram / ficaram;
+  bool get parcial => vendas.isNotEmpty && ficaram > 0;
+}
+
+ContaVendaParcial contaVendaParcial(int loteId, {String? hoje}) {
+  final custos = custoPorAnimal(hoje: hoje);
+  final r = ContaVendaParcial();
+  final porVenda = <int, List<int>>{};
+  for (final a in Db.registros('animais')) {
+    if (_int(a['propriedade_id']) != Db.pid || _int(a['lote_id']) != loteId) continue;
+    final id = _int(a['id'])!;
+    final s = Db.registro('saidas', a['saida_id']);
+    if (a['status'] == 'Ativo') {
+      r.ficaram++;
+      r.custoFicaram += custos[id] ?? 0;
+    } else if (s != null && s['tipo'] == 'Venda') {
+      porVenda.putIfAbsent(_int(s['id'])!, () => []).add(id);
+    }
+  }
+  for (final MapEntry(key: sid, value: ids) in porVenda.entries) {
+    r.vendas.add(VendaDoLote(
+        Db.registro('saidas', sid)!, ids.length, ids.fold(0.0, (t, id) => t + (custos[id] ?? 0))));
+  }
+  r.vendas.sort((a, b) => _dia(a.saida['data']).compareTo(_dia(b.saida['data'])));
+  return r;
 }
 
 /// Compras e vendas de gado do ano na propriedade aberta, com o lucro das vendas.

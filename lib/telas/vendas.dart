@@ -11,6 +11,7 @@ import '../dados/vendas_extras.dart';
 import '../tema.dart';
 import 'anexos.dart';
 import 'exportar_movimentos.dart';
+import 'grafico_lucro.dart';
 import 'atalhos_app.dart' show lancarComDesfazer;
 import 'recibo_venda.dart';
 import 'base.dart';
@@ -93,7 +94,9 @@ class SaidasPage extends StatelessWidget {
             separatorBuilder: (_, __) => const Divider(height: 1),
             itemBuilder: (c, i) {
               if (resumo && i == 0) {
-                return tipo == TipoSaidas.mortes ? _ResumoMortes(lista, d.$2) : _ResumoVendas(porFinalidade, ano);
+                return tipo == TipoSaidas.mortes
+                    ? _ResumoMortes(lista, d.$2)
+                    : _ResumoVendas(porFinalidade, ano, lucroPorMes(ano));
               }
               final s = lista[resumo ? i - 1 : i];
               final venda = s['tipo'] == 'Venda';
@@ -148,6 +151,14 @@ class SaidasPage extends StatelessWidget {
               Info(s['bruto'] is num ? 'Valor líquido' : 'Valor total', moeda(valor)),
               if (valor != null && qtd > 0) Info('Líquido por cabeça', moeda(valor / qtd)),
               if (lucro != null) ...[
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: GraficoLucro(titulo: lucro.lucro >= 0 ? 'Deu lucro' : 'Deu prejuízo', [
+                    (rotulo: 'Recebido', valor: valor!.toDouble()),
+                    (rotulo: 'Custo', valor: -lucro.custo),
+                    (rotulo: lucro.lucro >= 0 ? 'Lucro' : 'Prejuízo', valor: lucro.lucro),
+                  ]),
+                ),
                 Info('Custo dos animais', moeda(lucro.custo)),
                 Info(lucro.lucro >= 0 ? 'Lucro' : 'Prejuízo', moeda(lucro.lucro)),
                 if (qtd > 0) Info('Lucro por cabeça', moeda(lucro.lucro / qtd)),
@@ -938,9 +949,11 @@ class _ResumoMortes extends StatelessWidget {
 
 /// Vendas do ano separadas em abate e recria.
 class _ResumoVendas extends StatelessWidget {
-  const _ResumoVendas(this.grupos, this.ano);
+  const _ResumoVendas(this.grupos, this.ano, this.lucroMes);
   final List<ResumoFinalidade> grupos;
   final int ano;
+  final Map<int, double> lucroMes;
+  static const _meses = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
 
   @override
   Widget build(BuildContext context) {
@@ -965,6 +978,17 @@ class _ResumoVendas extends StatelessWidget {
                 ].join(' · ')),
               ])),
             ),
+          if (lucroMes.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            GraficoLucro(
+              titulo: 'Lucro ou prejuízo por mês',
+              [
+                for (final m in lucroMes.keys.toList()..sort()) (rotulo: _meses[m - 1], valor: lucroMes[m]!),
+                if (lucroMes.length > 1)
+                  (rotulo: 'Total', valor: lucroMes.values.fold<double>(0, (a, b) => a + b)),
+              ],
+            ),
+          ],
         ]),
       ),
     );

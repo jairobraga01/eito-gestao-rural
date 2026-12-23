@@ -1,14 +1,22 @@
+import 'dart:typed_data';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../dados/db.dart';
 import '../dados/negocio.dart';
 import '../dados/numeracao.dart';
+import '../dados/cadastro_animal.dart' show diasQuarentena;
+import '../dados/compras_extras.dart';
+import '../dados/tarefas.dart' show salvarTarefa;
+import '../dispositivos/arquivo_stub.dart' if (dart.library.js_interop) '../dispositivos/arquivo_web.dart';
 import '../util/util.dart';
 import '../widgets/prazo.dart';
 import '../dados/planos.dart';
 import '../dados/documentos_fazenda.dart' show apagarDocumentosDaCompra, guardarDocumentoCompra;
 import '../dados/romaneio_leitura.dart' show RomaneioLido;
 import 'anexos.dart';
+import 'exportar_movimentos.dart';
+import 'atalhos_app.dart' show lancarComDesfazer;
 import 'romaneio.dart' show lerRomaneioDoArquivo;
 import 'base.dart';
 import 'contatos.dart' show CampoContato;
@@ -26,11 +34,19 @@ class EntradasPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return Pagina(
       titulo: 'Compras',
+      acoes: [
+        IconButton(
+          key: const Key('exportar-entradas-saidas'),
+          tooltip: 'Planilha de entradas e saídas',
+          icon: const Icon(Icons.table_view_outlined),
+          onPressed: () => exportarEntradasSaidas(context),
+        ),
+      ],
       fab: Db.ehContador ? null : FloatingActionButton.extended(
         heroTag: null,
         icon: const Icon(Icons.add),
         label: const Text('Nova compra'),
-        onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const EntradaFormPage())),
+        onPressed: () => lancarComDesfazer(context, 'Compras', const EntradaFormPage()),
       ),
       corpo: AoMudar<List<Reg>>(
         carregar: Db.entradas,
@@ -38,12 +54,16 @@ class EntradasPage extends StatelessWidget {
           if (lista.isEmpty) {
             return const Vazio('Nenhuma compra ou entrada registrada.', icone: iconeEntrada);
           }
+          final ano = DateTime.now().year;
+          final resumo = resumoCompras(lista, ano);
+          final topo = resumo == null ? 0 : 1;
           return ListView.separated(
             padding: const EdgeInsets.only(bottom: 88),
-            itemCount: lista.length,
+            itemCount: lista.length + topo,
             separatorBuilder: (_, __) => const Divider(height: 1),
             itemBuilder: (c, i) {
-              final e = lista[i];
+              if (topo == 1 && i == 0) return _ResumoCompras(resumo!, ano);
+              final e = lista[i - topo];
               final compra = e['tipo'] == 'Compra';
               return ListTile(
                 leading: const Icon(iconeEntrada, color: Colors.green, size: 30),
@@ -127,6 +147,19 @@ class EntradasPage extends StatelessWidget {
               Info('CAR da origem', txt(e['car_origem'])),
               Info('Brincos', txt(e['brincos'])),
               Info('Observações', txt(e['obs'])),
+              if (e['tipo'] == 'Compra')
+                if (resultadoDaCompra(e) case final r when r.animais > 0) ...[
+                  const Divider(),
+                  const Align(alignment: Alignment.centerLeft, child: Text('Resultado do lote', style: TextStyle(fontWeight: FontWeight.w700))),
+                  Info('Animais', '${r.ativos} no rebanho · ${r.vendidos} vendidos${r.mortos > 0 ? ' · ${r.mortos} mortos' : ''}'),
+                  if (r.diasMedios != null) Info('Dias na fazenda (média)', num1(r.diasMedios!)),
+                  if (r.ganhoMedio != null) Info('Ganho de peso (média)', '${kg(r.ganhoMedio)}${r.gmd == null ? '' : ' · ${num1(r.gmd! * 1000)} g/dia'}'),
+                  if (r.vendidos > 0) ...[
+                    Info('Vendidos por', moeda(r.receita)),
+                    Info('Custo de compra deles', moeda(r.custo)),
+                    Info(r.resultado >= 0 ? 'Ganho na venda' : 'Perda na venda', moeda(r.resultado)),
+                  ],
+                ],
             ],
           ),
         ),
@@ -138,6 +171,15 @@ class EntradasPage extends StatelessWidget {
             },
             child: const Text('Origem/GTA'),
           ),
+          if (Db.podeGravar('entradas') && e['interna_de'] == null)
+            TextButton(
+              key: const Key('compra-corrigir'),
+              onPressed: () {
+                Navigator.pop(c, false);
+                Navigator.push(context, MaterialPageRoute(builder: (_) => EntradaFormPage(editar: Db.registro('entradas', e['id'] as int) ?? e)));
+              },
+              child: const Text('Corrigir'),
+            ),
           TextButton(
             key: const Key('compra-documentos'),
             onPressed: () {
@@ -147,7 +189,7 @@ class EntradasPage extends StatelessWidget {
             child: const Text('Documentos'),
           ),
           // O contador vê as compras mas não as apaga (sumiriam só as contas).
-          if (Db.podeGravar('entradas') && Db.podeGravar('animais'))
+          if (Db.podeGravar('entradas') && Db.podeGravar('animais') && e['interna_de'] == null)
             TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Excluir')),
           FilledButton(onPressed: () => Navigator.pop(c, false), child: const Text('Fechar')),
         ],
@@ -187,7 +229,10 @@ List<String> separarBrincos(String texto) =>
     texto.split(RegExp(r'[\s,;]+')).map((b) => b.trim()).where((b) => b.isNotEmpty).toList();
 
 class EntradaFormPage extends StatefulWidget {
-  const EntradaFormPage({super.key});
+  const EntradaFormPage({super.key, this.editar});
+
+  /// Compra já lançada para corrigir (os animais não mudam).
+  final Reg? editar;
 
   @override
   State<EntradaFormPage> createState() => _EntradaFormPageState();
@@ -204,7 +249,16 @@ class _EntradaFormPageState extends State<EntradaFormPage> {
   final raca = TextEditingController();
   final peso = TextEditingController();
   final valor = TextEditingController();
-  bool porCabeca = true;
+
+  /// Como o preço foi dado: por cabeça, do lote, por kg vivo ou por arroba (peso vivo ÷ 30).
+  String modoPreco = 'cabeca';
+  bool get porCabeca => modoPreco == 'cabeca';
+
+  /// Quarentena de 30 dias e tarefas de entrada (vacina e vermífugo).
+  bool quarentena = true;
+
+  /// Remédio dado na origem: animal em carência até esta data.
+  String? carenciaAte;
   late final comissao = TextEditingController(text: num1(comissaoPadrao()));
   final nota = TextEditingController();
   final frete = TextEditingController();
@@ -228,6 +282,51 @@ class _EntradaFormPageState extends State<EntradaFormPage> {
   /// Romaneio de balança lido pela foto ou PDF (o arquivo fica na compra).
   RomaneioLido? romaneio;
   String status = '';
+
+  /// Nota fiscal de compra do gado: valor total, vendedor, data e nº da nota.
+  ({String nome, String tipo, Uint8List bytes})? arquivoNota;
+
+  Future<void> _lerNota() async {
+    setState(() => status = 'Escolha a nota…');
+    try {
+      final t = await lerNotaDeArquivo(
+          aviso: (x) => mounted ? setState(() => status = x) : null,
+          arquivo: (n, ti, b) => arquivoNota = (nome: n, tipo: ti, bytes: b));
+      if (t == null || !mounted) return;
+      final l = lerNotaGado(t);
+      if (l.vazia) {
+        avisar(context, 'Não achei os dados da nota. Tente o XML ou uma foto mais nítida.');
+        return;
+      }
+      setState(() {
+        tipo = 'Compra';
+        if (l.data != null) {
+          data = l.data!;
+          primeiro = vencimentoSugerido(data);
+        }
+        if (l.emitente != null && origem.text.trim().isEmpty) origem.text = l.emitente!;
+        if (l.total != null) {
+          modoPreco = 'lote';
+          valor.text = num1(l.total!);
+        }
+        if (l.cabecas != null && separarBrincos(brincos.text).isEmpty && !gerar) {
+          gerar = true;
+          quantidade.text = '${l.cabecas}';
+        }
+        if (l.pesoTotal != null && peso.text.trim().isEmpty) peso.text = num1(l.pesoTotal!);
+        if (l.numero != null) {
+          final x = 'NF ${l.numero}';
+          if (!obs.text.contains(x)) obs.text = [if (obs.text.trim().isNotEmpty) obs.text.trim(), x].join(' · ');
+        }
+        _sugerir();
+      });
+      avisar(context, ['Nota lida', if (l.total != null) moeda(l.total), if (l.cabecas != null) '${l.cabecas} cab.'].join(' · '));
+    } catch (e) {
+      if (mounted) avisar(context, '$e');
+    } finally {
+      if (mounted) setState(() => status = '');
+    }
+  }
 
   Future<void> _lerRomaneio() async {
     setState(() => status = 'Escolha a foto ou o PDF…');
@@ -265,6 +364,53 @@ class _EntradaFormPageState extends State<EntradaFormPage> {
   void initState() {
     super.initState();
     _sugerir();
+    final e = widget.editar;
+    if (e != null) {
+      String n(Object? v) => v is num ? num1(v) : '';
+      tipo = txt(e['tipo']);
+      data = txt(e['data']).isEmpty ? data : txt(e['data']);
+      peso.text = n(e['peso_total']);
+      modoPreco = txt(e['modo_preco']).isEmpty ? (e['subtotal'] is num ? 'lote' : 'cabeca') : txt(e['modo_preco']);
+      valor.text = modoPreco == 'lote' ? n(e['subtotal']) : n(e['preco_unit']);
+      if (e['comissao_pct'] is num) comissao.text = n(e['comissao_pct']);
+      nota.text = n(e['nota']);
+      frete.text = n(e['frete']);
+      origem.text = txt(e['origem']);
+      gta.text = txt(e['gta']);
+      carOrigem.text = txt(e['car_origem']);
+      municipioOrigem.text = txt(e['municipio_origem']);
+      obs.text = txt(e['obs']);
+    }
+  }
+
+  /// Corrige a compra já lançada: os animais e as parcelas ficam como estão.
+  Future<void> _salvarEdicao() async {
+    final e = widget.editar!;
+    final n = (e['quantidade'] as num?)?.toInt() ?? 0;
+    final conta = _conta(n);
+    setState(() => salvando = true);
+    await Db.atualizar('entradas', e['id'] as int, {
+      'data': data,
+      'peso_total': lerNumero(peso.text),
+      'valor_total': conta?.total,
+      'subtotal': conta?.subtotal,
+      'comissao_pct': conta?.comissaoPct,
+      'comissao': conta?.comissao,
+      'nota': conta?.nota,
+      'frete': conta?.frete,
+      'modo_preco': conta == null ? null : modoPreco,
+      'preco_unit': conta == null ? null : lerNumero(valor.text),
+      'origem': nulo(origem.text),
+      'gta': nulo(gta.text),
+      'car_origem': nulo(carOrigem.text),
+      'municipio_origem': nulo(municipioOrigem.text),
+      'obs': nulo(obs.text),
+    });
+    if (!mounted) return;
+    final abertas = [for (final c in Db.registros('contas')) if (c['origem'] == 'entrada:${e['id']}' && c['pago'] != true) c];
+    avisar(context,
+        abertas.isNotEmpty && conta?.total != e['valor_total'] ? 'Compra corrigida. Confira as ${abertas.length} parcela(s) a pagar no Financeiro.' : 'Compra corrigida.');
+    Navigator.pop(context, true);
   }
 
   /// Atualiza o prefixo sugerido (enquanto a pessoa não o mudou) e o próximo número.
@@ -294,9 +440,11 @@ class _EntradaFormPageState extends State<EntradaFormPage> {
   ContaCompra? _conta(int n) {
     final v = lerNumero(valor.text);
     if (tipo != 'Compra' || v == null) return null;
+    final sub = subtotalCompra(modoPreco, v, cabecas: n, pesoTotal: lerNumero(peso.text));
+    if (sub == null) return null;
     return ContaCompra(
       cabecas: n,
-      subtotal: (porCabeca ? v * n : v).toDouble(),
+      subtotal: sub,
       comissaoPct: (lerNumero(comissao.text) ?? 0).toDouble(),
       nota: (lerNumero(nota.text) ?? 0).toDouble(),
       frete: (lerNumero(frete.text) ?? 0).toDouble(),
@@ -304,6 +452,7 @@ class _EntradaFormPageState extends State<EntradaFormPage> {
   }
 
   Future<void> salvar() async {
+    if (widget.editar != null) return _salvarEdicao();
     final lista = _lista();
     if (lista.isEmpty) {
       avisar(context,
@@ -337,6 +486,8 @@ class _EntradaFormPageState extends State<EntradaFormPage> {
           'comissao': conta.comissao,
           'nota': conta.nota,
           'frete': conta.frete,
+          'modo_preco': modoPreco,
+          'preco_unit': lerNumero(valor.text),
         },
         'origem': nulo(origem.text),
         'gta': nulo(gta.text),
@@ -349,12 +500,19 @@ class _EntradaFormPageState extends State<EntradaFormPage> {
         'raca': nulo(raca.text),
         'lote_id': loteId,
         'nascimento': nascimento,
+        if (tipo == 'Compra' && quarentena) 'quarentena_ate': somaDias(data, diasQuarentena),
+        if (carenciaAte != null) 'carencia_ate': carenciaAte,
       });
-      final arquivo = romaneio?.arquivo;
-      if (arquivo != null && Db.podeGravar('documentos')) {
-        guardarDocumentoCompra(id, 'romaneio', nome: arquivo.nome, tipo: arquivo.tipo, bytes: arquivo.bytes)
-            .catchError((_) => '')
-            .ignore();
+      if (tipo == 'Compra' && quarentena) {
+        for (final t in tarefasDeChegada(lista.length, data, nulo(origem.text))) {
+          await salvarTarefa(t);
+        }
+      }
+      if (Db.podeGravar('documentos')) {
+        for (final (campo, f) in [('romaneio', romaneio?.arquivo), ('nota', arquivoNota)]) {
+          if (f == null) continue;
+          guardarDocumentoCompra(id, campo, nome: f.nome, tipo: f.tipo, bytes: f.bytes).catchError((_) => '').ignore();
+        }
       }
       if (conta != null && aPrazo) {
         await lancarParcelas(
@@ -392,8 +550,9 @@ class _EntradaFormPageState extends State<EntradaFormPage> {
     final p = lerNumero(peso.text);
     final conta = _conta(n);
     final v = conta?.total;
+    final editando = widget.editar != null;
     return Scaffold(
-      appBar: AppBar(title: const Text('Nova entrada'), actions: [
+      appBar: AppBar(title: Text(editando ? 'Corrigir ${txt(widget.editar!['tipo']).toLowerCase()}' : 'Nova entrada'), actions: [
         IconButton(
           key: const Key('compra-ler-romaneio'),
           tooltip: 'Ler romaneio (foto ou PDF)',
@@ -405,13 +564,19 @@ class _EntradaFormPageState extends State<EntradaFormPage> {
         padding: const EdgeInsets.all(16),
         children: [
           if (status.isNotEmpty) ...[LinearProgressIndicator(), const SizedBox(height: 4), Text(status), gap]
-          else if (romaneio == null)
+          else if (romaneio == null && !editando) ...[
             OutlinedButton.icon(
               icon: const Icon(Icons.document_scanner_outlined),
               label: const Text('Ler romaneio da balança (foto ou PDF)'),
               onPressed: _lerRomaneio,
-            )
-          else
+            ),
+            OutlinedButton.icon(
+              key: const Key('compra-ler-nota'),
+              icon: const Icon(Icons.receipt_long_outlined),
+              label: const Text('Ler nota fiscal (XML, PDF ou foto)'),
+              onPressed: _lerNota,
+            ),
+          ] else if (romaneio != null)
             Card(
               key: const Key('compra-romaneio-lido'),
               color: Colors.green.shade50,
@@ -422,12 +587,12 @@ class _EntradaFormPageState extends State<EntradaFormPage> {
               ),
             ),
           gap,
-          escolha('Tipo', tipo, tiposEntrada, (x) => setState(() {
+          if (!editando) escolha('Tipo', tipo, tiposEntrada, (x) => setState(() {
                 tipo = x;
                 if (x == 'Rebanho existente') gerar = true;
                 _sugerir();
               })),
-          if (tipo == 'Rebanho existente')
+          if (tipo == 'Rebanho existente' && !editando)
             const Padding(
               padding: EdgeInsets.only(top: 6),
               child: Text('Para cadastrar o gado que já está na fazenda, de uma vez.',
@@ -443,6 +608,12 @@ class _EntradaFormPageState extends State<EntradaFormPage> {
                     primeiro = vencimentoSugerido(data);
                     _sugerir();
                   })),
+          if (editando) ...[
+            gap,
+            Text('${widget.editar!['quantidade'] ?? 0} animal(is) nesta compra. Os animais se corrigem na ficha de cada um.',
+                style: const TextStyle(color: Colors.black54)),
+            gap,
+          ] else ...[
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             value: gerar,
@@ -521,6 +692,7 @@ class _EntradaFormPageState extends State<EntradaFormPage> {
           gap,
           DateField(label: 'Nascimento (aproximado)', value: nascimento, onChanged: (x) => setState(() => nascimento = x)),
           gap,
+          ],
           TextField(
             controller: peso,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
@@ -530,19 +702,31 @@ class _EntradaFormPageState extends State<EntradaFormPage> {
           ),
           if (compra) ...[
             gap,
-            SegmentedButton<bool>(
+            SegmentedButton<String>(
+              key: const Key('compra-modo-preco'),
+              showSelectedIcon: false,
               segments: const [
-                ButtonSegment(value: true, label: Text('Valor por cabeça')),
-                ButtonSegment(value: false, label: Text('Valor do lote')),
+                ButtonSegment(value: 'cabeca', label: Text('Cabeça')),
+                ButtonSegment(value: 'lote', label: Text('Lote')),
+                ButtonSegment(value: 'kg', label: Text('Kg')),
+                ButtonSegment(value: 'arroba', label: Text('Arroba')),
               ],
-              selected: {porCabeca},
-              onSelectionChanged: (s) => setState(() => porCabeca = s.first),
+              selected: {modoPreco},
+              onSelectionChanged: (s) => setState(() => modoPreco = s.first),
             ),
             gap,
             TextField(
               controller: valor,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: InputDecoration(labelText: porCabeca ? 'Valor por cabeça' : 'Valor do lote', prefixText: r'R$ '),
+              decoration: InputDecoration(
+                labelText: rotuloPrecoCompra[modoPreco],
+                prefixText: r'R$ ',
+                helperText: modoPreco == 'arroba'
+                    ? 'Arroba no peso vivo = peso ÷ 30.${p == null ? ' Informe o peso total.' : ' ${num1(p / 30)} @.'}'
+                    : modoPreco == 'kg' && p == null
+                        ? 'Informe o peso total.'
+                        : null,
+              ),
               onChanged: (_) => setState(() {}),
             ),
             gap,
@@ -572,6 +756,22 @@ class _EntradaFormPageState extends State<EntradaFormPage> {
           gap,
           campoTexto(carOrigem, 'CAR da fazenda de origem (para o dossiê de origem)'),
           gap,
+          if (compra && !editando) ...[
+            SwitchListTile(
+              key: const Key('compra-quarentena'),
+              contentPadding: EdgeInsets.zero,
+              value: quarentena,
+              title: const Text('Quarentena de 30 dias'),
+              subtitle: const Text('Cria as tarefas de chegada: vacina, vermífugo e conferir a GTA.'),
+              onChanged: (x) => setState(() => quarentena = x),
+            ),
+            DateField(
+              label: 'Em carência de remédio até (dado na origem)',
+              value: carenciaAte,
+              onChanged: (x) => setState(() => carenciaAte = x),
+            ),
+            gap,
+          ],
           campoTexto(obs, 'Observações', linhas: 3),
           if (n > 0 && ((compra && v != null) || (p != null && p > 0)))
             Card(
@@ -604,4 +804,31 @@ class _EntradaFormPageState extends State<EntradaFormPage> {
       ),
     );
   }
+}
+
+/// Compras do ano: cabeças, valor, preço médio e peso médio de entrada.
+class _ResumoCompras extends StatelessWidget {
+  const _ResumoCompras(this.r, this.ano);
+  final ResumoCompras r;
+  final int ano;
+
+  @override
+  Widget build(BuildContext context) => Card(
+        key: const Key('resumo-compras'),
+        margin: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Compras de $ano', style: const TextStyle(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 6),
+            Text([
+              '${r.cabecas} cab. em ${r.compras} ${r.compras == 1 ? 'compra' : 'compras'}',
+              moeda(r.valor),
+              if (r.porCabeca != null) '${moeda(r.porCabeca)} por cabeça',
+              if (r.pesoMedio != null) 'média ${kg(r.pesoMedio)}',
+              if (r.porKg != null) '${moeda(r.porKg)}/kg',
+            ].join(' · ')),
+          ]),
+        ),
+      );
 }

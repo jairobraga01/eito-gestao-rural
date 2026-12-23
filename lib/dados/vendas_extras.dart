@@ -2,6 +2,7 @@
 // cotação do dia e resumo das vendas por finalidade (abate ou recria).
 
 import 'db.dart';
+import 'cadastro_animal.dart' show brincosDaLista;
 import 'proteinado.dart' show cotacoes;
 
 /// Quebra de peso: o peso da fazenda (soma das últimas pesagens dos animais)
@@ -77,4 +78,107 @@ List<ResumoFinalidade> resumoPorFinalidade(Iterable<Reg> vendas, int ano) {
     }
   }
   return [for (final k in ['Abate', 'Recria', '']) ?r[k]];
+}
+
+/// Aviso da GTA na venda: falta o número ou as cabeças não batem. null se está certo.
+String? conferirGta(int animais, String numero, num? cabecasGta) {
+  if (numero.trim().isEmpty) return 'Sem o número da GTA. Animal só sai da fazenda com GTA.';
+  if (cabecasGta != null && cabecasGta.toInt() != animais) {
+    return 'A GTA tem ${cabecasGta.toInt()} cabeças e a venda tem $animais.';
+  }
+  return null;
+}
+
+/// Animais ativos da propriedade com os brincos do texto colado.
+({List<Reg> achados, List<String> faltando}) animaisDosBrincos(String texto) {
+  final porBrinco = <String, Reg>{};
+  for (final a in Db.registros('animais')) {
+    if (a['propriedade_id'] == Db.pid && a['status'] == 'Ativo') porBrinco[Db.codigoBrinco('${a['brinco'] ?? ''}')] = a;
+  }
+  final achados = <Reg>[], faltando = <String>[];
+  final vistos = <String>{};
+  for (final b in brincosDaLista(texto) ?? const <String>[]) {
+    final k = Db.codigoBrinco(b);
+    if (!vistos.add(k)) continue;
+    final a = porBrinco[k];
+    if (a == null) {
+      faltando.add(b);
+    } else {
+      achados.add(a);
+    }
+  }
+  return (achados: achados, faltando: faltando);
+}
+
+// ---------- Previsão de vendas ----------
+
+/// Quantos animais chegam ao peso de venda até 30, 60 e 90 dias (acumulado),
+/// pelos dias que a projeção calculou para cada um ([dias]: 0 = já no peso).
+({int ja, int d30, int d60, int d90, int semGmd}) prontosAte(Iterable<int?> dias) {
+  var ja = 0, d30 = 0, d60 = 0, d90 = 0, sem = 0;
+  for (final d in dias) {
+    if (d == null) {
+      sem++;
+      continue;
+    }
+    if (d == 0) ja++;
+    if (d <= 30) d30++;
+    if (d <= 60) d60++;
+    if (d <= 90) d90++;
+  }
+  return (ja: ja, d30: d30, d60: d60, d90: d90, semGmd: sem);
+}
+
+// ---------- Perdas ----------
+
+/// Taxa de mortalidade do ano: mortos ÷ (ativos hoje + mortos no ano), em %.
+double? taxaMortalidade(int mortosNoAno, int ativos) =>
+    mortosNoAno + ativos <= 0 ? null : mortosNoAno * 100 / (mortosNoAno + ativos);
+
+// ---------- Planilha de entradas e saídas ----------
+
+String _d(Object? v) {
+  final s = '${v ?? ''}';
+  return s.length >= 10 ? '${s.substring(8, 10)}/${s.substring(5, 7)}/${s.substring(0, 4)}' : s;
+}
+
+/// Linhas da planilha: entradas e saídas da propriedade no ano, por data.
+List<List<Object?>> linhasEntradasSaidas(Iterable<Reg> entradas, Iterable<Reg> saidas, int ano) {
+  final l = <(String, List<Object?>)>[];
+  for (final e in entradas) {
+    if (!'${e['data'] ?? ''}'.startsWith('$ano')) continue;
+    l.add(('${e['data']}', [
+      _d(e['data']), 'Entrada', e['tipo'], e['quantidade'], e['peso_total'], e['valor_total'], e['origem'], e['gta'], null, e['obs'],
+    ]));
+  }
+  for (final s in saidas) {
+    if (!'${s['data'] ?? ''}'.startsWith('$ano')) continue;
+    l.add(('${s['data']}', [
+      _d(s['data']), 'Saída', s['tipo'], s['quantidade'], s['peso_total'], s['valor_total'], s['destino'], s['gta'],
+      s['tipo'] == 'Morte' ? s['causa'] : s['finalidade'], s['obs'],
+    ]));
+  }
+  l.sort((a, b) => a.$1.compareTo(b.$1));
+  return [for (final x in l) x.$2];
+}
+
+const cabecalhoEntradasSaidas = [
+  'Data', 'Movimento', 'Tipo', 'Cabeças', 'Peso total (kg)', 'Valor (R\$)', 'Origem / destino', 'GTA', 'Finalidade / causa', 'Observações',
+];
+
+// ---------- Parcelas da venda e da compra ----------
+
+/// Parcelas em aberto de vendas e compras de gado, vencidas ou vencendo até
+/// [dias] dias depois de [hoje] (aviso no painel).
+List<Reg> parcelasDeGadoVencendo(String hoje, {int dias = 3}) {
+  final limite = DateTime.parse(hoje).add(Duration(days: dias)).toIso8601String().substring(0, 10);
+  return [
+    for (final c in Db.registros('contas'))
+      if (c['propriedade_id'] == Db.pid &&
+          c['pago'] != true &&
+          RegExp(r'^(saida|entrada):\d+$').hasMatch('${c['origem'] ?? ''}') &&
+          '${c['vencimento'] ?? ''}'.length >= 10 &&
+          '${c['vencimento']}'.compareTo(limite) <= 0)
+        c,
+  ]..sort((a, b) => '${a['vencimento']}'.compareTo('${b['vencimento']}'));
 }

@@ -10,6 +10,9 @@ import '../dados/documentos_fazenda.dart' show apagarDocumentosDaVenda;
 import '../dados/vendas_extras.dart';
 import '../tema.dart';
 import 'anexos.dart';
+import 'exportar_movimentos.dart';
+import 'atalhos_app.dart' show lancarComDesfazer;
+import 'recibo_venda.dart';
 import 'base.dart';
 import 'contatos.dart' show CampoContato;
 
@@ -57,12 +60,19 @@ class SaidasPage extends StatelessWidget {
     };
     return Pagina(
       titulo: titulo,
+      acoes: [
+        IconButton(
+          key: const Key('exportar-entradas-saidas'),
+          tooltip: 'Planilha de entradas e saídas',
+          icon: const Icon(Icons.table_view_outlined),
+          onPressed: () => exportarEntradasSaidas(context),
+        ),
+      ],
       fab: Db.ehContador ? null : FloatingActionButton.extended(
         heroTag: null,
         icon: const Icon(Icons.add),
         label: Text(novo),
-        onPressed: () =>
-            Navigator.push(context, MaterialPageRoute(builder: (_) => SaidaFormPage(tipoInicial: tipoInicial))),
+        onPressed: () => lancarComDesfazer(context, titulo, SaidaFormPage(tipoInicial: tipoInicial)),
       ),
       corpo: AoMudar<(List<Reg>, List<Reg>)>(
         carregar: () async => (
@@ -139,6 +149,9 @@ class SaidasPage extends StatelessWidget {
               if (lucro != null) ...[
                 Info('Custo dos animais', moeda(lucro.custo)),
                 Info(lucro.lucro >= 0 ? 'Lucro' : 'Prejuízo', moeda(lucro.lucro)),
+                if (qtd > 0) Info('Lucro por cabeça', moeda(lucro.lucro / qtd)),
+                if (z('arrobas') > 0) Info('Lucro por arroba', moeda(lucro.lucro / z('arrobas'))),
+                if (qtd > 0) Info('Custo por cabeça', moeda(lucro.custo / qtd)),
               ],
               if (valor != null && peso != null && peso > 0) Info('Por kg vivo', moeda(valor / peso)),
               if (s['tipo'] == 'Morte') Info('Causa da morte', causaDaMorte(s)),
@@ -149,7 +162,8 @@ class SaidasPage extends StatelessWidget {
               if (s['por_arroba'] == true)
                 if (difCotacaoPct(s['preco'] as num?, cotacaoDaData(txt(s['data']))) case final d?)
                   Info('Arroba × cotação', _textoCotacao(d, cotacaoDaData(txt(s['data']))!)),
-              if (txt(s['gta']).isNotEmpty) Info('GTA', txt(s['gta'])),
+              if (txt(s['gta']).isNotEmpty) Info('GTA', '${txt(s['gta'])}${s['gta_cabecas'] is num ? ' · ${num1(s['gta_cabecas'] as num)} cab.' : ''}'),
+              if (txt(s['retorno']).isNotEmpty) Info('Volta prevista', br(s['retorno'])),
               if (txt(s['nota_fiscal']).isNotEmpty) Info('Nota fiscal', txt(s['nota_fiscal'])),
               Info('Brincos', txt(s['brincos'])),
               Info('Observações', txt(s['obs'])),
@@ -157,17 +171,57 @@ class SaidasPage extends StatelessWidget {
           ),
         ),
         actions: [
-          if (s['tipo'] == 'Venda')
+          TextButton(
+            key: const Key('venda-documentos'),
+            onPressed: () {
+              Navigator.pop(c, false);
+              Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                      builder: (_) => DocumentosVendaPage(
+                          saidaId: s['id'] as int,
+                          titulo: s['tipo'] == 'Venda' ? 'Documentos da venda' : 'Documentos · ${txt(s['tipo'])}',
+                          morte: s['tipo'] == 'Morte')));
+            },
+            child: const Text('Documentos'),
+          ),
+          if (s['tipo'] == 'Venda') ...[
             TextButton(
-              key: const Key('venda-documentos'),
+              key: const Key('venda-recibo'),
+              onPressed: () => compartilharReciboVenda(c, s),
+              child: const Text('Recibo'),
+            ),
+          ],
+          if (Db.podeGravar('saidas') && s['interna_para'] == null)
+            TextButton(
+              key: const Key('saida-corrigir'),
               onPressed: () {
                 Navigator.pop(c, false);
-                Navigator.push(context, MaterialPageRoute(builder: (_) => DocumentosVendaPage(saidaId: s['id'] as int)));
+                Navigator.push(context, MaterialPageRoute(builder: (_) => SaidaFormPage(editar: Db.registro('saidas', s['id'] as int) ?? s)));
               },
-              child: const Text('Documentos'),
+              child: const Text('Corrigir'),
+            ),
+          if (saidasQueVoltam.contains(s['tipo']) && Db.podeGravar('saidas') && Db.podeGravar('animais'))
+            TextButton(
+              key: const Key('saida-voltou'),
+              onPressed: () async {
+                Navigator.pop(c, false);
+                if (!await confirmar(context, 'Voltou ao rebanho?',
+                    '${s['quantidade'] ?? 0} animal(is) voltam a ficar ativos e esta saída sai da lista.',
+                    ok: 'Voltou')) {
+                  return;
+                }
+                try {
+                  await Db.excluirSaida(s['id'] as int);
+                  if (context.mounted) avisar(context, 'De volta ao rebanho.');
+                } on RegistroDuplicado catch (e) {
+                  if (context.mounted) avisar(context, e.mensagem);
+                }
+              },
+              child: const Text('Voltou ao rebanho'),
             ),
           // O contador vê as vendas mas não as apaga (sumiriam só as contas).
-          if (Db.podeGravar('saidas') && Db.podeGravar('animais'))
+          if (Db.podeGravar('saidas') && Db.podeGravar('animais') && s['interna_para'] == null)
             TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Excluir')),
           FilledButton(onPressed: () => Navigator.pop(c, false), child: const Text('Fechar')),
         ],
@@ -204,7 +258,10 @@ String _textoCotacao(double dif, Reg c) =>
 
 class SaidaFormPage extends StatefulWidget {
   const SaidaFormPage(
-      {super.key, this.animais = const [], this.tipoInicial = 'Venda', this.dataInicial, this.destinoInicial, this.pesoInicial, this.obsInicial, this.finalidadeInicial});
+      {super.key, this.animais = const [], this.tipoInicial = 'Venda', this.dataInicial, this.destinoInicial, this.pesoInicial, this.obsInicial, this.finalidadeInicial, this.editar});
+
+  /// Saída já lançada para corrigir (os animais não mudam).
+  final Reg? editar;
 
   /// Venda para abate ou para recria (ex.: escolhida ao ler o romaneio).
   final String? finalidadeInicial;
@@ -245,7 +302,15 @@ class _SaidaFormPageState extends State<SaidaFormPage> {
   late final destino = TextEditingController(text: widget.destinoInicial ?? '');
   String? causa;
   late final obs = TextEditingController(text: widget.obsInicial ?? '');
-  final gta = TextEditingController(), notaFiscal = TextEditingController();
+  final gta = TextEditingController(), notaFiscal = TextEditingController(), gtaCabecas = TextEditingController();
+
+  /// Empréstimo (touro emprestado): data prevista para voltar.
+  String? retorno;
+
+  /// Transferência para outra fazenda da conta (os animais continuam ativos lá).
+  int? fazendaDestino;
+
+  List<Reg> get _outrasFazendas => [for (final p in Db.registros('propriedades')) if (p['id'] != Db.pid) p];
 
   /// Lança o peso médio como pesagem de saída de cada animal.
   bool pesagemDeSaida = true;
@@ -254,6 +319,33 @@ class _SaidaFormPageState extends State<SaidaFormPage> {
   @override
   void initState() {
     super.initState();
+    final e = widget.editar;
+    if (e != null) {
+      String n(Object? v) => v is num ? num1(v) : '';
+      tipo = txt(e['tipo']);
+      data = txt(e['data']).isEmpty ? data : txt(e['data']);
+      finalidade = txt(e['finalidade']).isEmpty ? null : txt(e['finalidade']);
+      animais = [for (final a in Db.registros('animais')) if (a['saida_id'] == e['id']) a];
+      peso.text = n(e['peso_total']);
+      if (e['bruto'] is num) {
+        porArroba = e['por_arroba'] == true;
+        valor.text = n(e['preco']);
+        if (e['rendimento_pct'] is num) rendimento.text = n(e['rendimento_pct']);
+        funrural.text = n(e['funrural_pct']);
+        fundepec.text = n(e['fundepec']);
+        nota.text = n(e['nota']);
+        frete.text = n(e['frete']);
+        outros.text = n(e['outros']);
+      }
+      destino.text = txt(e['destino']);
+      causa = txt(e['causa']).isEmpty ? null : txt(e['causa']);
+      obs.text = txt(e['obs']);
+      gta.text = txt(e['gta']);
+      notaFiscal.text = txt(e['nota_fiscal']);
+      gtaCabecas.text = n(e['gta_cabecas']);
+      retorno = txt(e['retorno']).isEmpty ? null : txt(e['retorno']);
+      pesagemDeSaida = false;
+    }
     peso.addListener(() {
       if (mounted) setState(() {});
     });
@@ -261,7 +353,7 @@ class _SaidaFormPageState extends State<SaidaFormPage> {
 
   @override
   void dispose() {
-    for (final c in [peso, valor, parcelas, rendimento, funrural, fundepec, nota, frete, outros, destino, obs, gta, notaFiscal]) {
+    for (final c in [peso, valor, parcelas, rendimento, funrural, fundepec, nota, frete, outros, destino, obs, gta, notaFiscal, gtaCabecas]) {
       c.dispose();
     }
     super.dispose();
@@ -270,6 +362,39 @@ class _SaidaFormPageState extends State<SaidaFormPage> {
   Future<void> _escolher() async {
     final r = await pickAnimais(context, iniciais: [for (final a in animais) a['id'] as int]);
     if (r != null) setState(() => animais = r);
+  }
+
+  /// Brincos colados (de planilha, WhatsApp): "12, 15, 101-120".
+  Future<void> _colarBrincos() async {
+    final c = TextEditingController();
+    final texto = await showDialog<String>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: const Text('Colar brincos'),
+        content: TextField(
+          key: const Key('colar-brincos-texto'),
+          controller: c,
+          maxLines: 6,
+          autofocus: true,
+          decoration: const InputDecoration(hintText: 'Um por linha ou separados por vírgula. Ex.: 12, 15, 101-120'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d), child: const Text('Cancelar')),
+          FilledButton(key: const Key('colar-brincos-ok'), onPressed: () => Navigator.pop(d, c.text), child: const Text('Usar')),
+        ],
+      ),
+    );
+    c.dispose();
+    if (texto == null || !mounted) return;
+    final r = animaisDosBrincos(texto);
+    setState(() {
+      final ja = {for (final a in animais) a['id']};
+      animais = [...animais, for (final a in r.achados) if (!ja.contains(a['id'])) a];
+    });
+    avisar(
+        context,
+        '${r.achados.length} animal(is) achado(s)'
+        '${r.faltando.isEmpty ? '' : ' · não achei: ${r.faltando.take(15).join(', ')}${r.faltando.length > 15 ? '…' : ''}'}');
   }
 
   void _somarUltimosPesos() {
@@ -321,6 +446,13 @@ class _SaidaFormPageState extends State<SaidaFormPage> {
       avisar(context, 'Selecione os animais.');
       return;
     }
+    if (widget.editar != null) return _salvarEdicao();
+    if (tipo == 'Transferência' && fazendaDestino != null) return _transferir();
+    final gtaAviso = tipo == 'Venda' ? conferirGta(animais.length, gta.text, lerNumero(gtaCabecas.text)) : null;
+    if (gtaAviso != null) {
+      final seguir = await confirmar(context, 'Confira a GTA', gtaAviso, ok: 'Registrar mesmo assim');
+      if (!seguir || !mounted) return;
+    }
     final carencia = _carencia;
     if (carencia.isNotEmpty) {
       final seguir = await confirmar(
@@ -364,30 +496,7 @@ class _SaidaFormPageState extends State<SaidaFormPage> {
     final quebra = tipo == 'Venda' ? quebraDePeso(animais, lerNumero(peso.text)) : null;
     final int id;
     try {
-      id = await Db.registrarSaida({
-      'tipo': tipo,
-      'data': data,
-      'peso_total': lerNumero(peso.text),
-      'valor_total': conta?.liquido,
-      if (conta != null) ...{
-        'por_arroba': conta.porArroba,
-        'preco': conta.preco,
-        if (conta.porArroba) ...{'arrobas': conta.arrobas, 'rendimento_pct': conta.rendimentoPct},
-        'bruto': conta.bruto,
-        'funrural_pct': conta.funruralPct,
-        'funrural': conta.funrural,
-        'fundepec': conta.fundepec,
-        'nota': conta.nota,
-        'frete': conta.frete,
-        'outros': conta.outros,
-      },
-      'destino': nulo(destino.text),
-      if (tipo == 'Venda') 'finalidade': finalidade,
-      if (tipo == 'Morte') 'causa': causa,
-      'obs': nulo(obs.text),
-      if (tipo == 'Venda') ...{'gta': nulo(gta.text), 'nota_fiscal': nulo(notaFiscal.text)},
-      if (quebra != null) ...{'peso_fazenda': quebra.fazenda, 'quebra_pct': quebra.pct},
-    }, [for (final a in animais) a['id'] as int], pesagemDeSaida: tipo == 'Venda' && pesagemDeSaida);
+      id = await Db.registrarSaida(_dados(conta, quebra), [for (final a in animais) a['id'] as int], pesagemDeSaida: tipo == 'Venda' && pesagemDeSaida);
     } on RegistroDuplicado catch (e) {
       if (!mounted) return;
       setState(() => salvando = false);
@@ -411,19 +520,107 @@ class _SaidaFormPageState extends State<SaidaFormPage> {
     Navigator.pop(context, id);
   }
 
+  Reg _dados(ContaVenda? conta, ({double fazenda, double pct})? quebra) => {
+      'tipo': tipo,
+      'data': data,
+      'peso_total': lerNumero(peso.text),
+      'valor_total': conta?.liquido,
+      if (conta != null) ...{
+        'por_arroba': conta.porArroba,
+        'preco': conta.preco,
+        if (conta.porArroba) ...{'arrobas': conta.arrobas, 'rendimento_pct': conta.rendimentoPct},
+        'bruto': conta.bruto,
+        'funrural_pct': conta.funruralPct,
+        'funrural': conta.funrural,
+        'fundepec': conta.fundepec,
+        'nota': conta.nota,
+        'frete': conta.frete,
+        'outros': conta.outros,
+      },
+      'destino': nulo(destino.text),
+      if (tipo == 'Venda') 'finalidade': finalidade,
+      if (tipo == 'Morte') 'causa': causa,
+      'obs': nulo(obs.text),
+      if (tipo == 'Venda') ...{'gta': nulo(gta.text), 'nota_fiscal': nulo(notaFiscal.text)},
+      if (quebra != null) ...{'peso_fazenda': quebra.fazenda, 'quebra_pct': quebra.pct},
+        if (tipo == 'Venda' && lerNumero(gtaCabecas.text) != null) 'gta_cabecas': lerNumero(gtaCabecas.text),
+        if (tipo == 'Empréstimo') 'retorno': retorno,
+      };
+
+  Future<void> _transferir() async {
+    final nome = txt(Db.registro('propriedades', fazendaDestino!)?['nome']);
+    if (!await confirmar(context, 'Transferir para $nome?',
+        '${animais.length} animal(is) passam para $nome, sem lote e sem pasto. Lá fica registrada a entrada.')) {
+      return;
+    }
+    setState(() => salvando = true);
+    try {
+      final id = await Db.transferirAnimais([for (final a in animais) a['id'] as int], fazendaDestino!, {
+        'data': data,
+        'peso_total': lerNumero(peso.text),
+        'gta': nulo(gta.text),
+        'obs': nulo(obs.text),
+      });
+      if (!mounted) return;
+      avisar(context, 'Transferidos para $nome.');
+      Navigator.pop(context, id);
+    } on RegistroDuplicado catch (e) {
+      if (!mounted) return;
+      setState(() => salvando = false);
+      avisar(context, e.mensagem);
+    }
+  }
+
+  /// Corrige a saída já lançada: os animais e as parcelas ficam como estão.
+  Future<void> _salvarEdicao() async {
+    final e = widget.editar!;
+    final conta = _conta();
+    if (conta != null && conta.porArroba && conta.arrobas == null) {
+      avisar(context, 'Informe o peso total para vender por arroba.');
+      return;
+    }
+    setState(() => salvando = true);
+    // A quebra usa o peso da fazenda guardado (as últimas pesagens já podem ser as de saída).
+    final pf = e['peso_fazenda'], pn = lerNumero(peso.text);
+    final quebra = pf is num && pf > 0 && pn != null && pn > 0 ? (fazenda: pf.toDouble(), pct: (pf - pn) / pf * 100) : null;
+    final novo = _dados(conta, quebra);
+    // Campos que saíram (ex.: venda virou por cabeça) ficam vazios.
+    for (final k in ['por_arroba', 'preco', 'arrobas', 'rendimento_pct', 'bruto', 'funrural_pct', 'funrural', 'fundepec', 'nota', 'frete', 'outros', 'peso_fazenda', 'quebra_pct', 'finalidade', 'causa', 'gta', 'nota_fiscal', 'gta_cabecas', 'retorno']) {
+      novo.putIfAbsent(k, () => null);
+    }
+    await Db.atualizar('saidas', e['id'] as int, {...novo, 'tipo': e['tipo']});
+    // Pesagens de saída acompanham o peso corrigido.
+    if (pn != null && pn > 0 && animais.isNotEmpty) {
+      for (final ps in [...Db.registros('pesagens')]) {
+        if (ps['saida_id'] == e['id'] && ps['id'] is int) {
+          await Db.atualizar('pesagens', ps['id'] as int, {'peso': pn / animais.length, 'data': data});
+        }
+      }
+    }
+    if (!mounted) return;
+    final parcelas = [for (final c in Db.registros('contas')) if (c['origem'] == 'saida:${e['id']}' && c['pago'] != true) c];
+    avisar(
+        context,
+        parcelas.isNotEmpty && conta?.liquido != e['valor_total']
+            ? 'Saída corrigida. Confira as ${parcelas.length} parcela(s) a receber no Financeiro.'
+            : 'Saída corrigida.');
+    Navigator.pop(context, e['id']);
+  }
+
   @override
   Widget build(BuildContext context) {
     final venda = tipo == 'Venda';
+    final editando = widget.editar != null;
     final p = lerNumero(peso.text);
     final conta = _conta();
     final v = conta?.liquido;
     final n = animais.length;
     return Scaffold(
-      appBar: AppBar(title: const Text('Nova saída')),
+      appBar: AppBar(title: Text(editando ? 'Corrigir ${txt(widget.editar!['tipo']).toLowerCase()}' : 'Nova saída')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          escolha('Tipo', tipo, statusPorSaida.keys.toList(), (x) => setState(() => tipo = x)),
+          if (!editando) escolha('Tipo', tipo, statusPorSaida.keys.toList(), (x) => setState(() => tipo = x)),
           gap,
           DateField(
               label: 'Data',
@@ -436,9 +633,20 @@ class _SaidaFormPageState extends State<SaidaFormPage> {
           gap,
           OutlinedButton.icon(
             icon: const Icon(Icons.checklist),
-            label: Text(n == 0 ? 'Selecionar animais' : '$n animal(is) selecionado(s) – alterar'),
-            onPressed: _escolher,
+            label: Text(editando
+                ? '$n animal(is) nesta saída'
+                : n == 0
+                    ? 'Selecionar animais'
+                    : '$n animal(is) selecionado(s) – alterar'),
+            onPressed: editando ? null : _escolher,
           ),
+          if (!editando)
+            TextButton.icon(
+              key: const Key('saida-colar-brincos'),
+              icon: const Icon(Icons.content_paste),
+              label: const Text('Colar lista de brincos'),
+              onPressed: _colarBrincos,
+            ),
           if (n > 0)
             Padding(
               padding: const EdgeInsets.only(top: 8),
@@ -585,6 +793,32 @@ class _SaidaFormPageState extends State<SaidaFormPage> {
               Expanded(child: campoTexto(notaFiscal, 'Nº da nota fiscal')),
             ]),
             gap,
+            TextField(
+              key: const Key('venda-gta-cabecas'),
+              controller: gtaCabecas,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: 'Cabeças na GTA', helperText: 'Para conferir com os animais da venda'),
+              onChanged: (_) => setState(() {}),
+            ),
+            if (conferirGta(n, gta.text, lerNumero(gtaCabecas.text)) case final aviso? when n > 0)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(aviso, key: const Key('venda-gta-aviso'), style: TextStyle(color: Colors.orange.shade900, fontSize: 13)),
+              ),
+            gap,
+          ],
+          if (tipo == 'Transferência' && !editando && _outrasFazendas.isNotEmpty) ...[
+            escolhaId('Para a minha fazenda', fazendaDestino, _outrasFazendas, (x) => setState(() => fazendaDestino = x),
+                vazio: 'Fazenda de outra pessoa'),
+            if (fazendaDestino != null) ...[
+              gap,
+              campoTexto(gta, 'Nº da GTA'),
+            ],
+            gap,
+          ],
+          if (tipo == 'Empréstimo') ...[
+            DateField(label: 'Volta prevista', value: retorno, onChanged: (x) => setState(() => retorno = x)),
+            gap,
           ],
           campoTexto(obs, 'Observações', linhas: 3),
           if (venda && v != null && n > 0)
@@ -645,6 +879,9 @@ class _ResumoMortes extends StatelessWidget {
       porCategoria[c] = (porCategoria[c] ?? 0) + 1;
     }
     final causas = porCausa.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+    final ativos = Db.registros('animais').where((a) => a['propriedade_id'] == Db.pid && a['status'] == 'Ativo').length;
+    final custos = custoPorAnimal();
+    final prejuizo = [for (final a in mortos.where((a) => ids.contains(a['saida_id']))) custos[a['id']] ?? 0.0].fold(0.0, (x, y) => x + y);
     final meses = porMes.keys.toList()..sort();
     return Card(
       margin: const EdgeInsets.all(12),
@@ -653,6 +890,10 @@ class _ResumoMortes extends StatelessWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('Mortalidade em $ano: $total cabeça(s)', style: Theme.of(context).textTheme.titleMedium),
           if (total == 0) const Text('Nenhuma morte neste ano.'),
+          if (total > 0) ...[
+            if (taxaMortalidade(total, ativos) case final t?) Info('Taxa de mortalidade', '${num1(t)}% (mortos ÷ rebanho)'),
+            if (prejuizo > 0) Info('Prejuízo estimado', '${moeda(prejuizo)} (custo dos animais)'),
+          ],
           for (final e in causas) Info(e.key, '${e.value} (${num1(e.value * 100 / total)}%)'),
           if (meses.isNotEmpty) ...[
             gap,

@@ -1,0 +1,46 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../dados/db.dart';
+import '../dados/financeiro.dart' show dadosLcdpr;
+import '../dados/recibo_venda.dart';
+import '../dispositivos/arquivo_stub.dart' if (dart.library.js_interop) '../dispositivos/arquivo_web.dart';
+import '../util/util.dart';
+
+/// Pergunta se o recibo vai em PDF (imprimir) ou pelo WhatsApp.
+Future<void> compartilharReciboVenda(BuildContext context, Reg s) async {
+  final l = dadosLcdpr();
+  final produtor = txt(l['nome']), cpf = txt(l['cpf']);
+  final fazenda = txt(Db.registro('propriedades', Db.pid)?['nome']);
+  final como = await showModalBottomSheet<String>(
+    context: context,
+    showDragHandle: true,
+    builder: (c) => SafeArea(
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        ListTile(
+          key: const Key('recibo-pdf'),
+          leading: const Icon(Icons.picture_as_pdf_outlined),
+          title: const Text('PDF ou imprimir'),
+          subtitle: const Text('Com espaço para as assinaturas'),
+          onTap: () => Navigator.pop(c, 'pdf'),
+        ),
+        ListTile(
+          key: const Key('recibo-whatsapp'),
+          leading: const Icon(Icons.send, color: Color(0xFF25D366)),
+          title: const Text('Mandar pelo WhatsApp'),
+          onTap: () => Navigator.pop(c, 'zap'),
+        ),
+      ]),
+    ),
+  );
+  if (como == null || !context.mounted) return;
+  if (como == 'pdf') {
+    if (!imprimirHtml(htmlRecibo(s, produtor: produtor, cpf: cpf, fazenda: fazenda))) {
+      avisar(context, 'A impressão só funciona no navegador.');
+    }
+    return;
+  }
+  await launchUrl(
+      Uri.parse('https://wa.me/?text=${Uri.encodeComponent(textoRecibo(s, produtor: produtor, fazenda: fazenda))}'),
+      mode: LaunchMode.externalApplication);
+}

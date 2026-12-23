@@ -125,18 +125,24 @@ class _AnexosPageState extends State<AnexosPage> {
 
 /// GTA, nota fiscal e romaneio da venda.
 class DocumentosVendaPage extends StatelessWidget {
-  const DocumentosVendaPage({super.key, required this.saidaId, this.titulo = 'Documentos da venda'});
+  const DocumentosVendaPage({super.key, required this.saidaId, this.titulo = 'Documentos da venda', this.morte = false});
   final int saidaId;
   final String titulo;
+
+  /// Morte: foto do animal e laudo do veterinário.
+  final bool morte;
 
   @override
   Widget build(BuildContext context) => AnexosPage(
         titulo: titulo,
-        campos: camposDocumentoVenda,
+        campos: morte ? camposDocumentoMorte : camposDocumentoVenda,
+        icone: (k) => k == 'foto' ? Icons.photo_camera_outlined : Icons.description_outlined,
         carregar: () => documentosDaVenda(saidaId),
         guardar: (campo, {required nome, required tipo, required bytes}) =>
             guardarDocumentoVenda(saidaId, campo, nome: nome, tipo: tipo, bytes: bytes),
-        vazio: 'Anexe a foto ou o PDF da GTA, da nota fiscal e do romaneio desta venda.',
+        vazio: morte
+            ? 'Anexe a foto do animal e o laudo do veterinário.'
+            : 'Anexe a foto ou o PDF da GTA, da nota fiscal e do romaneio.',
       );
 }
 

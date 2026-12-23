@@ -160,8 +160,57 @@ const camposDocumentoAnimal = {
 };
 
 /// Anexos do animal, do mais novo para o mais antigo.
-Future<List<DocumentoFazenda>> documentosDoAnimal(int animalId) async {
-  final q = await _col.where('animal_id', isEqualTo: animalId).get();
+Future<List<DocumentoFazenda>> documentosDoAnimal(int animalId) => _anexosDe('animal_id', animalId);
+
+/// Anexa uma foto ou documento ao animal. Devolve o id.
+Future<String> guardarDocumentoAnimal(int animalId, String campo,
+        {required String nome, required String tipo, required Uint8List bytes}) =>
+    _guardarAnexo('animal_id', 'a', animalId, campo, nome: nome, tipo: tipo, bytes: bytes);
+
+// ---------- Documentos da venda ----------
+
+/// Documentos de cada venda (saída): GTA, nota fiscal e romaneio.
+const camposDocumentoVenda = {
+  'gta': 'GTA',
+  'nota': 'Nota fiscal',
+  'romaneio': 'Romaneio',
+  'outro': 'Outro',
+};
+
+/// Anexos da venda, do mais novo para o mais antigo.
+Future<List<DocumentoFazenda>> documentosDaVenda(int saidaId) => _anexosDe('saida_id', saidaId);
+
+/// Anexa a foto ou o PDF da GTA, da nota ou do romaneio à venda. Devolve o id.
+Future<String> guardarDocumentoVenda(int saidaId, String campo,
+        {required String nome, required String tipo, required Uint8List bytes}) =>
+    _guardarAnexo('saida_id', 'v', saidaId, campo, nome: nome, tipo: tipo, bytes: bytes);
+
+/// Apaga os anexos da venda (ao excluir a venda).
+Future<void> apagarDocumentosDaVenda(int saidaId) async {
+  for (final d in await documentosDaVenda(saidaId)) {
+    await apagarDocumento(d.id);
+  }
+}
+
+// ---------- Documentos da compra ----------
+
+/// Anexos da compra (entrada), do mais novo para o mais antigo. Mesmos tipos da venda.
+Future<List<DocumentoFazenda>> documentosDaCompra(int entradaId) => _anexosDe('entrada_id', entradaId);
+
+/// Anexa a foto ou o PDF da GTA, da nota ou do romaneio à compra. Devolve o id.
+Future<String> guardarDocumentoCompra(int entradaId, String campo,
+        {required String nome, required String tipo, required Uint8List bytes}) =>
+    _guardarAnexo('entrada_id', 'c', entradaId, campo, nome: nome, tipo: tipo, bytes: bytes);
+
+/// Apaga os anexos da compra (ao excluir a compra).
+Future<void> apagarDocumentosDaCompra(int entradaId) async {
+  for (final d in await documentosDaCompra(entradaId)) {
+    await apagarDocumento(d.id);
+  }
+}
+
+Future<List<DocumentoFazenda>> _anexosDe(String chave, int dono) async {
+  final q = await _col.where(chave, isEqualTo: dono).get();
   final r = [
     for (final s in q.docs)
       DocumentoFazenda(
@@ -177,14 +226,13 @@ Future<List<DocumentoFazenda>> documentosDoAnimal(int animalId) async {
   return r..sort((a, b) => criado[b.id]!.compareTo(criado[a.id]!));
 }
 
-/// Anexa uma foto ou documento ao animal. Devolve o id.
-Future<String> guardarDocumentoAnimal(int animalId, String campo,
+Future<String> _guardarAnexo(String chave, String prefixo, int dono, String campo,
     {required String nome, required String tipo, required Uint8List bytes}) async {
   if (bytes.length > limiteDocumento) {
     throw const FormatException('Arquivo maior que 8 MB. Reduza o PDF ou tire uma foto menor.');
   }
   final agora = DateTime.now();
-  final id = 'a${animalId}_${campo}_${agora.microsecondsSinceEpoch}';
+  final id = '$prefixo${dono}_${campo}_${agora.microsecondsSinceEpoch}';
   final b64 = base64Encode(bytes);
   final partes = (b64.length / _pedaco).ceil();
   // Sem esperar a nuvem peça por peça (na web o await só termina com sinal):
@@ -195,7 +243,7 @@ Future<String> guardarDocumentoAnimal(int animalId, String campo,
     envios.add(_col.doc('${id}_p$i').set({'b64': b64.substring(i * _pedaco, fim > b64.length ? b64.length : fim)}));
   }
   envios.add(_col.doc(id).set({
-    'animal_id': animalId,
+    chave: dono,
     'campo': campo,
     'ano': agora.year,
     'nome': nome,

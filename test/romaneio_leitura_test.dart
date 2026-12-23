@@ -123,5 +123,8 @@ Minerva Foods - Unidade Mozarlândia
     expect(find.text('VERA CRUZ AGROPECUÁRIA LTDA'), findsOneWidget);
     expect(find.textContaining('Romaneio de balança'), findsWidgets);
     expect(find.text('22/12/2026'), findsWidgets);
+    expect(find.text('Para abate'), findsOneWidget);
+    expect(find.text('Nº da GTA'), findsOneWidget);
+    expect(find.text('Nº da nota fiscal'), findsOneWidget);
   });
 }

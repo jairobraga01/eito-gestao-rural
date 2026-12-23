@@ -3,6 +3,8 @@
 // procura o que é comum a todos: frigorífico, data, preço da arroba,
 // descontos, bônus e, por animal, brinco, peso de carcaça e acabamento.
 // Tudo vai para uma tela de conferência antes de gravar.
+import 'dart:typed_data';
+
 import 'db.dart';
 import 'romaneio.dart' show acabamentos;
 
@@ -30,6 +32,9 @@ class RomaneioLido {
   double? precoArroba, descontos, bonus, carcacaTotal, pesoVivoTotal;
   int? cabecas;
   final itens = <ItemRomaneioLido>[];
+
+  /// Foto ou PDF de onde o romaneio foi lido (fica guardado junto da venda).
+  ({String nome, String tipo, Uint8List bytes})? arquivo;
 
   /// Romaneio de balança (peso vivo do lote no caminhão), sem carcaça.
   bool get deBalanca => pesoVivoTotal != null && itens.every((i) => i.carcaca == null) && (carcacaTotal == null || carcacaTotal == pesoVivoTotal);

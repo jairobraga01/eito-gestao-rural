@@ -1,6 +1,9 @@
+import 'dart:typed_data';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../dados/db.dart';
+import '../dados/documentos_fazenda.dart' show guardarDocumentoVenda;
 import '../dados/romaneio.dart';
 import '../dados/romaneio_leitura.dart';
 import '../dispositivos/arquivo_stub.dart' if (dart.library.js_interop) '../dispositivos/arquivo_web.dart';
@@ -16,9 +19,10 @@ String _pct(double v) => '${numeroBr(v * 100)}%';
 Future<RomaneioLido?> lerRomaneioDoArquivo(BuildContext context, Iterable<String> brincos,
     {void Function(String)? status}) async {
   try {
-    final t = await lerNotaDeArquivo(aviso: status);
+    ({String nome, String tipo, Uint8List bytes})? arquivo;
+    final t = await lerNotaDeArquivo(aviso: status, arquivo: (n, ti, b) => arquivo = (nome: n, tipo: ti, bytes: b));
     if (t == null) return null;
-    final r = lerRomaneioTexto(t, brincosConhecidos: brincos);
+    final r = lerRomaneioTexto(t, brincosConhecidos: brincos)..arquivo = arquivo;
     if (r.vazio) {
       if (context.mounted) avisar(context, 'Não achei os dados do romaneio nesse arquivo. Tente uma foto mais nítida ou o PDF.');
       return null;
@@ -30,6 +34,16 @@ Future<RomaneioLido?> lerRomaneioDoArquivo(BuildContext context, Iterable<String
   } finally {
     status?.call('');
   }
+}
+
+/// Guarda a foto ou o PDF do romaneio lido nos documentos da venda.
+/// Sem sinal o anexo fica no aparelho e sobe depois; erro aqui não atrapalha a venda.
+Future<void> guardarArquivoDoRomaneio(int saidaId, RomaneioLido l) async {
+  final f = l.arquivo;
+  if (f == null || !Db.podeGravar('documentos')) return;
+  try {
+    await guardarDocumentoVenda(saidaId, 'romaneio', nome: f.nome, tipo: f.tipo, bytes: f.bytes);
+  } catch (_) {}
 }
 
 /// Venda que mais combina com o romaneio lido (brincos em comum, depois a data).
@@ -65,20 +79,22 @@ Future<void> vendaPelaBalanca(BuildContext context, RomaneioLido l, List<Reg> da
     'peso vivo ${kg(l.pesoVivoTotal!)}',
     if (l.pesoMedio != null) 'média ${kg(l.pesoMedio!)} por cabeça',
   ].join(' · ');
-  final ok = await showDialog<bool>(
+  final finalidade = await showDialog<String>(
     context: context,
     builder: (d) => AlertDialog(
       title: const Text('Romaneio de balança'),
       content: Text('${l.frigorifico ?? 'Empresa não lida'}${l.numero == null ? '' : ' · nº ${l.numero}'}\n$resumo\n\n'
           'Cadastrar a venda com esse peso? Na tela da venda, escolha os ${l.cabecas ?? ''} animais e o preço.'),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Cancelar')),
-        if (Db.podeGravar('saidas'))
-          FilledButton(key: const Key('balanca-venda'), onPressed: () => Navigator.pop(d, true), child: const Text('Cadastrar a venda')),
+        TextButton(onPressed: () => Navigator.pop(d), child: const Text('Cancelar')),
+        if (Db.podeGravar('saidas')) ...[
+          OutlinedButton(key: const Key('balanca-recria'), onPressed: () => Navigator.pop(d, 'Recria'), child: const Text('Venda para recria')),
+          FilledButton(key: const Key('balanca-venda'), onPressed: () => Navigator.pop(d, 'Abate'), child: const Text('Venda para abate')),
+        ],
       ],
     ),
   );
-  if (ok != true || !context.mounted) return;
+  if (finalidade == null || !context.mounted) return;
   final id = await Navigator.push<Object?>(
     context,
     MaterialPageRoute(
@@ -87,12 +103,15 @@ Future<void> vendaPelaBalanca(BuildContext context, RomaneioLido l, List<Reg> da
         dataInicial: l.data,
         destinoInicial: l.frigorifico,
         pesoInicial: l.pesoVivoTotal,
+        finalidadeInicial: finalidade,
         obsInicial: ['Romaneio de balança', if (l.numero != null) 'nº ${l.numero}', if (l.cabecas != null) '${l.cabecas} cab.']
             .join(' '),
       ),
     ),
   );
-  if (id is int && context.mounted) avisar(context, 'Venda cadastrada com o peso do romaneio.');
+  if (id is! int) return;
+  guardarArquivoDoRomaneio(id, l).ignore();
+  if (context.mounted) avisar(context, 'Venda cadastrada com o peso do romaneio. O arquivo ficou nos documentos da venda.');
 }
 
 /// Botão da tela de romaneios: lê o romaneio e liga a uma venda (ou cria a venda).
@@ -166,6 +185,7 @@ Future<void> lerRomaneioECadastrar(BuildContext context) async {
     }
   }
   if (venda == null || !context.mounted) return;
+  guardarArquivoDoRomaneio(venda['id'] as int, l).ignore();
   await Navigator.push(
     context,
     MaterialPageRoute(
@@ -338,6 +358,7 @@ class _RomaneioFormPageState extends State<RomaneioFormPage> {
     final l = await lerRomaneioDoArquivo(context, [for (final it in itens) txt(it['brinco'])],
         status: (s) => mounted ? setState(() => status = s) : null);
     if (l == null || !mounted) return;
+    guardarArquivoDoRomaneio(widget.venda['id'] as int, l).ignore();
     setState(() => _aplicar(l));
   }
 

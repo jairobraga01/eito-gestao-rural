@@ -1,10 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../dados/db.dart';
+import '../dados/negocio.dart';
 import '../util/util.dart';
 import 'animais.dart';
 import 'base.dart';
+import 'grafico_lucro.dart';
 import 'mover.dart';
+import 'vendas.dart';
 
 class _ResumoLotes {
   _ResumoLotes(this.ativos, this.inativos, this.semLote);
@@ -403,6 +406,20 @@ class LoteDetalhePage extends StatelessWidget {
                             context, MaterialPageRoute(builder: (_) => MigrarLotePage(lote: l))),
                   ),
                   FilledButton.tonalIcon(
+                    icon: const Icon(Icons.sell_outlined),
+                    label: const Text('Vender parte do lote'),
+                    onPressed: ativos.isEmpty
+                        ? null
+                        : () async {
+                            final r = await pickAnimais(context,
+                                titulo: 'Quais animais vão nesta venda?',
+                                iniciais: [for (final a in ativos) a['id'] as int]);
+                            if (r == null || r.isEmpty || !context.mounted) return;
+                            await Navigator.push(
+                                context, MaterialPageRoute(builder: (_) => SaidaFormPage(animais: r)));
+                          },
+                  ),
+                  FilledButton.tonalIcon(
                     icon: const Icon(Icons.swap_horiz),
                     label: const Text('Mover animais'),
                     onPressed: ativos.isEmpty
@@ -412,6 +429,7 @@ class LoteDetalhePage extends StatelessWidget {
                   ),
                 ]),
               ),
+              _VendasDoLote(id),
               Secao('Animais (${animais.length})'),
               if (animais.isEmpty)
                 const Padding(padding: EdgeInsets.all(24), child: Center(child: Text('Nenhum animal neste lote.'))),
@@ -422,4 +440,59 @@ class LoteDetalhePage extends StatelessWidget {
       },
     );
   }
+}
+
+/// Vendas parciais do lote: custo de cada venda até o dia dela e o custo que
+/// o restante carrega até a venda final.
+class _VendasDoLote extends StatelessWidget {
+  const _VendasDoLote(this.loteId);
+  final int loteId;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = contaVendaParcial(loteId);
+    if (c.vendas.isEmpty) return const SizedBox.shrink();
+    final cinza = TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant);
+    return Card(
+      margin: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(c.parcial ? 'Venda parcial do lote' : 'Vendas do lote',
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+          Text('Cada venda leva o custo dos seus animais até o dia dela.', style: cinza),
+          const SizedBox(height: 8),
+          for (final v in c.vendas) ...[
+            Info('${br(v.saida['data'])} · ${v.cabecas} cab.',
+                v.liquido == null ? 'custo ${moeda(v.custo)}' : 'recebeu ${moeda(v.liquido)}'),
+            Info('   Custo até a venda', '${moeda(v.custo)} (${moeda(v.custo / v.cabecas)}/cab.)'),
+            if (v.lucro != null) Info('   Lucro', moeda(v.lucro)),
+          ],
+          if (c.vendas.any((v) => v.lucro != null))
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: GraficoLucro(titulo: c.lucroVendas >= 0 ? 'Lucro das vendas' : 'Prejuízo das vendas', [
+                for (final v in c.vendas)
+                  if (v.lucro != null) (rotulo: '${_diaMes(v.saida['data'])} · ${v.cabecas} cab.', valor: v.lucro!),
+                if (c.vendas.length > 1) (rotulo: 'Total', valor: c.lucroVendas),
+              ]),
+            ),
+          if (c.ficaram > 0) ...[
+            const Divider(),
+            Info('Ficaram no pasto', '${c.ficaram} cab.'),
+            Info('Custo acumulado até hoje', '${moeda(c.custoFicaram)} (${moeda(c.custoPorCabecaFicou)}/cab.)'),
+            Text('Esse custo continua somando até a venda do resto do lote.', style: cinza),
+          ] else ...[
+            const Divider(),
+            Info('Lote vendido todo · lucro', moeda(c.lucroVendas)),
+          ],
+        ]),
+      ),
+    );
+  }
+}
+
+String _diaMes(Object? iso) {
+  final t = br(iso);
+  return t.length >= 5 ? t.substring(0, 5) : t;
 }

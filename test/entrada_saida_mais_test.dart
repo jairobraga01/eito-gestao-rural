@@ -1,6 +1,7 @@
 import 'package:eito_gestao_rural/dados/compras_extras.dart';
 import 'package:eito_gestao_rural/dados/db.dart';
 import 'package:eito_gestao_rural/dados/indicadores.dart' show emCarencia;
+import 'package:eito_gestao_rural/dados/negocio.dart' show reajustarParcelas;
 import 'package:eito_gestao_rural/dados/recibo_venda.dart';
 import 'package:eito_gestao_rural/dados/vendas_extras.dart';
 import 'package:eito_gestao_rural/telas/vendas.dart';
@@ -152,6 +153,52 @@ void main() {
     final p = prontosAte([0, 10, 45, 80, 200, null]);
     expect((p.ja, p.d30, p.d60, p.d90, p.semGmd), (1, 2, 3, 4, 1));
     expect(taxaMortalidade(2, 98), 2);
+  });
+
+  test('voltou ao rebanho guarda o histórico', () async {
+    final a = await boi('41');
+    await pumpEventQueue();
+    final id = await Db.registrarSaida({'tipo': 'Empréstimo', 'data': '2026-11-01', 'retorno': '2026-12-01'}, [a]);
+    await pumpEventQueue();
+    await Db.voltarAoRebanho(id, '2026-12-02');
+    await pumpEventQueue();
+    expect(Db.registro('animais', a)!['status'], 'Ativo');
+    final s = (await Db.saidas()).single;
+    expect(s['voltou_em'], '2026-12-02');
+    expect(s['brincos'], '41');
+  });
+
+  test('desfazer e corrigir a transferência entre fazendas', () async {
+    final origem = Db.pid;
+    final outra = await Db.inserir('propriedades', {'nome': 'Lavrinha'});
+    final a = await boi('51');
+    await pumpEventQueue();
+    final id = await Db.transferirAnimais([a], outra, {'data': '2026-12-20', 'gta': 'G1'});
+    await pumpEventQueue();
+    await Db.corrigirTransferencia(id, {'data': '2026-12-21', 'gta': 'G2'});
+    await pumpEventQueue();
+    final ent = Db.registro('entradas', (Db.registro('saidas', id)!['entrada_id'] as num).toInt())!;
+    expect((ent['gta'], ent['data']), ('G2', '2026-12-21'));
+    await Db.desfazerTransferencia(id);
+    await pumpEventQueue();
+    expect(Db.registro('animais', a)!['propriedade_id'], origem);
+    expect(Db.registro('saidas', id), isNull);
+    expect(Db.registros('entradas'), isEmpty);
+  });
+
+  test('parcelas se ajustam ao corrigir o valor', () async {
+    Future<int> conta(String venc, num valor, bool pago) => Db.inserir('contas',
+        {'propriedade_id': Db.pid, 'origem': 'saida:9', 'pago': pago, 'vencimento': venc, 'valor': valor});
+    await conta('2026-10-01', 1000, true);
+    final b = await conta('2026-11-01', 1000, false);
+    final c = await conta('2026-12-01', 1000, false);
+    await pumpEventQueue();
+    expect(await reajustarParcelas('saida:9', 3500), 2);
+    await pumpEventQueue();
+    expect(Db.registro('contas', b)!['valor'], 1250);
+    expect(Db.registro('contas', c)!['valor'], 1250);
+    expect(await reajustarParcelas('saida:9', 3500), 0);
+    expect(await reajustarParcelas('saida:77', 10), 0);
   });
 
   testWidgets('corrigir a venda muda os valores e mantém os animais', (tester) async {

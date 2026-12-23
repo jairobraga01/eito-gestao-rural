@@ -135,6 +135,7 @@ class SaidasPage extends StatelessWidget {
               if (valor != null && peso != null && peso > 0) Info('Por kg vivo', moeda(valor / peso)),
               if (s['tipo'] == 'Morte') Info('Causa da morte', causaDaMorte(s)),
               Info(s['tipo'] == 'Morte' ? 'Local / detalhe' : 'Comprador / destino', txt(s['destino'])),
+              if (txt(s['finalidade']).isNotEmpty) Info('Finalidade', 'Para ${txt(s['finalidade']).toLowerCase()}'),
               Info('Brincos', txt(s['brincos'])),
               Info('Observações', txt(s['obs'])),
             ],
@@ -174,7 +175,10 @@ class SaidasPage extends StatelessWidget {
 
 class SaidaFormPage extends StatefulWidget {
   const SaidaFormPage(
-      {super.key, this.animais = const [], this.tipoInicial = 'Venda', this.dataInicial, this.destinoInicial, this.pesoInicial, this.obsInicial});
+      {super.key, this.animais = const [], this.tipoInicial = 'Venda', this.dataInicial, this.destinoInicial, this.pesoInicial, this.obsInicial, this.finalidadeInicial});
+
+  /// Venda para abate ou para recria (ex.: escolhida ao ler o romaneio).
+  final String? finalidadeInicial;
 
   /// Data, destino, peso total e observação já sabidos (ex.: lidos do romaneio).
   final String? dataInicial, destinoInicial, obsInicial;
@@ -192,6 +196,9 @@ class SaidaFormPage extends StatefulWidget {
 
 class _SaidaFormPageState extends State<SaidaFormPage> {
   late String? tipo = widget.tipoInicial;
+
+  /// Venda: 'Abate' ou 'Recria'.
+  late String? finalidade = widget.finalidadeInicial;
   late String data = widget.dataInicial ?? hojeIso();
   late List<Reg> animais = [...widget.animais];
   late final peso = TextEditingController(text: widget.pesoInicial == null ? '' : num1(widget.pesoInicial!));
@@ -341,6 +348,7 @@ class _SaidaFormPageState extends State<SaidaFormPage> {
         'outros': conta.outros,
       },
       'destino': nulo(destino.text),
+      if (tipo == 'Venda') 'finalidade': finalidade,
       if (tipo == 'Morte') 'causa': causa,
       'obs': nulo(obs.text),
     }, [for (final a in animais) a['id'] as int]);
@@ -485,6 +493,19 @@ class _SaidaFormPageState extends State<SaidaFormPage> {
           gap,
           if (tipo == 'Morte') ...[
             escolha('Causa da morte *', causa, causasMorte, (x) => setState(() => causa = x)),
+            gap,
+          ],
+          if (venda) ...[
+            SegmentedButton<String>(
+              key: const Key('venda-finalidade'),
+              segments: const [
+                ButtonSegment(value: 'Abate', label: Text('Para abate'), icon: Icon(Icons.factory_outlined)),
+                ButtonSegment(value: 'Recria', label: Text('Para recria'), icon: Icon(Icons.grass)),
+              ],
+              emptySelectionAllowed: true,
+              selected: {?finalidade},
+              onSelectionChanged: (x) => setState(() => finalidade = x.firstOrNull),
+            ),
             gap,
           ],
           if (venda)

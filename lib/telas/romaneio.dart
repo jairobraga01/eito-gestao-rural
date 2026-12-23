@@ -65,20 +65,22 @@ Future<void> vendaPelaBalanca(BuildContext context, RomaneioLido l, List<Reg> da
     'peso vivo ${kg(l.pesoVivoTotal!)}',
     if (l.pesoMedio != null) 'média ${kg(l.pesoMedio!)} por cabeça',
   ].join(' · ');
-  final ok = await showDialog<bool>(
+  final finalidade = await showDialog<String>(
     context: context,
     builder: (d) => AlertDialog(
       title: const Text('Romaneio de balança'),
       content: Text('${l.frigorifico ?? 'Empresa não lida'}${l.numero == null ? '' : ' · nº ${l.numero}'}\n$resumo\n\n'
           'Cadastrar a venda com esse peso? Na tela da venda, escolha os ${l.cabecas ?? ''} animais e o preço.'),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Cancelar')),
-        if (Db.podeGravar('saidas'))
-          FilledButton(key: const Key('balanca-venda'), onPressed: () => Navigator.pop(d, true), child: const Text('Cadastrar a venda')),
+        TextButton(onPressed: () => Navigator.pop(d), child: const Text('Cancelar')),
+        if (Db.podeGravar('saidas')) ...[
+          OutlinedButton(key: const Key('balanca-recria'), onPressed: () => Navigator.pop(d, 'Recria'), child: const Text('Venda para recria')),
+          FilledButton(key: const Key('balanca-venda'), onPressed: () => Navigator.pop(d, 'Abate'), child: const Text('Venda para abate')),
+        ],
       ],
     ),
   );
-  if (ok != true || !context.mounted) return;
+  if (finalidade == null || !context.mounted) return;
   final id = await Navigator.push<Object?>(
     context,
     MaterialPageRoute(
@@ -87,6 +89,7 @@ Future<void> vendaPelaBalanca(BuildContext context, RomaneioLido l, List<Reg> da
         dataInicial: l.data,
         destinoInicial: l.frigorifico,
         pesoInicial: l.pesoVivoTotal,
+        finalidadeInicial: finalidade,
         obsInicial: ['Romaneio de balança', if (l.numero != null) 'nº ${l.numero}', if (l.cabecas != null) '${l.cabecas} cab.']
             .join(' '),
       ),

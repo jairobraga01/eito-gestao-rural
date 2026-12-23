@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../dados/comercial.dart' show comparaQuebra, oportunidadeDaVenda, quebraEsperada, taxaDinheiroParado;
@@ -7,7 +9,9 @@ import '../dados/negocio.dart';
 import '../dados/pnib.dart' show avisoSaidaPnib;
 import '../util/util.dart';
 import '../widgets/prazo.dart';
-import '../dados/documentos_fazenda.dart' show apagarDocumentosDaVenda;
+import '../dados/documentos_fazenda.dart' show apagarDocumentosDaVenda, guardarDocumentoVenda;
+import '../dados/compras_extras.dart' show lerGta, lerNotaGado, pareceGta;
+import '../dispositivos/arquivo_stub.dart' if (dart.library.js_interop) '../dispositivos/arquivo_web.dart' show lerNotaDeArquivo;
 import '../dados/vendas_extras.dart';
 import '../dados/romaneio.dart' show romaneioDaVenda;
 import '../tema.dart';
@@ -358,6 +362,73 @@ class _SaidaFormPageState extends State<SaidaFormPage> {
   late final obs = TextEditingController(text: widget.obsInicial ?? '');
   final gta = TextEditingController(), notaFiscal = TextEditingController(), gtaCabecas = TextEditingController();
   bool leilao = false;
+
+  /// Arquivos da GTA e da nota lidos no formulário: entram em Documentos da venda.
+  final arquivosLidos = <String, ({String nome, String tipo, Uint8List bytes})>{};
+  String lendo = '';
+
+  Future<void> _lerDocumento() async {
+    setState(() => lendo = 'Escolha a GTA ou a nota…');
+    try {
+      ({String nome, String tipo, Uint8List bytes})? arq;
+      final t = await lerNotaDeArquivo(
+          aviso: (x) => mounted ? setState(() => lendo = x) : null, arquivo: (n, ti, b) => arq = (nome: n, tipo: ti, bytes: b));
+      if (t == null || !mounted) return;
+      if (pareceGta(t)) {
+        final g = lerGta(t);
+        if (g.vazia) {
+          avisar(context, 'Não achei os dados da GTA. Tente o PDF do SIDAGO ou uma foto mais nítida.');
+          return;
+        }
+        setState(() {
+          if (arq != null) arquivosLidos['gta'] = arq!;
+          if (g.numero != null) gta.text = g.numeroCompleto;
+          if (g.total != null) gtaCabecas.text = '${g.total}';
+          final f = (g.finalidade ?? '').toLowerCase();
+          if (f.startsWith('abate')) finalidade = 'Abate';
+          if (f.startsWith('recria') || f.startsWith('engorda') || f.startsWith('cria')) finalidade = 'Recria';
+          if (g.destino != null && destino.text.trim().isEmpty) destino.text = g.destino!;
+          if (g.emissao != null && widget.editar == null && widget.dataInicial == null) data = g.emissao!;
+        });
+        final n = animais.length;
+        avisar(context, [
+          'GTA ${g.numeroCompleto} lida',
+          if (g.total != null) '${g.total} cab.',
+          if (g.total != null && n > 0 && n != g.total) 'atenção: $n animais escolhidos',
+        ].join(' · '));
+        return;
+      }
+      final l = lerNotaGado(t);
+      if (l.vazia && l.numero == null) {
+        avisar(context, 'Não achei os dados da nota. Tente o XML ou uma foto mais nítida.');
+        return;
+      }
+      setState(() {
+        if (arq != null) arquivosLidos['nota'] = arq!;
+        if (l.numero != null) notaFiscal.text = l.numero!;
+        if (l.gta != null && gta.text.trim().isEmpty) gta.text = l.gta!;
+        if (l.destinatario != null && destino.text.trim().isEmpty) destino.text = l.destinatario!;
+        if (l.data != null && widget.editar == null && widget.dataInicial == null) data = l.data!;
+        // Preço por cabeça da nota, se a venda ainda não tem preço.
+        if (l.precoUnitario != null && valor.text.trim().isEmpty) {
+          porArroba = false;
+          valor.text = num1(l.precoUnitario!);
+        }
+      });
+      avisar(context, ['Nota ${l.numero ?? ''} lida', if (l.total != null) moeda(l.total), if (l.cabecas != null) '${l.cabecas} cab.'].join(' · '));
+    } catch (e) {
+      if (mounted) avisar(context, '$e');
+    } finally {
+      if (mounted) setState(() => lendo = '');
+    }
+  }
+
+  Future<void> _guardarArquivosLidos(int saidaId) async {
+    if (!Db.podeGravar('documentos')) return;
+    for (final MapEntry(key: campo, value: f) in arquivosLidos.entries) {
+      guardarDocumentoVenda(saidaId, campo, nome: f.nome, tipo: f.tipo, bytes: f.bytes).catchError((_) => '').ignore();
+    }
+  }
   final comissaoLeilao = TextEditingController(), loteLeilao = TextEditingController();
 
   /// Empréstimo (touro emprestado): data prevista para voltar.
@@ -574,6 +645,7 @@ class _SaidaFormPageState extends State<SaidaFormPage> {
         participante: nulo(destino.text),
       );
     }
+    await _guardarArquivosLidos(id);
     if (!mounted) return;
     avisar(context, 'Saída registrada.');
     // Devolve o id da saída (o romaneio lido liga-se a ela).
@@ -664,6 +736,7 @@ class _SaidaFormPageState extends State<SaidaFormPage> {
       novo.putIfAbsent(k, () => null);
     }
     await Db.atualizar('saidas', e['id'] as int, {...novo, 'tipo': e['tipo']});
+    await _guardarArquivosLidos(e['id'] as int);
     // Pesagens de saída acompanham o peso corrigido.
     if (pn != null && pn > 0 && animais.isNotEmpty) {
       for (final ps in [...Db.registros('pesagens')]) {
@@ -873,6 +946,19 @@ class _SaidaFormPageState extends State<SaidaFormPage> {
             campoTexto(destino, tipo == 'Morte' ? 'Local / detalhe' : 'Destino / causa'),
           gap,
           if (venda) ...[
+            if (lendo.isNotEmpty) ...[const LinearProgressIndicator(), const SizedBox(height: 4), Text(lendo), gap]
+            else
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: OutlinedButton.icon(
+                  key: const Key('venda-ler-documento'),
+                  icon: const Icon(Icons.document_scanner_outlined),
+                  label: Text(arquivosLidos.isEmpty
+                      ? 'Ler GTA ou nota fiscal (PDF, XML ou foto)'
+                      : 'Lido: ${arquivosLidos.keys.map((k) => k == 'gta' ? 'GTA' : 'nota').join(' e ')} · ler outro'),
+                  onPressed: _lerDocumento,
+                ),
+              ),
             Row(children: [
               Expanded(child: campoTexto(gta, 'Nº da GTA')),
               const SizedBox(width: 12),

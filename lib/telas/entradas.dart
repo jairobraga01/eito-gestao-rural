@@ -334,15 +334,31 @@ class _EntradaFormPageState extends State<EntradaFormPage> {
   String status = '';
 
   /// Nota fiscal de compra do gado: valor total, vendedor, data e nº da nota.
-  ({String nome, String tipo, Uint8List bytes})? arquivoNota;
+  ({String nome, String tipo, Uint8List bytes})? arquivoNota, arquivoGta;
 
   Future<void> _lerNota() async {
     setState(() => status = 'Escolha a nota…');
     try {
+      ({String nome, String tipo, Uint8List bytes})? arq;
       final t = await lerNotaDeArquivo(
-          aviso: (x) => mounted ? setState(() => status = x) : null,
-          arquivo: (n, ti, b) => arquivoNota = (nome: n, tipo: ti, bytes: b));
+          aviso: (x) => mounted ? setState(() => status = x) : null, arquivo: (n, ti, b) => arq = (nome: n, tipo: ti, bytes: b));
       if (t == null || !mounted) return;
+      if (pareceGta(t)) {
+        final g = lerGta(t);
+        arquivoGta = arq;
+        setState(() {
+          if (g.numero != null) gta.text = g.numeroCompleto;
+          if (g.origem != null && origem.text.trim().isEmpty) origem.text = g.origem!;
+          if (g.total != null && separarBrincos(brincos.text).isEmpty && !gerar && widget.editar == null) {
+            gerar = true;
+            quantidade.text = '${g.total}';
+          }
+          _sugerir();
+        });
+        avisar(context, ['GTA lida', if (g.numero != null) g.numeroCompleto, if (g.total != null) '${g.total} cab.', if (g.finalidade != null) g.finalidade!].join(' · '));
+        return;
+      }
+      arquivoNota = arq;
       final l = lerNotaGado(t);
       if (l.vazia) {
         avisar(context, 'Não achei os dados da nota. Tente o XML ou uma foto mais nítida.');
@@ -364,6 +380,7 @@ class _EntradaFormPageState extends State<EntradaFormPage> {
           quantidade.text = '${l.cabecas}';
         }
         if (l.pesoTotal != null && peso.text.trim().isEmpty) peso.text = num1(l.pesoTotal!);
+        if (l.gta != null && gta.text.trim().isEmpty) gta.text = l.gta!;
         if (l.numero != null) {
           final x = 'NF ${l.numero}';
           if (!obs.text.contains(x)) obs.text = [if (obs.text.trim().isNotEmpty) obs.text.trim(), x].join(' · ');
@@ -559,7 +576,7 @@ class _EntradaFormPageState extends State<EntradaFormPage> {
         }
       }
       if (Db.podeGravar('documentos')) {
-        for (final (campo, f) in [('romaneio', romaneio?.arquivo), ('nota', arquivoNota)]) {
+        for (final (campo, f) in [('romaneio', romaneio?.arquivo), ('nota', arquivoNota), ('gta', arquivoGta)]) {
           if (f == null) continue;
           guardarDocumentoCompra(id, campo, nome: f.nome, tipo: f.tipo, bytes: f.bytes).catchError((_) => '').ignore();
         }
@@ -623,7 +640,7 @@ class _EntradaFormPageState extends State<EntradaFormPage> {
             OutlinedButton.icon(
               key: const Key('compra-ler-nota'),
               icon: const Icon(Icons.receipt_long_outlined),
-              label: const Text('Ler nota fiscal (XML, PDF ou foto)'),
+              label: const Text('Ler nota fiscal ou GTA (XML, PDF ou foto)'),
               onPressed: _lerNota,
             ),
           ] else if (romaneio != null)

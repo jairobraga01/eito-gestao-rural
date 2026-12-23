@@ -43,6 +43,8 @@ const nomesTabela = {
   'pagamentos_func': 'Pagamento de funcionário',
   'volumosos': 'Volumoso',
   'contratos': 'Contrato',
+  'escalas': 'Escala do frigorífico',
+  'travas': 'Trava de preço',
   'pesagens_avulsas': 'Pesagem avulsa',
   'exames_androl': 'Exame andrológico',
 };

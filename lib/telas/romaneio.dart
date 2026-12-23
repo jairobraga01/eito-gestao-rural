@@ -303,6 +303,12 @@ class _RomaneioFormPageState extends State<RomaneioFormPage> {
   late final preco = _ctl(r?['preco_arroba']);
   late final bonus = _ctl(r?['bonus']);
   late final descontos = _ctl(r?['descontos']);
+  late final hematomas = _ctl(r?['hematomas']);
+  late final hematomasKg = _ctl(r?['hematomas_kg']);
+  late final condenadoKg = _ctl(r?['condenado_kg']);
+  late final condenadoMotivo = TextEditingController(text: txt(r?['condenado_motivo']));
+  late final distancia = _ctl(r?['distancia_km']);
+  late final caminhao = TextEditingController(text: txt(r?['caminhao']));
   late final carcacaTotal = _ctl(r?['carcaca_total']);
   late final vivoTotal = _ctl(r?['peso_vivo_total']);
   late final List<Reg> itens = _itensIniciais();
@@ -379,7 +385,7 @@ class _RomaneioFormPageState extends State<RomaneioFormPage> {
 
   @override
   void dispose() {
-    for (final c in [frigorifico, preco, bonus, descontos, carcacaTotal, vivoTotal, ...carcaca.values, ...vivo.values]) {
+    for (final c in [frigorifico, preco, bonus, descontos, hematomas, hematomasKg, condenadoKg, condenadoMotivo, distancia, caminhao, carcacaTotal, vivoTotal, ...carcaca.values, ...vivo.values]) {
       c.dispose();
     }
     super.dispose();
@@ -392,6 +398,12 @@ class _RomaneioFormPageState extends State<RomaneioFormPage> {
         'preco_arroba': lerNumero(preco.text),
         'bonus': lerNumero(bonus.text),
         'descontos': lerNumero(descontos.text),
+        'hematomas': lerNumero(hematomas.text)?.round(),
+        'hematomas_kg': lerNumero(hematomasKg.text),
+        'condenado_kg': lerNumero(condenadoKg.text),
+        'condenado_motivo': nulo(condenadoMotivo.text),
+        'distancia_km': lerNumero(distancia.text),
+        'caminhao': nulo(caminhao.text),
         'carcaca_total': lerNumero(carcacaTotal.text),
         'peso_vivo_total': lerNumero(vivoTotal.text),
         'cabecas': widget.venda['quantidade'],
@@ -454,6 +466,31 @@ class _RomaneioFormPageState extends State<RomaneioFormPage> {
           Expanded(child: campoTexto(bonus, 'Bônus', numero: true, sufixo: 'R\$', onChanged: (_) => setState(() {}))),
           const SizedBox(width: 8),
           Expanded(child: campoTexto(descontos, 'Descontos', numero: true, sufixo: 'R\$', onChanged: (_) => setState(() {}))),
+        ]),
+        gap,
+        const Text('Hematomas e condenações', style: TextStyle(fontWeight: FontWeight.w700)),
+        Row(children: [
+          Expanded(child: campoTexto(hematomas, 'Animais com hematoma', numero: true)),
+          const SizedBox(width: 8),
+          Expanded(child: campoTexto(hematomasKg, 'Carne retirada', numero: true, sufixo: 'kg')),
+        ]),
+        gap,
+        Row(children: [
+          Expanded(child: campoTexto(condenadoKg, 'Carcaça condenada', numero: true, sufixo: 'kg', onChanged: (_) => setState(() {}))),
+          const SizedBox(width: 8),
+          Expanded(child: campoTexto(condenadoMotivo, 'Motivo (cisticercose, abscesso...)')),
+        ]),
+        if ((lerNumero(condenadoKg.text) ?? 0) > 0 && lerNumero(preco.text) != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text('Prejuízo da condenação: ${moeda(lerNumero(condenadoKg.text)! / 15 * lerNumero(preco.text)!)}',
+                style: TextStyle(color: Colors.red.shade700)),
+          ),
+        gap,
+        Row(children: [
+          Expanded(child: campoTexto(distancia, 'Distância até o frigorífico', numero: true, sufixo: 'km')),
+          const SizedBox(width: 8),
+          Expanded(child: campoTexto(caminhao, 'Caminhão / motorista')),
         ]),
         const SizedBox(height: 20),
         Container(

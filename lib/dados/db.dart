@@ -356,6 +356,8 @@ class Db {
     'pagamentos_func',
     'volumosos',
     'contratos',
+    'escalas',
+    'travas',
     'animais',
     'reproducoes',
     'sanidade',
@@ -786,7 +788,7 @@ class Db {
         final maqs = {for (final x in _todos('maquinas')) if (_int(x['propriedade_id']) == id) _int(x['id'])};
         final funcs = {for (final x in _todos('funcionarios')) if (_int(x['propriedade_id']) == id) _int(x['id'])};
         for (final t in ['protocolos', 'estacoes', 'custos', 'chuvas', 'insumos', 'precos_insumo', 'batidas', 'formulas', 'dividas', 'estoque', 'dietas', 'confinamentos', 'cocho', 'pontos', 'contagens', 'contas', 'tarefas', 'contatos', 'pesagens_avulsas',
-          'abates', 'volumosos', 'contratos', 'maquinas', 'funcionarios']) {
+          'abates', 'volumosos', 'contratos', 'maquinas', 'funcionarios', 'escalas', 'travas']) {
           for (final p in _todos(t).where((x) => _int(x['propriedade_id']) == id)) {
             m.apagar(t, p['id']!);
           }

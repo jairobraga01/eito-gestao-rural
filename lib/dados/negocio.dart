@@ -33,10 +33,14 @@ class ContaVenda {
     this.nota = 0,
     this.frete = 0,
     this.outros = 0,
+    this.leilaoPct = 0,
   });
 
   final int cabecas;
   final bool porArroba;
+
+  /// Comissão do leiloeiro (% do bruto), na venda em leilão.
+  final double leilaoPct;
 
   /// Preço da arroba ou da cabeça.
   final double preco;
@@ -46,7 +50,8 @@ class ContaVenda {
   double? get arrobas => pesoTotal == null || pesoTotal! <= 0 ? null : pesoTotal! * rendimentoPct / 100 / 15;
   double get bruto => porArroba ? (arrobas ?? 0) * preco : cabecas * preco;
   double get funrural => bruto * funruralPct / 100;
-  double get descontos => funrural + fundepec + nota + frete + outros;
+  double get comissaoLeilao => bruto * leilaoPct / 100;
+  double get descontos => funrural + fundepec + nota + frete + outros + comissaoLeilao;
   double get liquido => bruto - descontos;
 }
 

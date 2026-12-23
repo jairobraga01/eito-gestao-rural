@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../dados/comercial.dart' show garantiaDePeso;
 import '../dados/db.dart';
 import '../dados/negocio.dart';
 import '../dados/numeracao.dart';
@@ -117,6 +118,39 @@ class EntradasPage extends StatelessWidget {
     }
   }
 
+  /// Peso combinado por cabeça e o preço do kg para acertar a diferença.
+  Future<void> _garantia(BuildContext context, Reg e) async {
+    String n(Object? v) => v is num ? num1(v) : '';
+    final peso = TextEditingController(text: n(e['peso_garantido']));
+    final preco = TextEditingController(text: n(e['preco_garantia']));
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Compra com garantia de peso'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Text('Se o gado chegar mais leve ou mais pesado que o combinado, o Eito mostra quanto cobrar ou pagar.'),
+          gap,
+          campoTexto(peso, 'Peso combinado por cabeça', numero: true, sufixo: 'kg'),
+          gap,
+          campoTexto(preco, 'Preço do kg para o acerto (vazio: pelo valor pago)', numero: true, sufixo: 'R\$/kg'),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Salvar')),
+        ],
+      ),
+    );
+    if (ok == true) {
+      await Db.atualizar('entradas', e['id'] as int,
+          {'peso_garantido': lerNumero(peso.text), 'preco_garantia': lerNumero(preco.text)});
+      if (context.mounted && (e['peso_total'] as num?) == null) {
+        avisar(context, 'Lance o peso total na chegada (Corrigir) para ver a diferença.');
+      }
+    }
+    peso.dispose();
+    preco.dispose();
+  }
+
   Future<void> _detalhe(BuildContext context, Reg e) async {
     final qtd = (e['quantidade'] as int?) ?? 0;
     final peso = e['peso_total'] as num?;
@@ -147,6 +181,13 @@ class EntradasPage extends StatelessWidget {
               Info('CAR da origem', txt(e['car_origem'])),
               Info('Brincos', txt(e['brincos'])),
               Info('Observações', txt(e['obs'])),
+              if (garantiaDePeso(e) case final g?) ...[
+                const Divider(),
+                Info('Peso garantido', '${kg(g.garantido)}/cab. · chegou ${kg(g.chegou)}'),
+                Info('Diferença', '${g.diferencaKg >= 0 ? '+' : ''}${kg(g.diferencaKg)} no lote'),
+                if (g.acerto != null)
+                  Info(g.acerto! < 0 ? 'Cobrar do vendedor' : 'Pagar a mais ao vendedor', moeda(g.acerto!.abs())),
+              ],
               if (e['tipo'] == 'Compra')
                 if (resultadoDaCompra(e) case final r when r.animais > 0) ...[
                   const Divider(),
@@ -179,6 +220,15 @@ class EntradasPage extends StatelessWidget {
                 Navigator.push(context, MaterialPageRoute(builder: (_) => EntradaFormPage(editar: Db.registro('entradas', e['id'] as int) ?? e)));
               },
               child: const Text('Corrigir'),
+            ),
+          if (e['tipo'] == 'Compra' && Db.podeGravar('entradas'))
+            TextButton(
+              key: const Key('compra-garantia'),
+              onPressed: () async {
+                Navigator.pop(c, false);
+                await _garantia(context, e);
+              },
+              child: const Text('Garantia de peso'),
             ),
           TextButton(
             key: const Key('compra-documentos'),

@@ -1,0 +1,37 @@
+
+GUIA DE TRÂNSITO ANIMAL
+Número: 506085 Série: AE
+I – ORIGEM II – DESTINO
+Estabelecimento: FAZ. MONTE ALEGRE Marca do Rebanho: Estabelecimento: FAZENDA COVOA
+Código Estabelecimento: 52009400537 Código Estabelecimento: 52009400301
+Inscrição Estadual: 100000001 Inscrição Estadual: 102100349
+Nome: PRODUTORA DE EXEMPLO Nome: VERA CRUZ AGROPECUARIA LTDA
+CPF/CNPJ: 000.000.000-00 CPF/CNPJ: 02.685.006/0004-18
+Município: Goianésia/GO Município: Goianésia/GO
+III – ANIMAIS TRANSPORTADOS
+Transporte: Rodoviário Finalidade: Recria
+Espécie: Bovino
+0 - 12 M 0 - 12 F 13 - 24 M 13 - 24 F 25 - 36 M 25 - 36 F > 36 M > 36 F Total
+0 0 7 0 0 0 0 0 7
+Vacinações: | Antirrábica : 24/05/2025 | Brucelose : Não Informada.
+Dare: 8769877 9178665 R$20,73
+IV – INFORMAÇÕES COMPLEMENTARES
+Observação:
+A emissão de Nota Fiscal para este documento é obrigatória e de sua responsabilidade. Utilize sua senha de produtor de acesso ao Sidago para emitir
+GTA's, NF-e e consultar o seu rebanho em qualquer horário e lugar.
+Não há registro de ingresso, na propriedade de origem, nos últimos noventa dias, de bovinos procedentes de estados não habilitados para
+exportação de carne bovina ao Chile. Não há registro de ingresso, na propriedade de origem, nos últimos noventa dias, de animais procedentes
+de zona não habilitada para exportação de carne à União Europeia.
+Requisitante: PRODUTORA DE EXEMPLO CPF: 00000000000
+Data/Hora Emissão: 18/12/2026 08:15
+Validade: 25/12/2026
+Impresso por PRODUTORA DE EXEMPLO na
+GTA EMITIDO ELETRONICAMENTE PELA AGRODEFESA
+data/hora 18/12/2026 08:20:09
+Para uso exclusivo do serviço de
+fiscalização
+Número: 506085|AE
+Data/Hora Emissão: 18/12/2026
+08:15
+Documento impresso de acordo com a Instrução Normativa n° 09 de 16/06/2021 - MAPA.
+Identificador de validação e autenticidade: https://sidago.agrodefesa.go.gov.br/sem-login/gta/listar

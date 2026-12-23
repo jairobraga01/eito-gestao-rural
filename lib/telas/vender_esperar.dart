@@ -23,7 +23,18 @@ class _VenderEsperarPageState extends State<VenderEsperarPage> {
   static String _n(Object? v) => v is num ? numeroBr(v.toDouble(), casas: v % 1 == 0 ? 0 : 2) : '';
   late final arroba = TextEditingController(text: _n(ajustesArroba().$2));
   late final custoFixo = TextEditingController(text: _n(_salvo['custo_fixo_dia']));
-  late final variacao = TextEditingController(text: _n(_salvo['variacao_arroba']));
+  // Arroba esperada daqui a 90 dias em R\$ (antes era a variação em %).
+  late final arroba90 = TextEditingController(text: _n(_salvo['arroba_90'] ??
+      (_salvo['variacao_arroba'] is num && ajustesArroba().$2 != null && _salvo['variacao_arroba'] != 0 &&
+              (_salvo['variacao_arroba'] as num).abs() <= 50
+          ? ajustesArroba().$2! * (1 + (_salvo['variacao_arroba'] as num) / 100)
+          : null)));
+
+  /// Variação da arroba até 90 dias (%), pela arroba de hoje e a esperada.
+  double get _variacao {
+    final h = lerNumero(arroba.text), f = lerNumero(arroba90.text);
+    return h == null || f == null || h <= 0 || f <= 0 ? 0 : (f / h - 1) * 100;
+  }
 
   @override
   void dispose() {
@@ -31,7 +42,7 @@ class _VenderEsperarPageState extends State<VenderEsperarPage> {
       _espera!.cancel();
       _gravar();
     }
-    for (final c in [arroba, custoFixo, variacao]) {
+    for (final c in [arroba, custoFixo, arroba90]) {
       c.dispose();
     }
     super.dispose();
@@ -52,7 +63,7 @@ class _VenderEsperarPageState extends State<VenderEsperarPage> {
     Db.salvarConfig('abate', {
       ...?Db.registro('config', 'abate'),
       if (lerNumero(custoFixo.text) != null) 'custo_fixo_dia': lerNumero(custoFixo.text),
-      if (lerNumero(variacao.text) != null) 'variacao_arroba': lerNumero(variacao.text),
+      if (lerNumero(arroba90.text) != null) ...{'arroba_90': lerNumero(arroba90.text), 'variacao_arroba': _variacao},
     }..remove('id'));
   }
 
@@ -70,7 +81,7 @@ class _VenderEsperarPageState extends State<VenderEsperarPage> {
     final lotes = venderOuEsperar(
       arroba: lerNumero(arroba.text),
       custoFixoDia: lerNumero(custoFixo.text) ?? 0,
-      variacaoArroba: lerNumero(variacao.text) ?? 0,
+      variacaoArroba: _variacao,
     );
     return Pagina(
       titulo: 'Vender ou esperar',
@@ -81,7 +92,7 @@ class _VenderEsperarPageState extends State<VenderEsperarPage> {
             Row(children: [
               _campo(arroba, 'Arroba hoje', prefixo: r'R$ ', salvar: false),
               const SizedBox(width: 12),
-              _campo(variacao, 'Arroba em 90 dias', sufixo: '%'),
+              _campo(arroba90, 'Arroba daqui a 90 dias', prefixo: r'R$ '),
             ]),
             gap,
             Row(children: [
@@ -93,7 +104,11 @@ class _VenderEsperarPageState extends State<VenderEsperarPage> {
           ]),
         ),
         if (lotes.isEmpty)
-          const Vazio('Lance a arroba em Cotação da arroba e pese os animais para ver a conta.', icone: Icons.balance),
+          Vazio(
+              lerNumero(arroba.text) == null
+                  ? 'Escreva a arroba de hoje (ou lance em Cotação da arroba) e pese os animais para ver a conta.'
+                  : 'Nenhum lote com animais pesados. Pese os animais do lote: com duas pesagens o Eito calcula o ganho de peso.',
+              icone: Icons.balance),
         for (final l in lotes) _LoteVenda(l),
       ]),
     );

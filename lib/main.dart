@@ -155,6 +155,7 @@ class _CarregarDadosState extends State<CarregarDados> {
   @override
   void initState() {
     super.initState();
+    Nav.historico.clear();
     Nav.secao.value = secPainel;
     _pronto = _iniciar();
   }

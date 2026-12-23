@@ -43,11 +43,32 @@ import 'sanidade.dart';
 class Nav {
   Nav._();
   static final secao = ValueNotifier<int>(0);
-  static void ir(int i) {
+
+  /// Telas por onde a pessoa passou (para o botão Voltar). O Painel zera.
+  static final historico = <int>[];
+
+  /// Anota de onde veio e troca a seção (sem contar uso nem atalhos).
+  static void trocar(int i) {
+    if (i == secPainel) {
+      historico.clear();
+    } else if (i != secao.value) {
+      historico.add(secao.value);
+      if (historico.length > 30) historico.removeAt(0);
+    }
     secao.value = i;
+  }
+
+  static void ir(int i) {
+    trocar(i);
     if (i < itensMenu.length) PainelCriador.contarTela(itensMenu[i].$1);
     // O painel, a ajuda e o guia não entram no "Continuar".
     if (i != secPainel && i != secAjuda && i != secGuia) PreferenciasAtalhos.anotar(i);
+  }
+
+  /// Volta para a tela anterior do menu (sem anotar no histórico).
+  static void voltar() {
+    if (historico.isEmpty) return;
+    secao.value = historico.removeLast();
   }
 
   /// Usuário logado (mostrado no menu).
@@ -1014,9 +1035,13 @@ class Pagina extends StatelessWidget {
       bottomNavigationBar: largo ? null : const BarraInferior(),
       appBar: AppBar(
         automaticallyImplyLeading: false,
-        // Menu com nome escrito: o ícone sozinho passa despercebido.
-        leading: largo ? null : const BotaoMenu(),
-        leadingWidth: largo ? null : 128,
+        // Menu com nome escrito: o ícone sozinho passa despercebido. Tela
+        // aberta de outra (ou vinda de outra seção) mostra Voltar; no celular
+        // o Menu continua na barra de baixo.
+        leading: Navigator.of(context).canPop() || Nav.historico.isNotEmpty
+            ? BotaoVoltar(largo: largo)
+            : (largo ? null : const BotaoMenu()),
+        leadingWidth: Navigator.of(context).canPop() || Nav.historico.isNotEmpty ? (largo ? 112 : 118) : (largo ? null : 128),
         titleSpacing: largo ? null : 4,
         title: Text(titulo),
         actions: [
@@ -1056,6 +1081,45 @@ class Pagina extends StatelessWidget {
               Expanded(child: conteudo),
             ])
           : conteudo,
+    );
+  }
+}
+
+/// Botão do topo que volta para a tela anterior, com o nome escrito.
+class BotaoVoltar extends StatelessWidget {
+  const BotaoVoltar({super.key, this.largo = false});
+  final bool largo;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 6, 0, 6),
+      child: Material(
+        color: Colors.white.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(10),
+        child: InkWell(
+          key: const Key('botao-voltar'),
+          borderRadius: BorderRadius.circular(10),
+          onTap: () {
+            final nav = Navigator.of(context);
+            if (nav.canPop()) {
+              nav.maybePop();
+            } else {
+              Nav.voltar();
+            }
+          },
+          child: const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 6),
+            child: Row(children: [
+              Icon(Icons.arrow_back, color: Colors.white, size: 26),
+              SizedBox(width: 4),
+              Expanded(
+                child: Text('Voltar', style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w800)),
+              ),
+            ]),
+          ),
+        ),
+      ),
     );
   }
 }

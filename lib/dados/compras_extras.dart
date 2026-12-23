@@ -41,8 +41,8 @@ List<Reg> tarefasDeChegada(int cabecas, String data, String? origem) {
 }
 
 class NotaGado {
-  String? data, emitente, numero;
-  double? total, pesoTotal;
+  String? data, emitente, destinatario, numero, gta;
+  double? total, pesoTotal, precoUnitario;
   int? cabecas;
   bool get vazia => data == null && emitente == null && total == null;
 }
@@ -68,14 +68,89 @@ NotaGado lerNotaGado(String texto) {
     }
     if (cab > 0) r.cabecas = cab.round();
   } else {
+    double? real(String? v) => v == null ? null : double.tryParse(v.replaceAll('.', '').replaceAll(',', '.'));
     r.numero = RegExp(r'N[º°o.]?\s*[:.]?\s*(\d{3}\.?\d{3}\.?\d{0,3})').firstMatch(texto)?.group(1)?.replaceAll('.', '');
-    final t = RegExp(r'VALOR\s+TOTAL\s+DA\s+NOTA[^\d]{0,20}([\d.]+,\d{2})', caseSensitive: false).firstMatch(texto)?.group(1);
-    if (t != null) r.total = double.tryParse(t.replaceAll('.', '').replaceAll(',', '.')) ?? r.total;
-    final c = RegExp(r'(\d{1,4})\s*(?:cab(?:e[cç]as)?|CB)\b', caseSensitive: false).firstMatch(texto)?.group(1);
+    // DANFE: o canhoto diz quem emitiu ("RECEBEMOS DE ... OS PRODUTOS") e o
+    // total ("VALOR TOTAL: R$ ..."); os rótulos do quadro vêm longe dos números.
+    final de = RegExp(r'RECEBEMOS\s+DE\s+(.+?)\s+OS\s+PRODUTOS', caseSensitive: false).firstMatch(texto)?.group(1);
+    if (de != null && de.trim().isNotEmpty) r.emitente = de.trim();
+    final para = RegExp(r'DESTINAT[ÁA]RIO:\s*(.+?)\s+-\s', caseSensitive: false).firstMatch(texto)?.group(1);
+    if (para != null && para.trim().isNotEmpty) r.destinatario = para.trim();
+    var t = real(RegExp(r'TOTAL:\s*R\$\s*([\d.]+,\d{2})', caseSensitive: false).firstMatch(texto)?.group(1));
+    t ??= real(RegExp(r'VALOR\s+TOTAL\s+DA\s+NOTA[^\d]{0,20}([\d.]+,\d{2})', caseSensitive: false).firstMatch(texto)?.group(1));
+    if (t == null) {
+      // "V. TOTAL DA NOTA" com os valores logo depois: o maior deles.
+      final m = RegExp(r'V(?:ALOR|\.)\s*TOTAL\s+DA\s+NOTA([\s\S]{0,120})', caseSensitive: false).firstMatch(texto);
+      final vs = [for (final x in RegExp(r'\d{1,3}(?:\.\d{3})*,\d{2}\b').allMatches(m?.group(1) ?? '')) real(x[0])!];
+      if (vs.isNotEmpty) t = vs.reduce((a, b) => a > b ? a : b);
+    }
+    if (t != null && t > 0) r.total = t;
+    // Cabeças: a quantidade (7,0000) depois da unidade CB; o número antes de
+    // "CB" pode ser o CFOP (5101).
+    final linha = RegExp(r'\b(?:CB|CAB|CABE[CÇ]A)\b\s+(\d{1,4})[,.]0{2,4}\s+([\d.]+,\d{2,4})', caseSensitive: false).firstMatch(texto);
+    var c = linha?.group(1);
+    c ??= RegExp(r'QUANT\D{0,12}(\d{1,4})[,.]0{2,4}\b', caseSensitive: false).firstMatch(texto)?.group(1);
+    c ??= RegExp(r'(?<![\d.,])(\d{1,3})\s*(?:cab(?:e[cç]as)?|CB)\b', caseSensitive: false).firstMatch(texto)?.group(1);
     if (c != null) r.cabecas = int.tryParse(c);
+    var pu = real(linha?.group(2));
+    if (pu == null && r.cabecas != null) {
+      pu = real(RegExp(r'VALOR\s+UNIT\D{0,40}?([\d.]+,\d{2,4})', caseSensitive: false).firstMatch(texto)?.group(1));
+    }
+    if (pu != null && pu > 0) r.precoUnitario = pu;
+    if (r.total == null && r.precoUnitario != null && r.cabecas != null) r.total = r.precoUnitario! * r.cabecas!;
   }
+  r.gta = RegExp(r'(?:N[úu]mero\s+)?GTA:?\s*(\d{4,})', caseSensitive: false).firstMatch(texto)?.group(1);
   return r;
 }
+
+// ---------- Leitura da GTA (SIDAGO e outros estados) ----------
+
+class GtaLida {
+  String? numero, serie, emissao, validade, finalidade, origem, destino, fazendaOrigem, fazendaDestino;
+  int? total;
+
+  /// Cabeças por faixa, na ordem do SIDAGO: 0-12M, 0-12F, 13-24M, 13-24F, 25-36M, 25-36F, >36M, >36F.
+  List<int>? faixas;
+  bool get vazia => numero == null && total == null;
+  String get numeroCompleto => [if (serie != null) serie!, if (numero != null) numero!].join(' ');
+}
+
+String? _isoBr(String? br) {
+  final m = br == null ? null : RegExp(r'(\d{2})/(\d{2})/(\d{4})').firstMatch(br);
+  return m == null ? null : '${m[3]}-${m[2]}-${m[1]}';
+}
+
+/// Lê o texto da GTA (PDF do SIDAGO ou foto).
+GtaLida lerGta(String texto) {
+  final g = GtaLida();
+  final n = RegExp(r'N[úu]mero:?\s*(\d{3,})\s*(?:\|\s*|S[ée]rie:?\s*)([A-Z]{1,3})\b', caseSensitive: false).firstMatch(texto);
+  g.numero = n?.group(1) ?? RegExp(r'N[úu]mero:?\s*(\d{3,})', caseSensitive: false).firstMatch(texto)?.group(1);
+  g.serie = n?.group(2)?.toUpperCase();
+  g.emissao = _isoBr(RegExp(r'Emiss[ãa]o:?\s*(\d{2}/\d{2}/\d{4})', caseSensitive: false).firstMatch(texto)?.group(1));
+  g.validade = _isoBr(RegExp(r'Validade:?\s*(\d{2}/\d{2}/\d{4})', caseSensitive: false).firstMatch(texto)?.group(1));
+  final f = RegExp(r'Finalidade:?[ \t]*([A-Za-zÀ-ú]+)', caseSensitive: false).firstMatch(texto)?.group(1);
+  if (f != null) g.finalidade = f.trim();
+  final nomes = [for (final m in RegExp(r'\bNome:\s*(.+?)(?=\s{2,}|\s+Nome:|\n|$)').allMatches(texto)) m[1]!.trim()];
+  if (nomes.isNotEmpty) g.origem = nomes[0];
+  if (nomes.length > 1) g.destino = nomes[1];
+  final est = [for (final m in RegExp(r'Estabelecimento:\s*(.+?)(?=\s{2,}|\s+Marca|\s+Estabelecimento:|\n|$)').allMatches(texto)) m[1]!.trim()];
+  if (est.isNotEmpty) g.fazendaOrigem = est[0];
+  if (est.length > 1) g.fazendaDestino = est[1];
+  final q = RegExp(r'0\s*-\s*12\s*M[\s\S]{0,200}?Total\s+((?:\d+\s+){8}\d+)').firstMatch(texto);
+  if (q != null) {
+    final v = [for (final x in q[1]!.trim().split(RegExp(r'\s+'))) int.parse(x)];
+    g.faixas = v.sublist(0, 8);
+    g.total = v[8];
+  } else {
+    final t = RegExp(r'Total:?\s*(\d{1,4})\b').firstMatch(texto)?.group(1);
+    if (t != null) g.total = int.tryParse(t);
+  }
+  return g;
+}
+
+/// O texto é de uma GTA (e não de nota ou romaneio)?
+bool pareceGta(String texto) => RegExp(r'GUIA\s+DE\s+TR[ÂA]NSITO\s+ANIMAL|\bGTA\b.{0,40}N[úu]mero', caseSensitive: false).hasMatch(texto) &&
+    !RegExp(r'DANFE|NF-e', caseSensitive: false).hasMatch(texto.substring(0, texto.length.clamp(0, 400)));
 
 class ResumoCompras {
   int compras = 0, cabecas = 0, cabecasComPeso = 0, cabecasComValor = 0;

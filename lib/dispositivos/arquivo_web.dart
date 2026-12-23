@@ -191,7 +191,9 @@ bool imprimirHtml(String html) {
 
 /// Escolhe o XML, PDF ou foto da nota de compra e devolve o texto lido (null se cancelar).
 /// Lança um erro com a mensagem para a pessoa se a leitura falhar.
-Future<String?> lerNotaDeArquivo({void Function(String)? aviso}) {
+/// [arquivo] recebe o arquivo escolhido (para guardar junto da venda ou compra).
+Future<String?> lerNotaDeArquivo({void Function(String)? aviso,
+    void Function(String nome, String tipo, Uint8List bytes)? arquivo}) {
   final c = Completer<String?>();
   try {
     final doc = globalContext['document'] as JSObject;
@@ -217,6 +219,13 @@ Future<String?> lerNotaDeArquivo({void Function(String)? aviso}) {
         final f = files?.callMethod<JSObject?>('item'.toJS, 0.toJS);
         if (f == null) return;
         lendo = true;
+        if (arquivo != null) {
+          try {
+            final buf = await f.callMethod<JSPromise<JSArrayBuffer>>('arrayBuffer'.toJS).toDart;
+            arquivo('${(f['name'] as JSString?)?.toDart ?? 'romaneio'}', '${(f['type'] as JSString?)?.toDart ?? ''}',
+                buf.toDart.asUint8List());
+          } catch (_) {}
+        }
         final progresso = ((JSString status, JSNumber fracao) {
           final pct = (fracao.toDartDouble * 100).round();
           aviso?.call(pct > 0 ? 'Lendo a nota… $pct%' : 'Lendo a nota…');

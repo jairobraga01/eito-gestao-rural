@@ -6,6 +6,8 @@ import '../dados/negocio.dart';
 import '../dados/pnib.dart' show avisoSaidaPnib;
 import '../util/util.dart';
 import '../widgets/prazo.dart';
+import '../dados/documentos_fazenda.dart' show apagarDocumentosDaVenda;
+import 'anexos.dart';
 import 'base.dart';
 import 'contatos.dart' show CampoContato;
 
@@ -136,12 +138,23 @@ class SaidasPage extends StatelessWidget {
               if (s['tipo'] == 'Morte') Info('Causa da morte', causaDaMorte(s)),
               Info(s['tipo'] == 'Morte' ? 'Local / detalhe' : 'Comprador / destino', txt(s['destino'])),
               if (txt(s['finalidade']).isNotEmpty) Info('Finalidade', 'Para ${txt(s['finalidade']).toLowerCase()}'),
+              if (txt(s['gta']).isNotEmpty) Info('GTA', txt(s['gta'])),
+              if (txt(s['nota_fiscal']).isNotEmpty) Info('Nota fiscal', txt(s['nota_fiscal'])),
               Info('Brincos', txt(s['brincos'])),
               Info('Observações', txt(s['obs'])),
             ],
           ),
         ),
         actions: [
+          if (s['tipo'] == 'Venda')
+            TextButton(
+              key: const Key('venda-documentos'),
+              onPressed: () {
+                Navigator.pop(c, false);
+                Navigator.push(context, MaterialPageRoute(builder: (_) => DocumentosVendaPage(saidaId: s['id'] as int)));
+              },
+              child: const Text('Documentos'),
+            ),
           // O contador vê as vendas mas não as apaga (sumiriam só as contas).
           if (Db.podeGravar('saidas') && Db.podeGravar('animais'))
             TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Excluir')),
@@ -160,6 +173,7 @@ class SaidasPage extends StatelessWidget {
         if (context.mounted) avisar(context, '${e.mensagem} Troque o brinco antes de excluir esta saída.');
         return;
       }
+      apagarDocumentosDaVenda(s['id'] as int).ignore();
       await apagarParcelasAbertas('saida:${s['id']}');
       final pagas = contasPagasDe('saida:${s['id']}');
       if (pagas.isNotEmpty &&
@@ -216,6 +230,7 @@ class _SaidaFormPageState extends State<SaidaFormPage> {
   late final destino = TextEditingController(text: widget.destinoInicial ?? '');
   String? causa;
   late final obs = TextEditingController(text: widget.obsInicial ?? '');
+  final gta = TextEditingController(), notaFiscal = TextEditingController();
   bool salvando = false;
 
   @override
@@ -228,7 +243,7 @@ class _SaidaFormPageState extends State<SaidaFormPage> {
 
   @override
   void dispose() {
-    for (final c in [peso, valor, parcelas, rendimento, funrural, fundepec, nota, frete, outros, destino, obs]) {
+    for (final c in [peso, valor, parcelas, rendimento, funrural, fundepec, nota, frete, outros, destino, obs, gta, notaFiscal]) {
       c.dispose();
     }
     super.dispose();
@@ -351,6 +366,7 @@ class _SaidaFormPageState extends State<SaidaFormPage> {
       if (tipo == 'Venda') 'finalidade': finalidade,
       if (tipo == 'Morte') 'causa': causa,
       'obs': nulo(obs.text),
+      if (tipo == 'Venda') ...{'gta': nulo(gta.text), 'nota_fiscal': nulo(notaFiscal.text)},
     }, [for (final a in animais) a['id'] as int]);
     } on RegistroDuplicado catch (e) {
       if (!mounted) return;
@@ -513,6 +529,14 @@ class _SaidaFormPageState extends State<SaidaFormPage> {
           else
             campoTexto(destino, tipo == 'Morte' ? 'Local / detalhe' : 'Destino / causa'),
           gap,
+          if (venda) ...[
+            Row(children: [
+              Expanded(child: campoTexto(gta, 'Nº da GTA')),
+              const SizedBox(width: 12),
+              Expanded(child: campoTexto(notaFiscal, 'Nº da nota fiscal')),
+            ]),
+            gap,
+          ],
           campoTexto(obs, 'Observações', linhas: 3),
           if (venda && v != null && n > 0)
             Card(

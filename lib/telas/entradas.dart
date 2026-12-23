@@ -6,6 +6,8 @@ import '../dados/numeracao.dart';
 import '../util/util.dart';
 import '../widgets/prazo.dart';
 import '../dados/planos.dart';
+import '../dados/documentos_fazenda.dart' show apagarDocumentosDaCompra;
+import 'anexos.dart';
 import 'base.dart';
 import 'contatos.dart' show CampoContato;
 
@@ -134,6 +136,14 @@ class EntradasPage extends StatelessWidget {
             },
             child: const Text('Origem/GTA'),
           ),
+          TextButton(
+            key: const Key('compra-documentos'),
+            onPressed: () {
+              Navigator.pop(c, false);
+              Navigator.push(context, MaterialPageRoute(builder: (_) => DocumentosCompraPage(entradaId: e['id'] as int)));
+            },
+            child: const Text('Documentos'),
+          ),
           // O contador vê as compras mas não as apaga (sumiriam só as contas).
           if (Db.podeGravar('entradas') && Db.podeGravar('animais'))
             TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Excluir')),
@@ -157,6 +167,7 @@ class EntradasPage extends StatelessWidget {
     );
     if (op == null) return;
     await Db.excluirEntrada(e['id'] as int, apagarAnimais: op == 'apagar');
+    apagarDocumentosDaCompra(e['id'] as int).ignore();
     await apagarParcelasAbertas('entrada:${e['id']}');
     final pagas = contasPagasDe('entrada:${e['id']}');
     if (pagas.isNotEmpty &&

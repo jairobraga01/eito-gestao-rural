@@ -14,6 +14,7 @@ import '../dispositivos/arquivo_stub.dart' if (dart.library.js_interop) '../disp
 import '../dispositivos/voz_stub.dart' if (dart.library.js_interop) '../dispositivos/voz_web.dart';
 import '../tema.dart';
 import '../util/util.dart';
+import 'anexos.dart';
 
 String _n(num v, [int casas = 1]) => v % 1 == 0 ? '${v.toInt()}' : v.toStringAsFixed(casas).replaceAll('.', ',');
 
@@ -760,100 +761,21 @@ class DesempenhoAnimalPage extends StatelessWidget {
 
 // ======================= Fotos e documentos =======================
 
-class DocumentosAnimalPage extends StatefulWidget {
+class DocumentosAnimalPage extends StatelessWidget {
   const DocumentosAnimalPage({super.key, required this.animal});
   final Reg animal;
 
   @override
-  State<DocumentosAnimalPage> createState() => _DocumentosAnimalPageState();
-}
-
-class _DocumentosAnimalPageState extends State<DocumentosAnimalPage> {
-  late Future<List<DocumentoFazenda>> docs = documentosDoAnimal(widget.animal['id'] as int);
-  bool ocupado = false;
-
-  Future<void> _anexar() async {
-    final campo = await showModalBottomSheet<String>(
-      context: context,
-      showDragHandle: true,
-      builder: (c) => SafeArea(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          for (final e in camposDocumentoAnimal.entries)
-            ListTile(
-              leading: Icon(e.key.startsWith('foto') || e.key == 'marca' ? Icons.photo_camera_outlined : Icons.description_outlined),
-              title: Text(e.value),
-              onTap: () => Navigator.pop(c, e.key),
-            ),
-        ]),
-      ),
-    );
-    if (campo == null) return;
-    final f = await escolherArquivoBytes(aceitar: '.pdf,image/*');
-    if (f == null || !mounted) return;
-    setState(() => ocupado = true);
-    try {
-      await guardarDocumentoAnimal(widget.animal['id'] as int, campo, nome: f.nome, tipo: f.tipo, bytes: f.bytes);
-    } on FormatException catch (e) {
-      if (mounted) avisar(context, e.message);
-    } on SemSinalAnexo {
-      if (mounted) avisar(context, 'Sem sinal agora: o anexo fica no aparelho e sobe quando a internet voltar.');
-    } catch (_) {
-      if (mounted) avisar(context, 'Não deu para guardar. Confira a internet e tente de novo.');
-    }
-    if (!mounted) return;
-    setState(() {
-      ocupado = false;
-      docs = documentosDoAnimal(widget.animal['id'] as int);
-    });
-  }
-
-  Future<void> _abrir(DocumentoFazenda d) async {
-    final f = await lerDocumento(d.id);
-    if (f == null || !mounted) return;
-    if (!abrirArquivo(f.nome, f.bytes, f.tipo)) avisar(context, 'Não deu para abrir o arquivo neste aparelho.');
-  }
-
-  @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: Text('Fotos e documentos · ${rotulo(widget.animal)}')),
-      // Quem não grava documentos (peão) não vê o Anexar: a nuvem recusaria.
-      floatingActionButton: !Db.podeGravar('documentos') ? null : FloatingActionButton.extended(
-        onPressed: ocupado ? null : _anexar,
-        icon: ocupado ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.attach_file),
-        label: const Text('Anexar'),
-      ),
-      body: FutureBuilder<List<DocumentoFazenda>>(
-        future: docs,
-        builder: (context, s) {
-          if (!s.hasData) {
-            return s.hasError
-                ? const Vazio('Sem internet para ver os anexos.', icone: Icons.cloud_off)
-                : const Center(child: CircularProgressIndicator());
-          }
-          if (s.data!.isEmpty) {
-            return const Vazio('Anexe fotos (lateral, frente, marca a fogo), GTA, registro da ABCZ, exames e nota fiscal.',
-                icone: Icons.photo_library_outlined);
-          }
-          return ListView(padding: const EdgeInsets.only(bottom: 90), children: [
-            for (final d in s.data!)
-              ListTile(
-                leading: Icon(d.tipo.startsWith('image') ? Icons.image_outlined : Icons.picture_as_pdf_outlined, color: Cores.oliva),
-                title: Text(camposDocumentoAnimal[d.campo] ?? d.campo),
-                subtitle: Text('${d.nome} · ${(d.tamanho / 1024).round()} KB'),
-                onTap: () => _abrir(d),
-                trailing: IconButton(
-                  icon: const Icon(Icons.delete_outline),
-                  onPressed: () async {
-                    if (!await confirmar(context, 'Tirar este anexo?', d.nome, ok: 'Tirar')) return;
-                    await apagarDocumento(d.id);
-                    if (mounted) setState(() => docs = documentosDoAnimal(widget.animal['id'] as int));
-                  },
-                ),
-              ),
-          ]);
-        },
-      ),
+    final id = animal['id'] as int;
+    return AnexosPage(
+      titulo: 'Fotos e documentos · ${rotulo(animal)}',
+      campos: camposDocumentoAnimal,
+      carregar: () => documentosDoAnimal(id),
+      guardar: (campo, {required nome, required tipo, required bytes}) =>
+          guardarDocumentoAnimal(id, campo, nome: nome, tipo: tipo, bytes: bytes),
+      icone: (k) => k.startsWith('foto') || k == 'marca' ? Icons.photo_camera_outlined : Icons.description_outlined,
+      vazio: 'Anexe fotos (lateral, frente, marca a fogo), GTA, registro da ABCZ, exames e nota fiscal.',
     );
   }
 }

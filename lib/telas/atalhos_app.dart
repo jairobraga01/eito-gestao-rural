@@ -330,6 +330,8 @@ Future<void> mostrarAjustesTela(BuildContext context) => showModalBottomSheet<vo
 /// segundos "Salvo em ... · DESFAZER".
 Future<void> lancarComDesfazer(BuildContext context, String nome, Widget tela) async {
   final mensageiro = ScaffoldMessenger.maybeOf(context);
+  // Aviso do lançamento anterior não fica por cima da tela nova.
+  mensageiro?.hideCurrentSnackBar();
   final foto = FotoLancamento.comecar();
   try {
     await Navigator.push(context, MaterialPageRoute(builder: (_) => tela));
@@ -340,7 +342,8 @@ Future<void> lancarComDesfazer(BuildContext context, String nome, Widget tela) a
         ..hideCurrentSnackBar()
         ..showSnackBar(SnackBar(
           content: Text('Salvo em $nome.'),
-          duration: const Duration(seconds: 8),
+          duration: const Duration(seconds: 4),
+          showCloseIcon: true,
           action: SnackBarAction(
             label: 'DESFAZER',
             onPressed: () async {

@@ -6,8 +6,10 @@ import '../dados/numeracao.dart';
 import '../util/util.dart';
 import '../widgets/prazo.dart';
 import '../dados/planos.dart';
-import '../dados/documentos_fazenda.dart' show apagarDocumentosDaCompra;
+import '../dados/documentos_fazenda.dart' show apagarDocumentosDaCompra, guardarDocumentoCompra;
+import '../dados/romaneio_leitura.dart' show RomaneioLido;
 import 'anexos.dart';
+import 'romaneio.dart' show lerRomaneioDoArquivo;
 import 'base.dart';
 import 'contatos.dart' show CampoContato;
 
@@ -223,6 +225,42 @@ class _EntradaFormPageState extends State<EntradaFormPage> {
   final inicio = TextEditingController();
   bool prefixoEditado = false;
 
+  /// Romaneio de balança lido pela foto ou PDF (o arquivo fica na compra).
+  RomaneioLido? romaneio;
+  String status = '';
+
+  Future<void> _lerRomaneio() async {
+    setState(() => status = 'Escolha a foto ou o PDF…');
+    final l = await lerRomaneioDoArquivo(context, const [], status: (x) => mounted ? setState(() => status = x) : null);
+    if (!mounted) return;
+    setState(() => status = '');
+    if (l == null) return;
+    setState(() {
+      romaneio = l;
+      tipo = 'Compra';
+      if (l.data != null) {
+        data = l.data!;
+        primeiro = vencimentoSugerido(data);
+      }
+      final pv = l.pesoVivoTotal ?? l.carcacaTotal;
+      if (pv != null) peso.text = num1(pv);
+      if (l.frigorifico != null && origem.text.trim().isEmpty) origem.text = l.frigorifico!;
+      if (l.cabecas != null && separarBrincos(brincos.text).isEmpty) {
+        gerar = true;
+        quantidade.text = '${l.cabecas}';
+      }
+      final nota = ['Romaneio de balança', if (l.numero != null) 'nº ${l.numero}'].join(' ');
+      if (!obs.text.contains(nota)) obs.text = [if (obs.text.trim().isNotEmpty) obs.text.trim(), nota].join(' · ');
+      _sugerir();
+    });
+    avisar(context, [
+      'Romaneio lido',
+      if (l.cabecas != null) '${l.cabecas} cab.',
+      if (l.pesoVivoTotal != null) 'peso ${kg(l.pesoVivoTotal)}',
+      if (l.pesoMedio != null) 'média ${kg(l.pesoMedio)}',
+    ].join(' · '));
+  }
+
   @override
   void initState() {
     super.initState();
@@ -312,6 +350,12 @@ class _EntradaFormPageState extends State<EntradaFormPage> {
         'lote_id': loteId,
         'nascimento': nascimento,
       });
+      final arquivo = romaneio?.arquivo;
+      if (arquivo != null && Db.podeGravar('documentos')) {
+        guardarDocumentoCompra(id, 'romaneio', nome: arquivo.nome, tipo: arquivo.tipo, bytes: arquivo.bytes)
+            .catchError((_) => '')
+            .ignore();
+      }
       if (conta != null && aPrazo) {
         await lancarParcelas(
           receita: false,
@@ -349,10 +393,35 @@ class _EntradaFormPageState extends State<EntradaFormPage> {
     final conta = _conta(n);
     final v = conta?.total;
     return Scaffold(
-      appBar: AppBar(title: const Text('Nova entrada')),
+      appBar: AppBar(title: const Text('Nova entrada'), actions: [
+        IconButton(
+          key: const Key('compra-ler-romaneio'),
+          tooltip: 'Ler romaneio (foto ou PDF)',
+          icon: const Icon(Icons.document_scanner_outlined),
+          onPressed: status.isNotEmpty ? null : _lerRomaneio,
+        ),
+      ]),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          if (status.isNotEmpty) ...[LinearProgressIndicator(), const SizedBox(height: 4), Text(status), gap]
+          else if (romaneio == null)
+            OutlinedButton.icon(
+              icon: const Icon(Icons.document_scanner_outlined),
+              label: const Text('Ler romaneio da balança (foto ou PDF)'),
+              onPressed: _lerRomaneio,
+            )
+          else
+            Card(
+              key: const Key('compra-romaneio-lido'),
+              color: Colors.green.shade50,
+              child: ListTile(
+                leading: const Icon(Icons.check_circle_outline, color: Colors.green),
+                title: Text('Romaneio lido${romaneio!.frigorifico == null ? '' : ' · ${romaneio!.frigorifico}'}'),
+                subtitle: const Text('Confira os dados. Cada animal ganha o peso médio como pesagem de entrada.'),
+              ),
+            ),
+          gap,
           escolha('Tipo', tipo, tiposEntrada, (x) => setState(() {
                 tipo = x;
                 if (x == 'Rebanho existente') gerar = true;

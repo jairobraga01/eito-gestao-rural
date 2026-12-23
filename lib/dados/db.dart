@@ -1875,7 +1875,9 @@ class Db {
 
   static Future<Reg?> saida(int id) async => registro('saidas', id);
 
-  static Future<int> registrarSaida(Reg saida, List<int> animalIds) async {
+  /// Com [pesagemDeSaida] e peso total, cada animal ganha uma pesagem de saída
+  /// com o peso médio (sai junto se a saída for excluída).
+  static Future<int> registrarSaida(Reg saida, List<int> animalIds, {bool pesagemDeSaida = false}) async {
     // Animal que já saiu (por exemplo, morte lançada em outro aparelho) não entra em outra saída.
     final inativos = [
       for (final a in animalIds)
@@ -1886,8 +1888,14 @@ class Db {
     final id = novoId();
     final m = _Mudancas()
       ..gravar('saidas', {...saida, 'id': id, 'quantidade': animalIds.length, 'propriedade_id': pid});
+    final peso = saida['peso_total'];
+    final medio = pesagemDeSaida && peso is num && peso > 0 && animalIds.isNotEmpty ? peso / animalIds.length : null;
     for (final a in animalIds) {
       m.mesclar('animais', a, {'status': status, 'saida_id': id, 'piquete_id': null});
+      if (medio != null) {
+        m.gravar('pesagens',
+            {'id': novoId(), 'animal_id': a, 'data': saida['data'], 'peso': medio, 'evento': 'Saída', 'saida_id': id});
+      }
     }
     m.enviar();
     return id;
@@ -1904,6 +1912,9 @@ class Db {
     final m = _Mudancas();
     for (final a in animais) {
       m.mesclar('animais', a['id']!, {'status': 'Ativo', 'saida_id': null});
+    }
+    for (final p in _todos('pesagens')) {
+      if (_int(p['saida_id']) == id) m.apagar('pesagens', p['id']!);
     }
     m.apagar('saidas', id);
     m.enviar();

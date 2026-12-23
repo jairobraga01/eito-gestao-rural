@@ -7,6 +7,8 @@ import '../dados/pnib.dart' show avisoSaidaPnib;
 import '../util/util.dart';
 import '../widgets/prazo.dart';
 import '../dados/documentos_fazenda.dart' show apagarDocumentosDaVenda;
+import '../dados/vendas_extras.dart';
+import '../tema.dart';
 import 'anexos.dart';
 import 'base.dart';
 import 'contatos.dart' show CampoContato;
@@ -72,13 +74,17 @@ class SaidasPage extends StatelessWidget {
           if (lista.isEmpty) {
             return Vazio(vazio, icone: Icons.arrow_circle_up_outlined);
           }
-          final resumo = tipo == TipoSaidas.mortes;
+          final ano = DateTime.now().year;
+          final porFinalidade = tipo == TipoSaidas.vendas ? resumoPorFinalidade(lista, ano) : const <ResumoFinalidade>[];
+          final resumo = tipo == TipoSaidas.mortes || porFinalidade.isNotEmpty;
           return ListView.separated(
             padding: const EdgeInsets.only(bottom: 88),
             itemCount: lista.length + (resumo ? 1 : 0),
             separatorBuilder: (_, __) => const Divider(height: 1),
             itemBuilder: (c, i) {
-              if (resumo && i == 0) return _ResumoMortes(lista, d.$2);
+              if (resumo && i == 0) {
+                return tipo == TipoSaidas.mortes ? _ResumoMortes(lista, d.$2) : _ResumoVendas(porFinalidade, ano);
+              }
               final s = lista[resumo ? i - 1 : i];
               final venda = s['tipo'] == 'Venda';
               return ListTile(
@@ -138,6 +144,11 @@ class SaidasPage extends StatelessWidget {
               if (s['tipo'] == 'Morte') Info('Causa da morte', causaDaMorte(s)),
               Info(s['tipo'] == 'Morte' ? 'Local / detalhe' : 'Comprador / destino', txt(s['destino'])),
               if (txt(s['finalidade']).isNotEmpty) Info('Finalidade', 'Para ${txt(s['finalidade']).toLowerCase()}'),
+              if (s['quebra_pct'] is num)
+                Info('Quebra de peso', '${num1(s['quebra_pct'] as num)}% (fazenda ${kg(s['peso_fazenda'] as num?)})'),
+              if (s['por_arroba'] == true)
+                if (difCotacaoPct(s['preco'] as num?, cotacaoDaData(txt(s['data']))) case final d?)
+                  Info('Arroba × cotação', _textoCotacao(d, cotacaoDaData(txt(s['data']))!)),
               if (txt(s['gta']).isNotEmpty) Info('GTA', txt(s['gta'])),
               if (txt(s['nota_fiscal']).isNotEmpty) Info('Nota fiscal', txt(s['nota_fiscal'])),
               Info('Brincos', txt(s['brincos'])),
@@ -187,6 +198,10 @@ class SaidasPage extends StatelessWidget {
   }
 }
 
+String _textoCotacao(double dif, Reg c) =>
+    'Cotação de ${br(c['data'])}: ${moeda(c['valor'] as num)}/@ · '
+    '${dif.abs() < 0.05 ? 'igual à cotação' : '${num1(dif.abs())}% ${dif > 0 ? 'acima' : 'abaixo'} da cotação'}';
+
 class SaidaFormPage extends StatefulWidget {
   const SaidaFormPage(
       {super.key, this.animais = const [], this.tipoInicial = 'Venda', this.dataInicial, this.destinoInicial, this.pesoInicial, this.obsInicial, this.finalidadeInicial});
@@ -231,6 +246,9 @@ class _SaidaFormPageState extends State<SaidaFormPage> {
   String? causa;
   late final obs = TextEditingController(text: widget.obsInicial ?? '');
   final gta = TextEditingController(), notaFiscal = TextEditingController();
+
+  /// Lança o peso médio como pesagem de saída de cada animal.
+  bool pesagemDeSaida = true;
   bool salvando = false;
 
   @override
@@ -343,6 +361,7 @@ class _SaidaFormPageState extends State<SaidaFormPage> {
         if (conta.porArroba) 'rendimento_pct': conta.rendimentoPct,
       });
     }
+    final quebra = tipo == 'Venda' ? quebraDePeso(animais, lerNumero(peso.text)) : null;
     final int id;
     try {
       id = await Db.registrarSaida({
@@ -367,7 +386,8 @@ class _SaidaFormPageState extends State<SaidaFormPage> {
       if (tipo == 'Morte') 'causa': causa,
       'obs': nulo(obs.text),
       if (tipo == 'Venda') ...{'gta': nulo(gta.text), 'nota_fiscal': nulo(notaFiscal.text)},
-    }, [for (final a in animais) a['id'] as int]);
+      if (quebra != null) ...{'peso_fazenda': quebra.fazenda, 'quebra_pct': quebra.pct},
+    }, [for (final a in animais) a['id'] as int], pesagemDeSaida: tipo == 'Venda' && pesagemDeSaida);
     } on RegistroDuplicado catch (e) {
       if (!mounted) return;
       setState(() => salvando = false);
@@ -455,6 +475,25 @@ class _SaidaFormPageState extends State<SaidaFormPage> {
               ),
             ],
           ),
+          if (venda && p != null && p > 0 && n > 0) ...[
+            if (quebraDePeso(animais, p) case final q?)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  key: const Key('venda-quebra'),
+                  'Na fazenda: ${kg(q.fazenda)} (últimas pesagens) · quebra de ${num1(q.pct)}%',
+                  style: TextStyle(color: q.pct > 6 ? Colors.red.shade700 : Colors.black54, fontSize: 13),
+                ),
+              ),
+            SwitchListTile(
+              key: const Key('venda-pesagem-saida'),
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              title: Text('Lançar ${kg(p / n)} como pesagem de saída de cada animal'),
+              value: pesagemDeSaida,
+              onChanged: (x) => setState(() => pesagemDeSaida = x),
+            ),
+          ],
           if (venda) ...[
             gap,
             SegmentedButton<bool>(
@@ -481,6 +520,16 @@ class _SaidaFormPageState extends State<SaidaFormPage> {
                 child: Text('Arrobas = peso × rendimento ÷ 15. Use 100% se o peso já é de carcaça.',
                     style: TextStyle(color: Colors.black54, fontSize: 12)),
               ),
+            if (porArroba)
+              if ((cotacaoDaData(data), lerNumero(valor.text)) case (final c?, final pr?) when difCotacaoPct(pr, c) != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    key: const Key('venda-cotacao'),
+                    _textoCotacao(difCotacaoPct(pr, c)!, c),
+                    style: TextStyle(color: difCotacaoPct(pr, c)! < 0 ? Colors.red.shade700 : Cores.sucesso, fontSize: 13),
+                  ),
+                ),
             gap,
             const Text('Descontos', style: TextStyle(fontWeight: FontWeight.w700)),
             Row(children: [
@@ -611,6 +660,41 @@ class _ResumoMortes extends StatelessWidget {
             const SizedBox(height: 4),
             Text('Por mês: ${meses.map((m) => '${m.isEmpty ? '?' : m}: ${porMes[m]}').join(' · ')}'),
           ],
+        ]),
+      ),
+    );
+  }
+}
+
+/// Vendas do ano separadas em abate e recria.
+class _ResumoVendas extends StatelessWidget {
+  const _ResumoVendas(this.grupos, this.ano);
+  final List<ResumoFinalidade> grupos;
+  final int ano;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      key: const Key('resumo-finalidade'),
+      margin: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Vendas de $ano', style: const TextStyle(fontWeight: FontWeight.w700)),
+          for (final g in grupos)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text.rich(TextSpan(children: [
+                TextSpan(text: '${g.nome}: ', style: const TextStyle(fontWeight: FontWeight.w600)),
+                TextSpan(
+                    text: [
+                  '${g.cabecas} cab. em ${g.vendas} ${g.vendas == 1 ? 'venda' : 'vendas'}',
+                  moeda(g.valor),
+                  if (g.pesoMedio != null) 'média ${kg(g.pesoMedio)}',
+                  if (g.precoArroba != null) '${moeda(g.precoArroba)}/@',
+                ].join(' · ')),
+              ])),
+            ),
         ]),
       ),
     );

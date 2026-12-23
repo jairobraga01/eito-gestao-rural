@@ -140,6 +140,34 @@ List<Reg> brincosAntigos(Reg a) => [
         x is Map ? Map<String, Object?>.from(x) : {'brinco': '$x'},
     ];
 
+/// Limite de animais no "Cadastrar vários de uma vez".
+const maxBrincosDeUmaVez = 500;
+
+/// Brincos do "Cadastrar vários": "101-120", "101 a 120", "101, 105, 110"
+/// ou um por linha. Mantém os zeros da faixa ("001-010" → 001…010).
+/// null se a lista é inválida ou passa de [maxBrincosDeUmaVez].
+List<String>? brincosDaLista(String texto) {
+  final t = texto.replaceAllMapped(RegExp(r'(\d)\s*(?:-|–|\ba\b|\bat[eé]\b)\s*(\d)', caseSensitive: false), (m) => '${m[1]}-${m[2]}');
+  final saida = <String>[];
+  for (final p in t.split(RegExp(r'[,;\n\s]+'))) {
+    final x = p.trim();
+    if (x.isEmpty) continue;
+    final f = RegExp(r'^([A-Za-z]*)(\d+)-(\d+)$').firstMatch(x);
+    if (f == null) {
+      saida.add(x);
+    } else {
+      final ini = int.parse(f[2]!), fim = int.parse(f[3]!);
+      if (fim < ini || fim - ini + 1 > maxBrincosDeUmaVez) return null;
+      final largura = f[2]!.startsWith('0') ? f[2]!.length : 0;
+      for (var n = ini; n <= fim; n++) {
+        saida.add('${f[1]}${n.toString().padLeft(largura, '0')}');
+      }
+    }
+    if (saida.length > maxBrincosDeUmaVez) return null;
+  }
+  return saida;
+}
+
 /// Motivos para trocar o brinco.
 const motivosTrocaBrinco = ['Perdido', 'Quebrado', 'Ilegível', 'Outro'];
 

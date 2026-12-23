@@ -173,7 +173,10 @@ class SaidasPage extends StatelessWidget {
 }
 
 class SaidaFormPage extends StatefulWidget {
-  const SaidaFormPage({super.key, this.animais = const [], this.tipoInicial = 'Venda'});
+  const SaidaFormPage({super.key, this.animais = const [], this.tipoInicial = 'Venda', this.dataInicial, this.destinoInicial});
+
+  /// Data e destino já sabidos (ex.: lidos do romaneio do frigorífico).
+  final String? dataInicial, destinoInicial;
 
   /// Animais já escolhidos (ex.: saída lançada da ficha ou do Modo Curral).
   final List<Reg> animais;
@@ -187,7 +190,7 @@ class SaidaFormPage extends StatefulWidget {
 
 class _SaidaFormPageState extends State<SaidaFormPage> {
   late String? tipo = widget.tipoInicial;
-  String data = hojeIso();
+  late String data = widget.dataInicial ?? hojeIso();
   late List<Reg> animais = [...widget.animais];
   final peso = TextEditingController();
   final valor = TextEditingController();
@@ -201,7 +204,7 @@ class _SaidaFormPageState extends State<SaidaFormPage> {
   bool aPrazo = false;
   final parcelas = TextEditingController(text: '1');
   late String primeiro = vencimentoSugerido(data);
-  final destino = TextEditingController();
+  late final destino = TextEditingController(text: widget.destinoInicial ?? '');
   String? causa;
   final obs = TextEditingController();
   bool salvando = false;
@@ -358,7 +361,8 @@ class _SaidaFormPageState extends State<SaidaFormPage> {
     }
     if (!mounted) return;
     avisar(context, 'Saída registrada.');
-    Navigator.pop(context, true);
+    // Devolve o id da saída (o romaneio lido liga-se a ela).
+    Navigator.pop(context, id);
   }
 
   @override

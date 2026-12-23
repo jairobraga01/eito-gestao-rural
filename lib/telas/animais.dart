@@ -275,8 +275,12 @@ class AnimalTile extends StatelessWidget {
 // ======================= Cadastro / edição =======================
 
 class AnimalFormPage extends StatefulWidget {
-  const AnimalFormPage({super.key, this.animal, this.codigoLido});
+  const AnimalFormPage({super.key, this.animal, this.codigoLido, this.modelo});
   final Reg? animal;
+
+  /// Cadastro novo copiando os dados de outro animal (sexo, raça, categoria,
+  /// lote, origem...): só falta o brinco. Usado em "Cadastrar outro igual".
+  final Reg? modelo;
 
   /// Código lido pelo bastão (ou digitado) que não foi encontrado no rebanho.
   final String? codigoLido;
@@ -286,11 +290,18 @@ class AnimalFormPage extends StatefulWidget {
 }
 
 class _AnimalFormPageState extends State<AnimalFormPage> {
+  /// Animal editado ou, no cadastro novo, o modelo copiado.
+  Reg? get _base => widget.animal ?? widget.modelo;
+
+  /// Cadastrar vários animais com os mesmos dados (só o brinco muda).
+  bool varios = false;
+  final brincosVarios = TextEditingController();
+
   late final brinco = TextEditingController(text: txt(widget.animal?['brinco']));
   late final nome = TextEditingController(text: txt(widget.animal?['nome']));
-  late final raca = TextEditingController(text: txt(widget.animal?['raca']));
-  late final pai = TextEditingController(text: txt(widget.animal?['pai']));
-  late final obs = TextEditingController(text: txt(widget.animal?['obs']));
+  late final raca = TextEditingController(text: txt(_base?['raca']));
+  late final pai = TextEditingController(text: txt(_base?['pai']));
+  late final obs = TextEditingController(text: txt(_base?['obs']));
   late final rfid = TextEditingController(text: txt(widget.animal?['rfid']));
   late final sisbov = TextEditingController(text: txt(widget.animal?['sisbov']));
   late String? pnibDispositivo = widget.animal?['pnib_dispositivo'] as String?;
@@ -299,28 +310,28 @@ class _AnimalFormPageState extends State<AnimalFormPage> {
   final peso = TextEditingController();
   late final rgn = TextEditingController(text: txt(widget.animal?['rgn']));
   late final rgd = TextEditingController(text: txt(widget.animal?['rgd']));
-  late final marca = TextEditingController(text: txt(widget.animal?['marca']));
-  late final pesoEntrada = TextEditingController(text: txt(widget.animal?['peso_entrada']).replaceAll('.', ','));
-  late final valorEntrada = TextEditingController(text: txt(widget.animal?['valor_entrada']).replaceAll('.', ','));
-  late String? pelagem = widget.animal?['pelagem'] as String?;
-  late String? grauSangue = widget.animal?['grau_sangue'] as String?;
-  late String? dentes = widget.animal?['dentes'] as String?;
-  late String? dataEntrada = widget.animal?['data_entrada'] as String?;
+  late final marca = TextEditingController(text: txt(_base?['marca']));
+  late final pesoEntrada = TextEditingController(text: txt(_base?['peso_entrada']).replaceAll('.', ','));
+  late final valorEntrada = TextEditingController(text: txt(_base?['valor_entrada']).replaceAll('.', ','));
+  late String? pelagem = _base?['pelagem'] as String?;
+  late String? grauSangue = _base?['grau_sangue'] as String?;
+  late String? dentes = _base?['dentes'] as String?;
+  late String? dataEntrada = _base?['data_entrada'] as String?;
   late bool quarentena = !editando;
-  late bool maisDados = [pelagem, grauSangue, dentes, widget.animal?['rgn'], widget.animal?['rgd'], widget.animal?['marca'],
-    widget.animal?['data_entrada']].any((x) => txt(x).isNotEmpty);
+  late bool maisDados = [pelagem, grauSangue, dentes, widget.animal?['rgn'], widget.animal?['rgd'], _base?['marca'],
+    _base?['data_entrada']].any((x) => txt(x).isNotEmpty);
   VoidCallback? _cancelarLeitor;
 
-  late String sexo = txt(widget.animal?['sexo']).isEmpty ? 'F' : txt(widget.animal?['sexo']);
-  late String? nascimento = widget.animal?['nascimento'] as String?;
-  late String? categoria = widget.animal?['categoria'] as String?;
+  late String sexo = txt(_base?['sexo']).isEmpty ? 'F' : txt(_base?['sexo']);
+  late String? nascimento = _base?['nascimento'] as String?;
+  late String? categoria = _base?['categoria'] as String?;
   /// DG escolhido no cadastro (Prenha 1/2 ... Vazia); em branco não muda nada.
   String? gestacao;
-  late String? origem = (widget.animal?['origem'] as String?) ?? 'Compra';
+  late String? origem = (_base?['origem'] as String?) ?? 'Compra';
   late String status = (widget.animal?['status'] as String?) ?? 'Ativo';
   Reg? mae;
-  late int? loteId = widget.animal?['lote_id'] as int?;
-  late int? piqueteId = widget.animal?['piquete_id'] as int?;
+  late int? loteId = _base?['lote_id'] as int?;
+  late int? piqueteId = _base?['piquete_id'] as int?;
   List<Reg> lotes = [], piquetes = [];
   bool categoriaManual = false;
   bool salvando = false;
@@ -378,8 +389,34 @@ class _AnimalFormPageState extends State<AnimalFormPage> {
     if (!validas.contains(categoria)) categoria = sugerirCategoria(sexo, nascimento);
   }
 
-  Future<void> salvar() async {
+  /// [outro]: salva e deixa a tela aberta com os mesmos dados para o próximo animal.
+  Future<void> salvar({bool outro = false}) async {
     final antes = (widget.animal?['status'] as String?) ?? 'Ativo';
+    // Vários de uma vez: a lista de brincos ("101-120" ou "101, 105, 110").
+    final lista = !editando && varios ? brincosDaLista(brincosVarios.text) : null;
+    if (!editando && varios) {
+      if (lista == null || lista.isEmpty) {
+        avisar(context, 'Informe os brincos: uma faixa (101-120) ou separados por vírgula (101, 105, 110). No máximo $maxBrincosDeUmaVez.');
+        return;
+      }
+      final ativos = {
+        for (final x in Db.registros('animais'))
+          if (x['status'] == 'Ativo' && x['propriedade_id'] == Db.pid) Db.codigoBrinco(txt(x['brinco'])): txt(x['brinco']),
+      };
+      final vistos = <String>{};
+      for (final b in lista) {
+        final k = Db.codigoBrinco(b);
+        if (ativos[k] != null) {
+          avisar(context, 'O brinco $b já é do animal ${ativos[k]}.');
+          return;
+        }
+        if (!vistos.add(k)) {
+          avisar(context, 'O brinco $b está repetido na lista.');
+          return;
+        }
+      }
+      brinco.text = lista.first;
+    }
     if (editando && status != antes) {
       // A saída (venda, morte) tem valor e data: mudar só a situação deixa a venda sem o animal.
       if (antes == 'Ativo') {
@@ -391,7 +428,7 @@ class _AnimalFormPageState extends State<AnimalFormPage> {
         return;
       }
     }
-    final trava = editando && !(status == 'Ativo' && antes != 'Ativo') ? null : bloqueioDeAnimais(hojeIso());
+    final trava = editando && !(status == 'Ativo' && antes != 'Ativo') ? null : bloqueioDeAnimais(hojeIso(), novos: lista?.length ?? 1);
     if (trava != null) {
       avisar(context, trava);
       return;
@@ -475,37 +512,63 @@ class _AnimalFormPageState extends State<AnimalFormPage> {
         await Db.atualizar('animais', a['id'] as int, v);
         if (sexo == 'F' && gestacao != null) await lancarGestacao(a['id'] as int, gestacao!, hojeIso());
       } else {
-        v['status'] = 'Ativo';
-        v['propriedade_id'] = Db.pid;
-        v['criado_em'] = DateTime.now().toIso8601String();
-        if (origem == 'Compra' && quarentena) {
-          v['quarentena_ate'] = isoDe(DateTime.parse(dataEntrada ?? hojeIso()).add(const Duration(days: diasQuarentena)));
-        }
-        if (loteId != null || piqueteId != null) {
-          v['movimentos'] = [{'data': dataEntrada ?? hojeIso(), 'lote_id': loteId, 'piquete_id': piqueteId}];
-        }
-        final id = await Db.inserir('animais', v);
-        if (sexo == 'F' && gestacao != null) await lancarGestacao(id, gestacao!, hojeIso());
-        if (piqueteId != null) {
-          await Db.inserir('pastagens', {
-            'piquete_id': piqueteId,
-            'data': dataEntrada ?? hojeIso(),
-            'tipo': 'Entrada de animais',
-            'quantidade': '1 cab.',
-            'descricao': brinco.text.trim(),
-          });
-        }
-        final p = lerNumero(peso.text);
-        if (p != null && p > 0 && p <= 2000) {
-          await Db.inserir('pesagens', {
-            'animal_id': id,
-            'data': hojeIso(),
-            'peso': p,
-            'evento': origem == 'Compra' ? 'Entrada' : 'Rotina',
-          });
+        for (final b in lista ?? [brinco.text.trim()]) {
+          v['brinco'] = b;
+          if (lista != null) {
+            // Os dados individuais não se repetem entre os animais.
+            for (final c in ['rfid', 'sisbov', 'pnib_dispositivo', 'pnib_data', 'nome']) {
+              v[c] = null;
+            }
+          }
+          v['status'] = 'Ativo';
+          v['propriedade_id'] = Db.pid;
+          v['criado_em'] = DateTime.now().toIso8601String();
+          if (origem == 'Compra' && quarentena) {
+            v['quarentena_ate'] = isoDe(DateTime.parse(dataEntrada ?? hojeIso()).add(const Duration(days: diasQuarentena)));
+          }
+          if (loteId != null || piqueteId != null) {
+            v['movimentos'] = [{'data': dataEntrada ?? hojeIso(), 'lote_id': loteId, 'piquete_id': piqueteId}];
+          }
+          final id = await Db.inserir('animais', v);
+          if (sexo == 'F' && gestacao != null) await lancarGestacao(id, gestacao!, hojeIso());
+          if (piqueteId != null) {
+            await Db.inserir('pastagens', {
+              'piquete_id': piqueteId,
+              'data': dataEntrada ?? hojeIso(),
+              'tipo': 'Entrada de animais',
+              'quantidade': '1 cab.',
+              'descricao': b,
+            });
+          }
+          final p = lerNumero(peso.text);
+          if (p != null && p > 0 && p <= 2000) {
+            await Db.inserir('pesagens', {
+              'animal_id': id,
+              'data': hojeIso(),
+              'peso': p,
+              'evento': origem == 'Compra' ? 'Entrada' : 'Rotina',
+            });
+          }
         }
       }
-      if (mounted) Navigator.pop(context, true);
+      if (!mounted) return;
+      if (outro && !editando) {
+        // Fica na tela com os mesmos dados: só troca o brinco.
+        final feito = lista == null ? 'Animal ${brinco.text.trim()} salvo' : '${lista.length} animais salvos';
+        setState(() {
+          salvando = false;
+          for (final c in [brinco, rfid, sisbov, nome, peso, brincosVarios]) {
+            c.clear();
+          }
+          pnibDispositivo = null;
+          pnibData = null;
+        });
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(content: Text('$feito. Cadastre o próximo.'), duration: const Duration(seconds: 2)));
+        return;
+      }
+      Navigator.pop(context, true);
     } on RegistroDuplicado catch (e) {
       setState(() => salvando = false);
       if (!mounted) return;
@@ -515,11 +578,38 @@ class _AnimalFormPageState extends State<AnimalFormPage> {
 
   @override
   Widget build(BuildContext context) {
+    final listaVarios = varios && !editando ? brincosDaLista(brincosVarios.text) : null;
     return Scaffold(
       appBar: AppBar(title: Text(editando ? 'Editar animal' : 'Cadastrar animal')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          if (!editando)
+            SwitchListTile(
+              key: const Key('cadastro-varios'),
+              value: varios,
+              onChanged: (v) => setState(() => varios = v),
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Cadastrar vários de uma vez'),
+              subtitle: const Text('Mesmos dados para todos; só o brinco muda'),
+            ),
+          if (varios && !editando) ...[
+            TextField(
+              key: const Key('cadastro-brincos'),
+              controller: brincosVarios,
+              autofocus: true,
+              minLines: 1,
+              maxLines: 3,
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(
+                labelText: 'Brincos *',
+                helperText: listaVarios != null && listaVarios.isNotEmpty
+                    ? '${listaVarios.length} ${listaVarios.length == 1 ? 'animal' : 'animais'}: '
+                        '${listaVarios.length <= 6 ? listaVarios.join(', ') : '${listaVarios.take(3).join(', ')} … ${listaVarios.last}'}'
+                    : 'Faixa (101-120) ou separados por vírgula (101, 105, 110)',
+              ),
+            ),
+          ] else ...[
           campoTexto(brinco, 'Brinco / identificação *', foco: !editando),
           gap,
           TextField(
@@ -562,6 +652,7 @@ class _AnimalFormPageState extends State<AnimalFormPage> {
           ),
           gap,
           campoTexto(nome, 'Nome (opcional)'),
+          ],
           gap,
           SegmentedButton<String>(
             segments: const [
@@ -702,10 +793,20 @@ class _AnimalFormPageState extends State<AnimalFormPage> {
           campoTexto(obs, 'Observações', linhas: 3),
           const SizedBox(height: 24),
           FilledButton.icon(
+            key: const Key('cadastro-salvar'),
             onPressed: salvando ? null : salvar,
             icon: const Icon(Icons.save),
-            label: const Text('Salvar'),
+            label: Text(listaVarios != null && listaVarios.length > 1 ? 'Salvar ${listaVarios.length} animais' : 'Salvar'),
           ),
+          if (!editando) ...[
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              key: const Key('cadastro-salvar-outro'),
+              onPressed: salvando ? null : () => salvar(outro: true),
+              icon: const Icon(Icons.playlist_add),
+              label: const Text('Salvar e cadastrar outro igual'),
+            ),
+          ],
         ],
       ),
     );
@@ -1109,6 +1210,7 @@ class FichaAnimalPage extends StatelessWidget {
           if (ativo) AtalhoAnimal(Icons.outbox_outlined, a['descarte'] == true ? 'Descarte (${txt(a['descarte_motivo']).isEmpty ? 'marcado' : a['descarte_motivo']})' : 'Marcar descarte', Cores.alerta, () => escolherDescarte(context, a)),
           if (ativo && Db.podeGravar('pesagens')) AtalhoAnimal(Icons.straighten, 'Peso pela fita', Colors.orange, () => ir(PesoFitaPage(animal: a))),
           if (ativo && pode) AtalhoAnimal(Icons.style_outlined, 'Brinco novo', Colors.deepOrange, () => trocarBrincoPerdido(context, a)),
+          if (pode) AtalhoAnimal(Icons.copy_all_outlined, 'Cadastrar outro igual', Colors.teal.shade700, () => ir(AnimalFormPage(modelo: a))),
           AtalhoAnimal(Icons.qr_code_2, 'Rastreio (QR)', Colors.black87, () => ir(RastreioAnimalPage(animalId: id))),
           AtalhoAnimal(Icons.edit_outlined, 'Editar cadastro', Cores.olivaEscuro, () => ir(AnimalFormPage(animal: a))),
         ];

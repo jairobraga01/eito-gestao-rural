@@ -6,6 +6,7 @@ import '../dados/cobranca.dart';
 import '../dados/db.dart';
 import '../dados/estoque.dart' show alertasEstoque;
 import '../dados/vendas_extras.dart' show parcelasDeGadoVencendo;
+import '../dados/comercial.dart' show escalasProximas;
 import '../dados/cria.dart' show previsaoDesmama;
 import '../dados/manejo.dart' show TipoFila, filaDoDia;
 import '../dados/sem_brinco.dart' show lotesComSemBrinco;
@@ -50,6 +51,7 @@ class _Painel {
 
   /// Parcelas de venda ou compra de gado vencidas ou vencendo em 3 dias.
   int parcelasGado = 0;
+  int escalasAbate = 0;
   List<Reg> partos = [], diagnosticos = [], aplicacoes = [], carencia = [];
   List<Rodizio> trocar = [];
   List<(Reg, int)> semBrinco = [];
@@ -79,6 +81,7 @@ Future<_Painel> _carregar() async {
   final limite = somaDias(hojeIso(), 30);
   p.desmamas = previsaoDesmama(hojeIso()).where((d) => d.data.compareTo(limite) <= 0).length;
   p.parcelasGado = parcelasDeGadoVencendo(hojeIso()).length;
+  p.escalasAbate = escalasProximas(hojeIso()).length;
   final rod = rodizio(hojeIso());
   p.trocar = rod.where((r) => r.situacao == SituacaoPasto.trocar).toList();
   final prontos = rod.where((r) => r.situacao == SituacaoPasto.pronto).toList()
@@ -167,6 +170,8 @@ class _InicioPageState extends State<InicioPage> {
               () => _abrir(const PrevisaoDesmamaPage())),
         if (p.parcelasGado > 0 && podeVer(secContas))
           ('Parcelas do gado a vencer (${p.parcelasGado})', Icons.payments_outlined, const Color(0xFF1565C0), () => Nav.ir(secContas)),
+        if (p.escalasAbate > 0 && podeVer(secComercial))
+          ('Separar o gado para o abate (${p.escalasAbate})', Icons.event_available, const Color(0xFF002776), () => Nav.ir(secComercial)),
         if (p.trocar.isNotEmpty && Db.podeGravar('pastagens'))
           ('Pastos para trocar (${p.trocar.length})', Icons.swap_horiz, const Color(0xFF6D4C41),
               () => _abrir(MudarPastoPage(origem: p.trocar.first.piquete['id'] as int, destino: p.descansado))),

@@ -416,6 +416,11 @@ class VendaLote {
   final double valorHoje, custoDia;
   final List<CenarioVenda> cenarios;
 
+  /// Ponto de venda: dia exato (até 180) em que vender dá o maior ganho
+  /// sobre vender hoje (0 = vender agora) e esse ganho por cabeça.
+  int pontoDeVenda = 0;
+  double ganhoNoPonto = 0;
+
   /// Melhor prazo (0 = vender agora).
   int get melhor {
     var m = 0;
@@ -480,7 +485,18 @@ List<VendaLote> venderOuEsperar({
         cenarios.add(CenarioVenda(d, pf, v, custo, v - custo - hoje, (hoje + custo) * 15 / (pf * rend)));
       }
     }
-    r.add(VendaLote(p.nome, loteId, p.animais.length, peso, gmd, hoje, custoDia, cenarios));
+    final v = VendaLote(p.nome, loteId, p.animais.length, peso, gmd, hoje, custoDia, cenarios);
+    if (gmd != null) {
+      for (var d = 1; d <= 180; d++) {
+        final pr = preco * (1 + variacaoArroba / 100 * d / prazos.last);
+        final g = valorArroba(peso + gmd * d, rend, pr) - custoDia * d - hoje;
+        if (g > v.ganhoNoPonto) {
+          v.pontoDeVenda = d;
+          v.ganhoNoPonto = g;
+        }
+      }
+    }
+    r.add(v);
   }
   return r;
 }

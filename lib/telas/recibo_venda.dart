@@ -1,6 +1,8 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../dados/comercial.dart' show htmlDossieVenda, textoDadosNota;
 import '../dados/db.dart';
 import '../dados/financeiro.dart' show dadosLcdpr;
 import '../dados/recibo_venda.dart';
@@ -43,4 +45,20 @@ Future<void> compartilharReciboVenda(BuildContext context, Reg s) async {
   await launchUrl(
       Uri.parse('https://wa.me/?text=${Uri.encodeComponent(textoRecibo(s, produtor: produtor, fazenda: fazenda))}'),
       mode: LaunchMode.externalApplication);
+}
+
+/// Dossiê dos animais da venda para o comprador (PDF ou imprimir).
+void abrirDossieVenda(BuildContext context, Reg s) {
+  final fazenda = txt(Db.registro('propriedades', Db.pid)?['nome']);
+  if (!imprimirHtml(htmlDossieVenda(s, fazenda: fazenda))) avisar(context, 'O dossiê só abre no navegador.');
+}
+
+/// Copia o que o emissor da nota precisa (o Eito ainda não emite a NF-e).
+Future<void> copiarDadosNota(BuildContext context, Reg s) async {
+  final l = dadosLcdpr();
+  final texto = textoDadosNota(s,
+      produtor: [txt(l['nome']), if (txt(l['cpf']).isNotEmpty) 'CPF ${txt(l['cpf'])}'].where((x) => x.isNotEmpty).join(' · '),
+      fazenda: txt(Db.registro('propriedades', Db.pid)?['nome']));
+  await Clipboard.setData(ClipboardData(text: texto));
+  if (context.mounted) avisar(context, 'Dados copiados. Cole no emissor da nota ou mande ao contador.');
 }

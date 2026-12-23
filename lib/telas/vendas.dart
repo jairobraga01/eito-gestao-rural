@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../dados/comercial.dart' show comparaQuebra, oportunidadeDaVenda, quebraEsperada, taxaDinheiroParado;
 import '../dados/db.dart';
 import '../dados/indicadores.dart';
 import '../dados/negocio.dart';
@@ -8,6 +9,7 @@ import '../util/util.dart';
 import '../widgets/prazo.dart';
 import '../dados/documentos_fazenda.dart' show apagarDocumentosDaVenda;
 import '../dados/vendas_extras.dart';
+import '../dados/romaneio.dart' show romaneioDaVenda;
 import '../tema.dart';
 import 'anexos.dart';
 import 'exportar_movimentos.dart';
@@ -145,6 +147,8 @@ class SaidasPage extends StatelessWidget {
                   Info('Preço por cabeça', moeda(z('preco'))),
                 Info('Valor bruto', moeda(z('bruto'))),
                 if (z('funrural') > 0) Info('Funrural (${num1(z('funrural_pct'))}%)', '− ${moeda(z('funrural'))}'),
+                if (z('comissao_leilao') > 0)
+                  Info('Comissão do leiloeiro (${num1(z('comissao_leilao_pct'))}%)', '− ${moeda(z('comissao_leilao'))}'),
                 for (final (k, r) in [('fundepec', 'Fundepec'), ('nota', 'Nota'), ('frete', 'Frete'), ('outros', 'Outros')])
                   if (z(k) > 0) Info(r, '− ${moeda(z(k))}'),
               ],
@@ -164,13 +168,25 @@ class SaidasPage extends StatelessWidget {
                 if (qtd > 0) Info('Lucro por cabeça', moeda(lucro.lucro / qtd)),
                 if (z('arrobas') > 0) Info('Lucro por arroba', moeda(lucro.lucro / z('arrobas'))),
                 if (qtd > 0) Info('Custo por cabeça', moeda(lucro.custo / qtd)),
+                if (oportunidadeDaVenda(s) case final op when op > 0) ...[
+                  Info('Rendimento se o dinheiro ficasse aplicado (${num1(taxaDinheiroParado())}%/mês)', moeda(op)),
+                  Info('Lucro acima da aplicação', moeda(lucro.lucro - op)),
+                ],
               ],
               if (valor != null && peso != null && peso > 0) Info('Por kg vivo', moeda(valor / peso)),
               if (s['tipo'] == 'Morte') Info('Causa da morte', causaDaMorte(s)),
               Info(s['tipo'] == 'Morte' ? 'Local / detalhe' : 'Comprador / destino', txt(s['destino'])),
               if (txt(s['finalidade']).isNotEmpty) Info('Finalidade', 'Para ${txt(s['finalidade']).toLowerCase()}'),
+              if (s['leilao'] == true) Info('Leilão', txt(s['lote_leilao']).isEmpty ? 'Sim' : 'Lote ${txt(s['lote_leilao'])}'),
               if (s['quebra_pct'] is num)
                 Info('Quebra de peso', '${num1(s['quebra_pct'] as num)}% (fazenda ${kg(s['peso_fazenda'] as num?)})'),
+              if (s['quebra_pct'] is num && romaneioDaVenda(s['id'] as int)?['distancia_km'] is num)
+                () {
+                  final km = (romaneioDaVenda(s['id'] as int)!['distancia_km'] as num).toDouble();
+                  final (mi, ma) = quebraEsperada(km);
+                  return Info('Quebra esperada (${num1(km)} km)',
+                      '${num1(mi)} a ${num1(ma)}% · ${comparaQuebra((s['quebra_pct'] as num).toDouble(), km)} do esperado');
+                }(),
               if (s['por_arroba'] == true)
                 if (difCotacaoPct(s['preco'] as num?, cotacaoDaData(txt(s['data']))) case final d?)
                   Info('Arroba × cotação', _textoCotacao(d, cotacaoDaData(txt(s['data']))!)),
@@ -203,6 +219,16 @@ class SaidasPage extends StatelessWidget {
               key: const Key('venda-recibo'),
               onPressed: () => compartilharReciboVenda(c, s),
               child: const Text('Recibo'),
+            ),
+            TextButton(
+              key: const Key('venda-dossie'),
+              onPressed: () => abrirDossieVenda(c, s),
+              child: const Text('Dossiê'),
+            ),
+            TextButton(
+              key: const Key('venda-dados-nota'),
+              onPressed: () => copiarDadosNota(c, s),
+              child: const Text('Dados da nota'),
             ),
           ],
           if (s['interna_para'] != null && Db.podeGravar('saidas') && Db.podeGravar('animais'))
@@ -331,6 +357,8 @@ class _SaidaFormPageState extends State<SaidaFormPage> {
   String? causa;
   late final obs = TextEditingController(text: widget.obsInicial ?? '');
   final gta = TextEditingController(), notaFiscal = TextEditingController(), gtaCabecas = TextEditingController();
+  bool leilao = false;
+  final comissaoLeilao = TextEditingController(), loteLeilao = TextEditingController();
 
   /// Empréstimo (touro emprestado): data prevista para voltar.
   String? retorno;
@@ -371,6 +399,9 @@ class _SaidaFormPageState extends State<SaidaFormPage> {
       gta.text = txt(e['gta']);
       notaFiscal.text = txt(e['nota_fiscal']);
       gtaCabecas.text = n(e['gta_cabecas']);
+      leilao = e['leilao'] == true;
+      comissaoLeilao.text = n(e['comissao_leilao_pct']);
+      loteLeilao.text = txt(e['lote_leilao']);
       retorno = txt(e['retorno']).isEmpty ? null : txt(e['retorno']);
       pesagemDeSaida = false;
     }
@@ -381,7 +412,7 @@ class _SaidaFormPageState extends State<SaidaFormPage> {
 
   @override
   void dispose() {
-    for (final c in [peso, valor, parcelas, rendimento, funrural, fundepec, nota, frete, outros, destino, obs, gta, notaFiscal, gtaCabecas]) {
+    for (final c in [peso, valor, parcelas, rendimento, funrural, fundepec, nota, frete, outros, destino, obs, gta, notaFiscal, gtaCabecas, comissaoLeilao, loteLeilao]) {
       c.dispose();
     }
     super.dispose();
@@ -454,6 +485,7 @@ class _SaidaFormPageState extends State<SaidaFormPage> {
       nota: _v(nota),
       frete: _v(frete),
       outros: _v(outros),
+      leilaoPct: leilao ? _v(comissaoLeilao) : 0,
     );
   }
 
@@ -564,6 +596,12 @@ class _SaidaFormPageState extends State<SaidaFormPage> {
         'nota': conta.nota,
         'frete': conta.frete,
         'outros': conta.outros,
+        if (leilao) ...{
+          'leilao': true,
+          'comissao_leilao_pct': conta.leilaoPct,
+          'comissao_leilao': conta.comissaoLeilao,
+          'lote_leilao': nulo(loteLeilao.text),
+        },
       },
       'destino': nulo(destino.text),
       if (tipo == 'Venda') 'finalidade': finalidade,
@@ -622,7 +660,7 @@ class _SaidaFormPageState extends State<SaidaFormPage> {
     final quebra = pf is num && pf > 0 && pn != null && pn > 0 ? (fazenda: pf.toDouble(), pct: (pf - pn) / pf * 100) : null;
     final novo = _dados(conta, quebra);
     // Campos que saíram (ex.: venda virou por cabeça) ficam vazios.
-    for (final k in ['por_arroba', 'preco', 'arrobas', 'rendimento_pct', 'bruto', 'funrural_pct', 'funrural', 'fundepec', 'nota', 'frete', 'outros', 'peso_fazenda', 'quebra_pct', 'finalidade', 'causa', 'gta', 'nota_fiscal', 'gta_cabecas', 'retorno']) {
+    for (final k in ['por_arroba', 'preco', 'arrobas', 'rendimento_pct', 'bruto', 'funrural_pct', 'funrural', 'fundepec', 'nota', 'frete', 'outros', 'peso_fazenda', 'quebra_pct', 'finalidade', 'causa', 'gta', 'nota_fiscal', 'gta_cabecas', 'retorno', 'leilao', 'comissao_leilao_pct', 'comissao_leilao', 'lote_leilao']) {
       novo.putIfAbsent(k, () => null);
     }
     await Db.atualizar('saidas', e['id'] as int, {...novo, 'tipo': e['tipo']});
@@ -813,6 +851,20 @@ class _SaidaFormPageState extends State<SaidaFormPage> {
               selected: {?finalidade},
               onSelectionChanged: (x) => setState(() => finalidade = x.firstOrNull),
             ),
+            SwitchListTile(
+              key: const Key('venda-leilao'),
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Venda em leilão'),
+              subtitle: const Text('A comissão do leiloeiro sai do valor líquido.'),
+              value: leilao,
+              onChanged: (x) => setState(() => leilao = x),
+            ),
+            if (leilao)
+              Row(children: [
+                Expanded(child: _numero(comissaoLeilao, 'Comissão do leiloeiro', sufixo: '%')),
+                const SizedBox(width: 8),
+                Expanded(child: campoTexto(loteLeilao, 'Nº do lote no leilão')),
+              ]),
             gap,
           ],
           if (venda)

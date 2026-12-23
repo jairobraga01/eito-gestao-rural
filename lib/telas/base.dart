@@ -120,6 +120,7 @@ const itensMenu = <(String, IconData)>[
   ('Entrada/Saída de Medicamentos', Icons.swap_vert),
   ('Fiscal e normas', Icons.gavel_outlined),
   ('Painel de indicadores', Icons.speed),
+  ('Venda e embarque', Icons.local_shipping_outlined),
 ];
 
 // Índices usados pelos atalhos.
@@ -133,14 +134,14 @@ const secPainel = 0, secPropriedades = 1, secLotes = 2, secRebanho = 3, secRepro
     secFornecedoresInsumos = 40, secFornecedores = 41, secCompradores = 42, secCadastroMedicamentos = 43,
     secCadastroInsumos = 44, secRecuperacaoPastagem = 45, secCorrecaoPastagem = 46, secConfinamento = 47,
     secPesagemAvulsa = 48, secContagem = 49, secMaquinas = 50, secFuncionarios = 51, secRomaneio = 52, secPnib = 53, secSanidadeOficial = 54, secVolumoso = 55, secContratos = 56, secExtrato = 57,
-    secMovInsumos = 58, secMovMedicamentos = 59, secFiscal = 60, secIndicadores = 61;
+    secMovInsumos = 58, secMovMedicamentos = 59, secFiscal = 60, secIndicadores = 61, secComercial = 62;
 
 /// Rebanho dividido em partes, cada uma com um título pequeno no menu.
 const subgruposRebanho = <(String, List<int>)>[
   ('Animais e lotes', [secRebanho, secLotes, secPnib]),
   ('Manejo', [secReproducao, secSanidade, secSanidadeOficial, secPesagem, secPesagemAvulsa, secContagem, secLeite]),
   ('Entradas', [secEntradas, secNascimentos]),
-  ('Saídas', [secVendas, secRomaneio, secMortes, secOutrasSaidas]),
+  ('Saídas', [secVendas, secComercial, secRomaneio, secMortes, secOutrasSaidas]),
 ];
 
 /// Menu lateral agrupado por tópico (índices de [itensMenu]). Rebanho segue a
@@ -150,7 +151,7 @@ const gruposMenu = <(String, IconData, List<int>)>[
     secRebanho, secLotes, secPnib, //
     secReproducao, secSanidade, secSanidadeOficial, secPesagem, secPesagemAvulsa, secContagem, secLeite, //
     secEntradas, secNascimentos, //
-    secVendas, secRomaneio, secMortes, secOutrasSaidas,
+    secVendas, secComercial, secRomaneio, secMortes, secOutrasSaidas,
   ]),
   ('Pasto e fazenda', Icons.grass,
       [secPropriedades, secPiquetes, secPastagem, secMapa, secMaquinas, secRecuperacaoPastagem, secCorrecaoPastagem]),
@@ -186,6 +187,7 @@ const palavrasMenu = <int, String>{
   secNascimentos: 'parto bezerro cria maternidade',
   secVendas: 'venda vender saida gta frigorifico',
   secRomaneio: 'abate frigorifico',
+  secComercial: 'embarque escala frigorifico trava termo b3 leilao caminhao frete reposicao gta habilitacao trace china precoce proposta',
   secMortes: 'morte morreu obito',
   secPiquetes: 'pasto piquete rodizio mudar',
   secPastagem: 'capim forragem',
@@ -293,7 +295,7 @@ const secoesZootecnista = {
 const secoesContador = {
   secPainel, secRelatorioFinanceiro, secCustos, secContas, secContatos, secDividas, secPatrimonio, secCotacao,
   secFornecedoresMedicamentos, secFornecedoresInsumos, secFornecedores, secCompradores,
-  secEntradas, secVendas, secRelatorios, secExportacoes, secAjuda, secGuia, secFuncionarios, secRomaneio, secContratos, secExtrato, secFiscal, secIndicadores,
+  secEntradas, secVendas, secRelatorios, secExportacoes, secAjuda, secGuia, secFuncionarios, secRomaneio, secContratos, secExtrato, secFiscal, secIndicadores, secComercial,
 };
 
 /// Seções só do dono (nem o gerente vê).

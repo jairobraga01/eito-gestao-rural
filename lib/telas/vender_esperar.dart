@@ -117,6 +117,14 @@ class _LoteVenda extends StatelessWidget {
           Text('Peso médio ${kg(l.peso)} · GMD ${l.gmd == null ? '-' : gmd(l.gmd!)} · '
               'custo ${moeda(l.custoDia)}/cab/dia'),
           Text('Vendendo hoje: ${moeda(l.valorHoje)} por cabeça · ${moeda(l.valorHoje * l.cabecas)} o lote'),
+          if (l.gmd != null)
+            Text(
+              l.pontoDeVenda == 0
+                  ? 'Ponto de venda: agora (esperar não paga o custo do dia).'
+                  : 'Ponto de venda: daqui a ${l.pontoDeVenda} dias (${br(somaDias(hojeIso(), l.pontoDeVenda))}), '
+                      '${moeda(l.ganhoNoPonto)} a mais por cabeça.',
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
           const SizedBox(height: 8),
           if (l.cenarios.isEmpty)
             const Text('Sem GMD: pese de novo para comparar.')

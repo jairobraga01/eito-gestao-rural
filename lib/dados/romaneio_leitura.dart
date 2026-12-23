@@ -19,10 +19,23 @@ class ItemRomaneioLido {
 }
 
 class RomaneioLido {
+  /// Empresa do romaneio (frigorífico ou quem pesou) e a data.
   String? frigorifico, data;
+
+  /// Número do romaneio, quando aparece.
+  String? numero;
+
+  /// Pesagens do caminhão (romaneio de balança: 1ª e 2ª pesagem).
+  final pesagensCaminhao = <double>[];
   double? precoArroba, descontos, bonus, carcacaTotal, pesoVivoTotal;
   int? cabecas;
   final itens = <ItemRomaneioLido>[];
+
+  /// Romaneio de balança (peso vivo do lote no caminhão), sem carcaça.
+  bool get deBalanca => pesoVivoTotal != null && itens.every((i) => i.carcaca == null) && (carcacaTotal == null || carcacaTotal == pesoVivoTotal);
+
+  /// Peso vivo médio por cabeça, no romaneio de balança.
+  double? get pesoMedio => pesoVivoTotal == null || (cabecas ?? 0) <= 0 ? null : pesoVivoTotal! / cabecas!;
 
   bool get vazio =>
       frigorifico == null && data == null && precoArroba == null && carcacaTotal == null && itens.isEmpty;
@@ -87,6 +100,24 @@ RomaneioLido lerRomaneioTexto(String texto, {Iterable<String> brincosConhecidos 
   for (final linha in linhas) {
     final s = _sem(linha);
 
+    if (r.numero == null && RegExp(r'n[uú]m\.?\s*(do\s*)?romaneio|romaneio\s*n', caseSensitive: false).hasMatch(linha)) {
+      final m = RegExp(r'(\d{3,})').firstMatch(linha);
+      if (m != null) r.numero = m[1];
+    }
+    // Romaneio de balança: "Peso Líquido 2.640,00", "1ª Pesagem ... Peso 5.940".
+    if (RegExp(r'peso\s*l[ií]q', caseSensitive: false).hasMatch(_sem(linha)) && !s.contains('sem dedu')) {
+      final v = _ultimoValor(linha);
+      if (v != null && v >= 100) r.pesoVivoTotal = v;
+    } else if (RegExp(r'pesagem').hasMatch(s) && RegExp(r'\bpeso\b').hasMatch(s)) {
+      final m = RegExp(r'\bpeso\b\D{0,4}(\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d{3,6}(?:,\d+)?)', caseSensitive: false).firstMatch(linha);
+      final v = m == null ? null : numeroDoRomaneio(m[1]!);
+      if (v != null) r.pesagensCaminhao.add(v);
+    }
+    if (r.frigorifico == null && !_frigorificos.any(s.contains)) {
+      // Empresa no cabeçalho: "VERA CRUZ AGROPECUÁRIA LTDA".
+      final m = RegExp(r"[A-ZÁÉÍÓÚÂÊÔÃÕÇ][A-ZÁÉÍÓÚÂÊÔÃÕÇ0-9 .&'-]{3,}?\s(LTDA|S\.?\s?A\.?|EIRELI|ME)\b").firstMatch(linha);
+      if (m != null) r.frigorifico = m[0]!.trim();
+    }
     if (r.frigorifico == null && _frigorificos.any(s.contains) && !s.contains('romaneio de')) {
       r.frigorifico = linha.replaceAll(RegExp(r'\s{2,}'), ' ').replaceAll(RegExp(r'(cnpj|insc|ie)\b.*$', caseSensitive: false), '').trim();
       if (r.frigorifico!.length > 60) r.frigorifico = r.frigorifico!.substring(0, 60).trim();
@@ -172,6 +203,15 @@ RomaneioLido lerRomaneioTexto(String texto, {Iterable<String> brincosConhecidos 
     }
     if (carcaca == null && brinco == null) continue;
     r.itens.add(ItemRomaneioLido(brinco: brinco, carcaca: carcaca, pesoVivo: vivo, acabamento: _acabamento(s), linha: linha));
+  }
+  // Peso líquido que não veio escrito: diferença entre as pesagens do caminhão.
+  if (r.pesoVivoTotal == null && r.pesagensCaminhao.length >= 2) {
+    final d = (r.pesagensCaminhao[1] - r.pesagensCaminhao[0]).abs();
+    if (d > 0) r.pesoVivoTotal = d;
+  }
+  if (r.pesoVivoTotal != null && r.itens.every((i) => i.carcaca == null)) {
+    // Balança: as "linhas de animal" achadas eram só pesos do caminhão.
+    r.itens.removeWhere((i) => i.brinco == null);
   }
   // Total de carcaça que não veio escrito: soma das linhas.
   if (r.carcacaTotal == null) {

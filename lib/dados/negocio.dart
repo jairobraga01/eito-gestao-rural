@@ -203,6 +203,31 @@ Future<void> lancarParcelas({
   }
 }
 
+/// Venda ou compra corrigida: as parcelas em aberto de [origem] passam a
+/// somar o novo total menos o que já foi pago (dividido igual entre elas).
+/// Devolve quantas mudaram; 0 se não há parcela em aberto ou nada mudou.
+Future<int> reajustarParcelas(String origem, double novoTotal) async {
+  final abertas = [
+    for (final c in Db.registros('contas'))
+      if ('${c['origem'] ?? ''}' == origem && c['pago'] != true && _int(c['id']) != null) c,
+  ]..sort((a, b) => '${a['vencimento'] ?? ''}'.compareTo('${b['vencimento'] ?? ''}'));
+  if (abertas.isEmpty) return 0;
+  final pago = [
+    for (final c in Db.registros('contas'))
+      if ('${c['origem'] ?? ''}' == origem && c['pago'] == true) (c['valor'] as num?)?.toDouble() ?? 0,
+  ].fold(0.0, (a, b) => a + b);
+  final restante = novoTotal - pago < 0 ? 0.0 : novoTotal - pago;
+  final cada = (restante / abertas.length * 100).floorToDouble() / 100;
+  var n = 0;
+  for (final (i, c) in abertas.indexed) {
+    final v = i == abertas.length - 1 ? ((restante - cada * (abertas.length - 1)) * 100).roundToDouble() / 100 : cada;
+    if (((c['valor'] as num?)?.toDouble() ?? 0) == v) continue;
+    await Db.atualizar('contas', _int(c['id'])!, {'valor': v});
+    n++;
+  }
+  return n;
+}
+
 /// Apaga as parcelas ainda em aberto de uma venda ou compra excluída.
 /// Contas já pagas (livro caixa) que vieram de [origem].
 List<Reg> contasPagasDe(String origem) => [

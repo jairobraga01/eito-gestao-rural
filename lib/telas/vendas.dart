@@ -105,6 +105,7 @@ class SaidasPage extends StatelessWidget {
                   br(s['data']),
                   if (s['tipo'] == 'Morte') causaDaMorte(s)
                   else if (txt(s['destino']).isNotEmpty) txt(s['destino']),
+                  if (txt(s['voltou_em']).isNotEmpty) 'voltou em ${br(s['voltou_em'])}',
                   if (txt(s['brincos']).isNotEmpty) 'Brincos: ${s['brincos']}',
                 ].join(' · ')),
                 onTap: () => _detalhe(context, s),
@@ -164,6 +165,7 @@ class SaidasPage extends StatelessWidget {
                   Info('Arroba × cotação', _textoCotacao(d, cotacaoDaData(txt(s['data']))!)),
               if (txt(s['gta']).isNotEmpty) Info('GTA', '${txt(s['gta'])}${s['gta_cabecas'] is num ? ' · ${num1(s['gta_cabecas'] as num)} cab.' : ''}'),
               if (txt(s['retorno']).isNotEmpty) Info('Volta prevista', br(s['retorno'])),
+              if (txt(s['voltou_em']).isNotEmpty) Info('Voltou ao rebanho', br(s['voltou_em'])),
               if (txt(s['nota_fiscal']).isNotEmpty) Info('Nota fiscal', txt(s['nota_fiscal'])),
               Info('Brincos', txt(s['brincos'])),
               Info('Observações', txt(s['obs'])),
@@ -192,7 +194,22 @@ class SaidasPage extends StatelessWidget {
               child: const Text('Recibo'),
             ),
           ],
-          if (Db.podeGravar('saidas') && s['interna_para'] == null)
+          if (s['interna_para'] != null && Db.podeGravar('saidas') && Db.podeGravar('animais'))
+            TextButton(
+              key: const Key('transferencia-desfazer'),
+              onPressed: () async {
+                Navigator.pop(c, false);
+                if (!await confirmar(context, 'Desfazer a transferência?',
+                    'Os animais voltam para esta fazenda e somem a saída daqui e a entrada da ${txt(s['destino'])}.',
+                    ok: 'Desfazer')) {
+                  return;
+                }
+                await Db.desfazerTransferencia(s['id'] as int);
+                if (context.mounted) avisar(context, 'Transferência desfeita.');
+              },
+              child: const Text('Desfazer'),
+            ),
+          if (Db.podeGravar('saidas'))
             TextButton(
               key: const Key('saida-corrigir'),
               onPressed: () {
@@ -201,18 +218,18 @@ class SaidasPage extends StatelessWidget {
               },
               child: const Text('Corrigir'),
             ),
-          if (saidasQueVoltam.contains(s['tipo']) && Db.podeGravar('saidas') && Db.podeGravar('animais'))
+          if (saidasQueVoltam.contains(s['tipo']) && txt(s['voltou_em']).isEmpty && Db.podeGravar('saidas') && Db.podeGravar('animais'))
             TextButton(
               key: const Key('saida-voltou'),
               onPressed: () async {
                 Navigator.pop(c, false);
                 if (!await confirmar(context, 'Voltou ao rebanho?',
-                    '${s['quantidade'] ?? 0} animal(is) voltam a ficar ativos e esta saída sai da lista.',
+                    '${s['quantidade'] ?? 0} animal(is) voltam a ficar ativos hoje. A saída fica na lista como histórico.',
                     ok: 'Voltou')) {
                   return;
                 }
                 try {
-                  await Db.excluirSaida(s['id'] as int);
+                  await Db.voltarAoRebanho(s['id'] as int, hojeIso());
                   if (context.mounted) avisar(context, 'De volta ao rebanho.');
                 } on RegistroDuplicado catch (e) {
                   if (context.mounted) avisar(context, e.mensagem);
@@ -574,6 +591,15 @@ class _SaidaFormPageState extends State<SaidaFormPage> {
   /// Corrige a saída já lançada: os animais e as parcelas ficam como estão.
   Future<void> _salvarEdicao() async {
     final e = widget.editar!;
+    if (e['interna_para'] != null) {
+      setState(() => salvando = true);
+      await Db.corrigirTransferencia(e['id'] as int,
+          {'data': data, 'peso_total': lerNumero(peso.text), 'gta': nulo(gta.text), 'obs': nulo(obs.text)});
+      if (!mounted) return;
+      avisar(context, 'Transferência corrigida aqui e na ${txt(e['destino'])}.');
+      Navigator.pop(context, e['id']);
+      return;
+    }
     final conta = _conta();
     if (conta != null && conta.porArroba && conta.arrobas == null) {
       avisar(context, 'Informe o peso total para vender por arroba.');
@@ -598,12 +624,9 @@ class _SaidaFormPageState extends State<SaidaFormPage> {
       }
     }
     if (!mounted) return;
-    final parcelas = [for (final c in Db.registros('contas')) if (c['origem'] == 'saida:${e['id']}' && c['pago'] != true) c];
-    avisar(
-        context,
-        parcelas.isNotEmpty && conta?.liquido != e['valor_total']
-            ? 'Saída corrigida. Confira as ${parcelas.length} parcela(s) a receber no Financeiro.'
-            : 'Saída corrigida.');
+    final mudou = conta == null || conta.liquido == e['valor_total'] ? 0 : await reajustarParcelas('saida:${e['id']}', conta.liquido);
+    if (!mounted) return;
+    avisar(context, mudou > 0 ? 'Saída corrigida. $mudou parcela(s) a receber ajustada(s) ao novo valor.' : 'Saída corrigida.');
     Navigator.pop(context, e['id']);
   }
 
@@ -805,6 +828,12 @@ class _SaidaFormPageState extends State<SaidaFormPage> {
                 padding: const EdgeInsets.only(top: 4),
                 child: Text(aviso, key: const Key('venda-gta-aviso'), style: TextStyle(color: Colors.orange.shade900, fontSize: 13)),
               ),
+            gap,
+          ],
+          if (editando && widget.editar!['interna_para'] != null) ...[
+            Text('Transferência para ${txt(widget.editar!['destino'])}', style: const TextStyle(fontWeight: FontWeight.w600)),
+            gap,
+            campoTexto(gta, 'Nº da GTA'),
             gap,
           ],
           if (tipo == 'Transferência' && !editando && _outrasFazendas.isNotEmpty) ...[

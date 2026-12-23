@@ -407,9 +407,9 @@ class _EntradaFormPageState extends State<EntradaFormPage> {
       'obs': nulo(obs.text),
     });
     if (!mounted) return;
-    final abertas = [for (final c in Db.registros('contas')) if (c['origem'] == 'entrada:${e['id']}' && c['pago'] != true) c];
-    avisar(context,
-        abertas.isNotEmpty && conta?.total != e['valor_total'] ? 'Compra corrigida. Confira as ${abertas.length} parcela(s) a pagar no Financeiro.' : 'Compra corrigida.');
+    final mudou = conta == null || conta.total == e['valor_total'] ? 0 : await reajustarParcelas('entrada:${e['id']}', conta.total);
+    if (!mounted) return;
+    avisar(context, mudou > 0 ? 'Compra corrigida. $mudou parcela(s) a pagar ajustada(s) ao novo valor.' : 'Compra corrigida.');
     Navigator.pop(context, true);
   }
 

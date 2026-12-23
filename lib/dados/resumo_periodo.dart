@@ -156,7 +156,8 @@ class ResumoPeriodo {
     }
 
     for (final s in Db.registros('saidas')) {
-      if (_int(s['propriedade_id']) != pid || !r._dentro(s['data'])) continue;
+      // Emprestado que voltou ou desaparecido achado: não saiu de vez.
+      if (_int(s['propriedade_id']) != pid || !r._dentro(s['data']) || _t(s['voltou_em']).isNotEmpty) continue;
       final qtd = _int(s['quantidade']) ?? 0;
       final tipo = _t(s['tipo']).isEmpty ? 'Outra' : _t(s['tipo']);
       r.saidas += qtd;

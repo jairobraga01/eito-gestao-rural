@@ -1936,6 +1936,7 @@ class Db {
         'interna_para': destino,
         'entrada_id': entrada,
         'brincos': brincos,
+        'animal_ids': [for (final a in bichos) a['id']],
       })
       ..gravar('entradas', {
         'id': entrada,
@@ -1956,6 +1957,57 @@ class Db {
     }
     m.enviar();
     return id;
+  }
+
+  /// O animal emprestado voltou ou o desaparecido foi achado: volta a ficar
+  /// ativo e a saída fica na lista como histórico ("voltou em").
+  static Future<void> voltarAoRebanho(int saidaId, String data) async {
+    final animais = _todos('animais').where((x) => _int(x['saida_id']) == saidaId).toList();
+    for (final a in animais) {
+      _checarAnimal({...a, 'status': 'Ativo'});
+    }
+    final m = _Mudancas();
+    for (final a in animais) {
+      m.mesclar('animais', a['id']!, {'status': 'Ativo', 'saida_id': null});
+    }
+    m.mesclar('saidas', saidaId, {
+      'voltou_em': data,
+      'brincos': animais.map((a) => '${a['brinco']}').join(', '),
+      'animal_ids': [for (final a in animais) a['id']],
+    });
+    m.enviar();
+  }
+
+  /// Desfaz a transferência entre fazendas: os animais voltam para esta
+  /// propriedade e somem a saída daqui e a entrada de lá.
+  static Future<void> desfazerTransferencia(int saidaId) async {
+    final s = _reg('saidas', saidaId);
+    final destino = _int(s?['interna_para']);
+    if (s == null || destino == null) return;
+    final ids = {for (final x in (s['animal_ids'] as List?) ?? const []) _int(x)};
+    // Transferências antigas não guardavam os ids: acha pelos brincos.
+    final brincos = {for (final b in '${s['brincos'] ?? ''}'.split(',')) if (b.trim().isNotEmpty) codigoBrinco(b.trim())};
+    final m = _Mudancas();
+    for (final a in _todos('animais')) {
+      final dela = ids.isEmpty ? brincos.contains(codigoBrinco('${a['brinco']}')) && a['status'] == 'Ativo' : ids.contains(_int(a['id']));
+      if (dela && _int(a['propriedade_id']) == destino) {
+        m.mesclar('animais', a['id']!, {'propriedade_id': _int(s['propriedade_id']), 'lote_id': null, 'piquete_id': null});
+      }
+    }
+    if (_int(s['entrada_id']) != null) m.apagar('entradas', _int(s['entrada_id'])!);
+    m.apagar('saidas', saidaId);
+    m.enviar();
+  }
+
+  /// Corrige data, peso, GTA e observação da transferência (aqui e lá).
+  static Future<void> corrigirTransferencia(int saidaId, Reg dados) async {
+    final s = _reg('saidas', saidaId);
+    if (s == null) return;
+    final m = _Mudancas()..mesclar('saidas', saidaId, dados);
+    if (_int(s['entrada_id']) != null && _reg('entradas', s['entrada_id']) != null) {
+      m.mesclar('entradas', _int(s['entrada_id'])!, dados);
+    }
+    m.enviar();
   }
 
   /// Exclui a saída e devolve os animais ao rebanho ativo.

@@ -791,7 +791,9 @@ class _MenuCores {
   static const icone = Color(0xFF2F3A34);
   static const suave = Color(0xFF66736B);
   static const rotulo = Color(0xFF8A968F);
-  static const linha = Color(0xFFE3E8E5);
+  static const fundoTitulo = Color(0xFFF2D86B); // título do grupo: amarelo mais forte
+  static const fundoItens = Color(0xFFFFF3C4); // itens do grupo: amarelo claro
+  static const linhaGrupo = Color(0xFFD9B21C);
   static const seta = Color(0xFFB0B8B3);
   static const sair = Cores.alerta;
 }
@@ -829,8 +831,22 @@ class _RotuloMenu extends StatelessWidget {
 /// Linha do menu: ícone fino, texto escuro sem negrito e bem espaçado.
 class _ItemMenu extends StatelessWidget {
   const _ItemMenu(
-      {required this.icone, required this.texto, required this.onTap, this.atual = false, this.cor, this.seta, this.onLongPress});
+      {required this.icone,
+      required this.texto,
+      required this.onTap,
+      this.atual = false,
+      this.cor,
+      this.seta,
+      this.onLongPress,
+      this.fundo,
+      this.negrito = false});
   final IconData icone;
+
+  /// Fundo do item (os títulos dos grupos têm um sombreado mais escuro).
+  final Color? fundo;
+
+  /// Texto em negrito (títulos dos grupos).
+  final bool negrito;
   final String texto;
   final VoidCallback onTap;
   final VoidCallback? onLongPress;
@@ -843,7 +859,7 @@ class _ItemMenu extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
       child: Material(
-        color: atual ? Cores.oliva.withValues(alpha: 0.10) : Colors.transparent,
+        color: atual ? Cores.oliva.withValues(alpha: 0.16) : (fundo ?? Colors.transparent),
         borderRadius: BorderRadius.circular(10),
         child: InkWell(
           borderRadius: BorderRadius.circular(10),
@@ -859,7 +875,7 @@ class _ItemMenu extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 17,
                       color: cor ?? (atual ? _MenuCores.titulo : _MenuCores.texto),
-                      fontWeight: atual ? FontWeight.w700 : FontWeight.w400,
+                      fontWeight: atual || negrito ? FontWeight.w700 : FontWeight.w400,
                     )),
               ),
               if (seta != null) seta!,
@@ -881,7 +897,7 @@ class _SubtituloMenu extends StatelessWidget {
         width: double.infinity,
         padding: const EdgeInsets.fromLTRB(24, 10, 16, 2),
         child: Text(texto.toUpperCase(),
-            style: const TextStyle(color: Cores.oliva, fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: 1.2)),
+            style: const TextStyle(color: Cores.olivaEscuro, fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: 1.2)),
       );
 }
 
@@ -907,6 +923,8 @@ class _GrupoMenuState extends State<_GrupoMenu> {
         icone: widget.icone,
         texto: widget.titulo,
         atual: widget.ativo && !aberto,
+        fundo: _MenuCores.fundoTitulo,
+        negrito: true,
         onTap: () => setState(() => aberto = !aberto),
         seta: AnimatedRotation(
           turns: aberto ? 0.25 : 0,
@@ -919,9 +937,13 @@ class _GrupoMenuState extends State<_GrupoMenu> {
         alignment: Alignment.topCenter,
         child: aberto
             ? Container(
-                margin: const EdgeInsets.only(left: 20, right: 4, bottom: 4),
-                decoration: const BoxDecoration(
-                  border: Border(left: BorderSide(color: _MenuCores.linha, width: 2)),
+                margin: const EdgeInsets.only(left: 20, right: 8, top: 2, bottom: 6),
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                // Itens do grupo num sombreado mais claro que o do título.
+                decoration: BoxDecoration(
+                  color: _MenuCores.fundoItens,
+                  borderRadius: BorderRadius.circular(10),
+                  border: const Border(left: BorderSide(color: _MenuCores.linhaGrupo, width: 3)),
                 ),
                 child: Column(children: widget.children),
               )

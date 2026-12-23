@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../dados/comercial.dart' show comparaQuebra, oportunidadeDaVenda, quebraEsperada, taxaDinheiroParado;
 import '../dados/db.dart';
 import '../dados/indicadores.dart';
+import '../dados/resultado.dart' show avisoPrejuizoVenda, custoDosAnimais;
 import '../dados/negocio.dart';
 import '../dados/pnib.dart' show avisoSaidaPnib;
 import '../util/util.dart';
@@ -611,10 +612,15 @@ class _SaidaFormPageState extends State<SaidaFormPage> {
       avisar(context, 'Escolha a causa da morte (ou "Desconhecida").');
       return;
     }
+    // Aviso de prejuízo: o líquido não paga o custo dos animais até hoje.
+    final prejuizo = tipo == 'Venda' && conta != null
+        ? avisoPrejuizoVenda(conta.liquido, custoDosAnimais([for (final a in animais) a['id'] as int]), animais.length)
+        : null;
     final ok = await confirmar(
       context,
-      'Confirmar ${tipo!.toLowerCase()}',
-      '${animais.length} animal(is) sairão do rebanho ativo.',
+      prejuizo != null ? 'Venda com prejuízo' : 'Confirmar ${tipo!.toLowerCase()}',
+      '${prejuizo == null ? '' : '$prejuizo\n\n'}${animais.length} animal(is) sairão do rebanho ativo.',
+      ok: prejuizo != null ? 'Vender mesmo assim' : 'Confirmar',
     );
     if (!ok) return;
     setState(() => salvando = true);
@@ -1127,6 +1133,15 @@ class _ResumoVendas extends StatelessWidget {
               ],
             ),
           ],
+          if (podeVer(secLucro))
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                icon: const Icon(Icons.query_stats),
+                label: const Text('Ver lucro e prejuízo completo'),
+                onPressed: () => Nav.ir(secLucro),
+              ),
+            ),
         ]),
       ),
     );

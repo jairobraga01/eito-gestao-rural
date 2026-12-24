@@ -20,6 +20,7 @@ import 'mover.dart';
 import 'andrologico.dart' show AndrologicoPage;
 import 'cadastro_animal.dart';
 import 'cria.dart';
+import 'dia_a_dia.dart' show mandarFichaPeloWhats;
 import 'edicao_rapida.dart';
 import 'peso_fita.dart';
 import 'protocolos.dart' show ProtocoloResultadoPage;
@@ -1300,6 +1301,11 @@ class FichaAnimalPage extends StatelessWidget {
                 tooltip: f.proxima == null ? 'Sem próximo animal' : 'Próxima: ${txt(f.proxima!['brinco'])}',
                 icon: const Icon(Icons.chevron_right),
                 onPressed: f.proxima == null ? null : () => irPara(f.proxima),
+              ),
+              IconButton(
+                tooltip: 'Mandar a ficha pelo WhatsApp',
+                icon: const Icon(Icons.send),
+                onPressed: () => mandarFichaPeloWhats(a),
               ),
               IconButton(
                 tooltip: 'Editar',

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../marca.dart';
 import '../tema.dart';
+import 'tela_escura.dart';
 
 /// Ícone "E" com a folha, da logomarca do Eito.
 class LogoEito extends StatelessWidget {
@@ -9,12 +10,12 @@ class LogoEito extends StatelessWidget {
   final double tamanho;
 
   @override
-  Widget build(BuildContext context) => Image.asset(
+  Widget build(BuildContext context) => SemEscurecer(child: Image.asset(
         'assets/logo/eito_icone.png',
         width: tamanho,
         height: tamanho,
         semanticLabel: Marca.nome,
-      );
+      ));
 }
 
 class TelaCarregando extends StatelessWidget {

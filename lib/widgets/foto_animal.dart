@@ -5,6 +5,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../dados/db.dart';
 import '../util/util.dart';
+import 'tela_escura.dart';
 
 /// Foto do animal na ficha. Tocar tira ou troca a foto (câmera ou galeria).
 class FotoAnimal extends StatefulWidget {
@@ -85,7 +86,7 @@ class _FotoAnimalState extends State<FotoAnimal> {
                         const SizedBox(height: 8),
                         Text(s.connectionState == ConnectionState.done ? 'Tocar para pôr a foto' : 'Carregando foto…'),
                       ])
-                    : Image.memory(base64Decode(b64), fit: BoxFit.cover, gaplessPlayback: true),
+                    : SemEscurecer(child: Image.memory(base64Decode(b64), fit: BoxFit.cover, gaplessPlayback: true)),
               ),
             ),
           ),

@@ -29,6 +29,28 @@ bool baixarArquivo(String nome, String conteudo, {String tipo = 'text/plain'}) {
   }
 }
 
+/// Abre o "Compartilhar" do celular com o arquivo (lá aparece o Google Drive,
+/// o WhatsApp, o e-mail...). Retorna false se o navegador não deixar.
+Future<bool> compartilharArquivo(String nome, String conteudo, {String tipo = 'application/json'}) async {
+  try {
+    final nav = globalContext['navigator'] as JSObject;
+    if (!nav.has('canShare') || !nav.has('share')) return false;
+    final bytes = Uint8List.fromList(utf8.encode(conteudo));
+    final opcoes = JSObject()..['type'] = tipo.toJS;
+    final arquivo =
+        (globalContext['File'] as JSFunction).callAsConstructor<JSObject>([bytes.toJS].toJS, nome.toJS, opcoes);
+    final dados = JSObject()
+      ..['files'] = [arquivo].toJS
+      ..['title'] = nome.toJS;
+    final pode = nav.callMethod<JSBoolean>('canShare'.toJS, dados).toDart;
+    if (!pode) return false;
+    await nav.callMethod<JSPromise<JSAny?>>('share'.toJS, dados).toDart;
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
 /// Baixa um arquivo binário (planilha .xlsx/.ods) pelo navegador. Retorna false se não der.
 bool baixarBytes(String nome, Uint8List bytes, String tipo) {
   try {

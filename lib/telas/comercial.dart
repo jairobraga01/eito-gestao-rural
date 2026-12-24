@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../dados/comercial.dart';
 import '../dados/db.dart';
+import '../dados/dia_a_dia.dart' show situacaoGta;
 import '../dados/gestao.dart' show ajustesArroba;
 import '../dados/negocio.dart' show funruralPadrao, lembrarAjustesNegocio;
 import '../tema.dart';
@@ -110,8 +111,15 @@ class _EmbarquePageState extends State<EmbarquePage> {
   final lidos = <SituacaoEmbarque>[];
   String? naoAchou;
 
+  /// Cabeças escritas na GTA, para conferir o caminhão.
+  final gta = TextEditingController();
+
+  /// Brinco lido de novo (passou duas vezes no bastão).
+  String? repetido;
+
   @override
   void dispose() {
+    gta.dispose();
     brinco.dispose();
     foco.dispose();
     super.dispose();
@@ -123,6 +131,7 @@ class _EmbarquePageState extends State<EmbarquePage> {
     final a = animalPeloBrinco(texto);
     setState(() {
       naoAchou = a == null ? texto : null;
+      repetido = a != null && lidos.any((s) => s.animal['id'] == a['id']) ? texto : null;
       if (a != null) {
         lidos.removeWhere((s) => s.animal['id'] == a['id']);
         lidos.insert(0, situacaoEmbarque(a, hojeIso(), abate: abate, exigir: exigir));
@@ -195,6 +204,34 @@ class _EmbarquePageState extends State<EmbarquePage> {
           Padding(
             padding: const EdgeInsets.only(top: 10),
             child: Text('Brinco $naoAchou não encontrado nesta fazenda.', style: const TextStyle(color: Cores.alerta)),
+          ),
+        if (repetido != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text('O $repetido já tinha sido lido: não contou duas vezes.', style: const TextStyle(color: Color(0xFFE65100))),
+          ),
+        const SizedBox(height: 8),
+        TextField(
+          key: const Key('embarque-gta'),
+          controller: gta,
+          keyboardType: TextInputType.number,
+          onChanged: (_) => setState(() {}),
+          decoration: const InputDecoration(labelText: 'Cabeças na GTA (para conferir o caminhão)', prefixIcon: Icon(Icons.local_shipping_outlined)),
+        ),
+        if (situacaoGta(lidos.length, int.tryParse(gta.text.trim())) case final g?)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Card(
+              color: lidos.length == int.parse(gta.text.trim()) ? const Color(0xFFE8F5E9) : const Color(0xFFFFEBEE),
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Text(g,
+                    style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                        color: lidos.length == int.parse(gta.text.trim()) ? Cores.sucesso : Cores.alerta)),
+              ),
+            ),
           ),
         if (lidos.isNotEmpty)
           Padding(

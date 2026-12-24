@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../tema.dart';
+import 'tela_escura.dart';
 
 /// Foto do gado com uma camada verde oliva por cima, para o texto branco
 /// continuar legível. Para trocar a foto, substitua o arquivo em
@@ -25,13 +26,13 @@ class FundoFoto extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Stack(fit: StackFit.expand, children: [
-      Image.asset(
+      SemEscurecer(child: Image.asset(
         'assets/imagens/fundo_gado.jpg',
         fit: BoxFit.cover,
         alignment: alinhamento,
         // Se a foto faltar, fica só o verde, sem quebrar a tela.
         errorBuilder: (_, __, ___) => const ColoredBox(color: Cores.olivaEscuro),
-      ),
+      )),
       DecoratedBox(
         decoration: BoxDecoration(
           gradient: LinearGradient(

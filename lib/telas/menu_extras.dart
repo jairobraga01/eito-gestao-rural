@@ -6,6 +6,7 @@ import '../dados/calendario_fiscal.dart' show checklistPendente;
 import '../dados/fiscal.dart' show TemaNorma, agendaFiscal;
 import '../dados/contas_extras.dart' show vencimentos;
 import '../dados/db.dart';
+import '../dados/dia_a_dia.dart' show manutencaoAtrasada, manutencoes, segurosVencendo;
 import '../dados/estoque.dart' show alertasEstoque;
 import '../dispositivos/voz_stub.dart' if (dart.library.js_interop) '../dispositivos/voz_web.dart';
 import '../util/util.dart';
@@ -38,6 +39,8 @@ class PendenciasMenu {
         'Agenda Sanitária': _prazosEm15(hoje, TemaNorma.sanitario) +
             (checklistPendente(hoje, agenda: agendaSanitariaDef) == null ? 0 : 1) +
             estoqueParaManejos(hoje).length,
+        'Dia a dia da fazenda': [for (final r in manutencoes(feitas: false)) if (manutencaoAtrasada(r, hoje)) r].length +
+            (Db.ehCampo ? 0 : segurosVencendo(hoje).length),
       };
       selos.value = r;
     } catch (_) {}
@@ -51,6 +54,7 @@ class PendenciasMenu {
     'Rebanho': 'vacinas e remédios para aplicar em 7 dias e diagnósticos atrasados',
     'Agenda Fiscal': 'prazos fiscais em 15 dias e checklist do mês aberto',
     'Agenda Sanitária': 'prazos sanitários oficiais em 15 dias, checklist aberto e remédio faltando',
+    'Dia a dia da fazenda': 'consertos atrasados e seguros vencendo em 30 dias',
   };
 
   static int _prazosEm15(String hoje, TemaNorma tema) => agendaFiscal(hoje: hoje, meses: 1, tema: tema)

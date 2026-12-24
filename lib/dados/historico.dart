@@ -47,6 +47,8 @@ const nomesTabela = {
   'travas': 'Trava de preço',
   'pesagens_avulsas': 'Pesagem avulsa',
   'exames_androl': 'Exame andrológico',
+  'diario': 'Caderno, recado ou ponto',
+  'seguros': 'Seguro',
 };
 
 class Lancamento {

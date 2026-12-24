@@ -65,6 +65,7 @@ import 'telas/sanidade.dart';
 import 'telas/vendas.dart';
 import 'telas/vender_esperar.dart';
 import 'widgets/logo_eito.dart';
+import 'widgets/tela_escura.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -102,12 +103,13 @@ class EitoApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([PreferenciasTela.letraGrande, PreferenciasTela.solForte]),
-      builder: (context, _) => _app(PreferenciasTela.letraGrande.value, PreferenciasTela.solForte.value),
+      listenable: Listenable.merge([PreferenciasTela.letraGrande, PreferenciasTela.solForte, PreferenciasTela.escura]),
+      builder: (context, _) =>
+          _app(PreferenciasTela.letraGrande.value, PreferenciasTela.solForte.value, PreferenciasTela.escura.value),
     );
   }
 
-  Widget _app(bool letraGrande, bool solForte) {
+  Widget _app(bool letraGrande, bool solForte, bool escura) {
     return MaterialApp(
       title: Marca.nome,
       scaffoldMessengerKey: mensageiro,
@@ -123,7 +125,7 @@ class EitoApp extends StatelessWidget {
                 : mq.textScaler,
             boldText: solForte || mq.boldText,
           ),
-          child: filho ?? const SizedBox.shrink(),
+          child: comTelaEscura(escura, filho ?? const SizedBox.shrink()),
         );
       },
       locale: const Locale('pt', 'BR'),

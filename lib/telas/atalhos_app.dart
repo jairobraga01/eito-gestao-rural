@@ -190,9 +190,10 @@ List<String> atalhosDoPapel() {
     return ['financeiro', 'relatorio_financeiro', 'custos', 'compras', 'vendas', 'exportacoes', 'fiscal', 'cotacao',
         'relatorios'];
   }
-  return ['animais', 'lotes', 'reproducao', 'sanidade', 'pesagem', 'nascimentos', 'piquetes', 'mudar_pasto',
-      'confinamento', 'pesagem_avulsa', 'contagem', 'compras', 'vendas', 'estoque', 'financeiro', 'chuva', 'fila',
-      'relatorios', 'indicadores'];
+  // Os 8 primeiros aparecem no painel; os outros em "Mais atalhos".
+  return ['animais', 'reproducao', 'sanidade', 'pesagem', 'nascimentos', 'piquetes', 'financeiro', 'relatorios',
+      'lotes', 'mudar_pasto', 'confinamento', 'pesagem_avulsa', 'contagem', 'compras', 'vendas', 'estoque', 'chuva',
+      'fila', 'indicadores'];
 }
 
 /// Atalhos que o painel mostra agora: os escolhidos ou os do papel, só os que o papel vê.

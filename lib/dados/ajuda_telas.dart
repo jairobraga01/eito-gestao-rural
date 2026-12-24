@@ -5,8 +5,9 @@
 String? ajudaDaTela(String titulo) => ajudaTelas[titulo];
 
 const ajudaTelas = <String, String>{
-  'Painel': 'É a tela de início. Mostra o total de cabeças, os avisos do dia e os atalhos.\n'
-      'Toque num atalho para abrir a função. O lápis ao lado de "Acesso rápido" escolhe quais atalhos aparecem.\n'
+  'Painel': 'É a tela de início. Mostra o total de cabeças, o que pede atenção hoje e os atalhos.\n'
+      'Em "Hoje na fazenda", toque num item para resolver; "Ver tudo" mostra o resto.\n'
+      'Toque num atalho para abrir a função. "Mais atalhos" mostra os outros e o lápis escolhe quais aparecem.\n'
       'Quer só 6 botões grandes? Menu › Ajustes do app › Letra grande e sol forte › Início simples.',
   'Animais': 'Lista de todos os animais da fazenda.\n'
       'Toque num animal para ver a ficha completa. O botão + cadastra um animal novo.\n'

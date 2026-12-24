@@ -135,8 +135,8 @@ class InicioPage extends StatefulWidget {
   State<InicioPage> createState() => _InicioPageState();
 }
 
-/// Alertas que aparecem antes do botão "Ver todos".
-const _alertasVisiveis = 3;
+/// Atalhos que o painel mostra antes do botão "Mais atalhos".
+const _atalhosVisiveis = 8;
 
 class _InicioPageState extends State<InicioPage> {
   String busca = '';
@@ -159,8 +159,8 @@ class _InicioPageState extends State<InicioPage> {
     }
   }
 
-  /// Mostra todos os alertas (senão só os 3 primeiros, os mais urgentes).
-  bool _todosAlertas = false;
+  /// Mostra todos os atalhos (senão só os 8 primeiros).
+  bool _todosAtalhos = false;
 
   void _prefsMudaram() {
     if (mounted) setState(() {});
@@ -240,13 +240,13 @@ class _InicioPageState extends State<InicioPage> {
         if (p.escalasAbate > 0 && podeVer(secComercial))
           ('Separar o gado para o abate (${p.escalasAbate})', Icons.event_available, const Color(0xFF002776), () => Nav.ir(secComercial)),
         if (p.prazoFiscal != null)
-          ('${p.prazoFiscal!.titulo} · ${br(p.prazoFiscal!.data).substring(0, 5)}', Icons.event_note, const Color(0xFF5D4037),
+          (_comData(p.prazoFiscal!), Icons.event_note, const Color(0xFF5D4037),
               () => _abrir(const FiscalPage(aba: 1))),
         if (p.checklistFiscal != null)
           ('Fechar ${nomesMes[p.checklistFiscal!.$2 - 1]}: checklist fiscal', Icons.fact_check_outlined, const Color(0xFF8A6D00),
               () => _abrir(const FiscalPage(aba: 2))),
         if (p.prazoSanitario != null)
-          ('${p.prazoSanitario!.titulo} · ${br(p.prazoSanitario!.data).substring(0, 5)}', Icons.health_and_safety_outlined,
+          (_comData(p.prazoSanitario!), Icons.health_and_safety_outlined,
               const Color(0xFF00695C), () => _abrir(const AgendaSanitariaPage())),
         if (p.checklistSanitario != null)
           ('Fechar ${nomesMes[p.checklistSanitario!.$2 - 1]}: checklist sanitário', Icons.fact_check_outlined,
@@ -255,6 +255,44 @@ class _InicioPageState extends State<InicioPage> {
           ('Pastos para trocar (${p.trocar.length})', Icons.swap_horiz, const Color(0xFF6D4C41),
               () => _abrir(MudarPastoPage(origem: p.trocar.first.piquete['id'] as int, destino: p.descansado))),
       ];
+
+  /// "Hoje na fazenda": um item por assunto. Primeiro o gado, depois o
+  /// dinheiro, por último prazos, checklists e lembretes.
+  List<(String, IconData, Color, VoidCallback)> _hoje(_Painel p, bool simples) {
+    final epoca = _daEpoca(p, simples);
+    // Da época: os do gado vêm antes, os de papel (fiscal, checklist, cópia, resumo) no fim.
+    bool dePapel((String, IconData, Color, VoidCallback) e) =>
+        e.$2 == Icons.event_note ||
+        e.$2 == Icons.fact_check_outlined ||
+        e.$2 == Icons.health_and_safety_outlined ||
+        e.$2 == Icons.backup_outlined ||
+        e.$2 == Icons.share;
+    bool deDinheiro((String, IconData, Color, VoidCallback) e) =>
+        e.$2 == Icons.alarm || e.$2 == Icons.payments_outlined;
+    return [
+      ...epoca.where((e) => !dePapel(e) && !deDinheiro(e)),
+      if (p.diagnosticos.isNotEmpty)
+        ('Fazer diagnóstico (${p.diagnosticos.length})', Icons.hourglass_empty, const Color(0xFFE65100),
+            () => _abrir(ReproducaoFormPage(registro: p.diagnosticos.first))),
+      for (final (lote, n) in p.semBrinco)
+        ('$n vaca(s) do lote ${txt(lote['nome'])} sem brinco', Icons.sell_outlined, const Color(0xFFB45F06),
+            () => _abrir(DarBrincoEmSeriePage(lote: lote))),
+      if (p.carencia.isNotEmpty)
+        ('Em carência, não vender (${p.carencia.length})', Icons.block, const Color(0xFFD84315),
+            () => _abrir(FichaAnimalPage(p.carencia.first['id'] as int))),
+      if (p.avisosEstoque > 0 && podeVer(secEstoque))
+        ('Estoque acabando (${p.avisosEstoque})', Icons.inventory_2_outlined, const Color(0xFF8A6D00),
+            () => Nav.ir(secEstoque)),
+      ...epoca.where(deDinheiro),
+      ...epoca.where(dePapel),
+    ];
+  }
+
+  /// Título do prazo com a data, sem repetir quando o título já traz a data.
+  String _comData(PrazoFiscal x) {
+    final dia = br(x.data).substring(0, 5);
+    return x.titulo.contains(dia) ? x.titulo : '${x.titulo} · $dia';
+  }
 
   /// Número pendente no selo do atalho.
   int _selo(String id, _Painel p) => switch (id) {
@@ -278,6 +316,8 @@ class _InicioPageState extends State<InicioPage> {
   Widget build(BuildContext context) {
     return Pagina(
       titulo: 'Painel',
+      // Voz e Curral já estão no botão + e na barra de baixo.
+      atalhosTopo: false,
       fab: const AcoesFab(),
       corpo: Column(
         children: [
@@ -368,65 +408,11 @@ class _InicioPageState extends State<InicioPage> {
   }
 
   Widget _painel() {
-    final hoje = hojeIso();
     return AoMudar<_Painel>(
       carregar: _carregar,
       builder: (context, p) {
-        final alertas = <Widget>[
-          for (final (lote, n) in p.semBrinco)
-            ListTile(
-              leading: const Icon(Icons.sell_outlined, color: Color(0xFFB45F06)),
-              title: Text('$n vaca(s) do lote ${txt(lote['nome'])} ainda sem brinco'),
-              subtitle: const Text('Toque para dar os brincos em série.'),
-              onTap: Db.podeGravar('animais') && Db.podeGravar('protocolos')
-                  ? () => _abrir(DarBrincoEmSeriePage(lote: lote))
-                  : null,
-            ),
-          for (final r in p.trocar)
-            ListTile(
-              leading: const Icon(Icons.swap_horiz, color: Colors.brown),
-              title: Text('Mudar de pasto: ${txt(r.piquete['nome'])}'),
-              subtitle: Text('Ocupado há ${r.dias} dias (limite ${r.limite}). Toque para mudar o lote.'),
-              onTap: Db.podeGravar('pastagens')
-                  ? () => _abrir(MudarPastoPage(origem: r.piquete['id'] as int, destino: p.descansado))
-                  : null,
-            ),
-          for (final r in p.partos)
-            ListTile(
-              leading: Icon(Icons.child_friendly_outlined,
-                  color: txt(r['parto_previsto']).compareTo(hoje) < 0 ? Colors.red : Colors.blue),
-              title: Text('Parto previsto: ${rotulo(r)}'),
-              subtitle: Text(br(r['parto_previsto'])),
-              onTap: Db.podeGravar('animais') && Db.podeGravar('reproducoes')
-                  ? () => _abrir(NascimentoFormPage(
-                      mae: {'id': r['femea_id'], 'brinco': r['brinco'], 'nome': r['nome']}, reproducao: r))
-                  : null,
-            ),
-          for (final r in p.diagnosticos)
-            ListTile(
-              leading: const Icon(Icons.hourglass_empty, color: Colors.orange),
-              title: Text('Fazer diagnóstico: ${rotulo(r)}'),
-              subtitle: Text('${txt(r['tipo'])} em ${br(r['data'])}'),
-              onTap: Db.podeGravar('reproducoes') ? () => _abrir(ReproducaoFormPage(registro: r)) : null,
-            ),
-          for (final s in p.aplicacoes)
-            ListTile(
-              leading: Icon(Icons.vaccines_outlined,
-                  color: txt(s['proxima']).compareTo(hoje) < 0 ? Colors.red : Colors.teal),
-              title: Text('${s['produto']} – ${s['qtd']} animal(is)'),
-              subtitle: Text(
-                  '${txt(s['proxima']).compareTo(hoje) < 0 ? 'Atrasada desde' : 'Prevista para'} ${br(s['proxima'])}'),
-              onTap: Db.podeGravar('sanidade') ? () => _abrir(const SanidadeFormPage()) : null,
-            ),
-          for (final c in p.carencia)
-            ListTile(
-              leading: const Icon(Icons.block, color: Colors.deepOrange),
-              title: Text('Em carência: ${rotulo(c)}'),
-              subtitle: Text('${txt(c['produto'])} · liberado para venda em ${br(c['libera'])}'),
-              onTap: podeLancar ? () => _abrir(FichaAnimalPage(c['id'] as int)) : null,
-            ),
-        ];
         final largo = MediaQuery.sizeOf(context).width >= 700;
+        final atalhos = atalhosDoPainel();
         // Início simples (escolha do aparelho) usa os mesmos botões grandes da versão simples.
         final inicioSimples = PreferenciasTela.inicioSimples.value && !versaoSimples;
         final simples = versaoSimples || inicioSimples;
@@ -450,41 +436,11 @@ class _InicioPageState extends State<InicioPage> {
             // Recado do dono ou do gerente: fica no topo até a pessoa tocar em "Li".
             const FaixaRecados(),
             const _PrevisaoTopo(),
-            const _AtalhoArroba(),
             const CartaoCotacoesRespondidas(),
             const _AvisoPlano(),
-            Secao('Alertas (${alertas.length})'),
-            if (alertas.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 16),
-                child: Text('Nada pendente. Partos dos próximos 30 dias, diagnósticos atrasados, '
-                    'aplicações dos próximos 15 dias, pastos para trocar e animais em carência aparecem aqui.'),
-              ),
-            ...(_todosAlertas ? alertas : alertas.take(_alertasVisiveis)),
-            if (alertas.length > _alertasVisiveis)
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  child: TextButton.icon(
-                    icon: Icon(_todosAlertas ? Icons.expand_less : Icons.expand_more),
-                    label: Text(_todosAlertas ? 'Mostrar menos' : 'Ver todos os alertas (${alertas.length})'),
-                    onPressed: () => setState(() => _todosAlertas = !_todosAlertas),
-                  ),
-                ),
-              ),
-            const SizedBox(height: 4),
-            // Conta nova: os primeiros passos logo abaixo dos alertas.
+            // Primeiros passos (conta nova) numa linha e, logo abaixo, tudo o que pede atenção.
             if (Db.ehDono && !inicioSimples) const _PrimeirosPassos(),
-            if (_daEpoca(p, simples) case final epoca when epoca.isNotEmpty) ...[
-              const _RotuloSecao('Para esta época'),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
-                child: Wrap(spacing: 8, runSpacing: 8, children: [
-                  for (final (texto, icone, cor, abrir) in epoca) _CartaoEpoca(texto, icone, cor, abrir),
-                ]),
-              ),
-            ],
+            _HojeNaFazenda(_hoje(p, simples)),
             if (podeLancar) const _RotuloSecao('Modos de lançar'),
             // Estação de monta com etapa de protocolo hoje: o Modo Inseminação sobe para o topo.
             if (Db.podeGravar('reproducoes') && !simples && p.protocoloHoje != null)
@@ -566,8 +522,11 @@ class _InicioPageState extends State<InicioPage> {
                 crossAxisSpacing: 12,
                 childAspectRatio: largo ? 2.0 : 0.95,
                 children: [
-                  for (final a in atalhosDoPainel())
+                  for (final a in _todosAtalhos ? atalhos : atalhos.take(_atalhosVisiveis))
                     _Botao(a.texto, a.icone, a.cor, () => a.abrir(context), selo: _selo(a.id, p)),
+                  if (atalhos.length > _atalhosVisiveis)
+                    _Botao(_todosAtalhos ? 'Menos atalhos' : 'Mais atalhos', _todosAtalhos ? Icons.expand_less : Icons.apps,
+                        const Color(0xFF55645B), () => setState(() => _todosAtalhos = !_todosAtalhos)),
                 ],
               ),
             ),
@@ -793,47 +752,34 @@ class _PrimeirosPassosState extends State<_PrimeirosPassos> {
     ];
     final feitos = passos.where((x) => x.$2).length;
     if (feitos == passos.length) return const SizedBox.shrink();
+    final (proximo, _, secao) = passos.firstWhere((x) => !x.$2);
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
       child: Card(
         color: const Color(0xFFE8F3EA),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 10, 6, 10),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              const Icon(Icons.rocket_launch_outlined, color: Color(0xFF2E7D32)),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text('Primeiros passos · $feitos de ${passos.length}',
-                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: Color(0xFF1B5E20))),
+        margin: EdgeInsets.zero,
+        clipBehavior: Clip.antiAlias,
+        child: ListTile(
+          contentPadding: const EdgeInsets.only(left: 12, right: 4),
+          leading: SizedBox(
+            width: 44,
+            height: 44,
+            child: Stack(alignment: Alignment.center, children: [
+              SizedBox.expand(
+                child: CircularProgressIndicator(
+                    value: feitos / passos.length,
+                    strokeWidth: 5,
+                    color: const Color(0xFF2E7D32),
+                    backgroundColor: Colors.white),
               ),
-              IconButton(tooltip: 'Fechar', icon: const Icon(Icons.close), onPressed: _fechar),
+              Text('$feitos/${passos.length}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800)),
             ]),
-            Padding(
-              padding: const EdgeInsets.only(right: 10, bottom: 4),
-              child: LinearProgressIndicator(
-                value: feitos / passos.length,
-                minHeight: 8,
-                borderRadius: BorderRadius.circular(4),
-                color: const Color(0xFF2E7D32),
-                backgroundColor: Colors.white,
-              ),
-            ),
-            for (final (texto, feito, secao) in passos)
-              ListTile(
-                dense: true,
-                contentPadding: EdgeInsets.zero,
-                leading: Icon(feito ? Icons.check_circle : Icons.radio_button_unchecked,
-                    color: feito ? const Color(0xFF2E7D32) : Colors.grey.shade600, size: 28),
-                title: Text(texto,
-                    style: TextStyle(
-                        fontSize: 16,
-                        decoration: feito ? TextDecoration.lineThrough : null,
-                        color: feito ? Colors.grey.shade600 : const Color(0xFF2A3530))),
-                trailing: feito || !podeVer(secao) ? null : const Icon(Icons.chevron_right),
-                onTap: feito || !podeVer(secao) ? null : () => Nav.ir(secao),
-              ),
-          ]),
+          ),
+          title: const Text('Primeiros passos',
+              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: Color(0xFF1B5E20))),
+          subtitle: Text('Próximo: $proximo', style: const TextStyle(fontSize: 15)),
+          trailing: IconButton(tooltip: 'Fechar', icon: const Icon(Icons.close), onPressed: _fechar),
+          onTap: podeVer(secao) ? () => Nav.ir(secao) : null,
         ),
       ),
     );
@@ -1199,35 +1145,6 @@ class _PrevisaoTopoState extends State<_PrevisaoTopo> {
   }
 }
 
-/// Atalho "Cotação da arroba", logo abaixo da previsão do tempo: abre o
-/// quadro da B3 e os sites do Notícias Agrícolas e da Scot Consultoria.
-class _AtalhoArroba extends StatelessWidget {
-  const _AtalhoArroba();
-
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
-        child: _CartaoSuave(
-          onTap: () => mostrarCotacaoArroba(context),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          child: const Row(children: [
-            _IconeSuave(Icons.trending_up, Cores.sucesso, tamanho: 46),
-            SizedBox(width: 14),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('Cotação da arroba',
-                    style: TextStyle(fontSize: 17, color: Cores.tinta, fontWeight: FontWeight.w700)),
-                SizedBox(height: 2),
-                Text('Boi gordo na B3 e nos sites de cotação',
-                    style: TextStyle(fontSize: 13, color: Color(0xFF66736B))),
-              ]),
-            ),
-            Icon(Icons.chevron_right, color: Color(0xFFB0B8B3), size: 28),
-          ]),
-        ),
-      );
-}
-
 /// Atalho grande para o Modo Curral (lançar o serviço feito no curral).
 class _BotaoModoCurral extends StatelessWidget {
   const _BotaoModoCurral();
@@ -1322,36 +1239,6 @@ class _BotaoModoInseminacao extends StatelessWidget {
       ),
     );
   }
-}
-
-/// Atalho da época: pílula colorida com ícone e texto.
-class _CartaoEpoca extends StatelessWidget {
-  const _CartaoEpoca(this.texto, this.icone, this.cor, this.onTap);
-  final String texto;
-  final IconData icone;
-  final Color cor;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => Material(
-        color: cor,
-        borderRadius: BorderRadius.circular(14),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Icon(icone, color: Colors.white, size: 22),
-              const SizedBox(width: 8),
-              Flexible(
-                child: Text(texto,
-                    style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w700)),
-              ),
-            ]),
-          ),
-        ),
-      );
 }
 
 /// Já sugeriu a versão completa nesta abertura do app?
@@ -1468,6 +1355,69 @@ class _AvisoPlano extends StatelessWidget {
           );
         },
       ),
+      ),
+    );
+  }
+}
+
+/// Cartão "Hoje na fazenda": tudo o que pede atenção, um item por assunto,
+/// do mais urgente ao menos. Mostra 4 e "Ver tudo".
+class _HojeNaFazenda extends StatefulWidget {
+  const _HojeNaFazenda(this.itens);
+  final List<(String, IconData, Color, VoidCallback)> itens;
+
+  @override
+  State<_HojeNaFazenda> createState() => _HojeNaFazendaState();
+}
+
+class _HojeNaFazendaState extends State<_HojeNaFazenda> {
+  static const _visiveis = 4;
+  bool _tudo = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final itens = widget.itens;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+      child: Card(
+        color: Colors.white,
+        margin: EdgeInsets.zero,
+        clipBehavior: Clip.antiAlias,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+              child: Text(itens.isEmpty ? 'Hoje na fazenda' : 'Hoje na fazenda (${itens.length})',
+                  style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+            ),
+            if (itens.isEmpty)
+              const Padding(
+                padding: EdgeInsets.fromLTRB(16, 0, 16, 10),
+                child: Text('Tudo em dia. Partos, vacinas, diagnósticos, pastos para trocar e prazos aparecem aqui.'),
+              ),
+            for (final (texto, icone, cor, abrir) in _tudo ? itens : itens.take(_visiveis))
+              ListTile(
+                leading: CircleAvatar(backgroundColor: cor, child: Icon(icone, color: Colors.white, size: 22)),
+                title: Text(texto, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: abrir,
+              ),
+            if (itens.length > _visiveis)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: TextButton.icon(
+                    icon: Icon(_tudo ? Icons.expand_less : Icons.expand_more),
+                    label: Text(_tudo ? 'Mostrar menos' : 'Ver tudo (${itens.length})',
+                        style: const TextStyle(fontSize: 16)),
+                    onPressed: () => setState(() => _tudo = !_tudo),
+                  ),
+                ),
+              ),
+          ]),
+        ),
       ),
     );
   }

@@ -6,6 +6,11 @@ se amanhã houver alguma fase de protocolo (D0, D8, IATF...), diagnóstico de
 gestação ou vacina/remédio marcado, manda uma notificação para cada aparelho
 pelo Firebase Cloud Messaging (gratuito, não precisa do plano Blaze).
 
+Também avisa os prazos oficiais da Agenda Fiscal e da Agenda Sanitária
+(web/calendario-fiscal-AAAA.json e web/agenda-sanitaria-AAAA.json) 7 dias
+antes e na véspera, para quem tem alguma propriedade cadastrada. As boas
+práticas de manejo e as datas que mudam por estado não viram aviso.
+
 Aparelho que o Firebase diz não existir mais (desinstalou, limpou o navegador)
 sai da lista sozinho.
 
@@ -99,9 +104,35 @@ def montar(dados, amanha):
     return [(props.get(pid, 'Fazenda'), linhas) for pid, linhas in por_prop.items()]
 
 
+def prazos_fiscais(hoje):
+    """[(linha)] dos prazos oficiais que caem daqui a 7 dias ou amanhã."""
+    linhas = []
+    raiz = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    vistos = set()
+    for ano in sorted({hoje[:4], _mais(hoje, 7)[:4]}):
+        for arquivo in ('calendario-fiscal', 'agenda-sanitaria'):
+            try:
+                with open(os.path.join(raiz, 'web', f'{arquivo}-{ano}.json'), encoding='utf-8') as f:
+                    prazos = json.load(f).get('prazos', [])
+            except (OSError, ValueError):
+                continue
+            for p in prazos:
+                if p.get('fonte') in ('doEstado', 'recomendada') or (p.get('data'), p.get('titulo')) in vistos:
+                    continue
+                vistos.add((p.get('data'), p.get('titulo')))
+                if p.get('data') == _mais(hoje, 1):
+                    linhas.append(f"Amanhã: {p['titulo']}")
+                elif p.get('data') == _mais(hoje, 7):
+                    linhas.append(f"Em 7 dias ({p['data'][8:10]}/{p['data'][5:7]}): {p['titulo']}")
+    return linhas
+
+
 def mensagem(blocos):
     """Título e texto da notificação (o celular mostra umas 4 linhas)."""
-    if len(blocos) == 1:
+    if len(blocos) == 1 and blocos[0][0] == 'Prazos':
+        titulo = 'Prazo chegando'
+        linhas = blocos[0][1]
+    elif len(blocos) == 1:
         titulo = f'Amanhã · {blocos[0][0]}'
         linhas = blocos[0][1]
     else:
@@ -146,6 +177,7 @@ def main():
     s = AuthorizedSession(cred)
     hoje = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=3)).date().isoformat()
     amanha = _mais(hoje, 1)
+    fiscais = prazos_fiscais(hoje)
     enviados = 0
     for av in listar(s, 'avisos_celular'):
         tokens = [t for t in (av.get('tokens') or []) if isinstance(t, str) and t]
@@ -153,10 +185,13 @@ def main():
             continue
         uid = av['_id']
         try:
-            blocos = montar({t: listar(s, f'usuarios/{uid}/{t}') for t in TABELAS}, amanha)
+            dados = {t: listar(s, f'usuarios/{uid}/{t}') for t in TABELAS}
+            blocos = montar(dados, amanha)
         except (Exception, SystemExit) as e:
             print(f'Falha ao ler {uid}: {e}')
             continue
+        if fiscais and dados.get('propriedades'):
+            blocos = blocos + [('Prazos', fiscais)]
         if not blocos:
             continue
         titulo, texto = mensagem(blocos)

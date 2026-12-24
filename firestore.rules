@@ -388,6 +388,23 @@ service cloud.firestore {
         && request.resource.data.criado_em == request.time;
     }
 
+    // Agendas Fiscal e Sanitária do Pecuarista (web/calendario-fiscal.html e
+    // web/agenda-sanitaria.html): qualquer um deixa nome e WhatsApp para baixar
+    // o PDF; só o criador lê.
+    match /calendario_fiscal/{id} {
+      allow read, delete: if admin();
+      allow update: if admin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['contatado']);
+      allow create: if request.resource.data.keys().hasOnly(['nome', 'whatsapp', 'cidade', 'cabecas', 'origem', 'ano', 'agenda', 'criado_em'])
+        && request.resource.data.nome is string && request.resource.data.nome.size() >= 2 && request.resource.data.nome.size() <= 80
+        && request.resource.data.whatsapp is string && request.resource.data.whatsapp.size() >= 10 && request.resource.data.whatsapp.size() <= 15
+        && request.resource.data.get('cidade', '') is string && request.resource.data.get('cidade', '').size() <= 80
+        && request.resource.data.get('cabecas', '') is string && request.resource.data.get('cabecas', '').size() <= 40
+        && request.resource.data.get('origem', '') is string && request.resource.data.get('origem', '').size() <= 60
+        && request.resource.data.get('ano', 2027) is int
+        && request.resource.data.get('agenda', 'fiscal') in ['fiscal', 'sanitaria']
+        && request.resource.data.criado_em == request.time;
+    }
+
     // Todo o resto fica bloqueado
     match /{document=**} {
       allow read, write: if false;

@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agenda Fiscal do Pecuarista 2027 grátis · Eito Gestão Rural</title>
+<meta name="description" content="Baixe grátis a Agenda Fiscal do Pecuarista 2027: prazos do Imposto de Renda, LCDPR, ITR, CCIR, CAR, Funrural e brucelose mês a mês, checklist de fechamento para imprimir e lembretes na agenda do celular.">
+<meta name="theme-color" content="#00602A">
+<meta property="og:title" content="Agenda Fiscal do Pecuarista 2027 · nenhum prazo passa da porteira">
+<meta property="og:description" content="PDF grátis para imprimir, com checklist do mês e lembretes no celular.">
+<meta property="og:image" content="https://eitogestao.com.br/marketing/calendario-fiscal-2027-previa.jpg">
+<link rel="icon" href="favicon.png">
+<style>
+/* Agenda Fiscal do Pecuarista: o produtor deixa nome e WhatsApp e baixa o
+   PDF (web/marketing/calendario-fiscal-2027.pdf) e a agenda do celular
+   (web/calendario-fiscal-2027.ics). Os prazos vêm de calendario-fiscal-2027.json,
+   gerado de lib/dados/calendario_fiscal.dart. Contatos: coleção calendario_fiscal
+   (Painel do criador › Calendário). */
+:root{--verde:#00602A;--verde2:#009C3B;--amarelo:#FFDF00;--azul:#002776;--fundo:#f3f7f1;--tinta:#0B1F14;--borda:#d9e3d4;--suave:#5b6b60;--ruim:#D93A2B}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--fundo);color:var(--tinta);line-height:1.45}
+header{background:linear-gradient(135deg,var(--verde),var(--verde2));color:#fff;padding:26px 16px 70px;text-align:center;position:relative;overflow:hidden}
+header:after{content:"";position:absolute;left:0;right:0;bottom:0;height:6px;background:linear-gradient(90deg,var(--amarelo) 0 70%,var(--azul) 70%)}
+.marca{font-weight:900;font-size:1.05rem;letter-spacing:.02em}
+.marca span{color:var(--amarelo)}
+.selo{display:inline-block;margin-top:14px;background:var(--amarelo);color:var(--azul);font-weight:900;font-size:.8rem;letter-spacing:.08em;padding:4px 12px;border-radius:20px}
+h1{margin:10px auto 4px;font-size:2.1rem;line-height:1.1;max-width:640px}
+h1 em{font-style:normal;color:var(--amarelo)}
+.lema{margin:0;font-size:1.2rem;font-weight:800;color:var(--amarelo)}
+header p.sub{margin:10px auto 0;max-width:560px;color:#dff3e4}
+main{max-width:900px;margin:-52px auto 0;padding:0 14px 24px;position:relative}
+.duas{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
+@media (max-width:760px){.duas{grid-template-columns:1fr}.duas>div:last-child{order:-1}h1{font-size:1.75rem}}
+.cartao{background:#fff;border:1px solid var(--borda);border-radius:18px;padding:18px;box-shadow:0 4px 16px rgba(0,0,0,.06);margin-bottom:16px}
+.previa{padding:10px}
+.previa img{width:100%;display:block;border-radius:10px;border:1px solid var(--borda)}
+.previa ul{margin:12px 4px 4px;padding-left:20px}
+.previa li{margin:4px 0}
+h2{font-size:1.3rem;margin:0 0 4px}
+.sub2{color:var(--suave);margin:0 0 10px}
+label{display:block;font-weight:700;margin:12px 0 6px}
+label small{font-weight:400;color:var(--suave)}
+input,select{width:100%;padding:13px 12px;font-size:1.05rem;border:1.5px solid var(--borda);border-radius:12px;background:#fff;color:var(--tinta)}
+input:focus,select:focus{outline:3px solid #b7e4c2;border-color:var(--verde2)}
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:15px;border:0;border-radius:14px;font-size:1.05rem;font-weight:800;cursor:pointer;text-decoration:none;margin-top:10px}
+.prim{background:var(--verde2);color:#fff}
+.ouro{background:var(--amarelo);color:var(--azul)}
+.sec{background:#e8efe5;color:var(--verde)}
+.azul{background:var(--azul);color:#fff}
+.erro{color:var(--ruim);font-weight:700;margin-top:10px}
+.privado{font-size:.85rem;color:var(--suave);margin-top:10px}
+.privado a{color:var(--verde)}
+.oculto{display:none}
+.ok h2{color:var(--verde)}
+.meses{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
+.mes{background:#fff;border:1px solid var(--borda);border-radius:14px;overflow:hidden}
+.mes h3{margin:0;padding:8px 12px;font-size:1rem;background:#EAF3E6;color:var(--verde)}
+.mes.imp h3{background:#FFF4B8;color:var(--azul)}
+.mes ul{list-style:none;margin:0;padding:6px 12px 10px}
+.mes li{display:flex;gap:8px;margin:6px 0;font-size:.92rem;line-height:1.25}
+.mes li b{flex:0 0 30px;height:26px;border-radius:7px;color:#fff;display:flex;align-items:center;justify-content:center;font-size:.85rem}
+.mes li.impostos b{background:var(--azul)}
+.mes li.sanitario b{background:var(--verde2)}
+.tag{display:inline-block;font-size:.68rem;font-weight:800;text-transform:uppercase;border-radius:8px;padding:0 6px;margin-left:4px;background:#FFF0A8;color:#6d5600}
+.tag.uf{background:#E3E9F7;color:var(--azul)}
+.convite{background:linear-gradient(135deg,#002776,#0b4aa8);color:#fff;border-radius:18px;padding:20px;text-align:center;margin:16px 0}
+.convite h2{color:#fff}
+.convite p{color:#d8e4ff;margin:6px 0 12px}
+.convite .btn{max-width:420px;margin:0 auto}
+footer{text-align:center;color:var(--suave);font-size:.85rem;padding:8px 16px 32px}
+footer a{color:var(--verde)}
+</style>
+</head>
+<body>
+<header>
+  <div class="marca">Eito <span>Gestão Rural</span></div>
+  <div class="selo">GRÁTIS · PDF PARA IMPRIMIR</div>
+  <h1>Agenda Fiscal do Pecuarista <em>2027</em></h1>
+  <p class="lema">Nenhum prazo passa da porteira</p>
+  <p class="sub">Imposto de Renda, LCDPR, ITR, CCIR, CAR, Funrural e brucelose mês a mês, mais o checklist de fechamento de cada mês. Deixe no escritório da fazenda e no celular.</p>
+</header>
+<main>
+<div class="duas">
+  <div class="cartao previa">
+    <img src="/marketing/calendario-fiscal-2027-previa.jpg" alt="Primeira página da Agenda Fiscal do Pecuarista 2027" width="794" height="1123" loading="eager">
+    <ul>
+      <li><b>12 meses de prazos</b> fiscais e sanitários, com o que é data oficial e o que ainda é estimativa.</li>
+      <li><b>Checklist de fechamento</b> para marcar todo fim de mês.</li>
+      <li><b>Funrural novo:</b> 1,76% a partir de 01/03/2027.</li>
+      <li><b>Lembretes na agenda do celular</b> 7 dias antes e na véspera.</li>
+    </ul>
+  </div>
+  <div>
+    <form id="form" class="cartao" novalidate>
+      <h2>Receba a sua agenda</h2>
+      <p class="sub2">Libera o download na hora. Sem cadastro e sem senha.</p>
+      <label for="nome">Seu nome</label>
+      <input id="nome" type="text" autocomplete="name" maxlength="80">
+      <label for="whats">WhatsApp com DDD</label>
+      <input id="whats" type="tel" autocomplete="tel" placeholder="(62) 99999-9999" maxlength="20">
+      <label for="cidade">Cidade / UF da fazenda</label>
+      <input id="cidade" type="text" placeholder="Goianésia - GO" maxlength="80">
+      <label for="cabecas">Tamanho do rebanho <small>(opcional)</small></label>
+      <select id="cabecas">
+        <option value="">Prefiro não dizer</option>
+        <option>Até 100 cabeças</option>
+        <option>101 a 300</option>
+        <option>301 a 1.000</option>
+        <option>Mais de 1.000</option>
+        <option>Sou contador ou consultor</option>
+      </select>
+      <div class="erro" id="erro"></div>
+      <button type="submit" class="btn prim" id="enviar">⬇ Quero a agenda grátis</button>
+      <p class="privado">Usamos seu contato só para avisar de prazos e falar sobre o Eito. Nada é vendido ou passado a terceiros. <a href="/privacidade.html" target="_blank">Privacidade</a>.</p>
+    </form>
+    <div id="pronto" class="cartao ok oculto">
+      <h2>Pronto, sua agenda está liberada!</h2>
+      <p class="sub2">Imprima e deixe no escritório. No celular, toque em "Pôr na agenda" para receber os lembretes.</p>
+      <a class="btn ouro" href="/marketing/calendario-fiscal-2027.pdf" download>⬇ Baixar o PDF</a>
+      <a class="btn sec" href="/calendario-fiscal-2027.ics">📅 Pôr na agenda do celular</a>
+      <a class="btn azul" id="amigo" target="_blank" rel="noopener">Mandar para um amigo no WhatsApp</a>
+    </div>
+  </div>
+</div>
+<div id="lista" class="oculto">
+  <h2 style="margin:8px 4px 10px">Os prazos de 2027</h2>
+  <div class="meses" id="meses"></div>
+  <div class="convite">
+    <h2>Quer que o celular avise sozinho?</h2>
+    <p>No Eito os prazos aparecem no painel, o checklist fica marcado e o Funrural sai certo em cada venda. Funciona até sem sinal.</p>
+    <a class="btn ouro" href="/?cadastro=completa">Testar 30 dias grátis</a>
+  </div>
+</div>
+</main>
+<footer>Eito Gestão Rural · <a href="/">eitogestao.com.br</a> · <a href="/agenda-sanitaria.html">Agenda Sanitária grátis</a> · <a href="/diagnostico.html">Diagnóstico grátis da fazenda</a> · <a href="/folder.html">Conheça o Eito</a></footer>
+<script type="module">
+const $ = (id) => document.getElementById(id);
+const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+
+$('amigo').href = 'https://wa.me/?text=' + encodeURIComponent(
+  'Baixei a Agenda Fiscal do Pecuarista 2027 (Imposto de Renda, ITR, CCIR, Funrural e brucelose mês a mês). É grátis: https://eitogestao.com.br/calendario-fiscal.html');
+
+async function mostrarPrazos() {
+  try {
+    const d = await (await fetch('/calendario-fiscal-2027.json')).json();
+    const html = MESES.map((nome, i) => {
+      const ps = d.prazos.filter((p) => Number(p.data.slice(5, 7)) === i + 1);
+      if (!ps.length) return '';
+      const imp = ps.some((p) => p.tema === 'impostos' && p.fonte !== 'doEstado');
+      return `<div class="mes${imp ? ' imp' : ''}"><h3>${nome}</h3><ul>${ps.map((p) =>
+        `<li class="${p.tema}"><b>${p.data.slice(8, 10)}</b><span>${esc(p.titulo)}${p.fonte === 'estimada' ? '<span class="tag">estimada</span>' : ''}${p.fonte === 'doEstado' ? '<span class="tag uf">seu estado</span>' : ''}</span></li>`).join('')}</ul></div>`;
+    }).join('');
+    $('meses').innerHTML = html;
+    $('lista').classList.remove('oculto');
+  } catch (_) {}
+}
+
+const CONFIG = {
+  apiKey: 'AIzaSyCqFQD2TOyqMoRQPNGpr7KpWj5fvU_2iIQ',
+  authDomain: 'caderneta-rebanho.firebaseapp.com',
+  projectId: 'caderneta-rebanho',
+  appId: '1:776125088832:web:692a6d0fa9dec625bc8ba5',
+};
+
+async function salvar() {
+  try {
+    const app = await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js');
+    const fs = await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-lite.js');
+    const db = fs.getFirestore(app.initializeApp(CONFIG));
+    const origem = new URLSearchParams(location.search).get('origem') || (document.referrer ? new URL(document.referrer).hostname : '');
+    await Promise.race([fs.addDoc(fs.collection(db, 'calendario_fiscal'), {
+      nome: $('nome').value.trim().slice(0, 80),
+      whatsapp: $('whats').value.replace(/\D/g, '').slice(0, 15),
+      cidade: $('cidade').value.trim().slice(0, 80),
+      cabecas: $('cabecas').value.slice(0, 40),
+      origem: origem.slice(0, 60),
+      ano: 2027,
+      agenda: 'fiscal',
+      criado_em: fs.serverTimestamp(),
+    }), new Promise((_, n) => setTimeout(n, 6000))]);
+  } catch (e) {
+    console.warn('Eito: contato não foi gravado', e);
+  }
+}
+
+$('form').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  $('erro').textContent = '';
+  if ($('nome').value.trim().length < 2) return void ($('erro').textContent = 'Informe seu nome.');
+  if ($('whats').value.replace(/\D/g, '').length < 10) return void ($('erro').textContent = 'Informe o WhatsApp com DDD.');
+  $('enviar').disabled = true;
+  $('enviar').textContent = 'Liberando…';
+  await salvar(); // mesmo sem gravar, libera o download
+  try { localStorage.setItem('eito_calendario_2027', '1'); } catch (_) {}
+  $('form').classList.add('oculto');
+  $('pronto').classList.remove('oculto');
+  mostrarPrazos();
+  $('pronto').scrollIntoView({behavior: 'smooth', block: 'start'});
+});
+
+// Quem já pediu não precisa preencher de novo.
+try {
+  if (localStorage.getItem('eito_calendario_2027') === '1') {
+    $('form').classList.add('oculto');
+    $('pronto').classList.remove('oculto');
+    mostrarPrazos();
+  }
+} catch (_) {}
+</script>
+</body>
+</html>

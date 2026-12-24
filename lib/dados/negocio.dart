@@ -61,8 +61,12 @@ Reg ajustesNegocio() => Db.configFin('negocio') ?? const {};
 Future<void> lembrarAjustesNegocio(Reg v) => Db.salvarConfig('negocio', {...ajustesNegocio(), ...v});
 
 double comissaoPadrao() => _num(ajustesNegocio()['comissao_pct']) ?? 2;
-/// Pessoa física desde 01/04/2026 (LC nº 224/2025): 1,32% + 0,11% RAT + 0,2% Senar.
-double funruralPadrao() => _num(ajustesNegocio()['funrural_pct']) ?? 1.63;
+/// Funrural da pessoa física: 1,63% desde 01/04/2026 (LC nº 224/2025: 1,32% +
+/// 0,11% RAT + 0,2% Senar) e 1,76% desde 01/03/2027 (LC nº 239/2026: 1,44% +
+/// 0,12% RAT + 0,2% Senar).
+const funruralPfNovo = 1.76, funruralPfNovoDesde = '2027-03-01';
+double funruralPfNaData(String dia) => dia.compareTo(funruralPfNovoDesde) >= 0 ? funruralPfNovo : 1.63;
+double funruralPadrao({String? hoje}) => _num(ajustesNegocio()['funrural_pct']) ?? funruralPfNaData(hoje ?? _hojeIso());
 double rendimentoVendaPadrao() => _num(ajustesNegocio()['rendimento_pct']) ?? 100;
 
 String _dia(Object? v) {

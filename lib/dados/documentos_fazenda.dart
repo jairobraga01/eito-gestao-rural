@@ -24,6 +24,7 @@ const camposDocumento = {
   'cnd': 'Certidão Negativa de Débitos (tributos federais e dívida ativa da União) do imóvel rural',
   'mapa': 'Cadastro MAPA',
   'sisbi': 'SEMAD-SISBI',
+  'atestado_brucelose': 'Atestado de vacinação da brucelose',
 };
 
 /// Tamanho máximo do arquivo anexado.

@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../dados/agenda_sanitaria.dart' show agendaSanitariaDef;
 import '../dados/fiscal.dart';
+import '../dados/negocio.dart' show funruralPfNovo, funruralPfNovoDesde;
 import '../dados/pnib.dart' show SituacaoPnib, situacaoPnib, orgaoDefesa;
 import '../dados/reforma_tributaria.dart' show limiteProdutorRural;
 import '../dados/sanidade_oficial.dart' show SituacaoBrucelose, situacaoBrucelose, datasDeclaracao;
@@ -9,56 +11,117 @@ import '../dispositivos/arquivo_stub.dart' if (dart.library.js_interop) '../disp
 import '../tema.dart';
 import '../util/util.dart';
 import 'base.dart';
+import 'calendario_fiscal.dart' show CalendarioAnoView, ChecklistMesView;
+import 'agendas_extras.dart';
+import 'calendario_sanitario.dart' show CalendarioSanitarioPage;
 import 'imposto_renda.dart' show ImpostoRendaPage;
 import 'pnib.dart' show PnibPage;
 import 'reforma_tributaria.dart' show ReformaTributariaPage;
 import 'sanidade_oficial.dart' show SanidadeOficialPage;
 
-/// Fiscal e normas: agenda de prazos, impostos, obrigações sanitárias e o
-/// arquivo das normas em vigor (com o link de cada uma).
+/// Agenda Fiscal: agenda de prazos, calendário do ano, checklist do mês e impostos.
 class FiscalPage extends StatelessWidget {
-  const FiscalPage({super.key});
+  const FiscalPage({super.key, this.aba = 0});
 
-  void _baixar(BuildContext context) {
-    if (!baixarArquivo('normas_vigentes_${hojeIso()}.html', arquivoNormasHtml(), tipo: 'text/html')) {
-      avisar(context, 'O download só funciona no navegador.');
-    }
+  /// Aba que abre primeiro (0 Próximos prazos, 1 Calendário, 2 Checklist, 3 Impostos).
+  final int aba;
+
+  @override
+  Widget build(BuildContext context) => _PaginaAbas(
+        titulo: 'Agenda Fiscal',
+        aba: aba,
+        abas: const ['Próximos prazos', 'Calendário do ano', 'Checklist do mês', 'Impostos'],
+        telas: (context, d) => [
+          _Agenda(d, tema: TemaNorma.impostos),
+          CalendarioAnoView(hoje: d.hoje),
+          ChecklistMesView(hoje: d.hoje),
+          _Impostos(d),
+        ],
+      );
+}
+
+/// Agenda Sanitária: o que a lei manda e as boas práticas de manejo, mês a mês,
+/// o checklist do mês e a situação da fazenda (PNIB, brucelose, atualização).
+class AgendaSanitariaPage extends StatelessWidget {
+  const AgendaSanitariaPage({super.key, this.aba = 0});
+
+  /// Aba que abre primeiro (0 Próximos, 1 Calendário, 2 Checklist, 3 Situação).
+  final int aba;
+
+  @override
+  Widget build(BuildContext context) => _PaginaAbas(
+        titulo: 'Agenda Sanitária',
+        aba: aba,
+        abas: const ['Próximos manejos', 'Calendário do ano', 'Checklist do mês', 'Situação da fazenda'],
+        telas: (context, d) => [
+          _Agenda(d, tema: TemaNorma.sanitario),
+          CalendarioAnoView(hoje: d.hoje, agenda: agendaSanitariaDef),
+          ChecklistMesView(hoje: d.hoje, agenda: agendaSanitariaDef),
+          _Sanitario(d),
+        ],
+      );
+}
+
+/// Normas e Regulamentações: o arquivo das normas em vigor, fiscais e sanitárias (com o link de cada uma).
+class NormasPage extends StatelessWidget {
+  const NormasPage({super.key});
+
+  @override
+  Widget build(BuildContext context) => _PaginaAbas(
+        titulo: 'Normas e Regulamentações',
+        abas: const ['Normas em vigor'],
+        baixarNormas: true,
+        telas: (context, d) => [
+          _Normas(onBaixar: () => _baixarNormas(context)),
+        ],
+      );
+}
+
+void _baixarNormas(BuildContext context) {
+  if (!baixarArquivo('normas_vigentes_${hojeIso()}.html', arquivoNormasHtml(), tipo: 'text/html')) {
+    avisar(context, 'O download só funciona no navegador.');
   }
+}
+
+class _PaginaAbas extends StatelessWidget {
+  const _PaginaAbas({required this.titulo, required this.abas, required this.telas, this.aba = 0, this.baixarNormas = false});
+  final String titulo;
+  final List<String> abas;
+  final List<Widget> Function(BuildContext, _Dados) telas;
+  final int aba;
+  final bool baixarNormas;
 
   @override
   Widget build(BuildContext context) {
     return Pagina(
-      titulo: 'Fiscal e normas',
+      titulo: titulo,
       acoes: [
-        IconButton(
-          tooltip: 'Baixar o arquivo das normas',
-          icon: const Icon(Icons.download_outlined),
-          onPressed: () => _baixar(context),
-        ),
+        if (baixarNormas)
+          IconButton(
+            tooltip: 'Baixar o arquivo das normas',
+            icon: const Icon(Icons.download_outlined),
+            onPressed: () => _baixarNormas(context),
+          ),
       ],
       corpo: DefaultTabController(
-        length: 4,
+        length: abas.length,
+        initialIndex: aba.clamp(0, abas.length - 1),
         child: Column(children: [
-          const Material(
+          Material(
             color: Colors.white,
-            child: TabBar(
-              isScrollable: true,
-              tabs: [Tab(text: 'Agenda'), Tab(text: 'Impostos'), Tab(text: 'Sanitário'), Tab(text: 'Normas')],
-            ),
+            child: TabBar(isScrollable: true, tabs: [for (final a in abas) Tab(text: a)]),
           ),
           Expanded(
             child: AoMudar<_Dados>(
               carregar: () async {
                 final hoje = hojeIso();
-                return _Dados(hoje, agendaFiscal(hoje: hoje), situacaoFiscal(hoje: hoje), situacaoPnib(hoje: hoje),
+                // O financeiro só é lido por quem vê a Agenda Fiscal (peão e veterinário não).
+                final fiscal =
+                    podeVer(secFiscal) ? situacaoFiscal(hoje: hoje) : SituacaoFiscal(0, 0, int.parse(hoje.substring(0, 4)), 0);
+                return _Dados(hoje, agendaFiscal(hoje: hoje, recomendadas: true), fiscal, situacaoPnib(hoje: hoje),
                     situacaoBrucelose(hoje));
               },
-              builder: (context, d) => TabBarView(children: [
-                _Agenda(d),
-                _Impostos(d),
-                _Sanitario(d),
-                _Normas(onBaixar: () => _baixar(context)),
-              ]),
+              builder: (context, d) => TabBarView(children: telas(context, d)),
             ),
           ),
         ]),
@@ -75,6 +138,8 @@ class _Dados {
   final SituacaoPnib pnib;
   final SituacaoBrucelose brucelose;
 }
+
+String _pct(double v) => numeroBr(v, casas: 2);
 
 IconData _icone(TemaNorma t) => t == TemaNorma.impostos ? Icons.receipt_long_outlined : Icons.health_and_safety_outlined;
 
@@ -119,28 +184,50 @@ Widget _barra(double pct) => Padding(
 // ---------- Agenda ----------
 
 class _Agenda extends StatelessWidget {
-  const _Agenda(this.d);
+  const _Agenda(this.d, {required this.tema});
   final _Dados d;
+  final TemaNorma tema;
 
   @override
   Widget build(BuildContext context) {
-    if (d.agenda.isEmpty) return const Vazio('Nenhum prazo nos próximos meses.', icone: Icons.event_available);
+    final lista = d.agenda.where((p) => p.tema == tema).toList();
+    if (lista.isEmpty) return const Vazio('Nenhum prazo nos próximos meses.', icone: Icons.event_available);
+    final fiscal = tema == TemaNorma.impostos;
     return ListView(padding: const EdgeInsets.only(bottom: 32), children: [
-      const Padding(
-        padding: EdgeInsets.fromLTRB(16, 12, 16, 4),
-        child: Text('Prazos dos próximos 14 meses, fiscais e sanitários. "Estimada": a norma do ano ainda não saiu.',
-            style: TextStyle(color: Colors.black54)),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+        child: Text(
+            fiscal
+                ? 'Prazos fiscais dos próximos 14 meses. "Estimada": a norma do ano ainda não saiu.'
+                : 'Obrigações sanitárias e boas práticas de manejo dos próximos 14 meses. "Boa prática" não é lei: '
+                    'ajuste com o seu veterinário.',
+            style: const TextStyle(color: Colors.black54)),
       ),
-      for (final p in d.agenda)
+      if (fiscal) DocumentosAgendaCard(hoje: d.hoje),
+      if (!fiscal) ...[DatasEstadoCard(hoje: d.hoje), EstoqueManejoCard(hoje: d.hoje)],
+      if (!fiscal)
+        Align(
+          alignment: Alignment.centerLeft,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: _abrir(context, 'CALENDÁRIO PRONTO NA FILA DO DIA', const CalendarioSanitarioPage()),
+          ),
+        ),
+      for (final p in lista) ...[
         ListTile(
           leading: CircleAvatar(
-            backgroundColor: p.tema == TemaNorma.impostos ? const Color(0xFFE3E9F7) : const Color(0xFFE8F5E9),
-            child: Icon(_icone(p.tema), color: p.tema == TemaNorma.impostos ? Cores.azul : Cores.oliva, size: 20),
+            backgroundColor:
+                fiscal ? const Color(0xFFE3E9F7) : (p.recomendada ? const Color(0xFFE0F2F1) : const Color(0xFFE8F5E9)),
+            child: Icon(p.recomendada ? Icons.tips_and_updates_outlined : _icone(p.tema),
+                color: fiscal ? Cores.azul : (p.recomendada ? const Color(0xFF00695C) : Cores.oliva), size: 20),
           ),
           title: Text(p.titulo, style: const TextStyle(fontWeight: FontWeight.w700)),
-          subtitle: Text('${br(p.data)}${p.estimada ? ' (estimada)' : ''} · faltam ${diasEntre(d.hoje, p.data)} dia(s)\n${p.detalhe}'),
+          subtitle: Text('${br(p.data)}${p.estimada ? ' (estimada)' : ''}${p.recomendada ? ' · boa prática' : ''}'
+              ' · faltam ${diasEntre(d.hoje, p.data)} dia(s)\n${p.detalhe}'),
           isThreeLine: true,
         ),
+        if (!fiscal) AcoesPrazoSanitario(titulo: p.titulo, data: p.data, hoje: d.hoje),
+      ],
     ]);
   }
 }
@@ -156,21 +243,23 @@ class _Impostos extends StatelessWidget {
     final f = d.fiscal;
     final usado = f.funruralUsado;
     return ListView(padding: const EdgeInsets.only(bottom: 32), children: [
+      const FerramentasFiscais(),
       _Cartao(
         icone: Icons.percent,
-        titulo: 'Funrural: 1,63% desde ${br(funruralVigenteDesde)}',
-        cor: funruralDesatualizado() ? Cores.alerta : null,
-        texto: funruralDesatualizado()
-            ? 'Suas vendas ainda descontam ${num1(usado)}%. A LC nº 224/2025 subiu o Funrural da pessoa física para 1,63% '
-                '(1,32% previdência + 0,11% RAT + 0,2% Senar). Pessoa jurídica: 2,23%.'
-            : 'As vendas já descontam ${num1(usado)}% (1,32% previdência + 0,11% RAT + 0,2% Senar). Pessoa jurídica: 2,23%.',
-        acao: funruralDesatualizado()
+        titulo: 'Funrural: ${_pct(funruralPfVigente(hoje: d.hoje))}% desde ${br(funruralVigenteDesde(hoje: d.hoje))}',
+        cor: funruralDesatualizado(hoje: d.hoje) || funruralVaiSubir(hoje: d.hoje) ? Cores.alerta : null,
+        texto: funruralDesatualizado(hoje: d.hoje)
+            ? 'Suas vendas ainda descontam ${_pct(usado)}%. O Funrural da pessoa física agora é ${_pct(funruralPfVigente(hoje: d.hoje))}%. '
+                'Confira com o contador e atualize as próximas vendas.'
+            : 'As vendas descontam ${_pct(usado)}% (pessoa física: previdência + RAT + 0,2% Senar).'
+                '${d.hoje.compareTo(funruralPfNovoDesde) < 0 ? ' Em ${br(funruralPfNovoDesde)} sobe para ${_pct(funruralPfNovo)}% (LC nº 239/2026; pessoa jurídica: 2,41%).' : ' Pessoa jurídica: 2,41%.'}',
+        acao: funruralDesatualizado(hoje: d.hoje)
             ? FilledButton(
                 onPressed: () async {
-                  await atualizarFunrural();
-                  if (context.mounted) avisar(context, 'Funrural das próximas vendas: 1,63%.');
+                  await atualizarFunrural(hoje: d.hoje);
+                  if (context.mounted) avisar(context, 'Funrural das próximas vendas: ${_pct(funruralPfVigente(hoje: d.hoje))}%.');
                 },
-                child: const Text('USAR 1,63%'),
+                child: Text('USAR ${_pct(funruralPfVigente(hoje: d.hoje))}%'),
               )
             : null,
       ),

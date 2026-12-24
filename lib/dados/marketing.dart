@@ -59,6 +59,18 @@ const mensagensMarketing = <({String para, String texto})>[
     texto: 'Oi, [nome]! Quer saber como está a sua fazenda? Responda o diagnóstico grátis do Eito (leva poucos minutos, sem criar conta) '
         'e receba a nota da fazenda e onde dá para melhorar: $siteEito/diagnostico.html',
   ),
+  (
+    para: 'Agenda Fiscal 2027',
+    texto: 'Oi, [nome]! Saiu a Agenda Fiscal do Pecuarista 2027 do Eito, grátis: Imposto de Renda, LCDPR, ITR, CCIR, CAR, '
+        'Funrural (sobe para 1,76% em março) e brucelose mês a mês, com checklist de fechamento para imprimir e lembretes no celular. '
+        'Baixe aqui: $siteEito/calendario-fiscal.html',
+  ),
+  (
+    para: 'Agenda Sanitária 2027',
+    texto: 'Oi, [nome]! Saiu a Agenda Sanitária do Pecuarista 2027 do Eito, grátis: brucelose, raiva, clostridioses, '
+        'vermífugo estratégico (maio, julho e setembro), vacinas reprodutivas e carrapato mês a mês, com checklist para imprimir '
+        'e lembretes no celular. Baixe aqui: $siteEito/agenda-sanitaria.html',
+  ),
 ];
 
 /// Roteiro do vídeo curto, cena por cena: (tempo, imagem, fala).

@@ -1,11 +1,14 @@
 // Painel: busca, previsão do tempo, alertas, modos, indicadores e atalhos da propriedade.
 import 'package:material_ui/material_ui.dart';
 
+import '../dados/agenda_sanitaria.dart' show agendaSanitariaDef;
+import '../dados/calendario_fiscal.dart' show checklistPendente, nomesMes;
 import '../dados/clima.dart';
 import '../dados/cobranca.dart';
 import '../dados/contas_extras.dart' show vencimentos;
 import '../dados/db.dart';
 import '../dados/estoque.dart' show alertasEstoque;
+import '../dados/fiscal.dart' show PrazoFiscal, TemaNorma, agendaFiscal;
 import '../dados/vendas_extras.dart' show parcelasDeGadoVencendo;
 import '../dados/comercial.dart' show escalasProximas;
 import '../dados/cria.dart' show previsaoDesmama;
@@ -25,6 +28,7 @@ import 'atalhos_app.dart' show EscolherAtalhosPage, atalhosDoPainel, lancarComDe
 import 'base.dart';
 import 'clima.dart' show iconeTempo;
 import 'cotacao_compra.dart' show CartaoCotacoesRespondidas;
+import 'fiscal.dart' show AgendaSanitariaPage, FiscalPage;
 import 'lancamento_voz.dart';
 import 'lancar_documento.dart';
 import 'lancar_whatsapp.dart';
@@ -56,6 +60,10 @@ class _Painel {
   /// Contas atrasadas, vencendo hoje ou amanhã.
   int contasVencendo = 0;
   int escalasAbate = 0;
+
+  /// Próximo prazo fiscal em até 15 dias e o mês com checklist aberto.
+  PrazoFiscal? prazoFiscal, prazoSanitario;
+  (int, int)? checklistFiscal, checklistSanitario;
   List<Reg> partos = [], diagnosticos = [], aplicacoes = [], carencia = [];
   List<Rodizio> trocar = [];
   List<(Reg, int)> semBrinco = [];
@@ -87,6 +95,18 @@ Future<_Painel> _carregar() async {
   p.parcelasGado = parcelasDeGadoVencendo(hojeIso()).length;
   if (podeVer(secContas)) p.contasVencendo = vencimentos(hojeIso()).total;
   p.escalasAbate = escalasProximas(hojeIso()).length;
+  if (podeVer(secFiscal)) {
+    p.prazoFiscal = agendaFiscal(hoje: hojeIso(), meses: 1, tema: TemaNorma.impostos)
+        .where((x) => diasEntre(hojeIso(), x.data) <= 15)
+        .firstOrNull;
+    p.checklistFiscal = checklistPendente(hojeIso());
+  }
+  if (podeVer(secAgendaSanitaria)) {
+    p.prazoSanitario = agendaFiscal(hoje: hojeIso(), meses: 1, tema: TemaNorma.sanitario)
+        .where((x) => diasEntre(hojeIso(), x.data) <= 15)
+        .firstOrNull;
+    if (Db.podeGravar('config')) p.checklistSanitario = checklistPendente(hojeIso(), agenda: agendaSanitariaDef);
+  }
   final rod = rodizio(hojeIso());
   p.trocar = rod.where((r) => r.situacao == SituacaoPasto.trocar).toList();
   final prontos = rod.where((r) => r.situacao == SituacaoPasto.pronto).toList()
@@ -179,6 +199,18 @@ class _InicioPageState extends State<InicioPage> {
           ('Parcelas do gado a vencer (${p.parcelasGado})', Icons.payments_outlined, const Color(0xFF1565C0), () => Nav.ir(secContas)),
         if (p.escalasAbate > 0 && podeVer(secComercial))
           ('Separar o gado para o abate (${p.escalasAbate})', Icons.event_available, const Color(0xFF002776), () => Nav.ir(secComercial)),
+        if (p.prazoFiscal != null)
+          ('${p.prazoFiscal!.titulo} · ${br(p.prazoFiscal!.data).substring(0, 5)}', Icons.event_note, const Color(0xFF5D4037),
+              () => _abrir(const FiscalPage(aba: 1))),
+        if (p.checklistFiscal != null)
+          ('Fechar ${nomesMes[p.checklistFiscal!.$2 - 1]}: checklist fiscal', Icons.fact_check_outlined, const Color(0xFF8A6D00),
+              () => _abrir(const FiscalPage(aba: 2))),
+        if (p.prazoSanitario != null)
+          ('${p.prazoSanitario!.titulo} · ${br(p.prazoSanitario!.data).substring(0, 5)}', Icons.health_and_safety_outlined,
+              const Color(0xFF00695C), () => _abrir(const AgendaSanitariaPage())),
+        if (p.checklistSanitario != null)
+          ('Fechar ${nomesMes[p.checklistSanitario!.$2 - 1]}: checklist sanitário', Icons.fact_check_outlined,
+              const Color(0xFF00796B), () => _abrir(const AgendaSanitariaPage(aba: 2))),
         if (p.trocar.isNotEmpty && Db.podeGravar('pastagens'))
           ('Pastos para trocar (${p.trocar.length})', Icons.swap_horiz, const Color(0xFF6D4C41),
               () => _abrir(MudarPastoPage(origem: p.trocar.first.piquete['id'] as int, destino: p.descansado))),

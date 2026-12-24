@@ -800,21 +800,6 @@ class MenuLateral extends StatelessWidget {
                 fechar();
                 Navigator.push(context, MaterialPageRoute(builder: (_) => const TelaDispositivos()));
               }),
-              if (Db.ehDono)
-                (Icons.workspace_premium_outlined, 'Meu plano', const Color(0xFFB8860B), () {
-                  fechar();
-                  Navigator.push(context, MaterialPageRoute(builder: (_) => const MeuPlanoPage()));
-                }),
-              if (Db.ehDono)
-                (Icons.mark_email_unread_outlined, 'Avisos no celular e e-mail', const Color(0xFFE65100), () {
-                  fechar();
-                  Navigator.push(context, MaterialPageRoute(builder: (_) => const AvisosEmailPage()));
-                }),
-              if (Db.ehDono && !simples)
-                (Icons.group_outlined, 'Equipe e permissões', const Color(0xFF00838F), () {
-                  fechar();
-                  Navigator.push(context, MaterialPageRoute(builder: (_) => const EquipePage()));
-                }),
             ]),
             FutureBuilder<bool>(
               future: Indicacoes.souAdmin(),
@@ -838,28 +823,55 @@ class MenuLateral extends StatelessWidget {
               ],
             ),
             _GrupoMenu(
-              key: const ValueKey('menu_Conta e ajuda'),
-              icone: Icons.person_outline,
-              titulo: 'Conta e ajuda',
+              key: const ValueKey('menu_Ajuda e Informações'),
+              icone: Icons.help_outline,
+              titulo: 'Ajuda e Informações',
               ativo: false,
+              sempreAberto: true,
               children: [
             _ListaMenu([
-              (itensMenu[secGuia].$2, itensMenu[secGuia].$1, const Color(0xFF2E7D32), () {
-                fechar();
-                Nav.ir(secGuia);
-              }),
               (itensMenu[secAjuda].$2, itensMenu[secAjuda].$1, const Color(0xFF0277BD), () {
                 fechar();
                 Nav.ir(secAjuda);
               }),
-              (Icons.manage_accounts_outlined, 'Minha conta', const Color(0xFF455A64), () {
+              (itensMenu[secGuia].$2, itensMenu[secGuia].$1, const Color(0xFF2E7D32), () {
                 fechar();
-                Navigator.push(context, MaterialPageRoute(builder: (_) => const TelaConta()));
+                Nav.ir(secGuia);
               }),
+            ]),
+              ],
+            ),
+            _GrupoMenu(
+              key: const ValueKey('menu_Minha Conta'),
+              icone: Icons.person_outline,
+              titulo: 'Minha Conta',
+              ativo: false,
+              sempreAberto: true,
+              children: [
+            _ListaMenu([
               (Icons.system_update_alt, 'Atualizar o app', Cores.oliva, () {
                 fechar();
                 atualizarApp();
               }),
+              if (Db.ehDono)
+                (Icons.mark_email_unread_outlined, 'Avisos no celular e e-mail', const Color(0xFFE65100), () {
+                  fechar();
+                  Navigator.push(context, MaterialPageRoute(builder: (_) => const AvisosEmailPage()));
+                }),
+              (Icons.manage_accounts_outlined, 'Dados e senha da conta', const Color(0xFF455A64), () {
+                fechar();
+                Navigator.push(context, MaterialPageRoute(builder: (_) => const TelaConta()));
+              }),
+              if (Db.ehDono && !simples)
+                (Icons.group_outlined, 'Equipe e permissões', const Color(0xFF00838F), () {
+                  fechar();
+                  Navigator.push(context, MaterialPageRoute(builder: (_) => const EquipePage()));
+                }),
+              if (Db.ehDono)
+                (Icons.workspace_premium_outlined, 'Meu plano', const Color(0xFFB8860B), () {
+                  fechar();
+                  Navigator.push(context, MaterialPageRoute(builder: (_) => const MeuPlanoPage()));
+                }),
             ]),
               ],
             ),
@@ -915,7 +927,8 @@ class _MenuCores {
     'Normas e Regulamentações': Color(0xFF5D4037),
     'Ajustes do app': Color(0xFF5E35B1),
     'Dia a dia da fazenda': Color(0xFF00897B),
-    'Conta e ajuda': Color(0xFF546E7A),
+    'Ajuda e Informações': Color(0xFF0277BD),
+    'Minha Conta': Color(0xFF546E7A),
     'Preço do boi': Color(0xFFE65100),
     'Relatórios e dados': Color(0xFF455A64),
   };
@@ -1099,8 +1112,12 @@ class _GrupoMenu extends StatefulWidget {
       this.selo = 0,
       this.dicaSelo,
       this.lancar,
-      this.dicaLancar});
+      this.dicaLancar,
+      this.sempreAberto = false});
   final IconData icone;
+
+  /// Grupo que fica sempre aberto, sem recolher (Ajuda e Informações, Minha Conta).
+  final bool sempreAberto;
   /// Número de pendências (selo vermelho) e o que ele quer dizer.
   final int selo;
   final String? dicaSelo;
@@ -1122,7 +1139,9 @@ class _GrupoMenu extends StatefulWidget {
 
 class _GrupoMenuState extends State<_GrupoMenu> {
   // Antes de tocar em algum grupo, fica aberto o grupo da tela atual.
-  bool get aberto => _GrupoMenu.aberto.value == null ? widget.ativo : _GrupoMenu.aberto.value == widget.titulo;
+  bool get aberto =>
+      widget.sempreAberto ||
+      (_GrupoMenu.aberto.value == null ? widget.ativo : _GrupoMenu.aberto.value == widget.titulo);
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<String?>(
@@ -1142,7 +1161,7 @@ class _GrupoMenuState extends State<_GrupoMenu> {
           borderRadius: BorderRadius.circular(12),
           child: InkWell(
             borderRadius: BorderRadius.circular(12),
-            onTap: widget.abrir ?? () => _GrupoMenu.aberto.value = aberto ? '' : widget.titulo,
+            onTap: widget.sempreAberto ? null : widget.abrir ?? () => _GrupoMenu.aberto.value = aberto ? '' : widget.titulo,
             child: Padding(
               padding: EdgeInsets.fromLTRB(16, widget.lancar == null ? 16 : 6, 12, widget.lancar == null ? 16 : 6),
               child: Row(children: [
@@ -1172,6 +1191,7 @@ class _GrupoMenuState extends State<_GrupoMenu> {
                     style: IconButton.styleFrom(backgroundColor: cor, foregroundColor: Colors.white),
                     icon: const Icon(Icons.add, size: 20),
                   ),
+                if (!widget.sempreAberto)
                 AnimatedRotation(
                   turns: aberto && widget.abrir == null ? 0.25 : 0,
                   duration: const Duration(milliseconds: 180),

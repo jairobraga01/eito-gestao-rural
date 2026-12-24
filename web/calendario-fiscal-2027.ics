@@ -1,0 +1,235 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Eito Gestao Rural//calendario-fiscal 2027//PT
+CALSCALE:GREGORIAN
+X-WR-CALNAME:Agenda Fiscal do Pecuarista 2027 · Eito
+X-WR-TIMEZONE:America/Sao_Paulo
+BEGIN:VEVENT
+UID:eito-fiscal-2027-0@eitogestao.com.br
+DTSTAMP:20261201T120000Z
+DTSTART;VALUE=DATE:20270101
+DTEND;VALUE=DATE:20270102
+SUMMARY:Começa a cobrança da CBS
+DESCRIPTION:PIS e Cofins acabam\; IBS a 0\,1% em 2027 e 2028. Produtor abaixo de R$ 3\,6 milhões não é contribuinte\, mas pode optar.\n\nEito Gestão Rural · eitogestao.com.br
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Começa a cobrança da CBS
+TRIGGER:-P7D
+END:VALARM
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Começa a cobrança da CBS
+TRIGGER:-PT15H
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:eito-fiscal-2027-1@eitogestao.com.br
+DTSTAMP:20261201T120000Z
+DTSTART;VALUE=DATE:20270131
+DTEND;VALUE=DATE:20270201
+SUMMARY:Escolher o Funrural de 2027: venda ou folha
+DESCRIPTION:Quem tem empregados escolhe em janeiro e a escolha vale o ano todo. Sem escolha\, vale o desconto na venda.\n\nEito Gestão Rural · eitogestao.com.br
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Escolher o Funrural de 2027: venda ou folha
+TRIGGER:-P7D
+END:VALARM
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Escolher o Funrural de 2027: venda ou folha
+TRIGGER:-PT15H
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:eito-fiscal-2027-2@eitogestao.com.br
+DTSTAMP:20261201T120000Z
+DTSTART;VALUE=DATE:20270131
+DTEND;VALUE=DATE:20270201
+SUMMARY:Fechar o livro caixa de 2026 e separar as notas
+DESCRIPTION:Receitas e despesas da atividade rural de 2026\, notas de compra e venda\, GTAs e o estoque do rebanho em 31/12.\n\nEito Gestão Rural · eitogestao.com.br
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Fechar o livro caixa de 2026 e separar as notas
+TRIGGER:-P7D
+END:VALARM
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Fechar o livro caixa de 2026 e separar as notas
+TRIGGER:-PT15H
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:eito-fiscal-2027-3@eitogestao.com.br
+DTSTAMP:20261201T120000Z
+DTSTART;VALUE=DATE:20270301
+DTEND;VALUE=DATE:20270302
+SUMMARY:Funrural da pessoa física sobe para 1\,76%
+DESCRIPTION:LC nº 239/2026: 1\,44% previdência + 0\,12% RAT + 0\,2% Senar. Pessoa jurídica: 2\,41%. Confira com o contador e ajuste no Eito.\n\nEito Gestão Rural · eitogestao.com.br
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Funrural da pessoa física sobe para 1\,76%
+TRIGGER:-P7D
+END:VALARM
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Funrural da pessoa física sobe para 1\,76%
+TRIGGER:-PT15H
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:eito-fiscal-2027-4@eitogestao.com.br
+DTSTAMP:20261201T120000Z
+DTSTART;VALUE=DATE:20270316
+DTEND;VALUE=DATE:20270317
+SUMMARY:Começa a entrega do Imposto de Renda 2027
+DESCRIPTION:Ano-base 2026. Leve ao contador o livro caixa\, o estoque do rebanho e as dívidas da atividade rural.\n\nData estimada: confira quando a norma de 2027 sair.\n\nEito Gestão Rural · eitogestao.com.br
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Começa a entrega do Imposto de Renda 2027
+TRIGGER:-P7D
+END:VALARM
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Começa a entrega do Imposto de Renda 2027
+TRIGGER:-PT15H
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:eito-fiscal-2027-5@eitogestao.com.br
+DTSTAMP:20261201T120000Z
+DTSTART;VALUE=DATE:20270531
+DTEND;VALUE=DATE:20270601
+SUMMARY:Fim do prazo do Imposto de Renda e do LCDPR
+DESCRIPTION:Atividade rural no IRPF (ano-base 2026). LCDPR assinado com certificado digital se a receita rural passou de R$ 4\,8 milhões. Quota única ou 1ª quota do imposto no mesmo dia.\n\nData estimada: confira quando a norma de 2027 sair.\n\nEito Gestão Rural · eitogestao.com.br
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Fim do prazo do Imposto de Renda e do LCDPR
+TRIGGER:-P7D
+END:VALARM
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Fim do prazo do Imposto de Renda e do LCDPR
+TRIGGER:-PT15H
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:eito-fiscal-2027-6@eitogestao.com.br
+DTSTAMP:20261201T120000Z
+DTSTART;VALUE=DATE:20270615
+DTEND;VALUE=DATE:20270616
+SUMMARY:CCIR 2027: emitir e pagar a taxa
+DESCRIPTION:O Incra costuma liberar entre maio e junho\; a taxa vence em 30 dias. O CCIR quitado é exigido para vender\, arrendar\, hipotecar ou pegar crédito rural.\n\nData estimada: confira quando a norma de 2027 sair.\n\nEito Gestão Rural · eitogestao.com.br
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:CCIR 2027: emitir e pagar a taxa
+TRIGGER:-P7D
+END:VALARM
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:CCIR 2027: emitir e pagar a taxa
+TRIGGER:-PT15H
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:eito-fiscal-2027-7@eitogestao.com.br
+DTSTAMP:20261201T120000Z
+DTSTART;VALUE=DATE:20270731
+DTEND;VALUE=DATE:20270801
+SUMMARY:Conferir o CAR e o CAFIR antes do ITR
+DESCRIPTION:Recibo do CAR em dia e o CAFIR com a área certa (comprou\, vendeu ou arrendou área? Atualize antes de declarar).\n\nEito Gestão Rural · eitogestao.com.br
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Conferir o CAR e o CAFIR antes do ITR
+TRIGGER:-P7D
+END:VALARM
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Conferir o CAR e o CAFIR antes do ITR
+TRIGGER:-PT15H
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:eito-fiscal-2027-8@eitogestao.com.br
+DTSTAMP:20261201T120000Z
+DTSTART;VALUE=DATE:20270930
+DTEND;VALUE=DATE:20271001
+SUMMARY:Fim do prazo da declaração do ITR 2027
+DESCRIPTION:Entrega pela internet a partir de meados de agosto\, com o recibo do CAR. Quota única ou 1ª quota no mesmo dia. Atraso: multa de 1% ao mês\, mínimo R$ 50.\n\nData estimada: confira quando a norma de 2027 sair.\n\nEito Gestão Rural · eitogestao.com.br
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Fim do prazo da declaração do ITR 2027
+TRIGGER:-P7D
+END:VALARM
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Fim do prazo da declaração do ITR 2027
+TRIGGER:-PT15H
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:eito-fiscal-2027-9@eitogestao.com.br
+DTSTAMP:20261201T120000Z
+DTSTART;VALUE=DATE:20271031
+DTEND;VALUE=DATE:20271101
+SUMMARY:Planejar os impostos de 2028 com o contador
+DESCRIPTION:Livro caixa ou 20% da receita\, vender ou segurar gado até dezembro\, opção pelo IBS/CBS e Funrural na folha ou na venda.\n\nEito Gestão Rural · eitogestao.com.br
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Planejar os impostos de 2028 com o contador
+TRIGGER:-P7D
+END:VALARM
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Planejar os impostos de 2028 com o contador
+TRIGGER:-PT15H
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:eito-fiscal-2027-10@eitogestao.com.br
+DTSTAMP:20261201T120000Z
+DTSTART;VALUE=DATE:20271130
+DTEND;VALUE=DATE:20271201
+SUMMARY:Revisar contratos de arrendamento\, parceria e venda
+DESCRIPTION:Contratos vencendo\, reajustes e o que entra como receita ou despesa da atividade rural.\n\nEito Gestão Rural · eitogestao.com.br
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Revisar contratos de arrendamento\, parceria e venda
+TRIGGER:-P7D
+END:VALARM
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Revisar contratos de arrendamento\, parceria e venda
+TRIGGER:-PT15H
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:eito-fiscal-2027-11@eitogestao.com.br
+DTSTAMP:20261201T120000Z
+DTSTART;VALUE=DATE:20271231
+DTEND;VALUE=DATE:20280101
+SUMMARY:Contar o rebanho em 31/12
+DESCRIPTION:Inventário por categoria e valor: entra no Imposto de Renda e no balanço da fazenda. O Eito tira pronto em Rebanho.\n\nEito Gestão Rural · eitogestao.com.br
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Contar o rebanho em 31/12
+TRIGGER:-P7D
+END:VALARM
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Contar o rebanho em 31/12
+TRIGGER:-PT15H
+END:VALARM
+END:VEVENT
+END:VCALENDAR

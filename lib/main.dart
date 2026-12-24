@@ -352,6 +352,8 @@ class _InicioState extends State<Inicio> {
         secLucro => const ResultadoPage(),
         secPnib => const PnibPage(),
         secFiscal => const FiscalPage(),
+        secNormas => const NormasPage(),
+        secAgendaSanitaria => const AgendaSanitariaPage(),
         secIndicadores => const PainelIndicadoresPage(),
         secSanidadeOficial => const SanidadeOficialPage(),
         secVolumoso => const VolumosoPage(),

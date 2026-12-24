@@ -1,5 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../dados/agenda_sanitaria.dart' show agendaSanitariaDef;
+import '../dados/agendas_extras.dart' show estoqueParaManejos;
+import '../dados/calendario_fiscal.dart' show checklistPendente;
+import '../dados/fiscal.dart' show TemaNorma, agendaFiscal;
 import '../dados/contas_extras.dart' show vencimentos;
 import '../dados/db.dart';
 import '../dados/estoque.dart' show alertasEstoque;
@@ -30,6 +34,10 @@ class PendenciasMenu {
         'Receitas': v.atrasadas.where(receita).length,
         'Insumos': alertasEstoque(hoje).length,
         'Rebanho': (await aplicacoesProximas(7)).length + (await diagnosticosAtrasados()).length,
+        'Agenda Fiscal': _prazosEm15(hoje, TemaNorma.impostos) + (checklistPendente(hoje) == null ? 0 : 1),
+        'Agenda Sanitária': _prazosEm15(hoje, TemaNorma.sanitario) +
+            (checklistPendente(hoje, agenda: agendaSanitariaDef) == null ? 0 : 1) +
+            estoqueParaManejos(hoje).length,
       };
       selos.value = r;
     } catch (_) {}
@@ -41,7 +49,13 @@ class PendenciasMenu {
     'Receitas': 'receitas atrasadas para cobrar',
     'Insumos': 'avisos de estoque',
     'Rebanho': 'vacinas e remédios para aplicar em 7 dias e diagnósticos atrasados',
+    'Agenda Fiscal': 'prazos fiscais em 15 dias e checklist do mês aberto',
+    'Agenda Sanitária': 'prazos sanitários oficiais em 15 dias, checklist aberto e remédio faltando',
   };
+
+  static int _prazosEm15(String hoje, TemaNorma tema) => agendaFiscal(hoje: hoje, meses: 1, tema: tema)
+      .where((p) => !p.recomendada && diasEntre(hoje, p.data) <= 15)
+      .length;
 }
 
 /// Botão "+" no cartão do grupo: lança sem abrir a tela antes.

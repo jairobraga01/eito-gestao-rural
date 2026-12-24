@@ -1,0 +1,387 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Eito Gestao Rural//agenda-sanitaria 2027//PT
+CALSCALE:GREGORIAN
+X-WR-CALNAME:Agenda Sanitária do Pecuarista 2027 · Eito
+X-WR-TIMEZONE:America/Sao_Paulo
+BEGIN:VEVENT
+UID:eito-sanitaria-2027-0@eitogestao.com.br
+DTSTAMP:20261201T120000Z
+DTSTART;VALUE=DATE:20270101
+DTEND;VALUE=DATE:20270102
+SUMMARY:PNIB: brinco oficial nas fêmeas vacinadas contra brucelose
+DESCRIPTION:Começa a etapa obrigatória em grupos (2027–2029): número oficial 076 antes da primeira movimentação.\n\nEito Gestão Rural · eitogestao.com.br
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:PNIB: brinco oficial nas fêmeas vacinadas contra brucelose
+TRIGGER:-P7D
+END:VALARM
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:PNIB: brinco oficial nas fêmeas vacinadas contra brucelose
+TRIGGER:-PT15H
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:eito-sanitaria-2027-1@eitogestao.com.br
+DTSTAMP:20261201T120000Z
+DTSTART;VALUE=DATE:20270110
+DTEND;VALUE=DATE:20270111
+SUMMARY:Comprovar a vacinação da brucelose (2º semestre de 2026)
+DESCRIPTION:No órgão de defesa do estado\, com o atestado do veterinário. Sem comprovar\, a GTA pode travar.\n\nEito Gestão Rural · eitogestao.com.br
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Comprovar a vacinação da brucelose (2º semestre de 2026)
+TRIGGER:-P7D
+END:VALARM
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Comprovar a vacinação da brucelose (2º semestre de 2026)
+TRIGGER:-PT15H
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:eito-sanitaria-2027-2@eitogestao.com.br
+DTSTAMP:20261201T120000Z
+DTSTART;VALUE=DATE:20270120
+DTEND;VALUE=DATE:20270121
+SUMMARY:Carrapato e mosca-dos-chifres no pico das águas
+DESCRIPTION:Conte as fêmeas de carrapato (trate acima de 20 por lado) e a mosca (acima de 200 por animal). Troque o princípio ativo só com o resultado do teste de resistência (biocarrapaticidograma).\n\nBoa prática de manejo: confira com o seu veterinário.\n\nEito Gestão Rural · eitogestao.com.br
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Carrapato e mosca-dos-chifres no pico das águas
+TRIGGER:-P7D
+END:VALARM
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Carrapato e mosca-dos-chifres no pico das águas
+TRIGGER:-PT15H
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:eito-sanitaria-2027-3@eitogestao.com.br
+DTSTAMP:20261201T120000Z
+DTSTART;VALUE=DATE:20270220
+DTEND;VALUE=DATE:20270221
+SUMMARY:Bezerros de 4 meses: clostridioses
+DESCRIPTION:Primeira dose da vacina contra clostridioses (carbúnculo\, gangrena\, botulismo) e reforço 30 dias depois.\n\nBoa prática de manejo: confira com o seu veterinário.\n\nEito Gestão Rural · eitogestao.com.br
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Bezerros de 4 meses: clostridioses
+TRIGGER:-P7D
+END:VALARM
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Bezerros de 4 meses: clostridioses
+TRIGGER:-PT15H
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:eito-sanitaria-2027-4@eitogestao.com.br
+DTSTAMP:20261201T120000Z
+DTSTART;VALUE=DATE:20270320
+DTEND;VALUE=DATE:20270321
+SUMMARY:Fim da estação de monta: diagnóstico de gestação
+DESCRIPTION:Toque ou ultrassom 30 a 60 dias depois da última cobertura\; separe as vazias para descarte ou ressincronização.\n\nBoa prática de manejo: confira com o seu veterinário.\n\nEito Gestão Rural · eitogestao.com.br
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Fim da estação de monta: diagnóstico de gestação
+TRIGGER:-P7D
+END:VALARM
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Fim da estação de monta: diagnóstico de gestação
+TRIGGER:-PT15H
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:eito-sanitaria-2027-5@eitogestao.com.br
+DTSTAMP:20261201T120000Z
+DTSTART;VALUE=DATE:20270430
+DTEND;VALUE=DATE:20270501
+SUMMARY:Desmama: vacinas e vermífugo dos bezerros
+DESCRIPTION:Reforço de clostridioses\, vermífugo e\, onde há surto\, vacina de raiva. Pese e registre o peso à desmama no Eito.\n\nBoa prática de manejo: confira com o seu veterinário.\n\nEito Gestão Rural · eitogestao.com.br
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Desmama: vacinas e vermífugo dos bezerros
+TRIGGER:-P7D
+END:VALARM
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Desmama: vacinas e vermífugo dos bezerros
+TRIGGER:-PT15H
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:eito-sanitaria-2027-6@eitogestao.com.br
+DTSTAMP:20261201T120000Z
+DTSTART;VALUE=DATE:20270510
+DTEND;VALUE=DATE:20270511
+SUMMARY:Vermífugo estratégico 1/3 (início da seca)
+DESCRIPTION:Esquema 5-7-9: maio\, julho e setembro\, quando os vermes estão nos animais e não no pasto.\n\nBoa prática de manejo: confira com o seu veterinário.\n\nEito Gestão Rural · eitogestao.com.br
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Vermífugo estratégico 1/3 (início da seca)
+TRIGGER:-P7D
+END:VALARM
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Vermífugo estratégico 1/3 (início da seca)
+TRIGGER:-PT15H
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:eito-sanitaria-2027-7@eitogestao.com.br
+DTSTAMP:20261201T120000Z
+DTSTART;VALUE=DATE:20270515
+DTEND;VALUE=DATE:20270516
+SUMMARY:Atualização do rebanho no órgão do estado
+DESCRIPTION:Muitos estados pedem em maio (e de novo em novembro). Cadastre as datas do seu estado em Sanidade obrigatória.\n\nA data muda de estado para estado.\n\nEito Gestão Rural · eitogestao.com.br
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Atualização do rebanho no órgão do estado
+TRIGGER:-P7D
+END:VALARM
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Atualização do rebanho no órgão do estado
+TRIGGER:-PT15H
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:eito-sanitaria-2027-8@eitogestao.com.br
+DTSTAMP:20261201T120000Z
+DTSTART;VALUE=DATE:20270520
+DTEND;VALUE=DATE:20270521
+SUMMARY:Vacina anual contra a raiva
+DESCRIPTION:Todo o rebanho a partir de 3 meses nas regiões com morcego hematófago (obrigatória em focos\, conforme o estado).\n\nBoa prática de manejo: confira com o seu veterinário.\n\nEito Gestão Rural · eitogestao.com.br
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Vacina anual contra a raiva
+TRIGGER:-P7D
+END:VALARM
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Vacina anual contra a raiva
+TRIGGER:-PT15H
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:eito-sanitaria-2027-9@eitogestao.com.br
+DTSTAMP:20261201T120000Z
+DTSTART;VALUE=DATE:20270630
+DTEND;VALUE=DATE:20270701
+SUMMARY:Fim da vacinação da brucelose (1º semestre)
+DESCRIPTION:Bezerras de 3 a 8 meses\, com veterinário cadastrado.\n\nEito Gestão Rural · eitogestao.com.br
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Fim da vacinação da brucelose (1º semestre)
+TRIGGER:-P7D
+END:VALARM
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Fim da vacinação da brucelose (1º semestre)
+TRIGGER:-PT15H
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:eito-sanitaria-2027-10@eitogestao.com.br
+DTSTAMP:20261201T120000Z
+DTSTART;VALUE=DATE:20270710
+DTEND;VALUE=DATE:20270711
+SUMMARY:Comprovar a vacinação da brucelose (1º semestre de 2027)
+DESCRIPTION:No órgão de defesa do estado.\n\nEito Gestão Rural · eitogestao.com.br
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Comprovar a vacinação da brucelose (1º semestre de 2027)
+TRIGGER:-P7D
+END:VALARM
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Comprovar a vacinação da brucelose (1º semestre de 2027)
+TRIGGER:-PT15H
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:eito-sanitaria-2027-11@eitogestao.com.br
+DTSTAMP:20261201T120000Z
+DTSTART;VALUE=DATE:20270710
+DTEND;VALUE=DATE:20270711
+SUMMARY:Vermífugo estratégico 2/3
+DESCRIPTION:Meio da seca. Use princípio ativo diferente da dose de maio.\n\nBoa prática de manejo: confira com o seu veterinário.\n\nEito Gestão Rural · eitogestao.com.br
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Vermífugo estratégico 2/3
+TRIGGER:-P7D
+END:VALARM
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Vermífugo estratégico 2/3
+TRIGGER:-PT15H
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:eito-sanitaria-2027-12@eitogestao.com.br
+DTSTAMP:20261201T120000Z
+DTSTART;VALUE=DATE:20270815
+DTEND;VALUE=DATE:20270816
+SUMMARY:Touros: exame andrológico
+DESCRIPTION:60 dias antes da estação de monta. Touro reprovado sai da monta\; confira também cascos e escore.\n\nBoa prática de manejo: confira com o seu veterinário.\n\nEito Gestão Rural · eitogestao.com.br
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Touros: exame andrológico
+TRIGGER:-P7D
+END:VALARM
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Touros: exame andrológico
+TRIGGER:-PT15H
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:eito-sanitaria-2027-13@eitogestao.com.br
+DTSTAMP:20261201T120000Z
+DTSTART;VALUE=DATE:20270830
+DTEND;VALUE=DATE:20270831
+SUMMARY:Matrizes: vacinas reprodutivas (IBR\, BVD e leptospirose)
+DESCRIPTION:30 a 60 dias antes da estação de monta\, com reforço conforme a bula. Novilhas tomam duas doses.\n\nBoa prática de manejo: confira com o seu veterinário.\n\nEito Gestão Rural · eitogestao.com.br
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Matrizes: vacinas reprodutivas (IBR\, BVD e leptospirose)
+TRIGGER:-P7D
+END:VALARM
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Matrizes: vacinas reprodutivas (IBR\, BVD e leptospirose)
+TRIGGER:-PT15H
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:eito-sanitaria-2027-14@eitogestao.com.br
+DTSTAMP:20261201T120000Z
+DTSTART;VALUE=DATE:20270910
+DTEND;VALUE=DATE:20270911
+SUMMARY:Vermífugo estratégico 3/3 (fim da seca)
+DESCRIPTION:Última dose do esquema 5-7-9.\n\nBoa prática de manejo: confira com o seu veterinário.\n\nEito Gestão Rural · eitogestao.com.br
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Vermífugo estratégico 3/3 (fim da seca)
+TRIGGER:-P7D
+END:VALARM
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Vermífugo estratégico 3/3 (fim da seca)
+TRIGGER:-PT15H
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:eito-sanitaria-2027-15@eitogestao.com.br
+DTSTAMP:20261201T120000Z
+DTSTART;VALUE=DATE:20271015
+DTEND;VALUE=DATE:20271016
+SUMMARY:Início das águas: controle estratégico do carrapato
+DESCRIPTION:Três a cinco tratamentos com intervalo de 21 dias no começo das chuvas quebram o ciclo do ano.\n\nBoa prática de manejo: confira com o seu veterinário.\n\nEito Gestão Rural · eitogestao.com.br
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Início das águas: controle estratégico do carrapato
+TRIGGER:-P7D
+END:VALARM
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Início das águas: controle estratégico do carrapato
+TRIGGER:-PT15H
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:eito-sanitaria-2027-16@eitogestao.com.br
+DTSTAMP:20261201T120000Z
+DTSTART;VALUE=DATE:20271101
+DTEND;VALUE=DATE:20271102
+SUMMARY:Começa a estação de monta / IATF
+DESCRIPTION:Matrizes com escore 3 ou mais\, vacinas reprodutivas em dia e touros aprovados. Protocolos no Modo Inseminação.\n\nBoa prática de manejo: confira com o seu veterinário.\n\nEito Gestão Rural · eitogestao.com.br
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Começa a estação de monta / IATF
+TRIGGER:-P7D
+END:VALARM
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Começa a estação de monta / IATF
+TRIGGER:-PT15H
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:eito-sanitaria-2027-17@eitogestao.com.br
+DTSTAMP:20261201T120000Z
+DTSTART;VALUE=DATE:20271115
+DTEND;VALUE=DATE:20271116
+SUMMARY:Atualização do rebanho no órgão do estado (2ª etapa)
+DESCRIPTION:Nos estados que pedem duas vezes no ano. Confira a data do seu estado.\n\nA data muda de estado para estado.\n\nEito Gestão Rural · eitogestao.com.br
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Atualização do rebanho no órgão do estado (2ª etapa)
+TRIGGER:-P7D
+END:VALARM
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Atualização do rebanho no órgão do estado (2ª etapa)
+TRIGGER:-PT15H
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:eito-sanitaria-2027-18@eitogestao.com.br
+DTSTAMP:20261201T120000Z
+DTSTART;VALUE=DATE:20271215
+DTEND;VALUE=DATE:20271216
+SUMMARY:Clostridioses: dose anual do rebanho
+DESCRIPTION:Uma dose por ano em todos os animais\; aproveite o manejo para conferir o estoque de vacinas e a geladeira.\n\nBoa prática de manejo: confira com o seu veterinário.\n\nEito Gestão Rural · eitogestao.com.br
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Clostridioses: dose anual do rebanho
+TRIGGER:-P7D
+END:VALARM
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Clostridioses: dose anual do rebanho
+TRIGGER:-PT15H
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:eito-sanitaria-2027-19@eitogestao.com.br
+DTSTAMP:20261201T120000Z
+DTSTART;VALUE=DATE:20271231
+DTEND;VALUE=DATE:20280101
+SUMMARY:Fim da vacinação da brucelose (2º semestre)
+DESCRIPTION:Bezerras de 3 a 8 meses.\n\nEito Gestão Rural · eitogestao.com.br
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Fim da vacinação da brucelose (2º semestre)
+TRIGGER:-P7D
+END:VALARM
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Fim da vacinação da brucelose (2º semestre)
+TRIGGER:-PT15H
+END:VALARM
+END:VEVENT
+END:VCALENDAR

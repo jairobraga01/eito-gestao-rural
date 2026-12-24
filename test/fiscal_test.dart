@@ -12,15 +12,23 @@ void main() {
 
   tearDown(Db.encerrar);
 
-  test('Funrural: padrão 1,63% e atualiza quem ainda usa 1,5%', () async {
-    expect(funruralPadrao(), 1.63);
-    expect(funruralDesatualizado(), isFalse);
+  test('Funrural: 1,63% até fevereiro de 2027, 1,76% depois, e atualiza quem usa o antigo', () async {
+    expect(funruralPadrao(hoje: '2026-12-24'), 1.63);
+    expect(funruralPadrao(hoje: '2027-03-01'), 1.76);
+    expect(funruralDesatualizado(hoje: '2026-12-24'), isFalse);
     await lembrarAjustesNegocio({'funrural_pct': 1.5});
     await pumpEventQueue();
-    expect(funruralDesatualizado(), isTrue);
-    await atualizarFunrural();
+    expect(funruralDesatualizado(hoje: '2026-12-24'), isTrue);
+    await atualizarFunrural(hoje: '2026-12-24');
     await pumpEventQueue();
-    expect(funruralPadrao(), 1.63);
+    expect(funruralPadrao(hoje: '2026-12-24'), 1.63);
+    expect(funruralVaiSubir(hoje: '2027-01-15'), isTrue);
+    expect(funruralVaiSubir(hoje: '2026-12-24'), isFalse); // mais de 60 dias antes
+    expect(funruralDesatualizado(hoje: '2027-03-02'), isTrue);
+    await atualizarFunrural(hoje: '2027-03-02');
+    await pumpEventQueue();
+    expect(funruralPadrao(hoje: '2027-03-02'), 1.76);
+    expect(funruralVaiSubir(hoje: '2027-01-15'), isFalse);
   });
 
   test('agenda: prazos em ordem, datas publicadas e estimadas, marcos da reforma e do PNIB', () {
@@ -30,13 +38,14 @@ void main() {
     expect(datas.first.compareTo('2026-12-01') >= 0, isTrue);
     expect(a.any((p) => p.titulo.startsWith('Começa a cobrança da CBS') && p.data == '2027-01-01'), isTrue);
     expect(a.any((p) => p.titulo.startsWith('PNIB') && p.data == '2027-01-01'), isTrue);
-    final irpf2027 = a.firstWhere((p) => p.titulo.startsWith('Imposto de Renda'));
+    final irpf2027 = a.firstWhere((p) => p.titulo.startsWith('Fim do prazo do Imposto de Renda'));
+    expect(irpf2027.data, '2027-05-31');
     expect(irpf2027.estimada, isTrue);
     expect(a.where((p) => p.titulo.contains('Comprovar') && p.data == '2027-01-10').length, 1);
 
     final a26 = agendaFiscal(hoje: '2026-01-02', meses: 11);
-    expect(a26.firstWhere((p) => p.titulo.startsWith('Declaração do ITR')).data, '2026-09-30');
-    expect(a26.firstWhere((p) => p.titulo.startsWith('Declaração do ITR')).estimada, isFalse);
+    expect(a26.firstWhere((p) => p.titulo.startsWith('Fim do prazo da declaração do ITR')).data, '2026-09-30');
+    expect(a26.firstWhere((p) => p.titulo.startsWith('Fim do prazo da declaração do ITR')).estimada, isFalse);
   });
 
   test('limites e arquivo das normas', () {

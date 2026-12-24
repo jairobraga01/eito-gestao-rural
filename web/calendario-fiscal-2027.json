@@ -1,0 +1,29 @@
+{
+  "ano": 2027,
+  "agenda": "fiscal",
+  "titulo": "Agenda Fiscal do Pecuarista",
+  "prazos": [
+    {"data": "2027-01-01", "tema": "impostos", "fonte": "oficial", "titulo": "Começa a cobrança da CBS", "detalhe": "PIS e Cofins acabam; IBS a 0,1% em 2027 e 2028. Produtor abaixo de R$ 3,6 milhões não é contribuinte, mas pode optar."},
+    {"data": "2027-01-31", "tema": "impostos", "fonte": "oficial", "titulo": "Escolher o Funrural de 2027: venda ou folha", "detalhe": "Quem tem empregados escolhe em janeiro e a escolha vale o ano todo. Sem escolha, vale o desconto na venda."},
+    {"data": "2027-01-31", "tema": "impostos", "fonte": "oficial", "titulo": "Fechar o livro caixa de 2026 e separar as notas", "detalhe": "Receitas e despesas da atividade rural de 2026, notas de compra e venda, GTAs e o estoque do rebanho em 31/12."},
+    {"data": "2027-03-01", "tema": "impostos", "fonte": "oficial", "titulo": "Funrural da pessoa física sobe para 1,76%", "detalhe": "LC nº 239/2026: 1,44% previdência + 0,12% RAT + 0,2% Senar. Pessoa jurídica: 2,41%. Confira com o contador e ajuste no Eito."},
+    {"data": "2027-03-16", "tema": "impostos", "fonte": "estimada", "titulo": "Começa a entrega do Imposto de Renda 2027", "detalhe": "Ano-base 2026. Leve ao contador o livro caixa, o estoque do rebanho e as dívidas da atividade rural."},
+    {"data": "2027-05-31", "tema": "impostos", "fonte": "estimada", "titulo": "Fim do prazo do Imposto de Renda e do LCDPR", "detalhe": "Atividade rural no IRPF (ano-base 2026). LCDPR assinado com certificado digital se a receita rural passou de R$ 4,8 milhões. Quota única ou 1ª quota do imposto no mesmo dia."},
+    {"data": "2027-06-15", "tema": "impostos", "fonte": "estimada", "titulo": "CCIR 2027: emitir e pagar a taxa", "detalhe": "O Incra costuma liberar entre maio e junho; a taxa vence em 30 dias. O CCIR quitado é exigido para vender, arrendar, hipotecar ou pegar crédito rural."},
+    {"data": "2027-07-31", "tema": "impostos", "fonte": "oficial", "titulo": "Conferir o CAR e o CAFIR antes do ITR", "detalhe": "Recibo do CAR em dia e o CAFIR com a área certa (comprou, vendeu ou arrendou área? Atualize antes de declarar)."},
+    {"data": "2027-09-30", "inicio": "2027-08-16", "tema": "impostos", "fonte": "estimada", "titulo": "Fim do prazo da declaração do ITR 2027", "detalhe": "Entrega pela internet a partir de meados de agosto, com o recibo do CAR. Quota única ou 1ª quota no mesmo dia. Atraso: multa de 1% ao mês, mínimo R$ 50."},
+    {"data": "2027-10-31", "tema": "impostos", "fonte": "oficial", "titulo": "Planejar os impostos de 2028 com o contador", "detalhe": "Livro caixa ou 20% da receita, vender ou segurar gado até dezembro, opção pelo IBS/CBS e Funrural na folha ou na venda."},
+    {"data": "2027-11-30", "tema": "impostos", "fonte": "oficial", "titulo": "Revisar contratos de arrendamento, parceria e venda", "detalhe": "Contratos vencendo, reajustes e o que entra como receita ou despesa da atividade rural."},
+    {"data": "2027-12-31", "tema": "impostos", "fonte": "oficial", "titulo": "Contar o rebanho em 31/12", "detalhe": "Inventário por categoria e valor: entra no Imposto de Renda e no balanço da fazenda. O Eito tira pronto em Rebanho."}
+  ],
+  "checklist": [
+    {"id": "notas_compra", "titulo": "Notas de compra lançadas", "detalhe": "Insumos, remédios, gado e serviços, com o número da nota.", "quem": ""},
+    {"id": "notas_venda", "titulo": "Notas de venda emitidas e lançadas", "detalhe": "NF-e de cada venda de gado, com o Funrural conferido.", "quem": ""},
+    {"id": "extrato", "titulo": "Extrato do banco conferido", "detalhe": "Cada entrada e saída do banco tem o seu lançamento.", "quem": ""},
+    {"id": "livro_caixa", "titulo": "Livro caixa / LCDPR em dia", "detalhe": "Receitas e despesas da atividade rural fechadas no mês.", "quem": ""},
+    {"id": "rebanho", "titulo": "Rebanho batendo", "detalhe": "Nascimentos, mortes, compras e vendas lançados; contagem igual ao app.", "quem": ""},
+    {"id": "gta", "titulo": "GTAs e documentos guardados", "detalhe": "GTA, romaneio e nota de cada saída e entrada anexados.", "quem": ""},
+    {"id": "folha", "titulo": "Folha, eSocial e DCTFWeb", "detalhe": "eSocial até o dia 15 e DARF até o dia 20 do mês seguinte.", "quem": "quem tem empregados"}
+  ],
+  "funrural_pf_novo": 1.76
+}

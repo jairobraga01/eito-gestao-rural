@@ -543,6 +543,10 @@ class _Marca extends StatelessWidget {
       const SizedBox(height: 16),
       const _Titulo('Descubra como está sua fazenda'),
       const CartaoDiagnostico(),
+      const SizedBox(height: 10),
+      const CartaoAgendaFiscal(),
+      const SizedBox(height: 10),
+      const CartaoAgendaFiscal(sanitaria: true),
       const SizedBox(height: 16),
       const _Titulo('Planos'),
       CalculadoraPlano(onPlano: onPlano),
@@ -923,6 +927,51 @@ class _Promocao extends StatelessWidget {
   }
 }
 
+
+/// Convite para baixar a Agenda Fiscal (web/calendario-fiscal.html) ou a
+/// Agenda Sanitária do Pecuarista (web/agenda-sanitaria.html).
+class CartaoAgendaFiscal extends StatelessWidget {
+  const CartaoAgendaFiscal({super.key, this.sanitaria = false});
+  final bool sanitaria;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: () => launchUrl(Uri.base.resolve(sanitaria ? '/agenda-sanitaria.html' : '/calendario-fiscal.html'),
+            webOnlyWindowName: '_blank'),
+        borderRadius: BorderRadius.circular(20),
+        child: Ink(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+          decoration: BoxDecoration(
+            color: sanitaria ? const Color(0xFFE0F2F1) : Cores.laranja,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: sanitaria ? const Color(0xFF004D40) : Cores.olivaEscuro, width: 2),
+          ),
+          child: Row(children: [
+            Icon(sanitaria ? Icons.health_and_safety_outlined : Icons.event_note,
+                color: sanitaria ? const Color(0xFF004D40) : Cores.azul, size: 44),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(sanitaria ? 'Agenda Sanitária do Pecuarista 2027' : 'Agenda Fiscal do Pecuarista 2027',
+                    style: TextStyle(
+                        color: sanitaria ? const Color(0xFF004D40) : Cores.azul, fontWeight: FontWeight.w900, fontSize: 17)),
+                Text(
+                    sanitaria
+                        ? 'Rebanho sadio, porteira aberta. PDF grátis com vacinas, vermífugo, brucelose e checklist do mês.'
+                        : 'Nenhum prazo passa da porteira. PDF grátis com IR, ITR, CCIR, Funrural e checklist do mês.',
+                    style: const TextStyle(color: Cores.tinta, fontSize: 13.5)),
+              ]),
+            ),
+            Icon(Icons.download, color: sanitaria ? const Color(0xFF004D40) : Cores.azul),
+          ]),
+        ),
+      ),
+    );
+  }
+}
 
 /// Convite do diagnóstico grátis, no topo da tela inicial (antes do login).
 class CartaoDiagnostico extends StatelessWidget {

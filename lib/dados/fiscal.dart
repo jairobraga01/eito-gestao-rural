@@ -7,7 +7,9 @@
 // atualize a lista [normasVigentes] e a data. Datas de anos futuros que a
 // Receita ainda não publicou aparecem como "estimada".
 import 'financeiro.dart' show relatorioFinanceiro;
-import 'negocio.dart' show funruralPadrao, lembrarAjustesNegocio;
+import 'agenda_sanitaria.dart' show calendarioSanitario;
+import 'calendario_fiscal.dart' show calendarioFiscal, Fonte;
+import 'negocio.dart' show funruralPadrao, funruralPfNaData, funruralPfNovo, funruralPfNovoDesde, lembrarAjustesNegocio;
 import 'pnib.dart' show etapasPnib;
 import 'reforma_tributaria.dart' show limiteProdutorRural, painelReforma;
 import 'sanidade_oficial.dart' show Semestre, datasDeclaracao;
@@ -19,7 +21,7 @@ String _hoje() {
   return '${d.year}-${_dois(d.month)}-${_dois(d.day)}';
 }
 
-const normasConferidasEm = '2026-12-01';
+const normasConferidasEm = '2026-12-24';
 
 // ---------- Arquivo das normas ----------
 
@@ -50,6 +52,16 @@ const normasVigentes = <Norma>[
           'Até 31/03/2026 era 1,5%. Pessoa jurídica: 2,23% (era 2,05%). Quem compra de PF desconta na nota.',
       'https://www.legisweb.com.br/legislacao/?id=494154',
       orgao: 'Receita Federal'),
+  Norma(TemaNorma.impostos, 'LC nº 239/2026 (altera a LC nº 224/2025)', 'Funrural sobe em 01/03/2027',
+      'Aumenta a redução dos benefícios fiscais da LC 224. Pessoa física: 1,76% sobre a venda (1,44% previdência + 0,12% RAT + 0,2% Senar). '
+          'Pessoa jurídica: 2,41%. Vale a partir de 01/03/2027 (4º mês depois da publicação, em 24/11/2026). Confira com o contador.',
+      'https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp239.htm',
+      orgao: 'Presidência da República'),
+  Norma(TemaNorma.impostos, 'Lei nº 5.868/1972 e Lei nº 10.267/2001', 'CCIR (Certificado de Cadastro de Imóvel Rural)',
+      'Emitido todo ano pelo Incra (SNCR), com taxa que vence em 30 dias. Exigido para vender, arrendar, hipotecar, desmembrar ou pegar crédito rural. '
+          'Em 2026 a emissão abriu em 19/05.',
+      'https://www.gov.br/pt-br/servicos/emitir-o-certificado-de-cadastro-de-imovel-rural-ccir',
+      orgao: 'Incra'),
   Norma(TemaNorma.impostos, 'Lei nº 8.212/1991, art. 25', 'Funrural: receita ou folha',
       'O produtor que tem empregados escolhe todo ano, em janeiro, se recolhe sobre a venda da produção ou sobre a folha. '
           'A escolha vale o ano todo. O Senar (0,2%) é sempre sobre a venda.',
@@ -118,14 +130,24 @@ const normasVigentes = <Norma>[
 
 // ---------- Funrural ----------
 
-const funruralPfVigente = 1.63;
 const funruralPfAnterior = 1.5;
-const funruralVigenteDesde = '2026-04-01';
 
-/// O percentual lembrado nas vendas está desatualizado (ainda 1,5%).
-bool funruralDesatualizado() => funruralPadrao() < funruralPfVigente - 0.001;
+/// Percentual da pessoa física em vigor no dia (1,63% até 28/02/2027; 1,76% depois).
+double funruralPfVigente({String? hoje}) => funruralPfNaData(hoje ?? _hoje());
+String funruralVigenteDesde({String? hoje}) =>
+    (hoje ?? _hoje()).compareTo(funruralPfNovoDesde) >= 0 ? funruralPfNovoDesde : '2026-04-01';
 
-Future<void> atualizarFunrural() => lembrarAjustesNegocio({'funrural_pct': funruralPfVigente});
+/// O percentual lembrado nas vendas está abaixo do que vale hoje.
+bool funruralDesatualizado({String? hoje}) => funruralPadrao(hoje: hoje) < funruralPfVigente(hoje: hoje) - 0.001;
+
+/// Falta pouco para o Funrural subir (até 60 dias antes) e as vendas ainda usam o percentual antigo.
+bool funruralVaiSubir({String? hoje}) {
+  final d = hoje ?? _hoje();
+  final dias = DateTime.parse(funruralPfNovoDesde).difference(DateTime.parse(d)).inDays;
+  return dias > 0 && dias <= 60 && funruralPadrao(hoje: d) < funruralPfNovo - 0.001;
+}
+
+Future<void> atualizarFunrural({String? hoje}) => lembrarAjustesNegocio({'funrural_pct': funruralPfVigente(hoje: hoje)});
 
 // ---------- Limites ----------
 
@@ -155,42 +177,42 @@ SituacaoFiscal situacaoFiscal({String? hoje}) {
 // ---------- Agenda ----------
 
 class PrazoFiscal {
-  const PrazoFiscal(this.data, this.titulo, this.detalhe, this.tema, {this.estimada = false});
+  const PrazoFiscal(this.data, this.titulo, this.detalhe, this.tema, {this.estimada = false, this.recomendada = false});
   final String data, titulo, detalhe;
   final TemaNorma tema;
 
   /// Data de um ano em que a norma ainda não saiu (repete a do ano anterior).
   final bool estimada;
+
+  /// Boa prática de manejo (Agenda Sanitária), não é obrigação.
+  final bool recomendada;
 }
 
-/// Datas que a Receita já publicou (IRPF/LCDPR e ITR).
-const _fimIrpf = {2026: '2026-05-29'};
-const _fimItr = {2026: '2026-09-30'};
-
-/// Prazos de [hoje] até [meses] meses à frente.
-List<PrazoFiscal> agendaFiscal({String? hoje, int meses = 14}) {
+/// Prazos de [hoje] até [meses] meses à frente: os do calendário fiscal de
+/// cada ano, as datas de declaração do rebanho do estado e os marcos da
+/// reforma e do PNIB.
+/// [tema]: só os fiscais ou só os sanitários; sem tema, todos. [recomendadas]:
+/// inclui as boas práticas da Agenda Sanitária.
+List<PrazoFiscal> agendaFiscal({String? hoje, int meses = 14, TemaNorma? tema, bool recomendadas = false}) {
   final dia = hoje ?? _hoje();
   final ini = DateTime.parse(dia);
   final fim = DateTime(ini.year, ini.month + meses, ini.day);
   final ate = '${fim.year}-${_dois(fim.month)}-${_dois(fim.day)}';
+  final temDatasDoEstado = datasDeclaracao().isNotEmpty;
   final r = <PrazoFiscal>[];
   for (var ano = ini.year; ano <= fim.year; ano++) {
-    r.addAll([
-      PrazoFiscal(Semestre(ano - 1, 2).prazoComprovacao, 'Comprovar a vacinação da brucelose (2º semestre de ${ano - 1})',
-          'No órgão de defesa do estado, com o atestado do veterinário.', TemaNorma.sanitario),
-      PrazoFiscal('$ano-01-31', 'Escolher o Funrural de $ano: venda ou folha',
-          'Quem tem empregados avisa o comprador. Sem escolha, o comprador desconta 1,63% na venda.', TemaNorma.impostos),
-      PrazoFiscal(_fimIrpf[ano] ?? '$ano-05-29', 'Imposto de Renda e LCDPR (ano-base ${ano - 1})',
-          'Atividade rural no IRPF. LCDPR se a receita rural passou de R\$ 4,8 milhões.', TemaNorma.impostos,
-          estimada: !_fimIrpf.containsKey(ano)),
-      PrazoFiscal('$ano-06-30', 'Fim da vacinação da brucelose (1º semestre)', 'Bezerras de 3 a 8 meses, veterinário cadastrado.',
-          TemaNorma.sanitario),
-      PrazoFiscal(Semestre(ano, 1).prazoComprovacao, 'Comprovar a vacinação da brucelose (1º semestre de $ano)',
-          'No órgão de defesa do estado.', TemaNorma.sanitario),
-      PrazoFiscal(_fimItr[ano] ?? '$ano-09-30', 'Declaração do ITR $ano', 'Com o recibo do CAR. Quota única ou 1ª quota no mesmo dia.',
-          TemaNorma.impostos, estimada: !_fimItr.containsKey(ano)),
-      PrazoFiscal('$ano-12-31', 'Fim da vacinação da brucelose (2º semestre)', 'Bezerras de 3 a 8 meses.', TemaNorma.sanitario),
-    ]);
+    for (final p in [...calendarioFiscal(ano), ...calendarioSanitario(ano)]) {
+      if (p.fonte == Fonte.recomendada && !recomendadas) continue;
+      // Quem cadastrou as datas do estado vê só as dele.
+      if (p.fonte == Fonte.doEstado && temDatasDoEstado) continue;
+      if (p.titulo.startsWith('PNIB') || p.titulo.startsWith('Começa a cobrança da CBS')) continue; // vêm abaixo
+      var data = p.data;
+      // Comprovação da brucelose: o estado pode ter outro prazo.
+      if (p.titulo.startsWith('Comprovar a vacinação da brucelose (2º')) data = Semestre(ano - 1, 2).prazoComprovacao;
+      if (p.titulo.startsWith('Comprovar a vacinação da brucelose (1º')) data = Semestre(ano, 1).prazoComprovacao;
+      r.add(PrazoFiscal(data, p.titulo, p.detalhe, p.tema,
+          estimada: p.fonte == Fonte.estimada || p.fonte == Fonte.doEstado, recomendada: p.fonte == Fonte.recomendada));
+    }
   }
   for (final d in datasDeclaracao()) {
     r.add(PrazoFiscal(d, 'Atualização / declaração do rebanho', 'No órgão de defesa do estado (sem ela a GTA pode travar).',
@@ -208,7 +230,9 @@ List<PrazoFiscal> agendaFiscal({String? hoje, int meses = 14}) {
   final vistos = <String>{};
   return [
     for (final p in r..sort((a, b) => a.data.compareTo(b.data)))
-      if (p.data.compareTo(dia) >= 0 && p.data.compareTo(ate) <= 0 && vistos.add('${p.data}|${p.titulo}')) p,
+      if ((tema == null || p.tema == tema) && p.data.compareTo(dia) >= 0 && p.data.compareTo(ate) <= 0 &&
+          vistos.add('${p.data}|${p.titulo}'))
+        p,
   ];
 }
 
@@ -227,7 +251,7 @@ String arquivoNormasHtml({String? hoje}) {
         '.n{margin:14px 0;padding:10px 12px;border-left:4px solid #009C3B;background:#F5F8F3}'
         '.n b{display:block}.o{color:#555;font-size:13px}td{padding:4px 8px;border-bottom:1px solid #ddd;vertical-align:top}'
         'a{color:#002776}</style></head><body>')
-    ..write('<h1>Fiscal e normas · Eito Gestão Rural</h1>')
+    ..write('<h1>Fiscal e normas em vigor · Eito Gestão Rural</h1>')
     ..write('<p class="o">Normas conferidas em ${br(normasConferidasEm)} · arquivo gerado em ${br(dia)}. '
         'Não substitui o contador nem o órgão de defesa do estado.</p>');
   for (final (tema, titulo) in [(TemaNorma.impostos, 'Impostos e obrigações com a Receita'), (TemaNorma.sanitario, 'Sanidade e rastreabilidade')]) {

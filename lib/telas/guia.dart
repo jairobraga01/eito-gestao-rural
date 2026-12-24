@@ -29,7 +29,7 @@ const _assuntos = <_Assunto>[
     'Pasto e fazenda: propriedades, piquetes, pastagem, mapa, máquinas e a recuperação ou correção de pastagens. Clima fica logo abaixo.',
     'Nutrição: fórmulas, dieta do cocho e volumoso.',
     'Insumos e Medicamentos: cada um com Cadastro, Cotação, Entrada/Saída e Estoque.',
-    'Fornecedores e compradores, Financeiro (com Fiscal e normas), Análise e Previsões de Mercado e Relatórios e dados.',
+    'Fornecedores e compradores, Financeiro, Agenda Fiscal, Agenda Sanitária, Normas e Regulamentações, Análise e Previsões de Mercado e Relatórios e dados.',
   ]),
   (Icons.pets_outlined, 'Cadastrar animais', 'Individual, em planilha ou gado sem brinco.', [
     'Menu › Rebanho › Animais › botão de novo animal.',
@@ -75,7 +75,7 @@ const _assuntos = <_Assunto>[
     'Informe o produto, a data e, se tiver, a carência em dias.',
     'O animal em carência aparece com aviso e o Eito alerta se você for vender para abate antes do prazo.',
     'O calendário sanitário pronto lembra as vacinas na Fila do dia.',
-    'Em Sanidade obrigatória, controle brucelose, raiva e a declaração de rebanho do estado. Em Identificação (PNIB), siga o cronograma e o plano de ação, veja quem já é obrigado e use Vincular no curral para ligar o brinco homologado a cada animal. Em Fiscal e normas, acompanhe os prazos e as normas em vigor.',
+    'Em Sanidade obrigatória, controle brucelose, raiva e a declaração de rebanho do estado. Em Identificação (PNIB), siga o cronograma e o plano de ação, veja quem já é obrigado e use Vincular no curral para ligar o brinco homologado a cada animal. Em Agenda Fiscal, acompanhe a agenda, o calendário do ano, o checklist do mês e os impostos; em Agenda Sanitária, o calendário de vacinas, vermífugo e manejo do ano com o checklist do mês; em Normas e Regulamentações, as obrigações sanitárias e as normas em vigor.',
   ]),
   (Icons.child_friendly_outlined, 'Nascimentos', 'Registrar a cria.', [
     'Menu › Rebanho › Entradas › Nascimentos › novo.',

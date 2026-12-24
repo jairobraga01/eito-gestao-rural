@@ -140,12 +140,14 @@ const itensMenu = <(String, IconData)>[
   ('Extrato do banco (OFX)', Icons.account_balance_outlined),
   ('Entrada/Saída de Insumos', Icons.swap_vert),
   ('Entrada/Saída de Medicamentos', Icons.swap_vert),
-  ('Fiscal e normas', Icons.gavel_outlined),
+  ('Agenda Fiscal', Icons.request_quote_outlined),
   ('Painel de indicadores', Icons.speed),
   ('Venda e embarque', Icons.local_shipping_outlined),
   ('Lucro e prejuízo', Icons.query_stats),
   ('Despesas', Icons.payments_outlined),
   ('Receitas', Icons.savings_outlined),
+  ('Normas e Regulamentações', Icons.gavel_outlined),
+  ('Agenda Sanitária', Icons.health_and_safety_outlined),
 ];
 
 // Índices usados pelos atalhos.
@@ -160,7 +162,7 @@ const secPainel = 0, secPropriedades = 1, secLotes = 2, secRebanho = 3, secRepro
     secCadastroInsumos = 44, secRecuperacaoPastagem = 45, secCorrecaoPastagem = 46, secConfinamento = 47,
     secPesagemAvulsa = 48, secContagem = 49, secMaquinas = 50, secFuncionarios = 51, secRomaneio = 52, secPnib = 53, secSanidadeOficial = 54, secVolumoso = 55, secContratos = 56, secExtrato = 57,
     secMovInsumos = 58, secMovMedicamentos = 59, secFiscal = 60, secIndicadores = 61, secComercial = 62, secLucro = 63,
-    secDespesas = 64, secReceitas = 65;
+    secDespesas = 64, secReceitas = 65, secNormas = 66, secAgendaSanitaria = 67;
 
 /// Rebanho dividido em partes, cada uma com um título pequeno no menu.
 const subgruposRebanho = <(String, List<int>)>[
@@ -187,14 +189,16 @@ const gruposMenu = <(String, IconData, List<int>)>[
   ('Medicamentos', Icons.medication_outlined, [secCadastroMedicamentos, secCotacaoMedicamentos, secMovMedicamentos, secMedicamentos]),
   ('Fornecedores e compradores', Icons.local_shipping_outlined,
       [secFornecedoresMedicamentos, secFornecedoresInsumos, secFornecedores, secCompradores]),
-  // Despesas, Receitas e Fiscal têm um item só: o cartão abre a tela direto.
+  // Despesas, Receitas, as Agendas e Normas têm um item só: o cartão abre a tela direto.
   ('Despesas', Icons.payments_outlined, [secDespesas]),
   ('Receitas', Icons.savings_outlined, [secReceitas]),
   ('Financeiro', Icons.attach_money, [
     secContas, secLucro, secRelatorioFinanceiro, secPatrimonio, secCustos, secExtrato, secContatos, secDividas, secContratos,
     secFuncionarios,
   ]),
-  ('Fiscal e normas', Icons.gavel_outlined, [secFiscal]),
+  ('Agenda Fiscal', Icons.request_quote_outlined, [secFiscal]),
+  ('Agenda Sanitária', Icons.health_and_safety_outlined, [secAgendaSanitaria]),
+  ('Normas e Regulamentações', Icons.gavel_outlined, [secNormas]),
   ('Análise e Previsões de Mercado', Icons.trending_up, [secCotacao, secVender]),
   ('Relatórios e dados', Icons.bar_chart, [secIndicadores, secRelatorios, secExportacoes, secHistorico, secBackup]),
 ];
@@ -237,7 +241,9 @@ const palavrasMenu = <int, String>{
   secTarefas: 'tarefa equipe',
   secBackup: 'copia seguranca',
   secExportacoes: 'lcdpr contador imposto',
-  secFiscal: 'imposto funrural lcdpr ibs cbs normas',
+  secFiscal: 'imposto funrural lcdpr ibs cbs calendario fiscal agenda prazos checklist itr ccir car',
+  secNormas: 'normas lei portaria sanitario pnib brucelose gta aftosa',
+  secAgendaSanitaria: 'agenda sanitaria vacina vermifugo brucelose raiva clostridiose carrapato mosca reprodutivas calendario manejo',
   secRelatorios: 'relatorio pdf',
   secIndicadores: 'indicador gmd lotacao ua mortalidade desembolso nota relogio',
 };
@@ -309,19 +315,19 @@ class FavoritosMenu {
 const secoesPeao = {
   secPainel, secRebanho, secReproducao, secSanidade, secLeite, secPiquetes, secPastagem, secMapa, secChuva, secTarefas,
   secClima, secAjuda, secGuia, secPesagem, secPesagemAvulsa, secContagem, secNascimentos, secRecuperacaoPastagem, secCorrecaoPastagem,
-  secMaquinas, secPnib, secSanidadeOficial, secVolumoso,
+  secMaquinas, secPnib, secSanidadeOficial, secVolumoso, secAgendaSanitaria,
 };
 
 /// Seções que o veterinário vê: rebanho, reprodução e sanidade.
 const secoesVeterinario = {
   secPainel, secRebanho, secReproducao, secSanidade, secPesagem, secPesagemAvulsa, secContagem, secNascimentos, secMedicamentos, secMovMedicamentos, secTarefas, secClima, secAjuda, secGuia,
-  secPnib, secSanidadeOficial,
+  secPnib, secSanidadeOficial, secNormas, secAgendaSanitaria,
 };
 
 /// Seções do zootecnista: rebanho, pesagem, nutrição e estoque.
 const secoesZootecnista = {
   secPainel, secRebanho, secPesagem, secPesagemAvulsa, secContagem, secProteinado, secEstoque, secCadastroInsumos, secMovInsumos, secDieta, secConfinamento, secPiquetes, secPastagem, secTarefas,
-  secClima, secAjuda, secGuia, secRecuperacaoPastagem, secCorrecaoPastagem, secPnib, secSanidadeOficial, secVolumoso,
+  secClima, secAjuda, secGuia, secRecuperacaoPastagem, secCorrecaoPastagem, secPnib, secSanidadeOficial, secVolumoso, secAgendaSanitaria,
 };
 
 /// Seções do contador: lança o financeiro; vê compras, vendas, relatórios e exportações.
@@ -329,7 +335,7 @@ const secoesContador = {
   secPainel, secRelatorioFinanceiro, secCustos, secContas, secContatos, secDividas, secPatrimonio, secCotacao,
   secFornecedoresMedicamentos, secFornecedoresInsumos, secFornecedores, secCompradores,
   secEntradas, secVendas, secRelatorios, secExportacoes, secAjuda, secGuia, secFuncionarios, secRomaneio, secContratos, secExtrato, secFiscal, secIndicadores, secComercial, secLucro,
-  secDespesas, secReceitas,
+  secDespesas, secReceitas, secNormas,
 };
 
 /// Seções só do dono (nem o gerente vê).
@@ -882,7 +888,9 @@ class _MenuCores {
     'Despesas': Color(0xFFC62828),
     'Receitas': Color(0xFF2E7D32),
     'Financeiro': Color(0xFF00695C),
-    'Fiscal e normas': Color(0xFF283593),
+    'Agenda Fiscal': Color(0xFF283593),
+    'Agenda Sanitária': Color(0xFF00695C),
+    'Normas e Regulamentações': Color(0xFF5D4037),
     'Ferramentas': Color(0xFF5E35B1),
     'Conta e ajuda': Color(0xFF546E7A),
     'Análise e Previsões de Mercado': Color(0xFFE65100),

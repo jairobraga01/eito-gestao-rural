@@ -2,12 +2,18 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
+import 'package:url_launcher/url_launcher.dart';
+
+import '../dados/contas_extras.dart';
 import '../dados/db.dart';
 import '../dados/financeiro.dart';
 import '../dados/indicadores.dart' show colunasSidago;
 import '../dispositivos/arquivo_stub.dart' if (dart.library.js_interop) '../dispositivos/arquivo_web.dart';
+import '../dispositivos/barras_stub.dart' if (dart.library.js_interop) '../dispositivos/barras_web.dart';
 import '../util/util.dart';
+import 'anexos.dart' show DocumentosContaPage;
 import 'base.dart';
+import 'contas_extras.dart';
 import 'imposto_renda.dart';
 
 /// Baixa o arquivo; se o navegador não deixar, copia o texto.
@@ -31,6 +37,16 @@ class ContasPage extends StatefulWidget {
 
 class _ContasPageState extends State<ContasPage> {
   String filtro = 'pagar'; // pagar, receber, pagas
+  final busca = TextEditingController();
+  String? categoria;
+  String periodo = 'tudo'; // tudo, mes, mes_passado, ano
+  final selecionadas = <int>{};
+
+  @override
+  void dispose() {
+    busca.dispose();
+    super.dispose();
+  }
 
   Future<void> _trazer() async {
     // O ano anterior também: o que não foi trazido antes da virada ficaria
@@ -55,6 +71,45 @@ class _ContasPageState extends State<ContasPage> {
     if (mounted) avisar(context, n == 0 ? 'Nada novo para trazer.' : '$n conta(s) criada(s).');
   }
 
+  (String?, String?) _datas(String hoje) {
+    final d = DateTime.parse(hoje);
+    String m(DateTime x) => '${x.year}-${x.month.toString().padLeft(2, '0')}';
+    return switch (periodo) {
+      'mes' => ('${m(d)}-01', '${m(d)}-31'),
+      'mes_passado' => ('${m(DateTime(d.year, d.month - 1))}-01', '${m(DateTime(d.year, d.month - 1))}-31'),
+      'ano' => ('${d.year}-01-01', '${d.year}-12-31'),
+      _ => (null, null),
+    };
+  }
+
+  void _abrir(Widget p) => Navigator.push(context, MaterialPageRoute(builder: (_) => p));
+
+  Future<void> _repetirUltimo() async {
+    final todas = [...Db.registros('contas').where((c) => c['propriedade_id'] == Db.pid)]
+      ..sort((a, b) => '${b['criado_em'] ?? b['id']}'.compareTo('${a['criado_em'] ?? a['id']}'));
+    if (todas.isEmpty) {
+      avisar(context, 'Ainda não há conta para repetir.');
+      return;
+    }
+    _abrir(ContaFormPage(modelo: todas.first));
+  }
+
+  Future<void> _pagarSelecionadas(List<Reg> lista) async {
+    final escolhidas = lista.where((c) => selecionadas.contains(c['id'])).toList();
+    if (escolhidas.any(contaTravada)) {
+      avisar(context, 'Há conta de mês fechado na seleção. Reabra o mês em Ajustes das contas.');
+      return;
+    }
+    final total = escolhidas.fold<double>(0, (s, c) => s + ((c['valor'] as num?)?.toDouble() ?? 0));
+    if (!await confirmar(context, 'Dar baixa em ${escolhidas.length} conta(s)?', 'Total ${moeda(total)}, com a data de hoje.',
+        ok: 'Dar baixa')) {
+      return;
+    }
+    await pagarVarias(escolhidas, hojeIso());
+    setState(selecionadas.clear);
+    if (mounted) avisar(context, '${escolhidas.length} conta(s) baixada(s).');
+  }
+
   @override
   Widget build(BuildContext context) {
     final hoje = hojeIso();
@@ -62,83 +117,298 @@ class _ContasPageState extends State<ContasPage> {
       titulo: 'Contas a pagar e receber',
       acoes: [
         IconButton(tooltip: 'Trazer vendas, compras e custos', icon: const Icon(Icons.download_outlined), onPressed: _trazer),
-        IconButton(
-          tooltip: 'Exportações (contador, LCDPR, GTA)',
-          icon: const Icon(Icons.ios_share),
-          onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ExportacoesPage())),
+        PopupMenuButton<String>(
+          tooltip: 'Mais',
+          onSelected: (v) => switch (v) {
+            'varias' => _abrir(const LancarVariasPage()),
+            'repetir' => _repetirUltimo(),
+            'pix' => lerComprovantePix(context),
+            'calendario' => _abrir(const CalendarioContasPage()),
+            'cartao' => _abrir(const FaturasPage()),
+            'saldos' => _abrir(const SaldosPage()),
+            'orcamento' => _abrir(const OrcamentoPage()),
+            'atividade' => _abrir(const AtividadesPage()),
+            'ajustes' => _abrir(const AjustesContasPage()),
+            'exportar' => _abrir(const ExportacoesPage()),
+            _ => null,
+          },
+          itemBuilder: (_) => const [
+            PopupMenuItem(value: 'varias', child: ListTile(leading: Icon(Icons.playlist_add), title: Text('Lançar várias de uma vez'))),
+            PopupMenuItem(value: 'repetir', child: ListTile(leading: Icon(Icons.replay), title: Text('Repetir o último lançamento'))),
+            PopupMenuItem(value: 'pix', child: ListTile(leading: Icon(Icons.pix), title: Text('Ler comprovante do Pix'))),
+            PopupMenuItem(value: 'calendario', child: ListTile(leading: Icon(Icons.calendar_month), title: Text('Calendário das contas'))),
+            PopupMenuItem(value: 'cartao', child: ListTile(leading: Icon(Icons.credit_card), title: Text('Cartão de crédito'))),
+            PopupMenuItem(value: 'saldos', child: ListTile(leading: Icon(Icons.account_balance), title: Text('Saldos e transferências'))),
+            PopupMenuItem(value: 'orcamento', child: ListTile(leading: Icon(Icons.pie_chart_outline), title: Text('Orçamento do mês'))),
+            PopupMenuItem(value: 'atividade', child: ListTile(leading: Icon(Icons.category_outlined), title: Text('Resultado por atividade'))),
+            PopupMenuItem(value: 'ajustes', child: ListTile(leading: Icon(Icons.tune), title: Text('Categorias e fechar o mês'))),
+            PopupMenuItem(value: 'exportar', child: ListTile(leading: Icon(Icons.ios_share), title: Text('Exportações (contador, LCDPR)'))),
+          ],
         ),
       ],
-      fab: FloatingActionButton(
-        heroTag: null,
-        tooltip: 'Nova conta',
-        onPressed: () => Navigator.push(
-            context, MaterialPageRoute(builder: (_) => ContaFormPage(receita: filtro == 'receber'))),
-        child: const Icon(Icons.add),
-      ),
-      corpo: AoMudar<(List<Reg>, double, double)>(
+      fab: selecionadas.isNotEmpty
+          ? null
+          : FloatingActionButton.extended(
+              heroTag: null,
+              tooltip: 'Nova conta',
+              onPressed: () => _abrir(ContaFormPage(receita: filtro == 'receber')),
+              icon: const Icon(Icons.add),
+              label: const Text('Lançar'),
+            ),
+      corpo: AoMudar<_DadosContas>(
         carregar: () async {
-          final lista = switch (filtro) {
+          final base = switch (filtro) {
             'pagar' => contas(receita: false, pagas: false),
             'receber' => contas(receita: true, pagas: false),
             _ => contas(pagas: true).reversed.toList(),
           };
+          final (de, ate) = _datas(hoje);
           double soma(List<Reg> l) => l.fold(0.0, (s, c) => s + ((c['valor'] as num?)?.toDouble() ?? 0));
-          return (lista, soma(contas(receita: false, pagas: false)), soma(contas(receita: true, pagas: false)));
+          return _DadosContas(
+            filtrarContas(base, texto: busca.text, categoria: categoria, de: de, ate: ate),
+            soma(contas(receita: false, pagas: false)),
+            soma(contas(receita: true, pagas: false)),
+            vencimentos(hoje),
+            Db.ehDono ? contasParaAprovar() : const [],
+            orcamentoDoMes(hoje.substring(0, 7)).where((l) => l.passou).toList(),
+          );
         },
         builder: (context, d) {
-          final (lista, aPagar, aReceber) = d;
-          return ListView(padding: const EdgeInsets.only(bottom: 88), children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
-              child: Row(children: [
-                Expanded(child: SizedBox(height: 90, child: Kpi('A pagar', moeda(aPagar), icone: Icons.call_made, cor: Colors.red))),
-                Expanded(
-                    child: SizedBox(height: 90, child: Kpi('A receber', moeda(aReceber), icone: Icons.call_received, cor: Colors.green))),
+          final lista = d.lista;
+          final cats = {...categoriasDe(false), ...categoriasDe(true)}.toList();
+          final totalLista = lista.fold<double>(0, (s, c) => s + ((c['valor'] as num?)?.toDouble() ?? 0));
+          return Column(children: [
+            Expanded(
+              child: ListView(padding: const EdgeInsets.only(bottom: 88), children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+                  child: Row(children: [
+                    Expanded(child: SizedBox(height: 90, child: Kpi('A pagar', moeda(d.aPagar), icone: Icons.call_made, cor: Colors.red))),
+                    Expanded(
+                        child: SizedBox(height: 90, child: Kpi('A receber', moeda(d.aReceber), icone: Icons.call_received, cor: Colors.green))),
+                  ]),
+                ),
+                if (d.venc.total > 0)
+                  _Faixa(
+                    Icons.alarm,
+                    const Color(0xFFC62828),
+                    [
+                      if (d.venc.atrasadas.isNotEmpty) '${d.venc.atrasadas.length} atrasada(s)',
+                      if (d.venc.hoje.isNotEmpty) '${d.venc.hoje.length} vence(m) hoje',
+                      if (d.venc.amanha.isNotEmpty) '${d.venc.amanha.length} amanhã',
+                    ].join(' · '),
+                    () => setState(() {
+                      filtro = 'pagar';
+                      periodo = 'tudo';
+                    }),
+                  ),
+                if (d.aprovar.isNotEmpty)
+                  _Faixa(Icons.how_to_reg, const Color(0xFF1565C0), '${d.aprovar.length} conta(s) esperando sua aprovação',
+                      () => _abrir(const AprovarContasPage())),
+                for (final o in d.orcamento)
+                  _Faixa(Icons.pie_chart_outline, const Color(0xFFE65100),
+                      '${o.categoria}: ${moeda(o.gasto)} de ${moeda(o.limite)} no mês', () => _abrir(const OrcamentoPage())),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+                  child: SegmentedButton<String>(
+                    segments: const [
+                      ButtonSegment(value: 'pagar', label: Text('A pagar')),
+                      ButtonSegment(value: 'receber', label: Text('A receber')),
+                      ButtonSegment(value: 'pagas', label: Text('Pagas')),
+                    ],
+                    selected: {filtro},
+                    onSelectionChanged: (s) => setState(() {
+                      filtro = s.first;
+                      selecionadas.clear();
+                    }),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                  child: TextField(
+                    controller: busca,
+                    onChanged: (_) => setState(() {}),
+                    decoration: InputDecoration(
+                      prefixIcon: const Icon(Icons.search),
+                      hintText: 'Procurar por nome, descrição ou valor',
+                      isDense: true,
+                      suffixIcon: busca.text.isEmpty
+                          ? null
+                          : IconButton(
+                              icon: const Icon(Icons.close),
+                              onPressed: () => setState(busca.clear),
+                            ),
+                    ),
+                  ),
+                ),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Row(children: [
+                    for (final (k, nome) in const [('tudo', 'Tudo'), ('mes', 'Este mês'), ('mes_passado', 'Mês passado'), ('ano', 'Este ano')])
+                      Padding(
+                        padding: const EdgeInsets.only(right: 6),
+                        child: ChoiceChip(label: Text(nome), selected: periodo == k, onSelected: (_) => setState(() => periodo = k)),
+                      ),
+                    PopupMenuButton<String>(
+                      tooltip: 'Categoria',
+                      onSelected: (v) => setState(() => categoria = v == '' ? null : v),
+                      itemBuilder: (_) => [
+                        const PopupMenuItem(value: '', child: Text('Todas as categorias')),
+                        for (final c in cats) PopupMenuItem(value: c, child: Text(c)),
+                      ],
+                      child: Chip(
+                        avatar: const Icon(Icons.filter_list, size: 18),
+                        label: Text(categoria ?? 'Categoria'),
+                        onDeleted: categoria == null ? null : () => setState(() => categoria = null),
+                      ),
+                    ),
+                  ]),
+                ),
+                if (busca.text.isNotEmpty || categoria != null || periodo != 'tudo')
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+                    child: Text('${lista.length} conta(s) · total ${moeda(totalLista)}',
+                        style: const TextStyle(fontWeight: FontWeight.w700)),
+                  ),
+                if (lista.isEmpty) const Vazio('Nenhuma conta aqui.', icone: Icons.receipt_long_outlined),
+                if (lista.isNotEmpty && filtro != 'pagas' && selecionadas.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.fromLTRB(16, 6, 16, 0),
+                    child: Text('Segure numa conta para marcar várias e dar baixa juntas.', style: TextStyle(fontSize: 12)),
+                  ),
+                for (final c in lista) _itemConta(c, hoje),
               ]),
             ),
-            Padding(
-              padding: const EdgeInsets.all(12),
-              child: SegmentedButton<String>(
-                segments: const [
-                  ButtonSegment(value: 'pagar', label: Text('A pagar')),
-                  ButtonSegment(value: 'receber', label: Text('A receber')),
-                  ButtonSegment(value: 'pagas', label: Text('Pagas')),
-                ],
-                selected: {filtro},
-                onSelectionChanged: (s) => setState(() => filtro = s.first),
-              ),
-            ),
-            if (lista.isEmpty) const Vazio('Nenhuma conta aqui.', icone: Icons.receipt_long_outlined),
-            for (final c in lista)
-              ListTile(
-                leading: Icon(c['tipo'] == 'Receita' ? Icons.call_received : Icons.call_made,
-                    color: c['tipo'] == 'Receita' ? Colors.green : Colors.red),
-                title: Text(txt(c['descricao']).isEmpty ? txt(c['categoria']) : txt(c['descricao'])),
-                subtitle: Text([
-                  c['pago'] == true ? 'Pago em ${br(c['pago_em'])}' : 'Vence ${br(c['vencimento'])}',
-                  if (atrasada(c, hoje)) 'ATRASADA',
-                  if (txt(c['participante']).isNotEmpty) txt(c['participante']),
-                ].join(' · ')),
-                trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Text(moeda(c['valor'] as num?), style: const TextStyle(fontWeight: FontWeight.w700)),
-                  Checkbox(
-                    value: c['pago'] == true,
-                    onChanged: (v) => pagarConta(c['id'] as int, v ?? false, hoje),
-                  ),
-                ]),
-                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ContaFormPage(conta: c))),
+            if (selecionadas.isNotEmpty)
+              SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Row(children: [
+                    TextButton(onPressed: () => setState(selecionadas.clear), child: const Text('Cancelar')),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: FilledButton.icon(
+                        icon: const Icon(Icons.done_all),
+                        label: Text('Dar baixa em ${selecionadas.length} · ${moeda(lista.where((c) => selecionadas.contains(c['id'])).fold<double>(0, (s, c) => s + ((c['valor'] as num?)?.toDouble() ?? 0)))}'),
+                        onPressed: () => _pagarSelecionadas(lista),
+                      ),
+                    ),
+                  ]),
+                ),
               ),
           ]);
         },
       ),
     );
   }
+
+  Widget _itemConta(Reg c, String hoje) {
+    final id = c['id'] as int;
+    final receita = c['tipo'] == 'Receita';
+    final marcando = selecionadas.isNotEmpty;
+    return ListTile(
+      selected: selecionadas.contains(id),
+      leading: Icon(
+          c['pessoal'] == true ? Icons.home_outlined : (c['cartao'] != null ? Icons.credit_card : (receita ? Icons.call_received : Icons.call_made)),
+          color: receita ? Colors.green : Colors.red),
+      title: Text(txt(c['descricao']).isEmpty ? txt(c['categoria']) : txt(c['descricao'])),
+      subtitle: Text([
+        c['pago'] == true ? 'Pago em ${br(c['pago_em'])}' : 'Vence ${br(c['vencimento'])}',
+        if (atrasada(c, hoje)) 'ATRASADA',
+        if (txt(c['participante']).isNotEmpty) txt(c['participante']),
+        if (c['recorrente'] == true) 'todo mês',
+        if (c['aprovar'] == true) 'aguardando aprovação',
+        if (c['pessoal'] == true) 'casa',
+      ].join(' · ')),
+      trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+        Text(moeda(c['valor'] as num?), style: const TextStyle(fontWeight: FontWeight.w700)),
+        Checkbox(
+          value: marcando ? selecionadas.contains(id) : c['pago'] == true,
+          onChanged: contaTravada(c)
+              ? null
+              : (v) {
+                  if (marcando) {
+                    setState(() => v == true ? selecionadas.add(id) : selecionadas.remove(id));
+                  } else {
+                    Db.atualizar('contas', id,
+                        registrarHistorico(c, {'pago': v ?? false, 'pago_em': (v ?? false) ? hoje : null}, acao: v == true ? 'Pago' : 'Voltou a aberto'));
+                  }
+                },
+        ),
+      ]),
+      onLongPress: c['pago'] == true || contaTravada(c) ? null : () => setState(() => selecionadas.add(id)),
+      onTap: marcando
+          ? () => setState(() => selecionadas.contains(id) ? selecionadas.remove(id) : selecionadas.add(id))
+          : () => _abrir(ContaFormPage(conta: c)),
+    );
+  }
 }
 
+class _DadosContas {
+  _DadosContas(this.lista, this.aPagar, this.aReceber, this.venc, this.aprovar, this.orcamento);
+  final List<Reg> lista;
+  final double aPagar, aReceber;
+  final Vencimentos venc;
+  final List<Reg> aprovar;
+  final List<LinhaOrcamento> orcamento;
+}
+
+class _Faixa extends StatelessWidget {
+  const _Faixa(this.icone, this.cor, this.texto, this.onTap);
+  final IconData icone;
+  final Color cor;
+  final String texto;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+        child: Material(
+          color: cor.withValues(alpha: 0.1),
+          borderRadius: BorderRadius.circular(10),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(10),
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.all(10),
+              child: Row(children: [
+                Icon(icone, color: cor),
+                const SizedBox(width: 10),
+                Expanded(child: Text(texto, style: TextStyle(color: cor, fontWeight: FontWeight.w600))),
+                Icon(Icons.chevron_right, color: cor),
+              ]),
+            ),
+          ),
+        ),
+      );
+}
+
+/// Ícone e cor de cada categoria nos botões grandes do lançamento rápido.
+(IconData, Color) visualCategoria(String c) => switch (iconesCategoria[c]) {
+      'boi' => (Icons.pets, const Color(0xFF6D4C41)),
+      'racao' => (Icons.grain, const Color(0xFF8D6E00)),
+      'remedio' => (Icons.vaccines, const Color(0xFF00838F)),
+      'semen' => (Icons.science_outlined, const Color(0xFFAD1457)),
+      'pessoas' => (Icons.groups, const Color(0xFF1565C0)),
+      'bomba' => (Icons.local_gas_station, const Color(0xFFE65100)),
+      'pasto' => (Icons.grass, const Color(0xFF2E7D32)),
+      'casa' => (Icons.home_work_outlined, const Color(0xFF5D4037)),
+      'imposto' => (Icons.account_balance, const Color(0xFF455A64)),
+      'trator' => (Icons.agriculture, const Color(0xFF558B2F)),
+      'vale' => (Icons.payments_outlined, const Color(0xFF6A1B9A)),
+      'leite' => (Icons.water_drop_outlined, const Color(0xFF0277BD)),
+      'loja' => (Icons.storefront, const Color(0xFF00695C)),
+      _ => (Icons.label_outline, const Color(0xFF546E7A)),
+    };
+
 class ContaFormPage extends StatefulWidget {
-  const ContaFormPage({super.key, this.conta, this.receita = false});
+  const ContaFormPage({super.key, this.conta, this.receita = false, this.modelo});
   final Reg? conta;
   final bool receita;
+
+  /// Conta usada como modelo (duplicar ou repetir o último lançamento).
+  final Reg? modelo;
 
   @override
   State<ContaFormPage> createState() => _ContaFormPageState();
@@ -146,117 +416,600 @@ class ContaFormPage extends StatefulWidget {
 
 class _ContaFormPageState extends State<ContaFormPage> {
   late final c = widget.conta;
-  late bool receita = c == null ? widget.receita : c!['tipo'] == 'Receita';
-  late String? categoria = c?['categoria'] as String?;
-  late final descricao = TextEditingController(text: txt(c?['descricao']));
-  late final valor = TextEditingController(text: c?['valor'] is num ? numeroBr((c!['valor'] as num).toDouble(), casas: 2) : '');
-  late final participante = TextEditingController(text: txt(c?['participante']));
-  late final doc = TextEditingController(text: txt(c?['participante_doc']));
-  late final numDoc = TextEditingController(text: txt(c?['num_doc']));
+  late final Reg? m = c ?? widget.modelo;
+  late bool receita = m == null ? widget.receita : m!['tipo'] == 'Receita';
+  late String? categoria = m?['categoria'] as String?;
+  bool categoriaEscolhida = false;
+  String? sugerida;
+  late final descricao = TextEditingController(text: txt(m?['descricao']));
+  late final valor = TextEditingController(text: m?['valor'] is num ? numeroBr((m!['valor'] as num).toDouble(), casas: 2) : '');
+  late final participante = TextEditingController(text: txt(m?['participante']));
+  late final doc = TextEditingController(text: txt(m?['participante_doc']));
+  late final numDoc = TextEditingController(text: c == null ? '' : txt(c?['num_doc']));
+  late final vezes = TextEditingController(text: '12');
   late String vencimento = (c?['vencimento'] as String?) ?? hojeIso();
   late bool pago = c?['pago'] == true;
   late String? pagoEm = c?['pago_em'] as String?;
-  late int tipoDoc = (c?['tipo_doc'] as int?) ?? 1;
+  late int tipoDoc = (m?['tipo_doc'] as int?) ?? 1;
+  late String atividade = txt(m?['atividade']).isEmpty ? 'Geral' : txt(m?['atividade']);
+  late bool pessoal = m?['pessoal'] == true;
+  late String? cartao = m?['cartao'] as String?;
+  late String dataCompra = (c?['data_compra'] as String?) ?? hojeIso();
+  late final Set<int> lotes = {
+    for (final x in Db.registros('custos'))
+      if (c != null && x['conta_id'] == c!['id'] && x['lote_id'] is int) x['lote_id'] as int,
+  };
+  String repetir = 'uma'; // uma, mes, parcelas
+  bool descontarVale = false;
+  String? boleto;
   // Banco apagado nos dados do LCDPR volta para dinheiro (senão o LCDPR sai com conta inexistente).
   late int contaBanco = () {
-    final b = (c?['conta_banco'] as int?) ?? 0;
+    final b = (m?['conta_banco'] as int?) ?? 0;
     return contasBancarias().any((x) => x['codigo'] == b) ? b : 0;
   }();
 
+  bool get travada => contaTravada(c);
+
   @override
   void dispose() {
-    for (final x in [descricao, valor, participante, doc, numDoc]) {
+    for (final x in [descricao, valor, participante, doc, numDoc, vezes]) {
       x.dispose();
     }
     super.dispose();
   }
 
+  void _sugerir() {
+    if (categoriaEscolhida) return;
+    final s = categoriaSugerida(descricao.text, receita: receita, participante: participante.text);
+    if (s != null && s != categoria) {
+      setState(() {
+        categoria = s;
+        sugerida = s;
+      });
+    }
+  }
+
+  void _completarDoFornecedor(String nome) {
+    final u = ultimoDo(nome);
+    if (u == null) return;
+    setState(() {
+      if (doc.text.trim().isEmpty && txt(u['participante_doc']).isNotEmpty) doc.text = txt(u['participante_doc']);
+      if (!categoriaEscolhida && categoriasDe(receita).contains(u['categoria'])) {
+        categoria = u['categoria'] as String;
+        sugerida = categoria;
+      }
+      if (valor.text.trim().isEmpty && u['valor'] is num) valor.text = numeroBr((u['valor'] as num).toDouble(), casas: 2);
+      if (txt(u['atividade']).isNotEmpty) atividade = txt(u['atividade']);
+    });
+  }
+
+  Future<void> _lerBoleto() async {
+    final ctl = TextEditingController();
+    final lido = await showDialog<String>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: const Text('Ler boleto'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Text('Cole a linha digitável (os números do boleto) ou leia o código de barras com a câmera.'),
+          const SizedBox(height: 8),
+          TextField(controller: ctl, keyboardType: TextInputType.number, maxLines: 2,
+              decoration: const InputDecoration(labelText: 'Linha digitável')),
+        ]),
+        actions: [
+          TextButton.icon(
+            icon: const Icon(Icons.photo_camera_outlined),
+            label: const Text('Câmera'),
+            onPressed: () async {
+              final cod = await lerCodigoBarras();
+              if (d.mounted) Navigator.pop(d, cod);
+            },
+          ),
+          FilledButton(onPressed: () => Navigator.pop(d, ctl.text), child: const Text('Ler')),
+        ],
+      ),
+    );
+    ctl.dispose();
+    if (lido == null || !mounted) return;
+    final b = lerBoleto(lido);
+    if (b == null) {
+      avisar(context, 'Não reconheci o boleto. Confira se copiou todos os números.');
+      return;
+    }
+    setState(() {
+      receita = false;
+      boleto = b.codigo;
+      if (b.valor != null) valor.text = numeroBr(b.valor!, casas: 2);
+      if (b.vencimento != null) vencimento = b.vencimento!;
+      tipoDoc = 2;
+    });
+    avisar(context, [
+      'Boleto lido',
+      if (b.valor != null) moeda(b.valor),
+      if (b.vencimento != null) 'vence ${br(b.vencimento)}',
+    ].join(' · '));
+  }
+
+  Future<void> _darBaixa() async {
+    final previsto = (c!['valor'] as num).toDouble();
+    final ctl = TextEditingController(text: numeroBr(previsto, casas: 2));
+    var data = hojeIso();
+    var parcial = false;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (d) => StatefulBuilder(
+        builder: (d, set) {
+          final v = lerNumero(ctl.text) ?? 0;
+          final dif = v - previsto;
+          return AlertDialog(
+            title: Text(receita ? 'Receber' : 'Pagar'),
+            content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Previsto: ${moeda(previsto)}'),
+              const SizedBox(height: 8),
+              TextField(
+                controller: ctl,
+                autofocus: true,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: InputDecoration(labelText: receita ? 'Valor recebido' : 'Valor pago', prefixText: r'R$ '),
+                onChanged: (_) => set(() {}),
+              ),
+              const SizedBox(height: 8),
+              DateField(label: 'Data', value: data, obrigatorio: true, onChanged: (x) => set(() => data = x!)),
+              if (dif > 0.004) Text('Juros ou multa de ${moeda(dif)}', style: const TextStyle(color: Colors.red)),
+              if (dif < -0.004) ...[
+                const SizedBox(height: 6),
+                RadioGroup<bool>(
+                  groupValue: parcial,
+                  onChanged: (x) => set(() => parcial = x ?? false),
+                  child: Column(children: [
+                    RadioListTile<bool>(
+                        dense: true, contentPadding: EdgeInsets.zero, value: false, title: Text('Desconto de ${moeda(-dif)}')),
+                    RadioListTile<bool>(
+                        dense: true, contentPadding: EdgeInsets.zero, value: true, title: Text('Pagamento parcial: ${moeda(-dif)} fica em aberto')),
+                  ]),
+                ),
+              ],
+            ]),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Cancelar')),
+              FilledButton(onPressed: v > 0 ? () => Navigator.pop(d, true) : null, child: const Text('Dar baixa')),
+            ],
+          );
+        },
+      ),
+    );
+    final pagoV = lerNumero(ctl.text);
+    ctl.dispose();
+    if (ok != true || pagoV == null || !mounted) return;
+    await pagarComAjuste(c!, pago: pagoV, data: data, restoAberto: parcial);
+    if (mounted) Navigator.pop(context, true);
+  }
+
   Future<void> salvar() async {
-    final v = lerNumero(valor.text);
+    if (travada) {
+      avisar(context, 'Este mês já foi fechado. Reabra em Categorias e fechar o mês.');
+      return;
+    }
+    var v = lerNumero(valor.text);
     if (v == null || v <= 0) {
       avisar(context, 'Informe o valor.');
       return;
     }
-    await salvarConta({
+    final vales = descontarVale ? valesAbertos(participante.text) : const <Reg>[];
+    final somaVales = vales.fold<double>(0, (s, x) => s + ((x['valor'] as num?)?.toDouble() ?? 0));
+    if (somaVales > 0) v = (v - somaVales).clamp(0, double.infinity).toDouble();
+    final cart = cartoes().where((x) => x['nome'] == cartao).firstOrNull;
+    final venc = cart != null ? vencimentoNoCartao(cart, dataCompra) : vencimento;
+    if (noMesFechado(pago ? (pagoEm ?? hojeIso()) : venc)) {
+      avisar(context, 'A data cai num mês já fechado. Escolha outra data ou reabra o mês.');
+      return;
+    }
+    final dados = <String, Object?>{
       'tipo': receita ? 'Receita' : 'Despesa',
-      'categoria': categoria ?? (receita ? categoriasReceita.last : categoriasDespesa.last),
-      'descricao': nulo(descricao.text),
+      'categoria': categoria ?? categoriasDe(receita).last,
+      'descricao': nulo(descricao.text) ??
+          (somaVales > 0 ? '${categoria ?? 'Pagamento'} (vales de ${moeda(somaVales)} descontados)' : null),
       'valor': v,
-      'vencimento': vencimento,
-      'pago': pago,
-      'pago_em': pago ? (pagoEm ?? hojeIso()) : null,
+      'vencimento': venc,
+      'pago': cart != null ? false : pago,
+      'pago_em': cart == null && pago ? (pagoEm ?? hojeIso()) : null,
       'participante': nulo(participante.text),
       'participante_doc': nulo(doc.text),
       'num_doc': nulo(numDoc.text),
       'tipo_doc': tipoDoc,
       'conta_banco': contaBanco,
-    }, id: c?['id'] as int?);
-    if (mounted) Navigator.pop(context, true);
+      'atividade': atividade == 'Geral' ? null : atividade,
+      'pessoal': pessoal ? true : null,
+      'cartao': cart?['nome'],
+      if (cart != null) 'data_compra': dataCompra,
+      if (boleto != null) 'boleto': boleto,
+      if (c == null && lancamentoPrecisaAprovar) 'aprovar': true,
+    };
+    final List<int> ids;
+    if (c == null && repetir != 'uma') {
+      final n = (int.tryParse(vezes.text.trim()) ?? 1).clamp(1, 120);
+      ids = await lancarSerie(dados, vezes: n, parcelar: repetir == 'parcelas');
+    } else {
+      ids = [await salvarConta(registrarHistorico(c, dados), id: c?['id'] as int?)];
+    }
+    if (!receita && !pessoal) {
+      for (final id in ids) {
+        final conta = Db.registro('contas', id) ?? {...dados, 'id': id};
+        await ligarCustos(id, conta, lotes.toList());
+      }
+    }
+    if (vales.isNotEmpty) await descontarVales(vales, ids.first);
+    if (!mounted) return;
+    if (ids.length > 1) avisar(context, '${ids.length} contas lançadas.');
+    if (c == null && lancamentoPrecisaAprovar) avisar(context, 'Lançada. Fica esperando o dono aprovar.');
+    Navigator.pop(context, true);
+  }
+
+  Future<void> _excluir() async {
+    if (travada) {
+      avisar(context, 'Este mês já foi fechado.');
+      return;
+    }
+    final resto = restoDaSerie(c!);
+    var todas = false;
+    if (resto.isNotEmpty) {
+      final r = await showDialog<int>(
+        context: context,
+        builder: (d) => AlertDialog(
+          title: const Text('Excluir conta?'),
+          content: Text('Ela faz parte de uma série com mais ${resto.length} conta(s) em aberto depois desta.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(d), child: const Text('Cancelar')),
+            TextButton(onPressed: () => Navigator.pop(d, 1), child: const Text('Só esta')),
+            FilledButton(onPressed: () => Navigator.pop(d, 2), child: const Text('Esta e as próximas')),
+          ],
+        ),
+      );
+      if (r == null) return;
+      todas = r == 2;
+    } else if (!await confirmar(context, 'Excluir conta?', 'Ela sai também do livro caixa.', ok: 'Excluir')) {
+      return;
+    }
+    for (final x in [c!, if (todas) ...resto]) {
+      final id = x['id'] as int;
+      await ligarCustos(id, {...x, 'tipo': 'Receita'}, const []); // apaga os custos ligados
+      await Db.excluir('contas', id);
+    }
+    if (mounted) Navigator.pop(context);
+  }
+
+  Future<void> _ratearFazendas() async {
+    final props = Db.registros('propriedades');
+    final escolhidas = {for (final p in props) p['id'] as int};
+    var porArea = false;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (d) => StatefulBuilder(
+        builder: (d, set) => AlertDialog(
+          title: const Text('Ratear entre fazendas'),
+          content: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              for (final p in props)
+                CheckboxListTile(
+                  dense: true,
+                  value: escolhidas.contains(p['id']),
+                  title: Text(txt(p['nome'])),
+                  onChanged: (v) => set(() => v == true ? escolhidas.add(p['id'] as int) : escolhidas.remove(p['id'])),
+                ),
+              SegmentedButton<bool>(
+                segments: const [
+                  ButtonSegment(value: false, label: Text('Por cabeça')),
+                  ButtonSegment(value: true, label: Text('Por área')),
+                ],
+                selected: {porArea},
+                onSelectionChanged: (s) => set(() => porArea = s.first),
+              ),
+            ]),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Cancelar')),
+            FilledButton(onPressed: escolhidas.length < 2 ? null : () => Navigator.pop(d, true), child: const Text('Ratear')),
+          ],
+        ),
+      ),
+    );
+    if (ok != true) return;
+    await ratearEntreFazendas(c!, [for (final p in props) if (escolhidas.contains(p['id'])) p['id'] as int], porArea: porArea);
+    if (mounted) {
+      avisar(context, 'Conta dividida entre ${escolhidas.length} fazendas.');
+      Navigator.pop(context, true);
+    }
+  }
+
+  Future<void> _cobrar() async {
+    final fazenda = txt(Db.registro('propriedades', Db.pid)?['nome']);
+    final texto = textoCobranca({...?c, 'participante': participante.text}, fazenda: fazenda);
+    final fone = telefoneDe(participante.text);
+    await launchUrl(Uri.parse('https://wa.me/${fone ?? ''}?text=${Uri.encodeComponent(texto)}'),
+        mode: LaunchMode.externalApplication);
   }
 
   @override
   Widget build(BuildContext context) {
-    final cats = receita ? categoriasReceita : categoriasDespesa;
+    final cats = categoriasDe(receita);
     final bancos = contasBancarias();
+    final cards = cartoes();
+    final vales = !receita && categoria == 'Mão de obra' ? valesAbertos(participante.text) : const <Reg>[];
+    final somaVales = vales.fold<double>(0, (s, x) => s + ((x['valor'] as num?)?.toDouble() ?? 0));
+    final lotesAtivos = [for (final l in Db.registros('lotes')) if (l['propriedade_id'] == Db.pid && l['ativo'] != false) l];
+    final cart = cards.where((x) => x['nome'] == cartao).firstOrNull;
+    final historico = [for (final h in (c?['historico'] as List?) ?? const []) Map<String, Object?>.from(h as Map)].reversed;
     return Scaffold(
-      appBar: AppBar(title: Text(c == null ? 'Nova conta' : 'Conta'), actions: [
+      appBar: AppBar(title: Text(c == null ? (receita ? 'Nova receita' : 'Nova despesa') : 'Conta'), actions: [
         if (c != null)
           IconButton(
-            tooltip: 'Excluir',
-            icon: const Icon(Icons.delete_outline),
-            onPressed: () async {
-              if (!await confirmar(context, 'Excluir conta?', 'Ela sai também do livro caixa.', ok: 'Excluir')) return;
-              await Db.excluir('contas', c!['id'] as int);
-              if (context.mounted) Navigator.pop(context);
-            },
+            tooltip: 'Duplicar',
+            icon: const Icon(Icons.copy_all_outlined),
+            onPressed: () => Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => ContaFormPage(modelo: c))),
           ),
+        if (c != null)
+          IconButton(tooltip: 'Excluir', icon: const Icon(Icons.delete_outline), onPressed: _excluir),
       ]),
-      bottomNavigationBar: BotaoSalvar(onPressed: salvar),
+      bottomNavigationBar: travada ? null : BotaoSalvar(onPressed: salvar),
       body: ListView(padding: const EdgeInsets.all(16), children: [
+        if (travada)
+          const Card(
+            child: ListTile(
+              leading: Icon(Icons.lock_outline),
+              title: Text('Mês fechado'),
+              subtitle: Text('Esta conta está num mês que já foi conferido. Para mudar, reabra o mês.'),
+            ),
+          ),
+        if (c?['aprovar'] == true)
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.how_to_reg),
+              title: const Text('Esperando aprovação do dono'),
+              trailing: Db.ehDono
+                  ? FilledButton(
+                      onPressed: () async {
+                        await aprovarConta(c!);
+                        if (context.mounted) Navigator.pop(context, true);
+                      },
+                      child: const Text('Aprovar'))
+                  : null,
+            ),
+          ),
         SegmentedButton<bool>(
           segments: const [
-            ButtonSegment(value: false, label: Text('Despesa (a pagar)'), icon: Icon(Icons.call_made)),
-            ButtonSegment(value: true, label: Text('Receita (a receber)'), icon: Icon(Icons.call_received)),
+            ButtonSegment(value: false, label: Text('Despesa'), icon: Icon(Icons.call_made)),
+            ButtonSegment(value: true, label: Text('Receita'), icon: Icon(Icons.call_received)),
           ],
           selected: {receita},
           onSelectionChanged: (s) => setState(() {
             receita = s.first;
             categoria = null;
+            categoriaEscolhida = false;
+            sugerida = null;
           }),
         ),
         gap,
-        escolha('Categoria', cats.contains(categoria) ? categoria : null, cats, (v) => setState(() => categoria = v)),
-        gap,
-        campoTexto(descricao, 'Descrição (histórico)'),
+        // Lançar rápido: um toque na categoria.
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final cat in cats)
+            () {
+              final (ic, cor) = visualCategoria(cat);
+              final sel = categoria == cat;
+              return SizedBox(
+                width: (MediaQuery.sizeOf(context).width - 32 - 16) / 3,
+                child: Material(
+                  color: sel ? cor : cor.withValues(alpha: 0.10),
+                  borderRadius: BorderRadius.circular(12),
+                  child: InkWell(
+                    key: Key('cat-$cat'),
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: () => setState(() {
+                      categoria = cat;
+                      categoriaEscolhida = true;
+                      sugerida = null;
+                    }),
+                    child: Container(
+                      height: 78,
+                      padding: const EdgeInsets.all(6),
+                      child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                        Icon(ic, color: sel ? Colors.white : cor),
+                        const SizedBox(height: 4),
+                        Text(cat.split(' (').first,
+                            textAlign: TextAlign.center,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 12, height: 1.1, fontWeight: FontWeight.w600, color: sel ? Colors.white : cor)),
+                      ]),
+                    ),
+                  ),
+                ),
+              );
+            }(),
+        ]),
+        if (sugerida != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text('Categoria sugerida pelo que já foi lançado: $sugerida. Toque em outra para trocar.',
+                style: const TextStyle(fontSize: 12)),
+          ),
         gap,
         TextField(
+          key: const Key('conta-valor'),
           controller: valor,
+          autofocus: c == null && widget.modelo == null,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: const InputDecoration(labelText: 'Valor *', prefixText: r'R$ '),
+          style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
+          decoration: InputDecoration(
+            labelText: repetir == 'parcelas' ? 'Valor total *' : 'Valor *',
+            prefixText: r'R$ ',
+            suffixIcon: receita
+                ? null
+                : IconButton(tooltip: 'Ler boleto', icon: const Icon(Icons.qr_code_scanner), onPressed: _lerBoleto),
+          ),
         ),
         gap,
-        DateField(label: 'Vencimento', value: vencimento, obrigatorio: true, onChanged: (x) => setState(() => vencimento = x!)),
+        Autocomplete<String>(
+          initialValue: TextEditingValue(text: participante.text),
+          optionsBuilder: (t) {
+            final q = t.text.trim().toLowerCase();
+            if (q.length < 2) return const Iterable<String>.empty();
+            return participantesConhecidos().where((p) => p.toLowerCase().contains(q)).take(8);
+          },
+          onSelected: (p) {
+            participante.text = p;
+            _completarDoFornecedor(p);
+            _sugerir();
+          },
+          fieldViewBuilder: (context, ctl, foco, _) => TextField(
+            controller: ctl,
+            focusNode: foco,
+            textCapitalization: TextCapitalization.words,
+            onChanged: (x) => setState(() => participante.text = x),
+            onEditingComplete: () => _completarDoFornecedor(ctl.text),
+            decoration: InputDecoration(labelText: receita ? 'De quem (comprador, pagador)' : 'Para quem (fornecedor, funcionário)'),
+          ),
+        ),
         gap,
+        campoTexto(descricao, 'Descrição (histórico)', onChanged: (_) => _sugerir()),
+        if (vales.isNotEmpty)
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text('Descontar ${vales.length} vale(s) de ${moeda(somaVales)}'),
+            subtitle: const Text('O valor pago fica menor e os vales ficam marcados como descontados.'),
+            value: descontarVale,
+            onChanged: (v) => setState(() => descontarVale = v),
+          ),
+        gap,
+        if (!receita && cards.isNotEmpty)
+          DropdownButtonFormField<String>(
+            initialValue: cart?['nome'] as String?,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'Forma de pagamento'),
+            items: [
+              const DropdownMenuItem<String>(value: null, child: Text('Dinheiro, Pix, boleto ou banco')),
+              for (final k in cards) DropdownMenuItem(value: k['nome'] as String, child: Text('Cartão ${k['nome']}')),
+            ],
+            onChanged: (v) => setState(() => cartao = v),
+          ),
+        if (cart != null) ...[
+          gap,
+          DateField(label: 'Data da compra', value: dataCompra, obrigatorio: true, onChanged: (x) => setState(() => dataCompra = x!)),
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text('Entra na fatura que vence em ${br(vencimentoNoCartao(cart, dataCompra))}.'),
+          ),
+        ] else ...[
+          gap,
+          DateField(label: 'Vencimento', value: vencimento, obrigatorio: true, onChanged: (x) => setState(() => vencimento = x!)),
+          if (c == null) ...[
+            gap,
+            SegmentedButton<String>(
+              segments: const [
+                ButtonSegment(value: 'uma', label: Text('Uma vez')),
+                ButtonSegment(value: 'mes', label: Text('Todo mês')),
+                ButtonSegment(value: 'parcelas', label: Text('Parcelado')),
+              ],
+              selected: {repetir},
+              onSelectionChanged: (s) => setState(() {
+                repetir = s.first;
+                vezes.text = repetir == 'parcelas' ? '3' : '12';
+                if (repetir != 'uma') pago = false;
+              }),
+            ),
+            if (repetir != 'uma') ...[
+              gap,
+              TextField(
+                controller: vezes,
+                keyboardType: TextInputType.number,
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(
+                  labelText: repetir == 'parcelas' ? 'Quantas parcelas' : 'Por quantos meses',
+                  helperText: repetir == 'parcelas' && (lerNumero(valor.text) ?? 0) > 0
+                      ? '${vezes.text}× de ${moeda((lerNumero(valor.text) ?? 0) / ((int.tryParse(vezes.text) ?? 1).clamp(1, 120)))}'
+                      : 'Uma conta por mês, a partir do vencimento',
+                ),
+              ),
+            ],
+          ],
+          if (c == null || c?['pago'] == true)
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(receita ? 'Já recebido' : 'Já pago'),
+              value: pago,
+              onChanged: (v) => setState(() {
+                pago = v;
+                pagoEm ??= hojeIso();
+              }),
+            ),
+          if (pago)
+            DateField(label: receita ? 'Recebido em' : 'Pago em', value: pagoEm, obrigatorio: true, onChanged: (x) => setState(() => pagoEm = x)),
+          if (c != null && c?['pago'] != true && !travada) ...[
+            gap,
+            FilledButton.tonalIcon(
+              icon: const Icon(Icons.check_circle_outline),
+              label: Text(receita ? 'Receber (com desconto, juros ou parte)' : 'Pagar (com desconto, juros ou parte)'),
+              onPressed: _darBaixa,
+            ),
+          ],
+          if (c != null && receita && c?['pago'] != true) ...[
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.chat_outlined),
+              label: const Text('Cobrar pelo WhatsApp'),
+              onPressed: _cobrar,
+            ),
+          ],
+        ],
+        const Secao('Onde entra'),
+        DropdownButtonFormField<String>(
+          initialValue: atividade,
+          isExpanded: true,
+          decoration: const InputDecoration(labelText: 'Atividade'),
+          items: [for (final a in atividades) DropdownMenuItem(value: a, child: Text(a))],
+          onChanged: (v) => setState(() => atividade = v ?? 'Geral'),
+        ),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
-          title: Text(receita ? 'Recebido' : 'Pago'),
-          value: pago,
-          onChanged: (v) => setState(() {
-            pago = v;
-            pagoEm ??= hojeIso();
-          }),
+          title: Text(receita ? 'Receita da casa (pessoal)' : 'Despesa da casa (pessoal)'),
+          subtitle: const Text('Fica fora do resultado da fazenda e do LCDPR.'),
+          value: pessoal,
+          onChanged: (v) => setState(() => pessoal = v),
         ),
-        if (pago)
-          DateField(label: receita ? 'Recebido em' : 'Pago em', value: pagoEm, obrigatorio: true, onChanged: (x) => setState(() => pagoEm = x)),
+        if (!receita && !pessoal && lotesAtivos.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          const Text('Entra no custo do gado destes lotes (dividido pelas cabeças):'),
+          const SizedBox(height: 4),
+          Wrap(spacing: 6, runSpacing: 4, children: [
+            for (final l in lotesAtivos)
+              FilterChip(
+                label: Text(txt(l['nome'])),
+                selected: lotes.contains(l['id']),
+                onSelected: (v) => setState(() => v ? lotes.add(l['id'] as int) : lotes.remove(l['id'])),
+              ),
+          ]),
+        ],
+        if (c != null && Db.registros('propriedades').length > 1 && !travada)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+                icon: const Icon(Icons.call_split), label: const Text('Ratear entre fazendas'), onPressed: _ratearFazendas),
+          ),
+        if (c != null) ...[
+          const SizedBox(height: 4),
+          OutlinedButton.icon(
+            icon: const Icon(Icons.attach_file),
+            label: const Text('Recibo, boleto e comprovante'),
+            onPressed: () => Navigator.push(
+                context, MaterialPageRoute(builder: (_) => DocumentosContaPage(contaId: c!['id'] as int))),
+          ),
+        ],
         const Secao('Para o livro caixa (LCDPR)'),
-        campoTexto(participante, receita ? 'Comprador / pagador' : 'Fornecedor / recebedor'),
-        gap,
-        campoTexto(doc, 'CPF ou CNPJ dele', numero: true),
+        campoTexto(doc, 'CPF ou CNPJ', numero: true),
         gap,
         Row(children: [
           Expanded(
             child: DropdownButtonFormField<int>(
               initialValue: tipoDoc,
+              isExpanded: true,
               decoration: const InputDecoration(labelText: 'Documento'),
               items: [for (final e in tiposDocumento.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
               onChanged: (v) => setState(() => tipoDoc = v ?? 6),
@@ -268,7 +1021,8 @@ class _ContaFormPageState extends State<ContaFormPage> {
         gap,
         DropdownButtonFormField<int>(
           initialValue: bancos.any((b) => b['codigo'] == contaBanco) ? contaBanco : 0,
-          decoration: const InputDecoration(labelText: 'Pago por'),
+          isExpanded: true,
+          decoration: InputDecoration(labelText: receita ? 'Recebido em' : 'Pago por'),
           items: [
             const DropdownMenuItem(value: 0, child: Text('Dinheiro (espécie)')),
             for (final b in bancos)
@@ -276,6 +1030,15 @@ class _ContaFormPageState extends State<ContaFormPage> {
           ],
           onChanged: (v) => setState(() => contaBanco = v ?? 0),
         ),
+        if (historico.isNotEmpty) ...[
+          const Secao('Histórico'),
+          for (final h in historico)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 3),
+              child: Text('${br(txt(h['em']).substring(0, 10))} ${txt(h['em']).length > 11 ? txt(h['em']).substring(11) : ''} · ${txt(h['por'])}: ${txt(h['o'])}',
+                  style: const TextStyle(fontSize: 12)),
+            ),
+        ],
       ]),
     );
   }

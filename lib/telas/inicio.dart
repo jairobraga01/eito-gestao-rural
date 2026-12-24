@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../dados/clima.dart';
 import '../dados/cobranca.dart';
+import '../dados/contas_extras.dart' show vencimentos;
 import '../dados/db.dart';
 import '../dados/estoque.dart' show alertasEstoque;
 import '../dados/vendas_extras.dart' show parcelasDeGadoVencendo;
@@ -51,6 +52,9 @@ class _Painel {
 
   /// Parcelas de venda ou compra de gado vencidas ou vencendo em 3 dias.
   int parcelasGado = 0;
+
+  /// Contas atrasadas, vencendo hoje ou amanhã.
+  int contasVencendo = 0;
   int escalasAbate = 0;
   List<Reg> partos = [], diagnosticos = [], aplicacoes = [], carencia = [];
   List<Rodizio> trocar = [];
@@ -81,6 +85,7 @@ Future<_Painel> _carregar() async {
   final limite = somaDias(hojeIso(), 30);
   p.desmamas = previsaoDesmama(hojeIso()).where((d) => d.data.compareTo(limite) <= 0).length;
   p.parcelasGado = parcelasDeGadoVencendo(hojeIso()).length;
+  if (podeVer(secContas)) p.contasVencendo = vencimentos(hojeIso()).total;
   p.escalasAbate = escalasProximas(hojeIso()).length;
   final rod = rodizio(hojeIso());
   p.trocar = rod.where((r) => r.situacao == SituacaoPasto.trocar).toList();
@@ -168,6 +173,8 @@ class _InicioPageState extends State<InicioPage> {
         if (p.desmamas > 0 && podeVer(secNascimentos))
           ('Desmama em 30 dias (${p.desmamas})', Icons.event_available, const Color(0xFF2E7D32),
               () => _abrir(const PrevisaoDesmamaPage())),
+        if (p.contasVencendo > 0 && podeVer(secContas))
+          ('Contas atrasadas ou vencendo (${p.contasVencendo})', Icons.alarm, const Color(0xFFC62828), () => Nav.ir(secContas)),
         if (p.parcelasGado > 0 && podeVer(secContas))
           ('Parcelas do gado a vencer (${p.parcelasGado})', Icons.payments_outlined, const Color(0xFF1565C0), () => Nav.ir(secContas)),
         if (p.escalasAbate > 0 && podeVer(secComercial))

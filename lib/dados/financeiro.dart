@@ -25,16 +25,21 @@ const categoriasDespesa = [
   'Arrendamento pago',
   'Impostos e taxas',
   'Investimento (máquinas, cercas, benfeitorias)',
+  'Vale / adiantamento',
   'Outra despesa',
 ];
 
 /// Tipo de documento do LCDPR (campo TIPO_DOC).
 const tiposDocumento = {1: 'Nota fiscal', 2: 'Fatura', 3: 'Recibo', 4: 'Contrato', 5: 'Folha de pagamento', 6: 'Outros'};
 
-List<Reg> contas({bool? receita, bool? pagas, int? ano, bool todasPropriedades = false}) {
+/// Contas a pagar e a receber. [soFazenda]: sem as despesas e receitas da casa
+/// (pessoais) e sem as que esperam a aprovação do dono, para os relatórios,
+/// o livro caixa e o LCDPR.
+List<Reg> contas({bool? receita, bool? pagas, int? ano, bool todasPropriedades = false, bool soFazenda = false}) {
   final r = <Reg>[];
   for (final c in Db.registros('contas')) {
     if (!todasPropriedades && _int(c['propriedade_id']) != Db.pid) continue;
+    if (soFazenda && (c['pessoal'] == true || c['aprovar'] == true)) continue;
     if (receita != null && (c['tipo'] == 'Receita') != receita) continue;
     if (pagas != null && (c['pago'] == true) != pagas) continue;
     if (ano != null) {
@@ -140,6 +145,7 @@ List<Reg> _doRebanho(int ano, {bool todas = false}) {
   for (final c in Db.registros('custos')) {
     if (fora(c) || _n(c['valor']) <= 0 || !doAno(c['data'])) continue;
     if (doEstoque.contains(_t(c['id']))) continue; // consumo do estoque, não é pagamento
+    if (c['conta_id'] != null) continue; // veio do rateio de uma conta: já está nas contas
     prop = c['propriedade_id'];
     criar('custo:${c['id']}', {
       'tipo': 'Despesa',
@@ -213,7 +219,7 @@ class RelatorioFinanceiro {
 }
 
 RelatorioFinanceiro relatorioFinanceiro(int ano, {bool todasPropriedades = false}) => RelatorioFinanceiro(ano, [
-      ...contas(pagas: true, ano: ano, todasPropriedades: todasPropriedades),
+      ...contas(pagas: true, ano: ano, todasPropriedades: todasPropriedades, soFazenda: true),
       ..._doRebanho(ano, todas: todasPropriedades),
     ]..sort((a, b) => _dia(a['pago_em']).compareTo(_dia(b['pago_em']))));
 
@@ -229,7 +235,7 @@ class LinhaCaixa {
 List<LinhaCaixa> livroCaixa(int ano, {bool todasPropriedades = false}) {
   var saldo = 0.0;
   return [
-    for (final c in contas(pagas: true, ano: ano, todasPropriedades: todasPropriedades))
+    for (final c in contas(pagas: true, ano: ano, todasPropriedades: todasPropriedades, soFazenda: true))
       () {
         final receita = c['tipo'] == 'Receita';
         saldo += receita ? _n(c['valor']) : -_n(c['valor']);
@@ -472,7 +478,7 @@ ArquivoLcdpr gerarLcdpr(int ano) {
   ]);
 
   // Imóveis: as propriedades que têm lançamento no ano (ou todas, se nenhuma tiver).
-  final lanc = contas(pagas: true, ano: ano, todasPropriedades: true);
+  final lanc = contas(pagas: true, ano: ano, todasPropriedades: true, soFazenda: true);
   final props = Db.registros('propriedades').toList()..sort((a, b) => (_int(a['id']) ?? 0).compareTo(_int(b['id']) ?? 0));
   final comLanc = {for (final c in lanc) _int(c['propriedade_id'])};
   final usadas = props.where((p) => comLanc.contains(_int(p['id']))).toList();

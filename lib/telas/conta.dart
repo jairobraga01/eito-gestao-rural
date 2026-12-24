@@ -10,7 +10,8 @@ import '../dados/db.dart';
 import '../dados/equipe.dart';
 import '../tema.dart';
 import '../util/util.dart';
-import 'base.dart' show encerrarSessao;
+import '../dados/planos.dart' show planoAtual;
+import 'base.dart' show encerrarSessao, sairDaConta;
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -253,72 +254,207 @@ class _TelaContaState extends State<TelaConta> {
     final email = _usuario?.email ?? '';
     final peao = ehLoginDePeao(email);
     final acesso = Equipe.atual;
+    final funcao = Db.ehDono ? 'Dono' : (papeis[acesso?.papel] ?? 'Equipe');
+    final duasEtapas = _fatores.isNotEmpty;
     return Scaffold(
-      appBar: AppBar(title: const Text('Minha conta')),
+      appBar: AppBar(title: const Text('Dados e senha da conta')),
       body: AbsorbPointer(
         absorbing: _ocupado,
-        child: ListView(padding: const EdgeInsets.all(16), children: [
+        child: ListView(padding: const EdgeInsets.fromLTRB(12, 12, 12, 24), children: [
           if (_ocupado) const LinearProgressIndicator(),
-          ListTile(
-            leading: const Icon(Icons.email_outlined, color: Cores.oliva),
-            title: const Text('E-mail'),
-            subtitle: Text(email, style: const TextStyle(fontSize: 16)),
-          ),
-          if (acesso != null) ...[
-            ListTile(
-              leading: const Icon(Icons.group_outlined, color: Cores.oliva),
-              title: Text('${papeis[acesso.papel] ?? acesso.papel} na fazenda de '
-                  '${acesso.donoNome.isEmpty ? 'outra conta' : acesso.donoNome}'),
-              subtitle: Text(descricaoPapel[acesso.papel] ?? ''),
+          // Quem está entrando: e-mail, função e plano.
+          _CartaoTopo(email: email, funcao: funcao, plano: planoAtual().titulo),
+          if (acesso != null)
+            _Grupo('Equipe', const Color(0xFF00838F), [
+              _ItemConta(
+                Icons.group_outlined,
+                const Color(0xFF00838F),
+                '$funcao na fazenda de ${acesso.donoNome.isEmpty ? 'outra conta' : acesso.donoNome}',
+                descricaoPapel[acesso.papel],
+              ),
+              _ItemConta(Icons.group_remove_outlined, Cores.alerta, 'Sair da equipe', 'Você deixa de ver esta fazenda.',
+                  onTap: _sairDaEquipe),
+            ]),
+          _Grupo('Senha e segurança', const Color(0xFF2E7D32), [
+            _ItemConta(Icons.lock_reset, const Color(0xFF2E7D32), 'Trocar a senha', 'Pede a senha atual e a nova.',
+                onTap: _trocarSenha),
+            // Quem é da equipe entra pelo convite do e-mail: trocar o e-mail tira a pessoa da fazenda.
+            if (!peao && acesso == null)
+              _ItemConta(Icons.alternate_email, const Color(0xFF1565C0), 'Trocar o e-mail',
+                  'Você confirma pelo link enviado ao novo e-mail.',
+                  onTap: _trocarEmail),
+            if (!peao)
+              _ItemConta(
+                Icons.verified_user_outlined,
+                const Color(0xFF6A1B9A),
+                'Verificação em duas etapas',
+                duasEtapas ? 'Pede o código do app autenticador ao entrar. Toque para desligar.'
+                    : 'Mais segurança: pede um código do celular ao entrar.',
+                selo: duasEtapas ? ('Ligada', const Color(0xFF2E7D32)) : ('Desligada', const Color(0xFFE65100)),
+                onTap: _duasEtapas,
+              ),
+          ]),
+          _Grupo('Privacidade', const Color(0xFF455A64), [
+            _ItemConta(Icons.privacy_tip_outlined, const Color(0xFF455A64), 'Política de Privacidade',
+                'Que dados o Eito guarda e como apagar.',
+                onTap: () => launchUrl(Uri.parse('https://eitogestao.com.br/privacidade.html'),
+                    mode: LaunchMode.externalApplication)),
+          ]),
+          const SizedBox(height: 4),
+          OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+              foregroundColor: Cores.alerta,
+              side: BorderSide(color: Cores.alerta.withValues(alpha: 0.5)),
+              minimumSize: const Size.fromHeight(52),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
             ),
-            ListTile(
-              leading: const Icon(Icons.group_remove_outlined, color: Cores.alerta),
-              title: const Text('Sair da equipe'),
-              onTap: _sairDaEquipe,
+            icon: const Icon(Icons.logout),
+            label: const Text('Sair da conta'),
+            onPressed: () => sairDaConta(context),
+          ),
+          const SizedBox(height: 28),
+          // Excluir fica separado, no fim, em vermelho: não dá para desfazer.
+          Card(
+            margin: EdgeInsets.zero,
+            color: const Color(0xFFFDECEA),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+              side: BorderSide(color: Cores.alerta.withValues(alpha: 0.35)),
             ),
-          ],
-          const Divider(),
-          ListTile(
-            leading: const Icon(Icons.lock_reset, color: Cores.oliva),
-            title: const Text('Trocar a senha'),
-            onTap: _trocarSenha,
-          ),
-          // Quem é da equipe entra pelo convite do e-mail: trocar o e-mail tira a pessoa da fazenda.
-          if (!peao && Equipe.atual == null)
-          ListTile(
-            leading: const Icon(Icons.alternate_email, color: Cores.oliva),
-            title: const Text('Trocar o e-mail'),
-            subtitle: const Text('Você confirma pelo link enviado ao novo e-mail.'),
-            onTap: _trocarEmail,
-          ),
-          if (!peao)
-            ListTile(
-              leading: const Icon(Icons.verified_user_outlined, color: Cores.oliva),
-              title: const Text('Verificação em duas etapas'),
-              subtitle: Text(_fatores.isEmpty
-                  ? 'Desligada. Ligue para pedir um código do celular a cada login.'
-                  : 'Ligada (app autenticador). Toque para desligar.'),
-              onTap: _duasEtapas,
+            clipBehavior: Clip.antiAlias,
+            child: ListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+              leading: const Icon(Icons.delete_forever, color: Cores.alerta, size: 30),
+              title: Text(acesso == null ? 'Excluir a conta e todos os dados' : 'Excluir a minha conta',
+                  style: const TextStyle(color: Cores.alerta, fontWeight: FontWeight.w800, fontSize: 16)),
+              subtitle: const Text('Não dá para desfazer. Precisa de internet.'),
+              onTap: _excluirConta,
             ),
-          const Divider(),
-          ListTile(
-            leading: const Icon(Icons.privacy_tip_outlined),
-            title: const Text('Política de Privacidade'),
-            subtitle: const Text('Que dados o Eito guarda e como apagar'),
-            onTap: () => launchUrl(Uri.parse('https://eitogestao.com.br/privacidade.html'),
-                mode: LaunchMode.externalApplication),
-          ),
-          ListTile(
-            leading: const Icon(Icons.delete_forever, color: Cores.alerta),
-            title: Text(acesso == null ? 'Excluir a conta e todos os dados' : 'Excluir a minha conta',
-                style: const TextStyle(color: Cores.alerta, fontWeight: FontWeight.w700)),
-            subtitle: const Text('Não dá para desfazer. Precisa de internet.'),
-            onTap: _excluirConta,
           ),
         ]),
       ),
     );
   }
+}
+
+/// Cartão verde do topo: letra do e-mail, e-mail, função e plano.
+class _CartaoTopo extends StatelessWidget {
+  const _CartaoTopo({required this.email, required this.funcao, required this.plano});
+  final String email, funcao, plano;
+
+  @override
+  Widget build(BuildContext context) {
+    final letra = email.isEmpty ? '?' : email.characters.first.toUpperCase();
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(colors: [Cores.olivaEscuro, Cores.oliva]),
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Row(children: [
+        CircleAvatar(
+          radius: 30,
+          backgroundColor: Colors.white,
+          child: Text(letra, style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: Cores.olivaEscuro)),
+        ),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('Você entra com', style: TextStyle(color: Colors.white70, fontSize: 13)),
+            Text(email, style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 8),
+            Wrap(spacing: 6, runSpacing: 6, children: [
+              _Selo(Icons.person_outline, funcao),
+              _Selo(Icons.workspace_premium_outlined, plano),
+            ]),
+          ]),
+        ),
+      ]),
+    );
+  }
+}
+
+class _Selo extends StatelessWidget {
+  const _Selo(this.icone, this.texto);
+  final IconData icone;
+  final String texto;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.18), borderRadius: BorderRadius.circular(20)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(icone, size: 16, color: Colors.white),
+          const SizedBox(width: 4),
+          Text(texto, style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600)),
+        ]),
+      );
+}
+
+/// Grupo da tela: título colorido e cartão branco com os itens.
+class _Grupo extends StatelessWidget {
+  const _Grupo(this.titulo, this.cor, this.itens);
+  final String titulo;
+  final Color cor;
+  final List<Widget> itens;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: 14),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 0, 4, 6),
+            child: Text(titulo.toUpperCase(),
+                style: TextStyle(color: cor, fontSize: 13, fontWeight: FontWeight.w800, letterSpacing: 1)),
+          ),
+          Card(
+            margin: EdgeInsets.zero,
+            color: Colors.white,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+            clipBehavior: Clip.antiAlias,
+            child: Column(children: [
+              for (final (i, item) in itens.indexed) ...[
+                if (i > 0) const Divider(height: 1, indent: 72),
+                item,
+              ],
+            ]),
+          ),
+        ]),
+      );
+}
+
+/// Item com ícone num círculo colorido, texto de ajuda e selo opcional (Ligada/Desligada).
+class _ItemConta extends StatelessWidget {
+  const _ItemConta(this.icone, this.cor, this.titulo, this.subtitulo, {this.onTap, this.selo});
+  final IconData icone;
+  final Color cor;
+  final String titulo;
+  final String? subtitulo;
+  final VoidCallback? onTap;
+  final (String, Color)? selo;
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+        leading: CircleAvatar(
+          backgroundColor: cor.withValues(alpha: 0.12),
+          child: Icon(icone, color: cor),
+        ),
+        title: Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, runSpacing: 4, children: [
+          Text(titulo, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+          if (selo case (final texto, final corSelo))
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              decoration: BoxDecoration(color: corSelo, borderRadius: BorderRadius.circular(10)),
+              child: Text(texto, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w800)),
+            ),
+        ]),
+        subtitle: subtitulo == null || subtitulo!.isEmpty ? null : Text(subtitulo!),
+        trailing: onTap == null ? null : const Icon(Icons.chevron_right),
+        onTap: onTap,
+      );
 }
 
 /// Apaga todos os documentos de usuarios/{uid}/{tabela} (inclusive as fotos),

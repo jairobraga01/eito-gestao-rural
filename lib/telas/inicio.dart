@@ -625,8 +625,8 @@ class _AtalhosSimples extends StatelessWidget {
       ('Pesagem', Icons.monitor_weight_outlined, const Color(0xFF1565C0), secPesagem, 0),
       ('Vacinas e remédios', Icons.vaccines_outlined, const Color(0xFF00796B), secSanidade, p.aplicacoes.length),
       ('Nascimentos', Icons.child_friendly_outlined, const Color(0xFF6A1B9A), secNascimentos, p.partos.length),
-      ('Compras', Icons.arrow_circle_down_outlined, const Color(0xFF00695C), secEntradas, 0),
-      ('Vendas', Icons.arrow_circle_up_outlined, Cores.alerta, secVendas, 0),
+      ('Gado comprado', Icons.arrow_circle_down_outlined, const Color(0xFF00695C), secEntradas, 0),
+      ('Gado vendido', Icons.arrow_circle_up_outlined, Cores.alerta, secVendas, 0),
       ('Financeiro', Icons.receipt_long_outlined, const Color(0xFF37474F), secContas, 0),
       ('Contagem do gado', Icons.format_list_numbered, const Color(0xFF4E342E), secContagem, 0),
     ].where((it) => podeVer(it.$4)).toList();

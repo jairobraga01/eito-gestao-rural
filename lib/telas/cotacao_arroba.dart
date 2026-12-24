@@ -9,7 +9,7 @@ import '../util/util.dart';
 import 'base.dart';
 
 /// Cotação do boi gordo: abre o Notícias Agrícolas e guarda a arroba do dia.
-/// A última lançada vale na Projeção de abate e em Custos e margem.
+/// A última lançada vale na Projeção de abate e em Quanto custa cada cabeça.
 class CotacaoArrobaPage extends StatelessWidget {
   const CotacaoArrobaPage({super.key});
 
@@ -110,7 +110,7 @@ class CotacaoArrobaPage extends StatelessWidget {
                   ),
                   const SizedBox(height: 8),
                   const Text('Confira o preço da sua praça no site e lance aqui. A última arroba lançada passa a valer '
-                      'na Projeção de abate e em Custos e margem.'),
+                      'na Projeção de abate e em Quanto custa cada cabeça.'),
                 ]),
               ),
             ),

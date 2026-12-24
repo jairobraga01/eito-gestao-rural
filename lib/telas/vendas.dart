@@ -62,7 +62,7 @@ class SaidasPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (titulo, novo, vazio, tipoInicial) = switch (tipo) {
-      TipoSaidas.vendas => ('Vendas', 'Nova venda', 'Nenhuma venda registrada.', 'Venda'),
+      TipoSaidas.vendas => ('Gado vendido', 'Nova venda', 'Nenhuma venda registrada.', 'Venda'),
       TipoSaidas.mortes => ('Mortes', 'Registrar morte', 'Nenhuma morte registrada.', 'Morte'),
       TipoSaidas.outras => ('Outras Causas', 'Nova saída', 'Nenhuma saída por outras causas.', 'Consumo'),
     };

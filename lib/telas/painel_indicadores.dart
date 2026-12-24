@@ -83,7 +83,7 @@ class _PainelIndicadoresPageState extends State<PainelIndicadoresPage> {
   @override
   Widget build(BuildContext context) {
     return Pagina(
-      titulo: 'Painel de indicadores',
+      titulo: 'Números da fazenda',
       corpo: AoMudar<PainelIndicadores>(
         carregar: () async => painelIndicadores(hojeIso(), arrobaReferencia: _b3),
         builder: (context, p) => ListView(padding: const EdgeInsets.fromLTRB(12, 12, 12, 40), children: [
@@ -296,7 +296,7 @@ class _Despesas extends StatelessWidget {
           ]),
           const Text('Últimos 12 meses', style: TextStyle(color: Colors.black54, fontSize: 12)),
           const SizedBox(height: 10),
-          if (cats.isEmpty) const Text('Nenhuma despesa lançada em Custos e margem nos últimos 12 meses.'),
+          if (cats.isEmpty) const Text('Nenhuma despesa lançada em Quanto custa cada cabeça nos últimos 12 meses.'),
           for (final (k, (nome, v)) in cats.indexed)
             Padding(
               padding: const EdgeInsets.only(bottom: 8),

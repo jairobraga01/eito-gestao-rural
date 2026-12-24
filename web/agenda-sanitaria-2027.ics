@@ -143,7 +143,7 @@ DTSTAMP:20261201T120000Z
 DTSTART;VALUE=DATE:20270515
 DTEND;VALUE=DATE:20270516
 SUMMARY:Atualização do rebanho no órgão do estado
-DESCRIPTION:Muitos estados pedem em maio (e de novo em novembro). Cadastre as datas do seu estado em Sanidade obrigatória.\n\nA data muda de estado para estado.\n\nEito Gestão Rural · eitogestao.com.br
+DESCRIPTION:Muitos estados pedem em maio (e de novo em novembro). Cadastre as datas do seu estado em Vacinação obrigatória.\n\nA data muda de estado para estado.\n\nEito Gestão Rural · eitogestao.com.br
 TRANSP:TRANSPARENT
 BEGIN:VALARM
 ACTION:DISPLAY

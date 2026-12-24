@@ -336,7 +336,7 @@ class _Sanitario extends StatelessWidget {
         titulo: 'Atualização do rebanho e GTA',
         texto: 'Com o Brasil livre de aftosa sem vacinação, a atualização do rebanho no ${orgaoDefesa()} é obrigatória; '
             'sem ela (ou sem comprovar a brucelose) a GTA pode ser negada. '
-            '${proxDecl.isEmpty ? 'Cadastre as datas do seu estado em Sanidade obrigatória.' : 'Próxima: ${br(proxDecl.first)}.'}',
+            '${proxDecl.isEmpty ? 'Cadastre as datas do seu estado em Vacinação obrigatória.' : 'Próxima: ${br(proxDecl.first)}.'}',
       ),
     ]);
   }

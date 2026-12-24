@@ -16,7 +16,7 @@ class PropriedadesPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Pagina(
-      titulo: 'Propriedades',
+      titulo: 'Minhas fazendas',
       fab: FloatingActionButton(
         heroTag: null,
         tooltip: 'Adicionar propriedade',

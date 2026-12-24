@@ -792,7 +792,7 @@ class FrigorificosPage extends StatelessWidget {
         carregar: () async => compararFrigorificos(),
         builder: (context, lista) {
           if (lista.isEmpty) {
-            return const Vazio('Lance os romaneios de abate (em Romaneio de abate) para comparar os frigoríficos.',
+            return const Vazio('Lance os romaneios de abate (em Romaneio do frigorífico) para comparar os frigoríficos.',
                 icone: Icons.factory_outlined);
           }
           return ListView(padding: const EdgeInsets.only(bottom: 32), children: [

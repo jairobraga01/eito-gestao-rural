@@ -29,7 +29,7 @@ const _assuntos = <_Assunto>[
     'Pasto e fazenda: propriedades, piquetes, pastagem, mapa, máquinas e a recuperação ou correção de pastagens. Clima fica logo abaixo.',
     'Nutrição: fórmulas, dieta do cocho e volumoso.',
     'Insumos e Medicamentos: cada um com Cadastro, Cotação, Entrada/Saída e Estoque.',
-    'Fornecedores e compradores, Financeiro, Agenda Fiscal, Agenda Sanitária, Normas e Regulamentações, Análise e Previsões de Mercado e Relatórios e dados.',
+    'Fornecedores e compradores, Financeiro, Agenda Fiscal, Agenda Sanitária, Normas e Regulamentações, Preço do boi e Relatórios e dados.',
   ]),
   (Icons.pets_outlined, 'Cadastrar animais', 'Individual, em planilha ou gado sem brinco.', [
     'Menu › Rebanho › Animais › botão de novo animal.',
@@ -50,8 +50,8 @@ const _assuntos = <_Assunto>[
     'Passe animal por animal, pelo brinco ou pelo bastão. O ganho médio diário é calculado sozinho.',
     'Também dá para ditar o lançamento pelo modo de voz.',
   ]),
-  (Icons.scale_outlined, 'Pesagem Avulsa', 'Pesar gado que não está cadastrado.', [
-    'Menu › Rebanho › Pesagem Avulsa. Serve para conferir um lote na compra, na venda ou de um vizinho.',
+  (Icons.scale_outlined, 'Pesar gado sem cadastro', 'Pesar gado que não está cadastrado.', [
+    'Menu › Rebanho › Pesar gado sem cadastro. Serve para conferir um lote na compra, na venda ou de um vizinho.',
     'Lance os pesos pelo teclado, pela balança, por voz ou importe uma planilha, foto ou PDF.',
     'O resumo mostra total, média, menor e maior peso, em kg e em arrobas, e vai pronto para o WhatsApp.',
     'Cada peso fica salvo na hora, mesmo sem sinal. Nada entra no rebanho.',
@@ -75,14 +75,14 @@ const _assuntos = <_Assunto>[
     'Informe o produto, a data e, se tiver, a carência em dias.',
     'O animal em carência aparece com aviso e o Eito alerta se você for vender para abate antes do prazo.',
     'O calendário sanitário pronto lembra as vacinas na Fila do dia.',
-    'Em Sanidade obrigatória, controle brucelose, raiva e a declaração de rebanho do estado. Em Identificação (PNIB), siga o cronograma e o plano de ação, veja quem já é obrigado e use Vincular no curral para ligar o brinco homologado a cada animal. Em Agenda Fiscal, acompanhe a agenda, o calendário do ano, o checklist do mês e os impostos; em Agenda Sanitária, o calendário de vacinas, vermífugo e manejo do ano com o checklist do mês; em Normas e Regulamentações, as obrigações sanitárias e as normas em vigor.',
+    'Em Vacinação obrigatória, controle brucelose, raiva e a declaração de rebanho do estado. Em Brinco oficial (PNIB), siga o cronograma e o plano de ação, veja quem já é obrigado e use Vincular no curral para ligar o brinco homologado a cada animal. Em Agenda Fiscal, acompanhe a agenda, o calendário do ano, o checklist do mês e os impostos; em Agenda Sanitária, o calendário de vacinas, vermífugo e manejo do ano com o checklist do mês; em Normas e Regulamentações, as obrigações sanitárias e as normas em vigor.',
   ]),
   (Icons.child_friendly_outlined, 'Nascimentos', 'Registrar a cria.', [
     'Menu › Rebanho › Entradas › Nascimentos › novo.',
     'Escolha a mãe (e o pai, se souber), o sexo, o peso e o brinco.',
     'A cria entra no rebanho já ligada à mãe, e a genealogia é montada.',
   ]),
-  (Icons.arrow_circle_down_outlined, 'Compras', 'Entrada de animais comprados.', [
+  (Icons.arrow_circle_down_outlined, 'Gado comprado', 'Entrada de animais comprados.', [
     'Menu › Rebanho › Entradas › Compras › nova compra.',
     'Informe o fornecedor, a quantidade, o valor, a comissão, a nota e o frete.',
     'Para pagar a prazo, marque as parcelas; elas vão para Contas a pagar e receber.',
@@ -91,7 +91,7 @@ const _assuntos = <_Assunto>[
   (Icons.arrow_circle_up_outlined, 'Vendas, mortes e outras saídas', 'Tirar animais do rebanho.', [
     'Menu › Rebanho › Saídas › Vendas › nova venda: escolha os animais, o comprador e o preço por arroba ou por cabeça.',
     'Informe os descontos (Funrural, Fundepec, nota, frete) e veja o lucro da venda.',
-    'Em Romaneio de abate, lance o romaneio do frigorífico e veja o rendimento de carcaça real.',
+    'Em Romaneio do frigorífico, lance o romaneio do frigorífico e veja o rendimento de carcaça real.',
     'Em Mortes, escolha a causa na lista; o resumo mostra a mortalidade.',
     'Em Outras Causas, lance consumo, doação ou outras saídas.',
   ]),
@@ -137,23 +137,23 @@ const _assuntos = <_Assunto>[
     'Importe a lista de uma planilha (Excel, Calc ou CSV), exporte em CSV ou copie de outra propriedade. Os repetidos são ignorados.',
   ]),
   (Icons.attach_money, 'Financeiro', 'Custos, contas e resultado.', [
-    'Menu › Financeiro › Custos e margem para ver custo por lote, por arroba e margem.',
+    'Menu › Financeiro › Quanto custa cada cabeça para ver custo por lote, por arroba e margem.',
     'Em Contas a pagar e receber, lance vencimentos e marque o que foi pago.',
     'Em Extrato do banco (OFX), importe o extrato e confira com as contas.',
     'Em Funcionários, lance diárias, salários e adiantamentos. Em Contratos, guarde pastoreio, arrendamento e parceria.',
-    'Em Patrimônio, cadastre os bens da fazenda. Em Dívidas e ônus reais, os financiamentos e garantias.',
+    'Em Patrimônio, cadastre os bens da fazenda. Em Dívidas e financiamentos, os financiamentos e garantias.',
     'Em Relatório financeiro (só o dono), veja o resultado do ano e compare anos; use o botão de PDF para imprimir.',
   ]),
-  (Icons.trending_up, 'Análise e Previsões de Mercado', 'Arroba do dia e hora de vender.', [
-    'Menu › Análise e Previsões de Mercado › Cotação da arroba: o quadro da B3 atualiza sozinho nos dias úteis; a arroba da sua praça você lança aqui e é ela que vale nos custos.',
+  (Icons.trending_up, 'Preço do boi', 'Arroba do dia e hora de vender.', [
+    'Menu › Preço do boi › Cotação da arroba: o quadro da B3 atualiza sozinho nos dias úteis; a arroba da sua praça você lança aqui e é ela que vale nos custos.',
     'Em Vender ou esperar, compare o preço de hoje com o ganho do lote para decidir a hora da venda.',
   ]),
   (Icons.bar_chart, 'Relatórios e documentos', 'Para o veterinário, o contador e a Agrodefesa.', [
-    'Menu › Relatórios e dados › Painel de indicadores: desembolso por cabeça/mês, GMD, lotação (UA/ha), mortalidade e valor médio de venda em relógios verde, amarelo e vermelho, com a nota da fazenda. Toque num relógio para ver como é calculado e como melhorar.',
+    'Menu › Relatórios e dados › Números da fazenda: desembolso por cabeça/mês, GMD, lotação (UA/ha), mortalidade e valor médio de venda em relógios verde, amarelo e vermelho, com a nota da fazenda. Toque num relógio para ver como é calculado e como melhorar.',
     'Menu › Relatórios › escolha mensal ou anual.',
     'O relatório da fazenda em PDF resume o rebanho e a propriedade.',
-    'Em Exportações, gere planilhas para o contador, o LCDPR e o resumo para a GTA com as faixas do SIDAGO.',
-    'Em Exportações → Imposto de Renda, veja os quadros da atividade rural do IRPF (receitas e despesas mês a mês, resultado, rebanho, bens e dívidas) e baixe a planilha.',
+    'Em Arquivos para o contador, gere planilhas para o contador, o LCDPR e o resumo para a GTA com as faixas do SIDAGO.',
+    'Em Arquivos para o contador → Imposto de Renda, veja os quadros da atividade rural do IRPF (receitas e despesas mês a mês, resultado, rebanho, bens e dívidas) e baixe a planilha.',
     'O resumo da semana vira texto pronto para enviar pelo WhatsApp.',
   ]),
   (Icons.groups_outlined, 'Equipe e permissões', 'Quem vê e faz o quê.', [

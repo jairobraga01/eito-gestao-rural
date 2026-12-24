@@ -85,7 +85,7 @@ List<PrazoDoAno> _calendarioCompleto(int ano) {
         'Ano-base $ant. Leve ao contador o livro caixa, o estoque do rebanho e as dívidas da atividade rural.', TemaNorma.impostos,
         fonte: inicioIrpfPublicado.containsKey(a) ? Fonte.oficial : Fonte.estimada),
     PrazoDoAno('$a-05-15', 'Atualização do rebanho no órgão do estado',
-        'Muitos estados pedem em maio (e de novo em novembro). Cadastre as datas do seu estado em Sanidade obrigatória.',
+        'Muitos estados pedem em maio (e de novo em novembro). Cadastre as datas do seu estado em Vacinação obrigatória.',
         TemaNorma.sanitario, fonte: Fonte.doEstado),
     PrazoDoAno(fimIrpfPublicado[a] ?? ultimoDiaUtil(a, 5), 'Fim do prazo do Imposto de Renda e do LCDPR',
         'Atividade rural no IRPF (ano-base $ant). LCDPR assinado com certificado digital se a receita rural passou de R\$ 4,8 milhões. '

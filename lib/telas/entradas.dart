@@ -34,7 +34,7 @@ class EntradasPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Pagina(
-      titulo: 'Compras',
+      titulo: 'Gado comprado',
       acoes: [
         IconButton(
           key: const Key('exportar-entradas-saidas'),

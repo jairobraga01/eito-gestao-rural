@@ -26,7 +26,7 @@ class PesagemAvulsaPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      doMenu ? const Pagina(titulo: 'Pesagem Avulsa', corpo: PesagensAvulsasSalvas()) : const PesagemAvulsaTela();
+      doMenu ? const Pagina(titulo: 'Pesar gado sem cadastro', corpo: PesagensAvulsasSalvas()) : const PesagemAvulsaTela();
 }
 
 /// Uma pesagem avulsa aberta (nova ou salva).
@@ -36,7 +36,7 @@ class PesagemAvulsaTela extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Pesagem Avulsa'), actions: [
+        appBar: AppBar(title: const Text('Pesar gado sem cadastro'), actions: [
           IconButton(
             tooltip: 'Pesagens salvas',
             icon: const Icon(Icons.history),

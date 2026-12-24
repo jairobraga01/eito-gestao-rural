@@ -1,4 +1,4 @@
-// Romaneio de abate: o resultado que o frigorífico devolve (peso de carcaça,
+// Romaneio do frigorífico: o resultado que o frigorífico devolve (peso de carcaça,
 // acabamento, preço e descontos) lançado sobre uma venda. Dá o rendimento de
 // carcaça real da fazenda, que pode substituir o rendimento padrão da
 // projeção de abate e do "vender ou esperar".

@@ -1,4 +1,4 @@
-// Custos e margem, calendário sanitário, ranking de matrizes, genealogia,
+// Quanto custa cada cabeça, calendário sanitário, ranking de matrizes, genealogia,
 // chuva e resumo semanal da propriedade aberta.
 import 'analises_ia.dart' show proximasEtapas;
 import 'cadastro_animal.dart' show paraDescarte;
@@ -39,7 +39,7 @@ Map<int?, Reg> _animaisDaProp({bool soAtivos = false}) => {
   return ((_num(c['rendimento']) ?? 52) / 100, _num(c['arroba']));
 }
 
-// ---------- Custos e margem por lote ----------
+// ---------- Quanto custa cada cabeça por lote ----------
 
 const categoriasCusto = ['Ração e sal', 'Sanidade', 'Mão de obra', 'Pastagem e arrendamento', 'Combustível e máquinas', 'Outros'];
 

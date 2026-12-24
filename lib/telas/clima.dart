@@ -102,7 +102,7 @@ class _ClimaPageState extends State<ClimaPage> {
   @override
   Widget build(BuildContext context) {
     return Pagina(
-      titulo: 'Previsão 07 Dias',
+      titulo: 'Previsão do tempo (7 dias)',
       acoes: [
         IconButton(tooltip: 'Atualizar', icon: const Icon(Icons.refresh), onPressed: () => setState(_carregar)),
       ],

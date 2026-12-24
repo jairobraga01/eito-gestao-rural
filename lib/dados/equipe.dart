@@ -77,12 +77,14 @@ class Acesso {
 
 /// Pessoa da equipe (já entrou) ou convite ainda não usado.
 class Membro {
-  const Membro({required this.email, required this.nome, required this.papel, this.uid, this.usuario});
+  const Membro(
+      {required this.email, required this.nome, required this.papel, this.uid, this.usuario, this.pausado = false});
   final String email;
   final String nome;
   final String papel;
   final String? uid; // null: ainda não entrou
   final String? usuario; // login de peão
+  final bool pausado; // o dono pausou o acesso (férias, afastamento)
   bool get pendente => uid == null;
 }
 
@@ -198,6 +200,10 @@ class Equipe {
       };
       await ref.set(m);
     }
+    if (m['pausado'] == true) {
+      final quem = '${c['dono_nome'] ?? ''}'.trim();
+      throw 'Seu acesso ${quem.isEmpty ? 'a esta fazenda' : 'à fazenda de $quem'} está pausado. Fale com o dono.';
+    }
     final a = Acesso(
       dono: dono,
       papel: '${m['papel']}',
@@ -281,13 +287,24 @@ class Equipe {
   }
 
   /// Equipe do dono: quem já entrou e os convites pendentes.
+  /// Última lista lida de cada dono: a tela abre na hora com ela enquanto busca a nova.
+  static final ultima = <String, List<Membro>>{};
+
+  /// Lê do servidor; se a internet demorar mais de 8 s, usa o que já está no aparelho.
+  static Future<QuerySnapshot<Map<String, dynamic>>> _ler(Query<Map<String, dynamic>> q) =>
+      q.get().timeout(const Duration(seconds: 8), onTimeout: () => q.get(const GetOptions(source: Source.cache)));
+
   static Future<List<Membro>> membros(String dono) async {
-    final equipe = await _equipe(dono).get();
-    final enviados = await _banco.collection('usuarios').doc(dono).collection('convites_enviados').get();
-    QuerySnapshot<Map<String, dynamic>>? antigos;
-    try {
-      antigos = await _banco.collection('convites').where('dono', isEqualTo: dono).get();
-    } catch (_) {}
+    // As três leituras saem juntas (antes era uma depois da outra).
+    final leituras = await Future.wait<QuerySnapshot<Map<String, dynamic>>?>([
+      _ler(_equipe(dono)),
+      _ler(_banco.collection('usuarios').doc(dono).collection('convites_enviados')),
+      _ler(_banco.collection('convites').where('dono', isEqualTo: dono))
+          .then<QuerySnapshot<Map<String, dynamic>>?>((v) => v, onError: (_) => null),
+    ]);
+    final equipe = leituras[0]!;
+    final enviados = leituras[1]!;
+    final antigos = leituras[2];
     final lista = <Membro>[
       for (final d in equipe.docs)
         Membro(
@@ -296,16 +313,24 @@ class Equipe {
           papel: '${d.data()['papel'] ?? 'peao'}',
           uid: d.id,
           usuario: d.data()['usuario'] as String?,
+          pausado: d.data()['pausado'] == true,
         ),
     ];
     final emails = {for (final m in lista) m.email};
     final pendentes = <String, Map<String, dynamic>>{};
-    for (final c in enviados.docs) {
-      if (emails.contains(c.id)) continue;
+    // Confere todos os convites pendentes ao mesmo tempo. Sem resposta em 8 s, conta como valendo.
+    final abertos = [for (final c in enviados.docs) if (!emails.contains(c.id)) c];
+    final valem = await Future.wait([
+      for (final c in abertos)
+        _conviteDoDono(c.id, dono)
+            .get()
+            .then((d) => d.exists, onError: (_) => true)
+            .timeout(const Duration(seconds: 8), onTimeout: () => true),
+    ]);
+    for (final (i, c) in abertos.indexed) {
       // A pessoa recusou ou saiu (apagou o convite): a cópia some também.
-      final vale = await _conviteDoDono(c.id, dono).get().then((d) => d.exists, onError: (_) => true);
-      if (!vale) {
-        await c.reference.delete().catchError((_) {});
+      if (!valem[i]) {
+        c.reference.delete().catchError((_) {});
         continue;
       }
       pendentes[c.id] = c.data();
@@ -322,6 +347,7 @@ class Equipe {
       ));
     }
     lista.sort((a, b) => a.nome.toLowerCase().compareTo(b.nome.toLowerCase()));
+    ultima[dono] = lista;
     return lista;
   }
 
@@ -334,6 +360,26 @@ class Equipe {
       if (antigo.exists && antigo.data()?['dono'] == dono) await _convite(m.email).update({'papel': papel});
     } catch (_) {}
     if (m.uid != null) await _equipe(dono).doc(m.uid).update({'papel': papel});
+  }
+
+  /// Pausa (ou libera) o acesso sem apagar o login: a pessoa não abre a fazenda até o dono liberar.
+  static Future<void> pausar(String dono, Membro m, bool pausado) async {
+    if (m.uid == null) return;
+    await _equipe(dono).doc(m.uid).update({'pausado': pausado});
+  }
+
+  /// Quantos lançamentos cada pessoa (uid) fez nos últimos [dias] dias, pelos dados do aparelho.
+  static Map<String, int> lancamentosRecentes({int dias = 7, DateTime? agora}) {
+    final desde = (agora ?? DateTime.now()).subtract(Duration(days: dias)).toIso8601String();
+    final conta = <String, int>{};
+    for (final t in Db.tabelas) {
+      for (final r in Db.registros(t)) {
+        final quem = r['criado_por'];
+        final quando = r['criado_em'];
+        if (quem is String && quando is String && quando.compareTo(desde) >= 0) conta[quem] = (conta[quem] ?? 0) + 1;
+      }
+    }
+    return conta;
   }
 
   /// Tira da equipe: some o convite e a ligação. A pessoa perde o acesso na hora.

@@ -1348,10 +1348,14 @@ Future<void> escolherPropriedade(BuildContext context) async {
 /// Tela principal de uma seção: barra do Eito, menu lateral e faixa da propriedade.
 /// Em telas largas (computador), o menu fica sempre aberto à esquerda.
 class Pagina extends StatelessWidget {
-  const Pagina({super.key, required this.titulo, required this.corpo, this.fab, this.acoes});
+  const Pagina(
+      {super.key, required this.titulo, required this.corpo, this.fab, this.acoes, this.atalhosTopo = true});
   final String titulo;
   final Widget corpo;
   final Widget? fab;
+
+  /// Mostra o microfone e o Modo Curral na barra de cima (o Painel já tem os dois no + e embaixo).
+  final bool atalhosTopo;
   final List<Widget>? acoes;
 
   @override
@@ -1399,13 +1403,13 @@ class Pagina extends StatelessWidget {
                 const AlertaCotacaoRespondida(),
                 const SininhoAvisos(),
                 // Voz em qualquer tela: fala o lançamento e o app grava no lugar certo.
-                if (podeLancar)
+                if (podeLancar && atalhosTopo)
                   IconButton(
                     tooltip: 'Lançar por voz',
                     icon: const Icon(Icons.mic, color: Cores.laranja),
                     onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const LancamentoVozPage())),
                   ),
-                if (podeLancar)
+                if (podeLancar && atalhosTopo)
                   IconButton(
                     tooltip: 'Modo Curral',
                     icon: const Icon(Icons.contactless_outlined, color: Cores.laranja),

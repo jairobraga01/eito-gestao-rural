@@ -202,13 +202,13 @@ class _PiqueteFormPageState extends State<PiqueteFormPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return AvisoSairSemSalvar(child: Scaffold(
       appBar: AppBar(title: Text(p == null ? 'ADICIONAR PIQUETE/PASTO' : 'EDITAR PIQUETE/PASTO')),
       bottomNavigationBar: BotaoSalvar(onPressed: salvar),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          TextField(
+          TextField(textCapitalization: TextCapitalization.sentences, 
             controller: nome,
             autofocus: p == null,
             decoration: const InputDecoration(labelText: 'Nome do piquete *', prefixIcon: Icon(Icons.fence)),
@@ -229,7 +229,7 @@ class _PiqueteFormPageState extends State<PiqueteFormPage> {
           campoTexto(obs, 'Anotações', linhas: 3),
         ],
       ),
-    );
+    ));
   }
 }
 
@@ -276,7 +276,7 @@ class PiqueteDetalhePage extends StatelessWidget {
                 onPressed: () async {
                   if (!await confirmar(context, 'Excluir piquete?',
                       'O histórico de pastagem deste piquete será apagado. Os animais continuam cadastrados.',
-                      ok: 'Excluir')) {
+                      ok: 'Excluir', lixeira: true)) {
                     return;
                   }
                   await Db.excluir('piquetes', id);
@@ -511,7 +511,7 @@ class _PastagemFormPageState extends State<PastagemFormPage> {
   @override
   Widget build(BuildContext context) {
     final medicao = tipo == 'Medição de altura';
-    return Scaffold(
+    return AvisoSairSemSalvar(child: Scaffold(
       appBar: AppBar(
         title: Text(grupo != null
             ? '${(r == null ? grupo! : 'Editar').toUpperCase()} DE PASTAGEM'
@@ -563,7 +563,7 @@ class _PastagemFormPageState extends State<PastagemFormPage> {
           campoTexto(obs, 'Anotações', linhas: 3),
         ],
       ),
-    );
+    ));
   }
 }
 

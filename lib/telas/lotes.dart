@@ -93,7 +93,7 @@ class _Cartao extends StatelessWidget {
           Text(rotulo.toUpperCase(),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant, letterSpacing: 0.3)),
+              style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant, letterSpacing: 0.3)),
         ],
       ),
     );
@@ -287,7 +287,7 @@ class _LoteFormPageState extends State<LoteFormPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return AvisoSairSemSalvar(child: Scaffold(
       appBar: AppBar(title: Text(l == null ? 'ADICIONAR LOTE' : 'EDITAR LOTE')),
       bottomNavigationBar: BotaoSalvar(onPressed: salvar),
       body: ListView(
@@ -325,7 +325,7 @@ class _LoteFormPageState extends State<LoteFormPage> {
           campoTexto(obs, 'Anotações', linhas: 3),
         ],
       ),
-    );
+    ));
   }
 }
 
@@ -359,7 +359,7 @@ class LoteDetalhePage extends StatelessWidget {
                 icon: const Icon(Icons.delete_outline),
                 onPressed: () async {
                   if (!await confirmar(context, 'Excluir lote?',
-                      'Os animais continuam cadastrados, apenas ficam sem lote.', ok: 'Excluir')) {
+                      'Os animais continuam cadastrados, apenas ficam sem lote.', ok: 'Excluir', lixeira: true)) {
                     return;
                   }
                   await Db.excluir('lotes', id);

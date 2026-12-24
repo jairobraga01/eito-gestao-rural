@@ -27,8 +27,8 @@ class ContratosPage extends StatelessWidget {
         carregar: () async => contratos(),
         builder: (context, l) {
           if (l.isEmpty) {
-            return const Vazio('Cadastre o pastoreio de gado de terceiros, o arrendamento de pasto ou a parceria: '
-                'o Eito calcula a cobrança de cada mês e lança nas contas.', icone: Icons.handshake_outlined);
+            return Vazio('Cadastre o pastoreio de gado de terceiros, o arrendamento de pasto ou a parceria: '
+                'o Eito calcula a cobrança de cada mês e lança nas contas.', icone: Icons.handshake_outlined, botao: 'Cadastrar contrato', onBotao: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ContratoFormPage())));
           }
           return ListView(padding: const EdgeInsets.only(bottom: 96), children: [
             for (final c in l)
@@ -198,7 +198,7 @@ class _ContratoFormPageState extends State<ContratoFormPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return AvisoSairSemSalvar(child: Scaffold(
       appBar: AppBar(title: Text(c == null ? 'Novo contrato' : 'Editar contrato'), actions: [
         if (c != null)
           IconButton(
@@ -264,6 +264,6 @@ class _ContratoFormPageState extends State<ContratoFormPage> {
         const SizedBox(height: 24),
         BotaoSalvar(onPressed: _salvar),
       ]),
-    );
+    ));
   }
 }

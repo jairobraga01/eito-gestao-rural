@@ -15,6 +15,7 @@ import 'marca.dart';
 import 'tema.dart';
 import 'dados/preferencias_atalhos.dart' show PreferenciasTela;
 import 'dados/lixeira.dart';
+import 'util/util.dart' show mensageiro;
 import 'telas/atalhos_app.dart' show abrirAtalhoDoIcone;
 import 'telas/ajuda.dart';
 import 'telas/backup.dart';
@@ -109,6 +110,7 @@ class EitoApp extends StatelessWidget {
   Widget _app(bool letraGrande, bool solForte) {
     return MaterialApp(
       title: Marca.nome,
+      scaffoldMessengerKey: mensageiro,
       debugShowCheckedModeBanner: false,
       theme: temaEito(solForte: solForte),
       // Letra grande aumenta tudo junto (textos e botões); sol forte põe o texto em negrito.

@@ -113,7 +113,7 @@ class _ManejosTab extends StatelessWidget {
       ),
     );
     if (excluir != true || !context.mounted) return;
-    if (await confirmar(context, 'Excluir manejo?', 'Apaga o registro de ${g['qtd']} animal(is).', ok: 'Excluir')) {
+    if (await confirmar(context, 'Excluir manejo?', 'Apaga o registro de ${g['qtd']} animal(is).', ok: 'Excluir', lixeira: true)) {
       await Db.excluirGrupoSanidade(g['grupo'] as String);
     }
   }
@@ -370,7 +370,7 @@ class _SanidadeFormPageState extends State<SanidadeFormPage> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final lista = itensSanidade[categoria]!;
-    return Scaffold(
+    return AvisoSairSemSalvar(child: Scaffold(
       appBar: AppBar(title: const Text('ADICIONAR SANIDADE'), actions: [
         if (leitorBarrasDisponivel)
           IconButton(tooltip: 'Ler o código de barras do frasco', icon: const Icon(Icons.qr_code_scanner), onPressed: _lerCodigo),
@@ -478,7 +478,7 @@ class _SanidadeFormPageState extends State<SanidadeFormPage> {
           campoTexto(obs, 'Observações', linhas: 3),
         ],
       ),
-    );
+    ));
   }
 }
 
@@ -616,7 +616,7 @@ class _PesagemFormPageState extends State<PesagemFormPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return AvisoSairSemSalvar(child: Scaffold(
       appBar: AppBar(
         title: Text(r == null ? 'Nova pesagem' : 'Editar pesagem'),
         actions: [
@@ -624,7 +624,7 @@ class _PesagemFormPageState extends State<PesagemFormPage> {
             IconButton(
               icon: const Icon(Icons.delete_outline),
               onPressed: () async {
-                if (!await confirmar(context, 'Excluir pesagem?', 'Esta pesagem será apagada.', ok: 'Excluir')) {
+                if (!await confirmar(context, 'Excluir pesagem?', 'Esta pesagem será apagada.', ok: 'Excluir', lixeira: true)) {
                   return;
                 }
                 await Db.excluir('pesagens', r!['id'] as int);
@@ -654,7 +654,7 @@ class _PesagemFormPageState extends State<PesagemFormPage> {
           FilledButton.icon(onPressed: salvar, icon: const Icon(Icons.save), label: const Text('Salvar')),
         ],
       ),
-    );
+    ));
   }
 }
 
@@ -861,7 +861,7 @@ class Segmentos extends StatelessWidget {
                         child: Text(
                           opcoes[i],
                           style: TextStyle(
-                            fontSize: 12,
+                            fontSize: 13,
                             letterSpacing: 0.3,
                             color: i == selecionado ? cs.onPrimary : cs.primary,
                           ),

@@ -137,7 +137,7 @@ Widget _numero(String valor, String rotulo, {Color cor = Cores.olivaEscuro, (boo
                   size: 20, color: tendencia.$2 ? Cores.sucesso : Cores.alerta),
           ]),
         ),
-        Text(rotulo, textAlign: TextAlign.center, style: const TextStyle(fontSize: 12, color: Colors.black54)),
+        Text(rotulo, textAlign: TextAlign.center, style: const TextStyle(fontSize: 13, color: Colors.black54)),
       ]),
     );
 

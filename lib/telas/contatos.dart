@@ -294,7 +294,7 @@ class _ContatoFormPageState extends State<ContatoFormPage> {
   Future<void> excluir() async {
     if (!await confirmar(context, 'Excluir contato?',
         'As compras e vendas já lançadas continuam, só o cadastro some.',
-        ok: 'Excluir')) {
+        ok: 'Excluir', lixeira: true)) {
       return;
     }
     await Db.excluir('contatos', c!['id'] as int);
@@ -304,7 +304,7 @@ class _ContatoFormPageState extends State<ContatoFormPage> {
   @override
   Widget build(BuildContext context) {
     final h = c == null ? null : historicoDoContato(c!);
-    return Scaffold(
+    return AvisoSairSemSalvar(child: Scaffold(
       appBar: AppBar(
         title: Text(c == null ? 'NOVO CONTATO' : 'CONTATO'),
         actions: [
@@ -353,7 +353,7 @@ class _ContatoFormPageState extends State<ContatoFormPage> {
           ],
         ],
       ),
-    );
+    ));
   }
 }
 

@@ -252,7 +252,7 @@ class _PainelGadoPageState extends State<PainelGadoPage> with SingleTickerProvid
                     decoration: const BoxDecoration(color: _brass, borderRadius: BorderRadius.vertical(top: Radius.circular(3))),
                   ),
                   const SizedBox(height: 4),
-                  Text(_mesesCurtos[int.parse(ms[i].substring(5)) - 1], style: const TextStyle(fontSize: 11, color: _muted)),
+                  Text(_mesesCurtos[int.parse(ms[i].substring(5)) - 1], style: const TextStyle(fontSize: 12, color: _muted)),
                 ]),
               ),
             ),
@@ -296,7 +296,7 @@ class _PainelGadoPageState extends State<PainelGadoPage> with SingleTickerProvid
                 width: 52,
                 child: Column(children: [
                   Text('${c.n}ª', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: _accent, height: 1)),
-                  const Text('COMPRA', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: _muted, letterSpacing: .8)),
+                  const Text('COMPRA', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: _muted, letterSpacing: .8)),
                 ]),
               ),
               const SizedBox(width: 10),
@@ -531,7 +531,7 @@ class _Kpis extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(k.rotulo.toUpperCase(),
-                style: const TextStyle(fontSize: 12, letterSpacing: 1, color: _muted, fontWeight: FontWeight.w600)),
+                style: const TextStyle(fontSize: 13, letterSpacing: 1, color: _muted, fontWeight: FontWeight.w600)),
             const SizedBox(height: 4),
             FittedBox(
               fit: BoxFit.scaleDown,
@@ -686,7 +686,7 @@ class _Tabela extends StatelessWidget {
         scrollDirection: Axis.horizontal,
         child: DataTable(
           headingRowColor: const WidgetStatePropertyAll(_sunk),
-          headingTextStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: _muted),
+          headingTextStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: _muted),
           dataRowMinHeight: 36,
           dataRowMaxHeight: 44,
           columnSpacing: 18,

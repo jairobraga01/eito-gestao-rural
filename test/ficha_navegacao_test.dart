@@ -81,6 +81,9 @@ void main() {
 
     await tester.pumpWidget(MaterialApp(home: FichaAnimalPage(v01)));
     await esperar();
+    // Marca a fogo fica em "Mais dados do animal", fechado no começo.
+    await tester.tap(find.text('Mais dados do animal'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Marca a fogo'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'J2');

@@ -488,7 +488,7 @@ class _TelaItemSanidadeState extends State<_TelaItemSanidade> {
         context: context,
         builder: (c) => AlertDialog(
           title: const Text('Qual produto?'),
-          content: TextField(
+          content: TextField(textCapitalization: TextCapitalization.sentences, 
             controller: ctrl,
             autofocus: true,
             style: const TextStyle(fontSize: 20),

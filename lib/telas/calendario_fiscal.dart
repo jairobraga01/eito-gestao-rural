@@ -254,7 +254,7 @@ class _Prazo extends StatelessWidget {
                   ),
                   Text(
                     siglasMes[p.mes - 1],
-                    style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: cor),
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: cor),
                   ),
                 ],
               ),
@@ -324,7 +324,7 @@ class _Selo extends StatelessWidget {
     decoration: BoxDecoration(color: fundo, borderRadius: BorderRadius.circular(20)),
     child: Text(
       texto,
-      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: cor),
+      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: cor),
     ),
   );
 }
@@ -420,7 +420,7 @@ class _ChecklistMesViewState extends State<ChecklistMesView> {
                                 ? Icon(Icons.check_circle, size: 18, color: sel ? Cores.laranja : Cores.sucesso)
                                 : Text(
                                     futuro ? '–' : '$feitosMes/${itens.length}',
-                                    style: TextStyle(fontSize: 12, color: sel ? Colors.white70 : Colors.black54),
+                                    style: TextStyle(fontSize: 13, color: sel ? Colors.white70 : Colors.black54),
                                   ),
                           ],
                         ),
@@ -433,7 +433,7 @@ class _ChecklistMesViewState extends State<ChecklistMesView> {
         ),
         const Padding(
           padding: EdgeInsets.fromLTRB(16, 0, 16, 4),
-          child: Text('Borda amarela: mês com prazo oficial.', style: TextStyle(fontSize: 12, color: Colors.black54)),
+          child: Text('Borda amarela: mês com prazo oficial.', style: TextStyle(fontSize: 13, color: Colors.black54)),
         ),
         Card(
           margin: const EdgeInsets.fromLTRB(12, 6, 12, 0),

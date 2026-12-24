@@ -284,7 +284,7 @@ class _MapaPageState extends State<MapaPage> {
                             Text(
                               '${lot[q['id']]?.cabecas ?? 0} cab.'
                               '${lot[q['id']]?.uaHa == null ? '' : ' · ${num1(lot[q['id']]!.uaHa!)} UA/ha'}',
-                              style: const TextStyle(color: Colors.white, fontSize: 12, shadows: [Shadow(blurRadius: 3)]),
+                              style: const TextStyle(color: Colors.white, fontSize: 13, shadows: [Shadow(blurRadius: 3)]),
                             ),
                           ]),
                         ),
@@ -599,7 +599,7 @@ class _OcorrenciaFormPageState extends State<OcorrenciaFormPage> {
   @override
   Widget build(BuildContext context) {
     final ps = pontos();
-    return Scaffold(
+    return AvisoSairSemSalvar(child: Scaffold(
       appBar: AppBar(title: Text(o == null ? 'Nova ocorrência' : 'Ocorrência'), actions: [
         if (o != null)
           IconButton(
@@ -682,7 +682,7 @@ class _OcorrenciaFormPageState extends State<OcorrenciaFormPage> {
             ),
         ]),
       ]),
-    );
+    ));
   }
 }
 
@@ -768,7 +768,7 @@ class _PontoFormPageState extends State<PontoFormPage> {
   @override
   Widget build(BuildContext context) {
     final id = p?['id'] as int?;
-    return Scaffold(
+    return AvisoSairSemSalvar(child: Scaffold(
       appBar: AppBar(title: Text(p == null ? 'Novo ponto' : txt(p!['nome'])), actions: [
         if (id != null)
           IconButton(
@@ -832,7 +832,7 @@ class _PontoFormPageState extends State<PontoFormPage> {
           ),
         ],
       ]),
-    );
+    ));
   }
 }
 

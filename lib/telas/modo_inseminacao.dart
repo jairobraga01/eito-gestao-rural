@@ -712,7 +712,7 @@ class _ModoInseminacaoState extends State<ModoInseminacao> {
                           radius: 9,
                           backgroundColor: Cores.laranja,
                           child: Text('${i + 1}',
-                              style: const TextStyle(color: Cores.azul, fontSize: 11, fontWeight: FontWeight.w900)),
+                              style: const TextStyle(color: Cores.azul, fontSize: 12, fontWeight: FontWeight.w900)),
                         ),
                         const SizedBox(width: 4),
                         Icon(icone, color: Colors.white, size: 22),
@@ -728,7 +728,7 @@ class _ModoInseminacaoState extends State<ModoInseminacao> {
                         child: Text(nome.replaceFirst(' ', '\n'),
                             textAlign: TextAlign.center,
                             style: const TextStyle(
-                                color: Colors.white, fontSize: 12, fontWeight: FontWeight.w800, height: 1.15)),
+                                color: Colors.white, fontSize: 13, fontWeight: FontWeight.w800, height: 1.15)),
                       ),
                     ),
                     FittedBox(
@@ -736,7 +736,7 @@ class _ModoInseminacaoState extends State<ModoInseminacao> {
                       child: Text(
                         fase == 'Vazias' ? (lote == null ? '' : '$vazias no lote') : quando(data),
                         style: TextStyle(
-                            fontSize: 11,
+                            fontSize: 12,
                             color: data != null && data == _data ? Cores.laranja : Colors.white70,
                             fontWeight: FontWeight.w800),
                       ),
@@ -1161,7 +1161,7 @@ class _ModoInseminacaoState extends State<ModoInseminacao> {
                       }),
                     ),
                 ]),
-              TextField(
+              TextField(textCapitalization: TextCapitalization.sentences, 
                 controller: nome,
                 decoration: const InputDecoration(labelText: 'Nome do touro'),
                 onChanged: (_) => touroId = null,

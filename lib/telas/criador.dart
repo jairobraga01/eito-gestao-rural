@@ -1069,7 +1069,7 @@ class _GuiaUsuarios extends StatelessWidget {
   Widget build(BuildContext context) {
     Widget passo(String n, String t) => ListTile(
           dense: true,
-          leading: CircleAvatar(radius: 12, child: Text(n, style: const TextStyle(fontSize: 12))),
+          leading: CircleAvatar(radius: 12, child: Text(n, style: const TextStyle(fontSize: 13))),
           title: Text(t),
         );
     Widget link(String t, String url) => ListTile(

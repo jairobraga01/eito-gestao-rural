@@ -194,7 +194,7 @@ class _LancarDocumentoPageState extends State<LancarDocumentoPage> {
           ExpansionTile(
             tilePadding: EdgeInsets.zero,
             title: Text('Texto lido', style: tema.titleSmall),
-            children: [SelectableText(texto!, style: const TextStyle(fontSize: 12))],
+            children: [SelectableText(texto!, style: const TextStyle(fontSize: 13))],
           ),
         ],
       ]),

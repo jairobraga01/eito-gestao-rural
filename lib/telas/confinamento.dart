@@ -375,7 +375,7 @@ class _CicloFormPageState extends State<CicloFormPage> {
   @override
   Widget build(BuildContext context) {
     final fs = [for (final f in formulas()) {...f, 'rotulo': '${f['nome']} (${f['tipo'] ?? ''})'}];
-    return Scaffold(
+    return AvisoSairSemSalvar(child: Scaffold(
       appBar: AppBar(
         title: Text(c == null ? 'Novo ciclo' : 'Editar ciclo'),
         actions: [
@@ -440,7 +440,7 @@ class _CicloFormPageState extends State<CicloFormPage> {
         const Text('Matéria seca: ração e proteinado ~88%; dieta com silagem, uns 45 a 60%. '
             'O custo da ração vem dos tratos lançados; o operacional soma na diária.'),
       ]),
-    );
+    ));
   }
 }
 

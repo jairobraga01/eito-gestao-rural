@@ -101,7 +101,7 @@ class _Item extends StatelessWidget {
                   if (d['cabecas'] is num) '${d['cabecas']} cab.',
                   if (d['area'] is num) '${numeroBr((d['area'] as num).toDouble())} ha',
                 ].where((t) => t.isNotEmpty).join(' · ')),
-                Text(quando, style: const TextStyle(color: Colors.black54, fontSize: 12)),
+                Text(quando, style: const TextStyle(color: Colors.black54, fontSize: 13)),
               ]),
             ),
             if (contatado) const Chip(label: Text('Contatado'), avatar: Icon(Icons.check, size: 16)),
@@ -112,7 +112,7 @@ class _Item extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(color: _cor(cores[e.key]), borderRadius: BorderRadius.circular(12)),
-                child: Text(e.value, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
+                child: Text(e.value, style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700)),
               ),
           ]),
           const SizedBox(height: 6),

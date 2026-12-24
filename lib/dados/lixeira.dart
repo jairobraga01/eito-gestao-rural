@@ -1,8 +1,9 @@
 // Lixeira: o que foi apagado neste aparelho fica guardado por 30 dias e
 // volta com um toque (o animal e tudo o que foi junto: pesagens, vacinas...).
+import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../util/util.dart';
@@ -77,6 +78,23 @@ class Lixeira {
   static void guardar(ItemLixeira i) {
     itens.value = _podar([i, ...itens.value]);
     _salvar();
+    _oferecerDesfazer(i);
+  }
+
+  /// Logo depois de apagar, um aviso com "Desfazer" traz o item de volta na hora.
+  /// Espera um pouco para ficar por cima do aviso da própria tela.
+  static void _oferecerDesfazer(ItemLixeira i) {
+    Timer(const Duration(milliseconds: 400), () {
+      final m = mensageiro.currentState;
+      if (m == null) return;
+      m
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(
+          content: Text('Apagado: ${i.titulo}'),
+          duration: const Duration(seconds: 8),
+          action: SnackBarAction(label: 'Desfazer', onPressed: () => restaurar(i)),
+        ));
+    });
   }
 
   static void _salvar() {

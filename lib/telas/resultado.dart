@@ -107,7 +107,7 @@ class _ResultadoPageState extends State<ResultadoPage> {
             if (a.ua > 0) Info('Por UA', '${moeda(a.lucroPorUa)}/UA (${num1(a.ua)} UA hoje)'),
             if (a.lucroPorHa != null)
               const Text('Compare com o arrendamento da região: se o lucro por hectare for menor, arrendar renderia mais.',
-                  style: TextStyle(fontSize: 12)),
+                  style: TextStyle(fontSize: 13)),
           ]),
           _Cartao('Custo da arroba produzida', Icons.scale_outlined, [
             if (a.arroba.custoPorArroba == null)
@@ -178,12 +178,12 @@ class _ResultadoPageState extends State<ResultadoPage> {
               Info('Desmamados', '${a.bezerro.desmamados}'),
               Info('Custo das vacas', '${moeda(a.bezerro.custoVacas)} (${a.bezerro.vacas} vacas)'),
               const Text('Se o bezerro custa mais do que vale na desmama, compensa mais comprar do que criar.',
-                  style: TextStyle(fontSize: 12)),
+                  style: TextStyle(fontSize: 13)),
             ],
           ]),
           _Cartao('Caixa previsto', Icons.account_balance_wallet_outlined, [
             const Text('Contas a receber e a pagar em aberto, parcelas de vendas e compras a prazo e das dívidas.',
-                style: TextStyle(fontSize: 12)),
+                style: TextStyle(fontSize: 13)),
             const SizedBox(height: 6),
             GraficoLucro([for (final m in a.caixa) (rotulo: m.rotulo, valor: m.saldo)]),
             for (final m in a.caixa)

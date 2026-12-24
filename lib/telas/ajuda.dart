@@ -394,7 +394,7 @@ class _Balao extends StatelessWidget {
               padding: const EdgeInsets.only(top: 4),
               child: Text(
                   '${br(em.toIso8601String())} ${em.hour.toString().padLeft(2, '0')}:${em.minute.toString().padLeft(2, '0')}',
-                  style: const TextStyle(fontSize: 11, color: Colors.grey)),
+                  style: const TextStyle(fontSize: 12, color: Colors.grey)),
             ),
         ]),
       ),

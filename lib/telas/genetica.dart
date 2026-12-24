@@ -77,7 +77,7 @@ class _GeneticaPageState extends State<GeneticaPage> {
                     ].join(' · ')),
                     trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
                       Text(_n0(av.indice), style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: _corClasse(av.classe))),
-                      Text(av.classe, style: TextStyle(fontSize: 12, color: _corClasse(av.classe))),
+                      Text(av.classe, style: TextStyle(fontSize: 13, color: _corClasse(av.classe))),
                     ]),
                     onTap: () => Navigator.push(
                         context, MaterialPageRoute(builder: (_) => FichaAnimalPage(av.animal['id'] as int))),

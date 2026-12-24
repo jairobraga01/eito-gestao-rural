@@ -62,7 +62,7 @@ class ComercialPage extends StatelessWidget {
                         Text(detalhe,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(color: Colors.white.withValues(alpha: 0.85), fontSize: 11.5)),
+                            style: TextStyle(color: Colors.white.withValues(alpha: 0.85), fontSize: 12.5)),
                       ]),
                     ),
                   ),
@@ -302,7 +302,7 @@ class _EscalaFormPageState extends State<EscalaFormPage> {
       for (final l in Db.registros('lotes'))
         if (l['propriedade_id'] == Db.pid) l,
     ]..sort((a, b) => txt(a['nome']).compareTo(txt(b['nome'])));
-    return Scaffold(
+    return AvisoSairSemSalvar(child: Scaffold(
       appBar: AppBar(title: Text(e == null ? 'Agendar abate' : 'Corrigir escala')),
       body: ListView(padding: const EdgeInsets.all(16), children: [
         DateField(label: 'Data do abate', value: data, onChanged: (v) => setState(() => data = v ?? data)),
@@ -337,7 +337,7 @@ class _EscalaFormPageState extends State<EscalaFormPage> {
           child: const Text('Salvar'),
         ),
       ]),
-    );
+    ));
   }
 }
 
@@ -532,7 +532,7 @@ class _TravaFormPageState extends State<TravaFormPage> {
   Widget build(BuildContext context) {
     final r = resultadoTrava(_valores());
     void mudou() => setState(() {});
-    return Scaffold(
+    return AvisoSairSemSalvar(child: Scaffold(
       appBar: AppBar(title: Text(t == null ? 'Nova trava de preço' : 'Trava de preço'), actions: [
         if (t != null)
           IconButton(
@@ -594,7 +594,7 @@ class _TravaFormPageState extends State<TravaFormPage> {
           child: const Text('Salvar'),
         ),
       ]),
-    );
+    ));
   }
 }
 
@@ -668,7 +668,7 @@ class _SimularVendaPageState extends State<SimularVendaPage> {
             child: Padding(
               padding: const EdgeInsets.all(12),
               child: Column(children: [
-                TextField(controller: p.nome, onChanged: (_) => mudou(), decoration: const InputDecoration(labelText: 'Nome da proposta')),
+                TextField(textCapitalization: TextCapitalization.sentences, controller: p.nome, onChanged: (_) => mudou(), decoration: const InputDecoration(labelText: 'Nome da proposta')),
                 const SizedBox(height: 8),
                 SegmentedButton<String>(
                   segments: const [
@@ -773,7 +773,7 @@ class _LotacaoPageState extends State<LotacaoPage> {
           const Text('Preencha as cabeças e o peso médio.'),
         const SizedBox(height: 8),
         const Text('Referência: boi gordo de 500 kg. Confirme com o transportador; a lotação muda com o tamanho do compartimento e a lei de bem-estar animal.',
-            style: TextStyle(fontSize: 12)),
+            style: TextStyle(fontSize: 13)),
       ]),
     );
   }

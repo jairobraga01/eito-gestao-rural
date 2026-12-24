@@ -147,7 +147,7 @@ class _CustoFormPageState extends State<CustoFormPage> {
   }
 
   Future<void> _excluir() async {
-    if (await confirmar(context, 'Excluir custo?', 'O lançamento será apagado.', ok: 'Excluir')) {
+    if (await confirmar(context, 'Excluir custo?', 'O lançamento será apagado.', ok: 'Excluir', lixeira: true)) {
       final id = c!['id'] as int;
       await Db.excluir('custos', id);
       if (mounted) await oferecerApagarContasDoCusto(context, id);
@@ -157,7 +157,7 @@ class _CustoFormPageState extends State<CustoFormPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return AvisoSairSemSalvar(child: Scaffold(
       appBar: AppBar(
         title: Text(c == null ? 'Lançar custo' : 'Editar custo'),
         actions: [
@@ -184,7 +184,7 @@ class _CustoFormPageState extends State<CustoFormPage> {
           decoration: const InputDecoration(labelText: 'Valor *', prefixText: r'R$ '),
         ),
       ]),
-    );
+    ));
   }
 }
 

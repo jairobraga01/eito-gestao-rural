@@ -508,7 +508,7 @@ class _GradeRelatorios extends StatelessWidget {
                       Text(r.detalhe,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(color: Colors.white.withValues(alpha: 0.85), fontSize: 11.5)),
+                          style: TextStyle(color: Colors.white.withValues(alpha: 0.85), fontSize: 12.5)),
                     ]),
                   ),
                 ),

@@ -22,8 +22,8 @@ class SemensPage extends StatelessWidget {
         carregar: Db.semens,
         builder: (context, lista) {
           if (lista.isEmpty) {
-            return const Vazio('Nenhum sêmen cadastrado.\nToque em + para cadastrar o touro, o preço da dose e as doses do botijão.',
-                icone: Icons.science_outlined);
+            return Vazio('Nenhum sêmen cadastrado.\nToque em + para cadastrar o touro, o preço da dose e as doses do botijão.',
+                icone: Icons.science_outlined, botao: 'Cadastrar sêmen', onBotao: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SemenFormPage())));
           }
           return ListView.separated(
             padding: const EdgeInsets.only(bottom: 88),
@@ -131,7 +131,7 @@ class _SemenFormPageState extends State<SemenFormPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return AvisoSairSemSalvar(child: Scaffold(
       appBar: AppBar(
         title: Text(s == null ? 'Novo sêmen' : 'Editar sêmen'),
         actions: [
@@ -169,6 +169,6 @@ class _SemenFormPageState extends State<SemenFormPage> {
           campoTexto(obs, 'Observações', linhas: 3),
         ],
       ),
-    );
+    ));
   }
 }

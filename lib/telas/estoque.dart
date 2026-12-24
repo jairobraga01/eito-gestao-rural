@@ -606,7 +606,7 @@ class _InsumoFormPageState extends State<InsumoFormPage> {
   @override
   Widget build(BuildContext context) {
     final sanitario = categoria == 'Vacina' || categoria == 'Medicamento e vermífugo';
-    return Scaffold(
+    return AvisoSairSemSalvar(child: Scaffold(
       appBar: AppBar(
         title: Text(i == null ? 'Novo insumo' : txt(i!['nome'])),
         actions: [if (i != null) IconButton(tooltip: 'Excluir', icon: const Icon(Icons.delete_outline), onPressed: _excluir)],
@@ -727,6 +727,6 @@ class _InsumoFormPageState extends State<InsumoFormPage> {
             ),
         ],
       ]),
-    );
+    ));
   }
 }

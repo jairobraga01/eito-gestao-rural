@@ -37,7 +37,7 @@ class ResumoAnimalCard extends StatelessWidget {
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(valor, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15), maxLines: 2),
-                Text(rotulo, style: TextStyle(fontSize: 11.5, color: Colors.grey.shade700)),
+                Text(rotulo, style: TextStyle(fontSize: 12.5, color: Colors.grey.shade700)),
               ]),
             ),
           ]),
@@ -171,7 +171,7 @@ class GradeAtalhosAnimal extends StatelessWidget {
                       Text(at.rotulo,
                           textAlign: TextAlign.center,
                           maxLines: 2,
-                          style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, height: 1.15)),
+                          style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, height: 1.15)),
                     ]),
                   ),
                 ),
@@ -650,7 +650,7 @@ class _GraficoAnimal extends CustomPainter {
     linha(eccs, Colors.brown, 1, 5);
     final tp = TextPainter(textDirection: TextDirection.ltr);
     for (final (d, al) in [(datas.first, 0.0), (datas.last, 1.0)]) {
-      tp.text = TextSpan(text: br(d), style: estilo.copyWith(fontSize: 10, color: Colors.grey.shade700));
+      tp.text = TextSpan(text: br(d), style: estilo.copyWith(fontSize: 12, color: Colors.grey.shade700));
       tp.layout();
       tp.paint(canvas, Offset(esq + (w - tp.width) * al, size.height - 14));
     }
@@ -755,7 +755,7 @@ class DesempenhoAnimalPage extends StatelessWidget {
   Widget _legenda(Color c, String t) => Row(mainAxisSize: MainAxisSize.min, children: [
         Container(width: 12, height: 4, color: c),
         const SizedBox(width: 4),
-        Text(t, style: const TextStyle(fontSize: 12)),
+        Text(t, style: const TextStyle(fontSize: 13)),
       ]);
 }
 
@@ -847,7 +847,7 @@ class _EditarVariosPageState extends State<EditarVariosPage> {
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: Text('A categoria só muda nos animais do sexo certo (ex.: Vaca só nas fêmeas).',
-                style: TextStyle(color: Colors.grey.shade700, fontSize: 12)),
+                style: TextStyle(color: Colors.grey.shade700, fontSize: 13)),
           ),
       ]),
     );

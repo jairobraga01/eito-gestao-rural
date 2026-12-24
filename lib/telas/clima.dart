@@ -201,7 +201,7 @@ class _ClimaPageState extends State<ClimaPage> {
       ),
       const Padding(
         padding: EdgeInsets.symmetric(horizontal: 16),
-        child: Text('Previsão: Open-Meteo.com', style: TextStyle(fontSize: 12, color: Colors.grey)),
+        child: Text('Previsão: Open-Meteo.com', style: TextStyle(fontSize: 13, color: Colors.grey)),
       ),
     ]);
   }

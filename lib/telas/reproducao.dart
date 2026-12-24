@@ -308,7 +308,7 @@ class _ReproducaoFormPageState extends State<ReproducaoFormPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return AvisoSairSemSalvar(child: Scaffold(
       appBar: AppBar(title: Text(r == null ? 'Novo serviço' : 'Editar serviço')),
       body: ListView(
         padding: const EdgeInsets.all(16),
@@ -365,6 +365,6 @@ class _ReproducaoFormPageState extends State<ReproducaoFormPage> {
           ),
         ],
       ),
-    );
+    ));
   }
 }

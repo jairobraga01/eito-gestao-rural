@@ -153,7 +153,7 @@ class CotacoesCompraPage extends StatelessWidget {
                                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                                   decoration: BoxDecoration(color: corSit, borderRadius: BorderRadius.circular(20)),
                                   child: Text(sit,
-                                      style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
+                                      style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700)),
                                 ),
                               ]),
                               const SizedBox(height: 4),
@@ -397,7 +397,7 @@ class _NovaCotacaoPageState extends State<NovaCotacaoPage> {
                           Text(
                             l.estoque! <= 0 ? 'Estoque: zerado' : 'Estoque: ${_q(l.estoque!)} ${l.unidade}',
                             style: TextStyle(
-                                fontSize: 12,
+                                fontSize: 13,
                                 fontWeight: FontWeight.w600,
                                 color: l.estoque! <= 0 ? Cores.alerta : Cores.sucesso),
                           ),
@@ -688,7 +688,7 @@ class _PrecoCaixa extends StatelessWidget {
         borderRadius: BorderRadius.circular(8),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-        Text(rotulo, style: const TextStyle(fontSize: 11, color: Colors.grey)),
+        Text(rotulo, style: const TextStyle(fontSize: 12, color: Colors.grey)),
         Text(valor == null ? '—' : moeda(valor),
             style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: cor)),
       ]),
@@ -731,7 +731,7 @@ class _CartaoItem extends StatelessWidget {
               padding: const EdgeInsets.only(top: 2),
               child: Text(it.estoque! <= 0 ? 'Estoque: zerado' : 'Estoque: ${_q(it.estoque!)} ${it.unidade}',
                   style: TextStyle(
-                      fontSize: 12, fontWeight: FontWeight.w600, color: it.estoque! <= 0 ? Cores.alerta : Cores.sucesso)),
+                      fontSize: 13, fontWeight: FontWeight.w600, color: it.estoque! <= 0 ? Cores.alerta : Cores.sucesso)),
             ),
           for (final p in resp) ...[
             const Divider(height: 18),
@@ -772,7 +772,7 @@ class _CartaoTotais extends StatelessWidget {
           Row(children: [
             if (melhor) const Padding(padding: EdgeInsets.only(right: 6), child: Icon(Icons.emoji_events_outlined, color: Cores.laranja)),
             Expanded(child: Text(p.fornecedor, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16))),
-            Text('${p.cotados} de ${p.itens.length} itens', style: const TextStyle(fontSize: 12, color: Colors.grey)),
+            Text('${p.cotados} de ${p.itens.length} itens', style: const TextStyle(fontSize: 13, color: Colors.grey)),
           ]),
           const SizedBox(height: 8),
           Wrap(spacing: 8, runSpacing: 8, children: [
@@ -780,7 +780,7 @@ class _CartaoTotais extends StatelessWidget {
               _PrecoCaixa('Final ${_modos[m].toLowerCase()}', p.cotadosModo(m) > 0 ? p.totalModo(m) : null,
                   menor: m == 0 && melhor),
           ]),
-          if (p.frete > 0) Padding(padding: const EdgeInsets.only(top: 6), child: Text('Frete incluso: ${moeda(p.frete)}', style: const TextStyle(fontSize: 12))),
+          if (p.frete > 0) Padding(padding: const EdgeInsets.only(top: 6), child: Text('Frete incluso: ${moeda(p.frete)}', style: const TextStyle(fontSize: 13))),
         ]),
       ),
     );

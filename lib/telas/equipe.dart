@@ -536,7 +536,7 @@ class _TarefaFormPageState extends State<TarefaFormPage> {
     if (_responsavel != null && !pessoas.containsKey(_responsavel)) {
       pessoas[_responsavel!] = txt(widget.tarefa?['responsavel_nome']);
     }
-    return Scaffold(
+    return AvisoSairSemSalvar(child: Scaffold(
       appBar: AppBar(
         title: Text(widget.tarefa == null ? 'Nova tarefa' : 'Editar tarefa'),
         actions: [
@@ -563,7 +563,7 @@ class _TarefaFormPageState extends State<TarefaFormPage> {
         const SizedBox(height: 24),
         BotaoSalvar(onPressed: _salvar),
       ]),
-    );
+    ));
   }
 }
 

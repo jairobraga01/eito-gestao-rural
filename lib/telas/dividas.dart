@@ -26,8 +26,8 @@ class DividasPage extends StatelessWidget {
         builder: (context, d) {
           final (ds, aVencer) = d;
           if (ds.isEmpty) {
-            return const Vazio('Nenhuma dívida lançada. Lance financiamentos, empréstimos e as garantias dadas.',
-                icone: Icons.account_balance_outlined);
+            return Vazio('Nenhuma dívida lançada. Lance financiamentos, empréstimos e as garantias dadas.',
+                icone: Icons.account_balance_outlined, botao: 'Lançar dívida', onBotao: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DividaFormPage())));
           }
           final saldo = ds.fold<double>(0, (s, x) => s + saldoDevedor(x));
           final onus = ds.where(onusAtivo).toList();
@@ -229,14 +229,14 @@ class _DividaFormPageState extends State<DividaFormPage> {
   }
 
   Future<void> _excluir() async {
-    if (!await confirmar(context, 'Excluir a dívida?', 'As parcelas e o ônus somem junto.', ok: 'Excluir')) return;
+    if (!await confirmar(context, 'Excluir a dívida?', 'As parcelas e o ônus somem junto.', ok: 'Excluir', lixeira: true)) return;
     await Db.excluir('dividas', d!['id'] as int);
     if (mounted) Navigator.pop(context);
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return AvisoSairSemSalvar(child: Scaffold(
       appBar: AppBar(
         title: Text(d == null ? 'Nova dívida' : 'Dívida'),
         actions: [if (d != null) IconButton(tooltip: 'Excluir', icon: const Icon(Icons.delete_outline), onPressed: _excluir)],
@@ -311,7 +311,7 @@ class _DividaFormPageState extends State<DividaFormPage> {
         const SizedBox(height: 16),
         BotaoSalvar(onPressed: _salvar),
       ]),
-    );
+    ));
   }
 }
 

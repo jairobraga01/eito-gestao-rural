@@ -228,7 +228,7 @@ class _RegraDialogState extends State<_RegraDialog> {
               onChanged: (v) => setState(() => loteId = v),
             ),
             gap,
-            TextField(
+            TextField(textCapitalization: TextCapitalization.sentences, 
               controller: porteira,
               decoration: const InputDecoration(
                   labelText: 'Porteira ou curral (opcional)', hintText: 'Ex.: Porteira 2, Curral do fundo'),

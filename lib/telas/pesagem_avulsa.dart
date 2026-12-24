@@ -454,7 +454,7 @@ class _PesagemAvulsaState extends State<PesagemAvulsa> {
             ),
           ]),
           gap,
-          TextField(
+          TextField(textCapitalization: TextCapitalization.sentences, 
             controller: _descricao,
             onChanged: (_) => _salvarDepois(),
             decoration: const InputDecoration(

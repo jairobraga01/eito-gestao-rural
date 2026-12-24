@@ -581,7 +581,7 @@ class _AnimalFormPageState extends State<AnimalFormPage> {
   @override
   Widget build(BuildContext context) {
     final listaVarios = varios && !editando ? brincosDaLista(brincosVarios.text) : null;
-    return Scaffold(
+    return AvisoSairSemSalvar(child: Scaffold(
       appBar: AppBar(title: Text(editando ? 'Editar animal' : 'Cadastrar animal')),
       body: ListView(
         padding: const EdgeInsets.all(16),
@@ -811,7 +811,7 @@ class _AnimalFormPageState extends State<AnimalFormPage> {
           ],
         ],
       ),
-    );
+    ));
   }
 }
 
@@ -836,9 +836,14 @@ class NascimentosPage extends StatelessWidget {
             (await Db.animais(ordem: 'nascimento')).where((a) => a['origem'] == 'Nascimento').toList(),
         builder: (context, lista) {
           if (lista.isEmpty) {
-            return ListView(children: const [
-              AtalhosCria(),
-              SizedBox(height: 120, child: Vazio('Nenhum nascimento registrado.', icone: Icons.child_friendly_outlined)),
+            return ListView(children: [
+              const AtalhosCria(),
+              SizedBox(
+                  height: 220,
+                  child: Vazio('Nenhum nascimento registrado.',
+                      icone: Icons.child_friendly_outlined,
+                      botao: 'Lançar nascimento',
+                      onBotao: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const NascimentoFormPage())),)),
             ]);
           }
           final machos = lista.where((a) => a['sexo'] == 'M').length;
@@ -1022,7 +1027,7 @@ class _NascimentoFormPageState extends State<NascimentoFormPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return AvisoSairSemSalvar(child: Scaffold(
       appBar: AppBar(title: Text(widget.gemeoDe != null ? 'Registrar o gêmeo' : 'Registrar parto')),
       body: ListView(
         padding: const EdgeInsets.all(16),
@@ -1118,7 +1123,7 @@ class _NascimentoFormPageState extends State<NascimentoFormPage> {
           ),
         ],
       ),
-    );
+    ));
   }
 }
 
@@ -1309,8 +1314,9 @@ class FichaAnimalPage extends StatelessWidget {
                     context,
                     'Excluir animal ${a['brinco']}?',
                     'Também serão apagadas as pesagens, reproduções e manejos sanitários deste animal. '
-                        'Para venda ou morte, use "Saídas" em vez de excluir.',
+                        'Para venda ou morte, use "Gado que saiu" em vez de apagar.',
                     ok: 'Excluir',
+                    lixeira: true,
                   );
                   if (!ok || !context.mounted) return;
                   Navigator.pop(context);
@@ -1359,91 +1365,104 @@ class FichaAnimalPage extends StatelessWidget {
                               ? null
                               // Ativo: tirar do rebanho é pela saída (venda, morte), que tem data e valor.
                               : () => ir(ativo ? SaidaFormPage(animais: [a]) : AnimalFormPage(animal: a))),
-                      if (antigos.isNotEmpty) Info('Brincos antigos', antigos.map(textoBrincoAntigo).join('\n')),
-                      if (txt(a['rfid']).isNotEmpty)
-                        InfoEditavel('Brinco eletrônico', txt(a['rfid']),
-                            onTap: !pode ? null : () => trocarBrincoPerdido(context, a, chip: true)),
-                      Info('Número oficial', txt(a['sisbov'])),
-                      if (txt(a['pnib_dispositivo']).isNotEmpty)
-                        Info('Identificação PNIB',
-                            '${txt(a['pnib_dispositivo'])}${txt(a['pnib_data']).isEmpty ? '' : ' · ${br(a['pnib_data'])}'}'),
                       InfoEditavel('Sexo', femea ? 'Fêmea' : 'Macho', onTap: !pode ? null : () => editarSexoRapido(context, a)),
                       InfoEditavel('Categoria', txt(a['categoria']),
                           onTap: !pode ? null : () => editarRapido(context, a, 'Categoria', [CampoRapido.lista('categoria', 'Categoria', femea ? categoriasF : categoriasM)])),
                       if (femea)
                         InfoEditavel('Gestação (DG)', situacaoReprodutiva(a, hojeIso()) ?? '',
                             onTap: !pode || !ativo || !Db.podeGravar('reproducoes') ? null : () => editarGestacaoRapido(context, a)),
-                      InfoEditavel('Raça', [txt(a['raca']), txt(a['grau_sangue'])].where((x) => x.isNotEmpty).join(' · '),
-                          onTap: !pode
-                              ? null
-                              : () => editarRapido(context, a, 'Raça', [
-                                    const CampoRapido.texto('raca', 'Raça', opcoes: racasBovinas),
-                                    const CampoRapido.lista('grau_sangue', 'Grau de sangue', grausSangue),
-                                  ])),
-                      InfoEditavel('Pelagem', txt(a['pelagem']),
-                          onTap: !pode ? null : () => editarRapido(context, a, 'Pelagem', const [CampoRapido.lista('pelagem', 'Pelagem', pelagens)])),
                       InfoEditavel('Nascimento',
                           a['nascimento'] == null ? '' : '${br(a['nascimento'])} (${idade(a['nascimento'])})',
                           onTap: !pode ? null : () => editarRapido(context, a, 'Nascimento', const [CampoRapido.data('nascimento', 'Data de nascimento')])),
-                      InfoEditavel('Dentição',
-                          txt(a['dentes']).isEmpty ? '' : '${a['dentes']} · ${idadePelosDentes(a['dentes'] as String?) ?? ''}',
-                          onTap: !pode
-                              ? null
-                              : () => editarRapido(context, a, 'Dentição', [CampoRapido.lista('dentes', 'Dentição', [for (final d in denticoes) d.$1])])),
                       InfoEditavel('Lote', txt(a['lote_nome']),
                           onTap: !pode || !ativo ? null : () => editarLocalRapido(context, a, piquete: false)),
                       InfoEditavel('Piquete/Pasto', txt(a['piquete_nome']),
                           onTap: !pode || !ativo ? null : () => editarLocalRapido(context, a, piquete: true)),
-                      Info(
-                        'Mãe',
-                        txt(a['mae_brinco']),
-                        onTap: a['mae_id'] == null
-                            ? null
-                            : () => Navigator.push(context,
-                                MaterialPageRoute(builder: (_) => FichaAnimalPage(a['mae_id'] as int))),
-                      ),
-                      InfoEditavel('Pai', txt(a['pai']),
-                          onTap: !pode ? null : () => editarRapido(context, a, 'Pai', const [CampoRapido.texto('pai', 'Pai (touro ou sêmen)')])),
-                      if (txt(a['rgn']).isNotEmpty || txt(a['rgd']).isNotEmpty)
-                        InfoEditavel('Registro (ABCZ)', [if (txt(a['rgn']).isNotEmpty) 'RGN ${a['rgn']}', if (txt(a['rgd']).isNotEmpty) 'RGD ${a['rgd']}'].join(' · '),
-                            onTap: !pode
-                                ? null
-                                : () => editarRapido(context, a, 'Registro (ABCZ)', const [
-                                      CampoRapido.texto('rgn', 'RGN (ABCZ)'),
-                                      CampoRapido.texto('rgd', 'RGD (ABCZ)'),
-                                    ])),
-                      InfoEditavel('Marca a fogo', txt(a['marca']),
-                          onTap: !pode ? null : () => editarRapido(context, a, 'Marca a fogo', const [CampoRapido.texto('marca', 'Marca a fogo / ferro')])),
                       InfoEditavel('Origem', txt(a['origem']),
                           onTap: !pode ? null : () => editarRapido(context, a, 'Origem', const [CampoRapido.lista('origem', 'Origem', ['Compra', 'Nascimento', 'Outro'])])),
-                      if (a['data_entrada'] != null || a['peso_entrada'] != null || a['valor_entrada'] != null)
-                        Info('Entrada', [
-                          if (a['data_entrada'] != null) br(a['data_entrada']),
-                          if (a['peso_entrada'] is num) kg(a['peso_entrada'] as num),
-                          if (a['valor_entrada'] is num) moeda(a['valor_entrada'] as num),
-                        ].join(' · ')),
-                      if (a['entrada_id'] is num)
-                        if (Db.registro('entradas', (a['entrada_id'] as num).toInt()) case final ent?)
-                          Info('Comprado de', [
-                            if (txt(ent['origem']).isNotEmpty) txt(ent['origem']),
-                            if (txt(ent['municipio_origem']).isNotEmpty) txt(ent['municipio_origem']),
-                            if (txt(ent['car_origem']).isNotEmpty) 'CAR ${txt(ent['car_origem'])}',
-                            if (txt(ent['gta']).isNotEmpty) 'GTA ${txt(ent['gta'])}',
-                            br(ent['data']),
-                          ].join(' · ')),
                       if (txt(a['carencia_ate']).isNotEmpty && txt(a['carencia_ate']).compareTo(hojeIso()) >= 0)
                         Info('Carência (remédio na origem)', 'até ${br(a['carencia_ate'])}'),
-                      if (femea && partosDaVaca(id).isNotEmpty)
-                        Info(
-                          'Partos',
-                          '${partosDaVaca(id).length}'
-                              '${intervaloEntrePartos(id) == null ? '' : ' · intervalo médio de ${intervaloEntrePartos(id)!.round()} dias'}',
-                        ),
                       if (f.saida != null)
                         Info('Saída',
                             '${f.saida!['tipo']} em ${br(f.saida!['data'])}${txt(f.saida!['destino']).isEmpty ? '' : ' – ${f.saida!['destino']}'}'),
-                      InfoEditavel('Observações', txt(a['obs']),
-                          onTap: !pode ? null : () => editarRapido(context, a, 'Observações', const [CampoRapido.texto('obs', 'Observações', linhas: 3)])),
+                      // O resto dos dados fica guardado num toque, para a ficha não assustar.
+                      Theme(
+                        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+                        child: ExpansionTile(
+                          tilePadding: EdgeInsets.zero,
+                          childrenPadding: EdgeInsets.zero,
+                          title: const Text('Mais dados do animal', style: TextStyle(fontWeight: FontWeight.w700)),
+                          subtitle: const Text('Raça, pelagem, dentição, mãe, pai, origem, brincos...'),
+                          children: [
+                            if (antigos.isNotEmpty) Info('Brincos antigos', antigos.map(textoBrincoAntigo).join('\n')),
+                            if (txt(a['rfid']).isNotEmpty)
+                              InfoEditavel('Brinco eletrônico', txt(a['rfid']),
+                                  onTap: !pode ? null : () => trocarBrincoPerdido(context, a, chip: true)),
+                            Info('Número oficial', txt(a['sisbov'])),
+                            if (txt(a['pnib_dispositivo']).isNotEmpty)
+                              Info('Identificação PNIB',
+                                  '${txt(a['pnib_dispositivo'])}${txt(a['pnib_data']).isEmpty ? '' : ' · ${br(a['pnib_data'])}'}'),
+                            InfoEditavel('Raça', [txt(a['raca']), txt(a['grau_sangue'])].where((x) => x.isNotEmpty).join(' · '),
+                                onTap: !pode
+                                    ? null
+                                    : () => editarRapido(context, a, 'Raça', [
+                                          const CampoRapido.texto('raca', 'Raça', opcoes: racasBovinas),
+                                          const CampoRapido.lista('grau_sangue', 'Grau de sangue', grausSangue),
+                                        ])),
+                            InfoEditavel('Pelagem', txt(a['pelagem']),
+                                onTap: !pode ? null : () => editarRapido(context, a, 'Pelagem', const [CampoRapido.lista('pelagem', 'Pelagem', pelagens)])),
+                            InfoEditavel('Dentição',
+                                txt(a['dentes']).isEmpty ? '' : '${a['dentes']} · ${idadePelosDentes(a['dentes'] as String?) ?? ''}',
+                                onTap: !pode
+                                    ? null
+                                    : () => editarRapido(context, a, 'Dentição', [CampoRapido.lista('dentes', 'Dentição', [for (final d in denticoes) d.$1])])),
+                            Info(
+                              'Mãe',
+                              txt(a['mae_brinco']),
+                              onTap: a['mae_id'] == null
+                                  ? null
+                                  : () => Navigator.push(context,
+                                      MaterialPageRoute(builder: (_) => FichaAnimalPage(a['mae_id'] as int))),
+                            ),
+                            InfoEditavel('Pai', txt(a['pai']),
+                                onTap: !pode ? null : () => editarRapido(context, a, 'Pai', const [CampoRapido.texto('pai', 'Pai (touro ou sêmen)')])),
+                            if (txt(a['rgn']).isNotEmpty || txt(a['rgd']).isNotEmpty)
+                              InfoEditavel('Registro (ABCZ)', [if (txt(a['rgn']).isNotEmpty) 'RGN ${a['rgn']}', if (txt(a['rgd']).isNotEmpty) 'RGD ${a['rgd']}'].join(' · '),
+                                  onTap: !pode
+                                      ? null
+                                      : () => editarRapido(context, a, 'Registro (ABCZ)', const [
+                                            CampoRapido.texto('rgn', 'RGN (ABCZ)'),
+                                            CampoRapido.texto('rgd', 'RGD (ABCZ)'),
+                                          ])),
+                            InfoEditavel('Marca a fogo', txt(a['marca']),
+                                onTap: !pode ? null : () => editarRapido(context, a, 'Marca a fogo', const [CampoRapido.texto('marca', 'Marca a fogo / ferro')])),
+                            if (a['data_entrada'] != null || a['peso_entrada'] != null || a['valor_entrada'] != null)
+                              Info('Entrada', [
+                                if (a['data_entrada'] != null) br(a['data_entrada']),
+                                if (a['peso_entrada'] is num) kg(a['peso_entrada'] as num),
+                                if (a['valor_entrada'] is num) moeda(a['valor_entrada'] as num),
+                              ].join(' · ')),
+                            if (a['entrada_id'] is num)
+                              if (Db.registro('entradas', (a['entrada_id'] as num).toInt()) case final ent?)
+                                Info('Comprado de', [
+                                  if (txt(ent['origem']).isNotEmpty) txt(ent['origem']),
+                                  if (txt(ent['municipio_origem']).isNotEmpty) txt(ent['municipio_origem']),
+                                  if (txt(ent['car_origem']).isNotEmpty) 'CAR ${txt(ent['car_origem'])}',
+                                  if (txt(ent['gta']).isNotEmpty) 'GTA ${txt(ent['gta'])}',
+                                  br(ent['data']),
+                                ].join(' · ')),
+                            if (femea && partosDaVaca(id).isNotEmpty)
+                              Info(
+                                'Partos',
+                                '${partosDaVaca(id).length}'
+                                    '${intervaloEntrePartos(id) == null ? '' : ' · intervalo médio de ${intervaloEntrePartos(id)!.round()} dias'}',
+                              ),
+                            InfoEditavel('Observações', txt(a['obs']),
+                                onTap: !pode ? null : () => editarRapido(context, a, 'Observações', const [CampoRapido.texto('obs', 'Observações', linhas: 3)])),
+
+                          ],
+                        ),
+                      ),
                     ],
                   ),
                 ),

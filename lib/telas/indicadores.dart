@@ -98,7 +98,7 @@ class _DeclaracaoRebanhoPageState extends State<DeclaracaoRebanhoPage> {
             if (sidago != null && dataSaldoSidago() != null)
               Padding(
                 padding: const EdgeInsets.only(top: 4),
-                child: Text('Saldo do SIDAGO digitado em ${br(dataSaldoSidago())}.', style: const TextStyle(fontSize: 12)),
+                child: Text('Saldo do SIDAGO digitado em ${br(dataSaldoSidago())}.', style: const TextStyle(fontSize: 13)),
               ),
             if (sidago != null && totalSidago != d.total)
               const Padding(

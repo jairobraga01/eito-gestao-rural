@@ -133,7 +133,7 @@ class _AssistentePageState extends State<AssistentePage> {
                 Icon(Icons.auto_awesome, size: 16, color: Cores.azul),
                 SizedBox(width: 6),
                 Text('Resposta da IA · confira antes de decidir',
-                    style: TextStyle(fontSize: 12, color: Cores.azul, fontWeight: FontWeight.w700)),
+                    style: TextStyle(fontSize: 13, color: Cores.azul, fontWeight: FontWeight.w700)),
               ]),
             ),
           Padding(
@@ -214,7 +214,7 @@ class _AssistentePageState extends State<AssistentePage> {
             padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
             child: Row(children: [
               Expanded(
-                child: TextField(
+                child: TextField(textCapitalization: TextCapitalization.sentences, 
                   controller: pergunta,
                   textInputAction: TextInputAction.send,
                   onSubmitted: (_) => _perguntar(),

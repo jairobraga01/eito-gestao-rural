@@ -388,11 +388,15 @@ class _ContasPageState extends State<ContasPage> {
                     child: Text('${lista.length} conta(s) · total ${moeda(totalLista)}',
                         style: const TextStyle(fontWeight: FontWeight.w700)),
                   ),
-                if (lista.isEmpty) Vazio(receita ? 'Nenhuma receita aqui.' : 'Nenhuma despesa aqui.', icone: Icons.receipt_long_outlined),
+                if (lista.isEmpty)
+                  Vazio(receita ? 'Nenhuma receita aqui.' : 'Nenhuma despesa aqui.',
+                      icone: Icons.receipt_long_outlined,
+                      botao: receita ? 'Lançar receita' : 'Lançar despesa',
+                      onBotao: () => _abrir(ContaFormPage(receita: receita))),
                 if (lista.isNotEmpty && filtro != 'pagas' && selecionadas.isEmpty)
                   const Padding(
                     padding: EdgeInsets.fromLTRB(16, 6, 16, 0),
-                    child: Text('Segure numa conta para marcar várias e dar baixa juntas.', style: TextStyle(fontSize: 12)),
+                    child: Text('Segure numa conta para marcar várias e dar baixa juntas.', style: TextStyle(fontSize: 13)),
                   ),
                 for (final c in lista) _itemConta(c, hoje),
               ]),
@@ -783,7 +787,7 @@ class _ContaFormPageState extends State<ContaFormPage> {
       );
       if (r == null) return;
       todas = r == 2;
-    } else if (!await confirmar(context, 'Excluir conta?', 'Ela sai também do livro caixa.', ok: 'Excluir')) {
+    } else if (!await confirmar(context, 'Excluir conta?', 'Ela sai também do livro caixa.', ok: 'Excluir', lixeira: true)) {
       return;
     }
     for (final x in [c!, if (todas) ...resto]) {
@@ -855,7 +859,7 @@ class _ContaFormPageState extends State<ContaFormPage> {
     final lotesAtivos = [for (final l in Db.registros('lotes')) if (l['propriedade_id'] == Db.pid && l['ativo'] != false) l];
     final cart = cards.where((x) => x['nome'] == cartao).firstOrNull;
     final historico = [for (final h in (c?['historico'] as List?) ?? const []) Map<String, Object?>.from(h as Map)].reversed;
-    return Scaffold(
+    return AvisoSairSemSalvar(child: Scaffold(
       appBar: AppBar(title: Text(c == null ? (receita ? 'Nova receita' : 'Nova despesa') : 'Conta'), actions: [
         if (c != null)
           IconButton(
@@ -934,7 +938,7 @@ class _ContaFormPageState extends State<ContaFormPage> {
                             textAlign: TextAlign.center,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontSize: 12, height: 1.1, fontWeight: FontWeight.w600, color: sel ? Colors.white : cor)),
+                            style: TextStyle(fontSize: 13, height: 1.1, fontWeight: FontWeight.w600, color: sel ? Colors.white : cor)),
                       ]),
                     ),
                   ),
@@ -946,7 +950,7 @@ class _ContaFormPageState extends State<ContaFormPage> {
           Padding(
             padding: const EdgeInsets.only(top: 6),
             child: Text('Categoria sugerida pelo que já foi lançado: $sugerida. Toque em outra para trocar.',
-                style: const TextStyle(fontSize: 12)),
+                style: const TextStyle(fontSize: 13)),
           ),
         gap,
         TextField(
@@ -1153,11 +1157,11 @@ class _ContaFormPageState extends State<ContaFormPage> {
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 3),
               child: Text('${br(txt(h['em']).substring(0, 10))} ${txt(h['em']).length > 11 ? txt(h['em']).substring(11) : ''} · ${txt(h['por'])}: ${txt(h['o'])}',
-                  style: const TextStyle(fontSize: 12)),
+                  style: const TextStyle(fontSize: 13)),
             ),
         ],
       ]),
-    );
+    ));
   }
 }
 

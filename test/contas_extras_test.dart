@@ -158,4 +158,33 @@ void main() {
     expect(categoriasDe(false), contains('Energia elétrica'));
     expect(categoriasDe(false).last, 'Outra despesa');
   });
+
+  test('resumo soma o que devo, o que tenho a receber, atrasos e dívidas', () async {
+    await salvarConta({...base(1000, venc: '2026-05-01'), 'participante': 'Agropecuária X'});
+    await salvarConta({...base(300, venc: '2026-06-20'), 'participante': 'Agropecuária X'});
+    await salvarConta({...base(5000, venc: '2026-06-10'), 'tipo': 'Receita', 'participante': 'Frigorífico'});
+    await salvarConta({...base(99, venc: '2026-06-10'), 'pessoal': true});
+    await salvarConta({...base(50, venc: '2026-04-01'), 'pago': true, 'pago_em': '2026-04-01'});
+    await Db.inserir('dividas', {
+      'propriedade_id': Db.pid,
+      'descricao': 'Banco',
+      'parcelas': [
+        {'vencimento': '2026-09-01', 'valor': 2000, 'pago': false},
+        {'vencimento': '2026-03-01', 'valor': 500, 'pago': true},
+      ],
+    });
+    await espera();
+    final r = resumoContas('2026-06-01');
+    expect(r.aPagar, 1300);
+    expect(r.aReceber, 5000);
+    expect(r.nAtrasadoPagar, 1);
+    expect(r.atrasadoPagar, 1000);
+    expect(r.pagar30, 300);
+    expect(r.receber30, 5000);
+    expect(r.dividas, 2000);
+    expect(r.proximaDivida, '2026-09-01');
+    expect(r.saldo, 1700);
+    expect(r.devo.single, ('Agropecuária X', 1300.0));
+    expect(r.proximas.first['valor'], 1000);
+  });
 }

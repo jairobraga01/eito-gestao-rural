@@ -26,17 +26,124 @@ Future<void> entregarArquivo(BuildContext context, String nome, String conteudo,
   if (context.mounted) avisar(context, 'Não deu para baixar; o conteúdo foi copiado.');
 }
 
-// ======================= Contas a pagar e receber =======================
+// ======================= Contas a pagar e receber (resumo) =======================
 
+/// Resumo de dívidas e créditos: o que a fazenda deve, o que tem a receber,
+/// atrasos, próximos 30 dias, com quem e as dívidas e financiamentos.
+class ResumoContasPage extends StatelessWidget {
+  const ResumoContasPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    void abrir(Widget p) => Navigator.push(context, MaterialPageRoute(builder: (_) => p));
+    final hoje = hojeIso();
+    return Pagina(
+      titulo: 'Contas a pagar e receber',
+      corpo: AoMudar<ResumoContas>(
+        carregar: () async => resumoContas(hoje),
+        builder: (context, r) {
+          Widget kpi(String t, double v, IconData i, Color c, VoidCallback? toque) =>
+              Expanded(child: SizedBox(height: 90, child: Kpi(t, moeda(v), icone: i, cor: c, onTap: toque)));
+          Widget titulo(String t) => Padding(
+                padding: const EdgeInsets.fromLTRB(16, 18, 16, 4),
+                child: Text(t, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+              );
+          Widget pessoas(List<(String, double)> l, Color cor) => Column(children: [
+                for (final (nome, v) in l)
+                  ListTile(
+                    dense: true,
+                    leading: Icon(Icons.person_outline, color: cor),
+                    title: Text(nome),
+                    trailing: Text(moeda(v), style: TextStyle(fontWeight: FontWeight.w700, color: cor)),
+                  ),
+              ]);
+          final positivo = r.saldo >= 0;
+          return ListView(padding: const EdgeInsets.only(bottom: 32), children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+              child: Row(children: [
+                kpi('Devo (contas)', r.aPagar, Icons.call_made, Colors.red, () => Nav.ir(secDespesas)),
+                kpi('Tenho a receber', r.aReceber, Icons.call_received, Colors.green, () => Nav.ir(secReceitas)),
+              ]),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 0),
+              child: Row(children: [
+                kpi('Dívidas no banco', r.dividas, Icons.account_balance_outlined, const Color(0xFF6A1B9A),
+                    podeVer(secDividas) ? () => Nav.ir(secDividas) : null),
+                kpi(positivo ? 'Sobra no fim' : 'Falta no fim', r.saldo.abs(),
+                    positivo ? Icons.thumb_up_alt_outlined : Icons.warning_amber, positivo ? Colors.green : Colors.red, null),
+              ]),
+            ),
+            if (r.nAtrasadoPagar > 0)
+              _Faixa(Icons.alarm, const Color(0xFFC62828), '${r.nAtrasadoPagar} despesa(s) atrasada(s): ${moeda(r.atrasadoPagar)}',
+                  () => Nav.ir(secDespesas)),
+            if (r.nAtrasadoReceber > 0)
+              _Faixa(Icons.alarm, const Color(0xFFE65100),
+                  '${r.nAtrasadoReceber} receita(s) atrasada(s) para cobrar: ${moeda(r.atrasadoReceber)}', () => Nav.ir(secReceitas)),
+            if (r.proximaDivida != null)
+              _Faixa(Icons.event, const Color(0xFF6A1B9A), 'Próxima parcela de dívida: ${br(r.proximaDivida)}',
+                  () => Nav.ir(secDividas)),
+            titulo('Próximos 30 dias'),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Row(children: [
+                kpi('Vou pagar', r.pagar30, Icons.call_made, Colors.red, null),
+                kpi('Vou receber', r.receber30, Icons.call_received, Colors.green, null),
+              ]),
+            ),
+            if (r.proximas.isNotEmpty) titulo('Próximos vencimentos'),
+            for (final c in r.proximas)
+              ListTile(
+                dense: true,
+                leading: Icon(c['tipo'] == 'Receita' ? Icons.call_received : Icons.call_made,
+                    color: c['tipo'] == 'Receita' ? Colors.green : Colors.red),
+                title: Text(txt(c['descricao']).isEmpty ? txt(c['categoria']) : txt(c['descricao'])),
+                subtitle: Text([
+                  'Vence ${br(c['vencimento'])}',
+                  if (atrasada(c, hoje)) 'ATRASADA',
+                  if (txt(c['participante']).isNotEmpty) txt(c['participante']),
+                ].join(' · ')),
+                trailing: Text(moeda(c['valor'] as num?), style: const TextStyle(fontWeight: FontWeight.w700)),
+                onTap: () => abrir(ContaFormPage(conta: c)),
+              ),
+            if (r.devo.isNotEmpty) ...[titulo('A quem devo mais'), pessoas(r.devo, Colors.red)],
+            if (r.meDevem.isNotEmpty) ...[titulo('Quem me deve mais'), pessoas(r.meDevem, Colors.green)],
+            titulo('Ir para'),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Wrap(spacing: 8, runSpacing: 8, children: [
+                ActionChip(avatar: const Icon(Icons.payments_outlined), label: const Text('Despesas'), onPressed: () => Nav.ir(secDespesas)),
+                ActionChip(avatar: const Icon(Icons.savings_outlined), label: const Text('Receitas'), onPressed: () => Nav.ir(secReceitas)),
+                ActionChip(
+                    avatar: const Icon(Icons.calendar_month), label: const Text('Calendário'), onPressed: () => abrir(const CalendarioContasPage())),
+                ActionChip(
+                    avatar: const Icon(Icons.account_balance), label: const Text('Saldos'), onPressed: () => abrir(const SaldosPage())),
+              ]),
+            ),
+            if (r.aPagar == 0 && r.aReceber == 0 && r.dividas == 0)
+              const Vazio('Nada em aberto. Lance em Despesas ou Receitas.', icone: Icons.check_circle_outline),
+          ]);
+        },
+      ),
+    );
+  }
+}
+
+// ======================= Despesas e Receitas =======================
+
+/// Lista e lançamento de despesas ([tipo] 'Despesa') ou receitas ('Receita').
 class ContasPage extends StatefulWidget {
-  const ContasPage({super.key});
+  const ContasPage({super.key, this.tipo = 'Despesa'});
+  final String tipo;
 
   @override
   State<ContasPage> createState() => _ContasPageState();
 }
 
 class _ContasPageState extends State<ContasPage> {
-  String filtro = 'pagar'; // pagar, receber, pagas
+  String filtro = 'aberto'; // aberto, pagas
+  bool get receita => widget.tipo == 'Receita';
   final busca = TextEditingController();
   String? categoria;
   String periodo = 'tudo'; // tudo, mes, mes_passado, ano
@@ -114,7 +221,7 @@ class _ContasPageState extends State<ContasPage> {
   Widget build(BuildContext context) {
     final hoje = hojeIso();
     return Pagina(
-      titulo: 'Contas a pagar e receber',
+      titulo: receita ? 'Receitas' : 'Despesas',
       acoes: [
         IconButton(tooltip: 'Trazer vendas, compras e custos', icon: const Icon(Icons.download_outlined), onPressed: _trazer),
         PopupMenuButton<String>(
@@ -150,32 +257,36 @@ class _ContasPageState extends State<ContasPage> {
           ? null
           : FloatingActionButton.extended(
               heroTag: null,
-              tooltip: 'Nova conta',
-              onPressed: () => _abrir(ContaFormPage(receita: filtro == 'receber')),
+              tooltip: receita ? 'Nova receita' : 'Nova despesa',
+              onPressed: () => _abrir(ContaFormPage(receita: receita)),
               icon: const Icon(Icons.add),
               label: const Text('Lançar'),
             ),
       corpo: AoMudar<_DadosContas>(
         carregar: () async {
-          final base = switch (filtro) {
-            'pagar' => contas(receita: false, pagas: false),
-            'receber' => contas(receita: true, pagas: false),
-            _ => contas(pagas: true).reversed.toList(),
-          };
+          final base =
+              filtro == 'aberto' ? contas(receita: receita, pagas: false) : contas(receita: receita, pagas: true).reversed.toList();
           final (de, ate) = _datas(hoje);
-          double soma(List<Reg> l) => l.fold(0.0, (s, c) => s + ((c['valor'] as num?)?.toDouble() ?? 0));
+          double soma(Iterable<Reg> l) => l.fold(0.0, (s, c) => s + ((c['valor'] as num?)?.toDouble() ?? 0));
+          final mes = hoje.substring(0, 7);
+          bool doTipo(Reg c) => (c['tipo'] == 'Receita') == receita;
+          final v = vencimentos(hoje);
+          final venc = Vencimentos()
+            ..atrasadas.addAll(v.atrasadas.where(doTipo))
+            ..hoje.addAll(v.hoje.where(doTipo))
+            ..amanha.addAll(v.amanha.where(doTipo));
           return _DadosContas(
             filtrarContas(base, texto: busca.text, categoria: categoria, de: de, ate: ate),
-            soma(contas(receita: false, pagas: false)),
-            soma(contas(receita: true, pagas: false)),
-            vencimentos(hoje),
-            Db.ehDono ? contasParaAprovar() : const [],
-            orcamentoDoMes(hoje.substring(0, 7)).where((l) => l.passou).toList(),
+            soma(contas(receita: receita, pagas: false)),
+            soma(contas(receita: receita, pagas: true).where((c) => '${c['pago_em'] ?? ''}'.startsWith(mes))),
+            venc,
+            Db.ehDono ? contasParaAprovar().where(doTipo).toList() : const [],
+            receita ? const [] : orcamentoDoMes(mes).where((l) => l.passou).toList(),
           );
         },
         builder: (context, d) {
           final lista = d.lista;
-          final cats = {...categoriasDe(false), ...categoriasDe(true)}.toList();
+          final cats = categoriasDe(receita);
           final totalLista = lista.fold<double>(0, (s, c) => s + ((c['valor'] as num?)?.toDouble() ?? 0));
           return Column(children: [
             Expanded(
@@ -183,9 +294,16 @@ class _ContasPageState extends State<ContasPage> {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
                   child: Row(children: [
-                    Expanded(child: SizedBox(height: 90, child: Kpi('A pagar', moeda(d.aPagar), icone: Icons.call_made, cor: Colors.red))),
                     Expanded(
-                        child: SizedBox(height: 90, child: Kpi('A receber', moeda(d.aReceber), icone: Icons.call_received, cor: Colors.green))),
+                        child: SizedBox(
+                            height: 90,
+                            child: Kpi(receita ? 'A receber' : 'A pagar', moeda(d.aberto),
+                                icone: receita ? Icons.call_received : Icons.call_made, cor: receita ? Colors.green : Colors.red))),
+                    Expanded(
+                        child: SizedBox(
+                            height: 90,
+                            child: Kpi(receita ? 'Recebido no mês' : 'Pago no mês', moeda(d.noMes),
+                                icone: Icons.event_available, cor: const Color(0xFF455A64)))),
                   ]),
                 ),
                 if (d.venc.total > 0)
@@ -198,7 +316,7 @@ class _ContasPageState extends State<ContasPage> {
                       if (d.venc.amanha.isNotEmpty) '${d.venc.amanha.length} amanhã',
                     ].join(' · '),
                     () => setState(() {
-                      filtro = 'pagar';
+                      filtro = 'aberto';
                       periodo = 'tudo';
                     }),
                   ),
@@ -211,10 +329,9 @@ class _ContasPageState extends State<ContasPage> {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
                   child: SegmentedButton<String>(
-                    segments: const [
-                      ButtonSegment(value: 'pagar', label: Text('A pagar')),
-                      ButtonSegment(value: 'receber', label: Text('A receber')),
-                      ButtonSegment(value: 'pagas', label: Text('Pagas')),
+                    segments: [
+                      ButtonSegment(value: 'aberto', label: Text(receita ? 'A receber' : 'A pagar')),
+                      ButtonSegment(value: 'pagas', label: Text(receita ? 'Recebidas' : 'Pagas')),
                     ],
                     selected: {filtro},
                     onSelectionChanged: (s) => setState(() {
@@ -271,7 +388,7 @@ class _ContasPageState extends State<ContasPage> {
                     child: Text('${lista.length} conta(s) · total ${moeda(totalLista)}',
                         style: const TextStyle(fontWeight: FontWeight.w700)),
                   ),
-                if (lista.isEmpty) const Vazio('Nenhuma conta aqui.', icone: Icons.receipt_long_outlined),
+                if (lista.isEmpty) Vazio(receita ? 'Nenhuma receita aqui.' : 'Nenhuma despesa aqui.', icone: Icons.receipt_long_outlined),
                 if (lista.isNotEmpty && filtro != 'pagas' && selecionadas.isEmpty)
                   const Padding(
                     padding: EdgeInsets.fromLTRB(16, 6, 16, 0),
@@ -346,9 +463,9 @@ class _ContasPageState extends State<ContasPage> {
 }
 
 class _DadosContas {
-  _DadosContas(this.lista, this.aPagar, this.aReceber, this.venc, this.aprovar, this.orcamento);
+  _DadosContas(this.lista, this.aberto, this.noMes, this.venc, this.aprovar, this.orcamento);
   final List<Reg> lista;
-  final double aPagar, aReceber;
+  final double aberto, noMes;
   final Vencimentos venc;
   final List<Reg> aprovar;
   final List<LinhaOrcamento> orcamento;

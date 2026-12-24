@@ -28,8 +28,9 @@ service cloud.firestore {
     function vinculo(u) {
       return /databases/$(database)/documents/usuarios/$(u)/equipe/$(request.auth.uid);
     }
+    // Acesso pausado pelo dono (férias, afastamento): o login continua, mas não abre a fazenda.
     function membro(u) {
-      return logado() && exists(vinculo(u));
+      return logado() && exists(vinculo(u)) && get(vinculo(u)).data.get('pausado', false) != true;
     }
     function papel(u) {
       return get(vinculo(u)).data.papel;

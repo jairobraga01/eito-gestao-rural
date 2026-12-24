@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../dados/cobranca.dart';
 import '../dados/db.dart';
@@ -29,6 +30,38 @@ String _quando(String iso) {
 }
 
 // ---------------- Equipe (só o dono) ----------------
+
+const _enderecoApp = 'https://eitogestao.com.br';
+
+/// Abre o WhatsApp com o texto pronto; a pessoa escolhe para quem mandar.
+Future<void> _whats(String texto) =>
+    launchUrl(Uri.parse('https://wa.me/?text=${Uri.encodeComponent(texto)}'), mode: LaunchMode.externalApplication);
+
+/// Mensagem com o acesso do login de peão (usuário e senha).
+String textoAcessoLogin(String nome, String usuario, {String? senha}) =>
+    'Olá, $nome! Este é o seu acesso ao Eito, o app da fazenda.\n\n'
+    '1. Abra $_enderecoApp\n'
+    '2. No lugar do e-mail, digite o usuário: $usuario\n'
+    '3. Senha: ${senha ?? 'a que eu te passei'}';
+
+/// Mensagem do convite pelo e-mail, para reenviar pelo WhatsApp.
+String textoConvite(String nome, String email) =>
+    'Olá, $nome! Te convidei para a equipe da fazenda no Eito.\n\n'
+    '1. Abra $_enderecoApp\n'
+    '2. Crie a conta com o e-mail $email\n'
+    '3. Confirme o e-mail que chegar e entre. O convite aparece na hora.';
+
+/// Vagas que ainda cabem no plano, em texto ("1 gerente, 2 peões"); null quando é sem limite.
+String? vagasLivres(PlanoEito p, Map<String, int> usados) {
+  if (p.maxPorPapel.values.any((v) => v >= 99)) return null;
+  const plural = {'gerente': 'gerentes', 'veterinario': 'veterinários', 'zootecnista': 'zootecnistas',
+      'contador': 'contadores', 'peao': 'peões'};
+  return [
+    for (final MapEntry(key: papel, value: max) in p.maxPorPapel.entries)
+      if (max - (usados[papel] ?? 0) case final n when n > 0)
+        '$n ${n > 1 ? plural[papel] ?? papel : (papeis[papel] ?? papel).toLowerCase()}',
+  ].join(', ');
+}
 
 class EquipePage extends StatefulWidget {
   const EquipePage({super.key});
@@ -223,6 +256,11 @@ class _EquipePageState extends State<EquipePage> {
         title: const Text('Senha nova criada'),
         content: SelectableText('Passe para ${m.nome}:\n\nUsuário novo: $usuario\nSenha: a que você digitou'),
         actions: [
+          TextButton.icon(
+            icon: const Icon(Icons.chat_outlined),
+            onPressed: () => _whats(textoAcessoLogin(m.nome, usuario!, senha: senha)),
+            label: const Text('WhatsApp'),
+          ),
           TextButton(
             onPressed: () => Clipboard.setData(ClipboardData(text: 'Eito: usuário $usuario')),
             child: const Text('Copiar usuário'),
@@ -266,6 +304,11 @@ class _EquipePageState extends State<EquipePage> {
           content: SelectableText('Passe para $nome:\n\nUsuário: $usuario\nSenha: a que você digitou\n\n'
               'Na tela de entrada do Eito, é só digitar o usuário no lugar do e-mail.'),
           actions: [
+            TextButton.icon(
+              icon: const Icon(Icons.chat_outlined),
+              onPressed: () => _whats(textoAcessoLogin(nome, usuario, senha: senha)),
+              label: const Text('WhatsApp'),
+            ),
             TextButton(
               onPressed: () => Clipboard.setData(ClipboardData(text: 'Eito: usuário $usuario')),
               child: const Text('Copiar usuário'),
@@ -294,6 +337,30 @@ class _EquipePageState extends State<EquipePage> {
           const Divider(),
           if (m.usuario != null && m.uid != null)
             ListTile(
+              leading: const Icon(Icons.chat_outlined, color: Color(0xFF2E7D32)),
+              title: const Text('Mandar o acesso pelo WhatsApp'),
+              subtitle: const Text('Endereço do app e o usuário, prontos para enviar'),
+              onTap: () => Navigator.pop(c, 'whats'),
+            ),
+          if (m.pendente && m.usuario == null)
+            ListTile(
+              leading: const Icon(Icons.send_outlined, color: Color(0xFF1565C0)),
+              title: const Text('Reenviar o convite pelo WhatsApp'),
+              subtitle: Text('Lembra ${m.nome} de criar a conta com ${m.email}'),
+              onTap: () => Navigator.pop(c, 'reenviar'),
+            ),
+          if (!m.pendente)
+            ListTile(
+              leading: Icon(m.pausado ? Icons.play_circle_outline : Icons.pause_circle_outline,
+                  color: const Color(0xFFE65100)),
+              title: Text(m.pausado ? 'Liberar o acesso de novo' : 'Pausar o acesso'),
+              subtitle: Text(m.pausado
+                  ? 'A pessoa volta a abrir a fazenda'
+                  : 'Férias ou afastamento: o login continua, mas não abre a fazenda'),
+              onTap: () => Navigator.pop(c, 'pausar'),
+            ),
+          if (m.usuario != null && m.uid != null)
+            ListTile(
               leading: const Icon(Icons.lock_reset, color: Cores.oliva),
               title: const Text('Senha nova (esqueceu a senha)'),
               subtitle: Text('Usuário atual: ${m.usuario}'),
@@ -310,6 +377,19 @@ class _EquipePageState extends State<EquipePage> {
     if (op == null || op == m.papel || !mounted) return;
     if (op == 'senha') {
       await _novaSenhaPeao(m);
+    } else if (op == 'whats') {
+      await _whats(textoAcessoLogin(m.nome, m.usuario!));
+    } else if (op == 'reenviar') {
+      // Refaz o convite (caso tenha sumido) e abre o WhatsApp com o passo a passo.
+      await _executar(() =>
+          Equipe.convidar(dono: _dono, donoNome: _donoNome, email: m.email, nome: m.nome, papel: m.papel));
+      await _whats(textoConvite(m.nome, m.email));
+    } else if (op == 'pausar') {
+      final ok = m.pausado ||
+          await confirmar(context, 'Pausar o acesso de ${m.nome}?',
+              'O login continua, mas a pessoa não abre a fazenda até você liberar. O que ela lançou continua.',
+              ok: 'Pausar');
+      if (ok) await _executar(() => Equipe.pausar(_dono, m, !m.pausado));
     } else if (op == 'remover') {
       final ok = await confirmar(context, 'Tirar ${m.nome} da equipe?',
           'A pessoa perde o acesso aos dados desta fazenda na hora. O que ela lançou continua.',
@@ -331,67 +411,318 @@ class _EquipePageState extends State<EquipePage> {
       appBar: AppBar(title: const Text('Equipe e permissões')),
       body: AbsorbPointer(
         absorbing: _ocupado,
+        // A tela abre na hora: com a última lista guardada (ou vazia) enquanto a nova chega.
         child: FutureBuilder<List<Membro>>(
           future: _lista,
+          initialData: Equipe.ultima[_dono],
           builder: (context, s) {
-            if (s.hasError) return Vazio('Precisa de internet para ver a equipe.\n${s.error}', icone: Icons.wifi_off);
-            if (!s.hasData) return const Center(child: CircularProgressIndicator());
-            final lista = s.data!;
-            return ListView(padding: const EdgeInsets.only(bottom: 24), children: [
-              if (_ocupado) const LinearProgressIndicator(),
-              const Padding(
-                padding: EdgeInsets.all(16),
+            final carregando = s.connectionState != ConnectionState.done;
+            if (s.hasError && s.data == null) {
+              return Vazio('Precisa de internet para ver a equipe.\n${s.error}', icone: Icons.wifi_off);
+            }
+            final lista = s.data ?? const <Membro>[];
+            final semana = Equipe.lancamentosRecentes();
+            return ListView(padding: const EdgeInsets.fromLTRB(12, 0, 12, 24), children: [
+              if (_ocupado || carregando) const LinearProgressIndicator(),
+              const SizedBox(height: 12),
+              // Primeiro quem está na equipe; depois os botões, o histórico e o plano.
+              Padding(
+                padding: const EdgeInsets.fromLTRB(4, 0, 4, 6),
                 child: Text(
-                  'Cada pessoa entra com a própria conta e trabalha nos dados desta fazenda. '
-                  'Tudo o que ela lançar fica marcado com o nome dela.',
+                  carregando && s.data == null ? 'USUÁRIOS DA FAZENDA' : 'USUÁRIOS DA FAZENDA (${lista.length})',
+                  style: const TextStyle(color: Cores.olivaEscuro, fontSize: 13, fontWeight: FontWeight.w800, letterSpacing: 1),
                 ),
               ),
-              _CartaoPlano(lista),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Wrap(spacing: 12, runSpacing: 8, children: [
-                  FilledButton.icon(
-                    onPressed: _criarPeao,
-                    icon: const Icon(Icons.badge_outlined),
-                    label: const Text('Criar login (usuário e senha)'),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: _convidar,
-                    icon: const Icon(Icons.forward_to_inbox_outlined),
-                    label: const Text('Convidar pelo e-mail'),
-                  ),
+              Card(
+                margin: EdgeInsets.zero,
+                color: Colors.white,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                clipBehavior: Clip.antiAlias,
+                child: Column(children: [
+                  if (lista.isEmpty)
+                    ListTile(
+                      leading: const CircleAvatar(
+                          backgroundColor: Color(0xFFE8F3EA), child: Icon(Icons.group_add_outlined, color: Cores.oliva)),
+                      title: Text(carregando ? 'Buscando a equipe...' : 'Ninguém na equipe ainda.'),
+                      subtitle: carregando ? null : const Text('Crie um login ou convide pelo e-mail logo abaixo.'),
+                    ),
+                  for (final (i, m) in lista.indexed) ...[
+                    if (i > 0) const Divider(height: 1, indent: 72),
+                    _ItemMembro(m, lancou: m.uid == null ? null : semana[m.uid] ?? 0, onTap: () => _opcoes(m)),
+                  ],
                 ]),
               ),
-              Secao('Equipe (${lista.length})'),
-              if (lista.isEmpty) const ListTile(title: Text('Ninguém na equipe ainda.')),
-              for (final m in lista)
-                ListTile(
-                  leading: Icon(
-                      switch (m.papel) {
-                        'peao' => Icons.agriculture_outlined,
-                        'veterinario' => Icons.medical_services_outlined,
-                        'zootecnista' => Icons.science_outlined,
-                        'contador' => Icons.calculate_outlined,
-                        _ => Icons.manage_accounts_outlined,
-                      },
-                      color: Cores.oliva),
-                  title: Text(m.nome.isEmpty ? m.email : m.nome),
-                  subtitle: Text([
-                    papeis[m.papel] ?? m.papel,
-                    m.usuario != null ? 'usuário ${m.usuario}' : m.email,
-                    if (m.pendente) 'ainda não entrou',
-                  ].join(' · ')),
-                  trailing: const Icon(Icons.more_vert),
-                  onTap: () => _opcoes(m),
+              const SizedBox(height: 12),
+              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Expanded(
+                  child: _BotaoEquipe(Icons.badge_outlined, 'Criar login', 'usuário e senha, sem e-mail',
+                      const Color(0xFF2E7D32), _criarPeao),
                 ),
-              ListTile(
-                leading: const Icon(Icons.history, color: Cores.oliva),
-                title: const Text('Quem lançou o quê'),
-                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const HistoricoPage())),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _BotaoEquipe(Icons.forward_to_inbox_outlined, 'Convidar', 'pelo e-mail da pessoa',
+                      const Color(0xFF1565C0), _convidar),
+                ),
+              ]),
+              if (s.data != null) ...[const SizedBox(height: 8), _FaixaVagas(lista)],
+              const SizedBox(height: 12),
+              Card(
+                margin: EdgeInsets.zero,
+                color: Colors.white,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                clipBehavior: Clip.antiAlias,
+                child: ListTile(
+                  leading: const CircleAvatar(
+                      backgroundColor: Color(0xFFFFF3E0), child: Icon(Icons.history, color: Color(0xFFE65100))),
+                  title: const Text('Quem lançou o quê', style: TextStyle(fontWeight: FontWeight.w700)),
+                  subtitle: const Text('Tudo o que cada pessoa lançou fica marcado com o nome dela.'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const HistoricoPage())),
+                ),
               ),
+              const SizedBox(height: 16),
+              // Vagas do plano no fim; a tabela de preços fica em Meu plano.
+              const Padding(
+                padding: EdgeInsets.fromLTRB(4, 0, 4, 6),
+                child: Text('PLANO E VAGAS',
+                    style: TextStyle(color: Cores.olivaEscuro, fontSize: 13, fontWeight: FontWeight.w800, letterSpacing: 1)),
+              ),
+              _CartaoPlano(lista, comTabela: false, margem: EdgeInsets.zero),
+              const SizedBox(height: 12),
+              const ComparativoPlanos(),
+              if (Db.ehDono)
+                Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+                    icon: const Icon(Icons.workspace_premium_outlined),
+                    label: const Text('Mudar de plano'),
+                    onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MeuPlanoPage())),
+                  ),
+                ),
             ]);
           },
         ),
+      ),
+    );
+  }
+}
+
+/// Uma pessoa da equipe: ícone da função num círculo colorido, nome, função e selo "ainda não entrou".
+class _ItemMembro extends StatelessWidget {
+  const _ItemMembro(this.m, {required this.onTap, this.lancou});
+  final Membro m;
+  final VoidCallback onTap;
+
+  /// Lançamentos nos últimos 7 dias (null: ainda não entrou).
+  final int? lancou;
+
+  @override
+  Widget build(BuildContext context) {
+    final (icone, cor) = switch (m.papel) {
+      'peao' => (Icons.agriculture_outlined, const Color(0xFF6D4C41)),
+      'veterinario' => (Icons.medical_services_outlined, const Color(0xFF00838F)),
+      'zootecnista' => (Icons.science_outlined, const Color(0xFF6A1B9A)),
+      'contador' => (Icons.calculate_outlined, const Color(0xFF1565C0)),
+      _ => (Icons.manage_accounts_outlined, const Color(0xFF2E7D32)),
+    };
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+      leading: CircleAvatar(backgroundColor: cor.withValues(alpha: 0.12), child: Icon(icone, color: cor)),
+      title: Text(m.nome.isEmpty ? m.email : m.nome, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+      subtitle: Padding(
+        padding: const EdgeInsets.only(top: 4),
+        child: Wrap(spacing: 6, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          _SeloEquipe(papeis[m.papel] ?? m.papel, cor, onTap: () => _explicarPapel(context, m.papel, cor)),
+          if (m.pendente) const _SeloEquipe('ainda não entrou', Color(0xFFE65100)),
+          if (m.pausado) const _SeloEquipe('acesso pausado', Color(0xFFC62828)),
+          Text(m.usuario != null ? 'usuário ${m.usuario}' : m.email),
+          if (lancou != null)
+            Text(
+              switch (lancou!) {
+                0 => 'nada lançado em 7 dias',
+                1 => '1 lançamento em 7 dias',
+                final n => '$n lançamentos em 7 dias',
+              },
+              style: TextStyle(
+                  color: lancou == 0 ? const Color(0xFF8A6D3B) : const Color(0xFF2E7D32), fontWeight: FontWeight.w600),
+            ),
+        ]),
+      ),
+      trailing: const Icon(Icons.more_vert),
+      onTap: onTap,
+    );
+  }
+}
+
+/// O que cada função vê e pode lançar, ao tocar no selo.
+Future<void> _explicarPapel(BuildContext context, String papel, Color cor) => showDialog<void>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(papeis[papel] ?? papel, style: TextStyle(color: cor, fontWeight: FontWeight.w800)),
+        content: Text(descricaoPapel[papel] ?? '', style: const TextStyle(fontSize: 16)),
+        actions: [FilledButton(onPressed: () => Navigator.pop(c), child: const Text('Entendi'))],
+      ),
+    );
+
+class _SeloEquipe extends StatelessWidget {
+  const _SeloEquipe(this.texto, this.cor, {this.onTap});
+  final String texto;
+  final Color cor;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final selo = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(color: cor.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(10)),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Text(texto, style: TextStyle(color: cor, fontSize: 12.5, fontWeight: FontWeight.w800)),
+        if (onTap != null) ...[const SizedBox(width: 3), Icon(Icons.info_outline, size: 14, color: cor)],
+      ]),
+    );
+    return onTap == null ? selo : GestureDetector(onTap: onTap, child: selo);
+  }
+}
+
+/// Faixa embaixo dos botões: quantas vagas o plano ainda tem livres.
+class _FaixaVagas extends StatelessWidget {
+  const _FaixaVagas(this.lista);
+  final List<Membro> lista;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = planoAtual();
+    final livres = vagasLivres(p, Equipe.contagemPorPapel(lista));
+    final cheio = livres != null && livres.isEmpty;
+    final cor = cheio ? const Color(0xFFE65100) : const Color(0xFF2E7D32);
+    final texto = switch (livres) {
+      null => 'Vagas livres: sem limite no plano ${p.nome}.',
+      '' => 'Sem vagas livres no plano ${p.nome}. Para pôr mais gente, mude de plano.',
+      final v => 'Ainda cabem: $v.',
+    };
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(color: cor.withValues(alpha: 0.10), borderRadius: BorderRadius.circular(12)),
+      child: Row(children: [
+        Icon(cheio ? Icons.block : Icons.event_seat_outlined, color: cor, size: 20),
+        const SizedBox(width: 8),
+        Expanded(child: Text(texto, style: TextStyle(color: cor, fontSize: 14, fontWeight: FontWeight.w700))),
+      ]),
+    );
+  }
+}
+
+/// Botão grande e colorido de Criar login / Convidar, com uma linha de explicação.
+class _BotaoEquipe extends StatelessWidget {
+  const _BotaoEquipe(this.icone, this.titulo, this.dica, this.cor, this.onTap);
+  final IconData icone;
+  final String titulo, dica;
+  final Color cor;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+        color: cor,
+        borderRadius: BorderRadius.circular(14),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Icon(icone, color: Colors.white, size: 28),
+              const SizedBox(height: 8),
+              Text(titulo, style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w800)),
+              Text(dica, style: const TextStyle(color: Colors.white70, fontSize: 13)),
+            ]),
+          ),
+        ),
+      );
+}
+
+/// Tabela lado a lado dos quatro planos: preço, animais, versão e vagas da equipe.
+/// A coluna do plano atual fica destacada.
+class ComparativoPlanos extends StatelessWidget {
+  const ComparativoPlanos({super.key});
+
+  static const _cores = [Color(0xFF558B2F), Color(0xFF00897B), Color(0xFF1565C0), Color(0xFF6A1B9A)];
+
+  @override
+  Widget build(BuildContext context) {
+    final atual = planoAtual().nome;
+    const planos = PlanoEito.todos;
+    String vaga(PlanoEito q, String papel) => switch (q.maxPorPapel[papel] ?? 0) { 0 => '—', final n => '$n' };
+    final linhas = <(String, List<String>)>[
+      ('Por mês (R\$)', [for (final q in planos) q.mes]),
+      ('Por ano (R\$)', [for (final q in planos) q.ano]),
+      ('Animais', [for (final q in planos) q.maxAnimais == null ? 'sem limite' : 'até ${q.maxAnimais}']),
+      ('Versão', [for (final q in planos) q.completo ? 'Completa' : 'Simples']),
+      ('Gerente', [for (final q in planos) vaga(q, 'gerente')]),
+      ('Veterinário', [for (final q in planos) vaga(q, 'veterinario')]),
+      ('Zootecnista', [for (final q in planos) vaga(q, 'zootecnista')]),
+      ('Contador', [for (final q in planos) vaga(q, 'contador')]),
+      ('Peões', [for (final q in planos) vaga(q, 'peao')]),
+    ];
+    Widget celula(String texto, int col, {bool negrito = false}) {
+      final meu = col >= 0 && planos[col].nome == atual;
+      return Container(
+        color: meu ? _cores[col].withValues(alpha: 0.10) : null,
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 9),
+        alignment: col < 0 ? Alignment.centerLeft : Alignment.center,
+        child: Text(texto,
+            textAlign: col < 0 ? TextAlign.left : TextAlign.center,
+            style: TextStyle(fontSize: 13.5, fontWeight: negrito || meu ? FontWeight.w800 : FontWeight.w500)),
+      );
+    }
+
+    return Card(
+      margin: EdgeInsets.zero,
+      color: Colors.white,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(10, 12, 10, 8),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(4, 0, 4, 10),
+            child: Text('Comparar os planos', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+          ),
+          Table(
+            columnWidths: const {0: FlexColumnWidth(1.25)},
+            defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+            border: TableBorder(horizontalInside: BorderSide(color: Colors.grey.shade200)),
+            children: [
+              TableRow(children: [
+                const SizedBox.shrink(),
+                for (final (i, q) in planos.indexed)
+                  Container(
+                    margin: const EdgeInsets.symmetric(horizontal: 2),
+                    padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 8),
+                    decoration: BoxDecoration(color: _cores[i], borderRadius: BorderRadius.circular(10)),
+                    child: Column(children: [
+                      Text(q.nome,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(color: Colors.white, fontSize: 13.5, fontWeight: FontWeight.w800)),
+                      if (q.nome == atual)
+                        const Text('seu plano',
+                            style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600)),
+                    ]),
+                  ),
+              ]),
+              for (final (rotulo, valores) in linhas)
+                TableRow(children: [
+                  celula(rotulo, -1, negrito: true),
+                  for (final (i, v) in valores.indexed) celula(v, i),
+                ]),
+            ],
+          ),
+          const Padding(
+            padding: EdgeInsets.fromLTRB(4, 10, 4, 4),
+            child: Text('Vagas da equipe além do dono. Ao mudar de plano, seus animais e lançamentos continuam iguais.',
+                style: TextStyle(fontSize: 13, color: Color(0xFF66736B))),
+          ),
+        ]),
       ),
     );
   }
@@ -769,13 +1100,15 @@ class _MudarPlano extends StatelessWidget {
 
 /// Plano da fazenda: preço, animais e pessoas usados em relação ao limite.
 class _CartaoPlano extends StatelessWidget {
-  const _CartaoPlano(this.equipe, {this.comTabela = true});
+  const _CartaoPlano(this.equipe, {this.comTabela = true, this.margem = const EdgeInsets.fromLTRB(16, 4, 16, 12)});
   final List<Membro> equipe;
+  final EdgeInsets margem;
 
   /// Mostra a tabela dos planos à venda (em Meu plano, a escolha logo abaixo já mostra).
   final bool comTabela;
 
-  static String _limite(int? v) => v == null || v >= 99 ? 'sem limite' : '$v';
+  /// "1 de 2" ou, sem limite, "1 (sem limite)".
+  static String _uso(int usado, int? max) => max == null || max >= 99 ? '$usado (sem limite)' : '$usado de $max';
 
   @override
   Widget build(BuildContext context) {
@@ -795,7 +1128,7 @@ class _CartaoPlano extends StatelessWidget {
                 ? 'Teste ou cortesia: tudo liberado'
                 : 'R\$ ${p.mes} por mês ou R\$ ${p.ano} por ano';
         return Card(
-          margin: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+          margin: margem,
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -827,7 +1160,7 @@ class _CartaoPlano extends StatelessWidget {
                 ),
               ],
               const SizedBox(height: 12),
-              Text('Animais: $animais de ${m ?? 'sem limite'}'),
+              Text('Animais: ${_uso(animais, m)}'),
               if (m != null) ...[
                 const SizedBox(height: 4),
                 LinearProgressIndicator(value: (animais / m).clamp(0, 1).toDouble()),
@@ -835,7 +1168,7 @@ class _CartaoPlano extends StatelessWidget {
               const SizedBox(height: 12),
               Text(p.maxPorPapel.isEmpty ? 'Equipe: só o dono' : 'Pessoas (além do dono)'),
               for (final e in p.maxPorPapel.entries)
-                Text('${papeis[e.key] ?? e.key}: ${usados[e.key] ?? 0} de ${_limite(e.value)}'),
+                Text('${papeis[e.key] ?? e.key}: ${_uso(usados[e.key] ?? 0, e.value)}'),
               if (comTabela) ...[
               const Divider(height: 24),
               const Text('Planos à venda'),

@@ -21,3 +21,6 @@ Future<String?> lerNotaDeArquivo({void Function(String)? aviso,
     null;
 
 bool baixarBytes(String nome, Uint8List bytes, String tipo) => false;
+
+/// Fora do navegador não há o "Compartilhar" do celular.
+Future<bool> compartilharArquivo(String nome, String conteudo, {String tipo = 'application/json'}) async => false;

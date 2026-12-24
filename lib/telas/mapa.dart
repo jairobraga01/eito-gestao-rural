@@ -16,6 +16,7 @@ import 'base.dart';
 import 'contagem_gado.dart';
 import 'importar_kml.dart';
 import 'piquetes.dart' show PiqueteDetalhePage;
+import '../widgets/tela_escura.dart';
 
 LatLng _ll(Ponto p) => LatLng(p.lat, p.lng);
 Ponto _pt(LatLng p) => (lat: p.latitude, lng: p.longitude);
@@ -59,6 +60,9 @@ class MapaPage extends StatefulWidget {
 class _MapaPageState extends State<MapaPage> {
   final _mapa = MapController();
   bool satelite = true;
+
+  /// Pinta cada pasto pela lotação (verde folgado, amarelo no limite, vermelho cheio).
+  bool calor = false;
   _Modo modo = _Modo.ver;
   Reg? desenhando;
   final contornoNovo = <Ponto>[];
@@ -239,7 +243,7 @@ class _MapaPageState extends State<MapaPage> {
             onTap: (_, ll) => _toque(ll),
           );
           return Stack(children: [
-            FlutterMap(
+            SemEscurecer(child: FlutterMap(
               mapController: _mapa,
               options: opcoes,
               children: [
@@ -255,8 +259,9 @@ class _MapaPageState extends State<MapaPage> {
                     if (contorno(q).length >= 3 && q['id'] != desenhando?['id'])
                       Polygon(
                         points: contorno(q).map(_ll).toList(),
-                        color: corRodizio(situacao[q['id']]).withValues(alpha: 0.25),
-                        borderColor: corRodizio(situacao[q['id']]),
+                        color: (calor ? corLotacao(lot[q['id']]) : corRodizio(situacao[q['id']]))
+                            .withValues(alpha: calor ? 0.45 : 0.25),
+                        borderColor: calor ? corLotacao(lot[q['id']]) : corRodizio(situacao[q['id']]),
                         borderStrokeWidth: 2,
                       ),
                 ]),
@@ -343,7 +348,7 @@ class _MapaPageState extends State<MapaPage> {
                   TextSourceAttribution(satelite ? 'Esri, Maxar, Earthstar Geographics' : 'OpenStreetMap'),
                 ]),
               ],
-            ),
+            )),
             Positioned(
               top: 8,
               right: 8,
@@ -353,6 +358,15 @@ class _MapaPageState extends State<MapaPage> {
                   tooltip: satelite ? 'Ver ruas' : 'Ver satélite',
                   onPressed: () => setState(() => satelite = !satelite),
                   child: Icon(satelite ? Icons.map_outlined : Icons.satellite_alt_outlined),
+                ),
+                FloatingActionButton.small(
+                  key: const Key('mapa-calor'),
+                  heroTag: null,
+                  tooltip: calor ? 'Cores do rodízio' : 'Cores pela lotação (mapa de calor)',
+                  backgroundColor: calor ? const Color(0xFFC62828) : null,
+                  foregroundColor: calor ? Colors.white : null,
+                  onPressed: () => setState(() => calor = !calor),
+                  child: const Icon(Icons.thermostat),
                 ),
                 FloatingActionButton.small(
                   heroTag: null,
@@ -372,6 +386,23 @@ class _MapaPageState extends State<MapaPage> {
                     padding: EdgeInsets.all(10),
                     child: Text('Desenhe os piquetes: toque em "Desenhar" e marque os cantos no mapa, '
                         'ou ande pela cerca tocando no botão de posição em cada canto.'),
+                  ),
+                ),
+              ),
+            if (calor)
+              const Positioned(
+                top: 8,
+                left: 8,
+                child: Card(
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                      Text('Lotação', style: TextStyle(fontWeight: FontWeight.w800)),
+                      _Legenda(Color(0xFF2E7D32), 'Folgado (até 80%)'),
+                      _Legenda(Color(0xFFF9A825), 'No limite (80 a 100%)'),
+                      _Legenda(Color(0xFFC62828), 'Cheio demais'),
+                      _Legenda(Colors.grey, 'Sem gado ou sem área'),
+                    ]),
                   ),
                 ),
               ),
@@ -656,7 +687,7 @@ class _OcorrenciaFormPageState extends State<OcorrenciaFormPage> {
         if (foto != null)
           ClipRRect(
             borderRadius: BorderRadius.circular(12),
-            child: Image.memory(base64Decode(foto!), height: 220, fit: BoxFit.cover),
+            child: SemEscurecer(child: Image.memory(base64Decode(foto!), height: 220, fit: BoxFit.cover)),
           ),
         Wrap(spacing: 8, children: [
           OutlinedButton.icon(
@@ -1044,4 +1075,32 @@ class _ContagemPageState extends State<ContagemPage> {
         ? Pagina(titulo: 'Contagem do gado', corpo: corpo)
         : Scaffold(appBar: AppBar(title: const Text('Contagem de campo')), body: corpo);
   }
+}
+
+
+/// Cor do pasto no mapa de calor: lotação (UA/ha) sobre a capacidade
+/// cadastrada (sem capacidade, 1 UA/ha).
+Color corLotacao(Lotacao? l) {
+  final u = l?.uaHa;
+  if (l == null || u == null || l.cabecas == 0) return Colors.grey;
+  final r = u / (l.capacidade ?? 1.0);
+  if (r <= 0.8) return const Color(0xFF2E7D32);
+  if (r <= 1.0) return const Color(0xFFF9A825);
+  return const Color(0xFFC62828);
+}
+
+class _Legenda extends StatelessWidget {
+  const _Legenda(this.cor, this.texto);
+  final Color cor;
+  final String texto;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: 3),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Container(width: 14, height: 14, decoration: BoxDecoration(color: cor, borderRadius: BorderRadius.circular(3))),
+          const SizedBox(width: 6),
+          Text(texto, style: const TextStyle(fontSize: 13)),
+        ]),
+      );
 }

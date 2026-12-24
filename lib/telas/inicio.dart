@@ -27,11 +27,12 @@ import 'cadastro_animal.dart' show OcorrenciaAnimalPage;
 import 'cria.dart' show ModoMaternidadePage, PrevisaoDesmamaPage;
 import 'fila_do_dia.dart';
 import 'atalhos_app.dart' show EscolherAtalhosPage, atalhosDoPainel, lancarComDesfazer;
-import 'backup.dart' show lembrarBackup;
+import 'backup.dart' show lembrarBackup, lembreteSemanal;
 import 'base.dart';
 import 'clima.dart' show iconeTempo;
 import 'cotacao_compra.dart' show CartaoCotacoesRespondidas;
 import 'fiscal.dart' show AgendaSanitariaPage, FiscalPage;
+import 'dia_a_dia.dart' show FaixaRecados;
 import 'lancamento_voz.dart';
 import 'lancar_documento.dart';
 import 'lancar_whatsapp.dart';
@@ -227,7 +228,7 @@ class _InicioPageState extends State<InicioPage> {
           ('Desmama em 30 dias (${p.desmamas})', Icons.event_available, const Color(0xFF2E7D32),
               () => _abrir(const PrevisaoDesmamaPage())),
         if (p.lembrarBackup)
-          ('Fazer a cópia de segurança (faz mais de 30 dias)', Icons.backup_outlined, const Color(0xFF455A64),
+          (lembreteSemanal.value ? 'Fazer a cópia de segurança (faz mais de 7 dias)' : 'Fazer a cópia de segurança (faz mais de 30 dias)', Icons.backup_outlined, const Color(0xFF455A64),
               () => Nav.ir(secBackup)),
         if (p.lembrarResumo)
           ('Mandar o resumo da semana no WhatsApp', Icons.share, const Color(0xFF25A244),
@@ -446,6 +447,8 @@ class _InicioPageState extends State<InicioPage> {
                 child: Material(
                   type: MaterialType.transparency,
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            // Recado do dono ou do gerente: fica no topo até a pessoa tocar em "Li".
+            const FaixaRecados(),
             const _PrevisaoTopo(),
             const _AtalhoArroba(),
             const CartaoCotacoesRespondidas(),

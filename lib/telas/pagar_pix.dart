@@ -11,6 +11,7 @@ import '../dados/planos.dart';
 import '../dados/plataforma.dart' show Plataforma, dataDe;
 import '../tema.dart';
 import '../util/util.dart';
+import '../widgets/tela_escura.dart';
 
 class PagarPixPage extends StatefulWidget {
   const PagarPixPage({super.key, required this.plano, this.gerar, this.situacao, this.conferir});
@@ -153,7 +154,7 @@ class _QrCode extends StatelessWidget {
     final expirou = status == 'expired' || status == 'cancelled' || status == 'rejected';
     Widget? qr;
     try {
-      if (pix.qrBase64.isNotEmpty) qr = Image.memory(base64Decode(pix.qrBase64), width: 240, height: 240, gaplessPlayback: true);
+      if (pix.qrBase64.isNotEmpty) qr = SemEscurecer(child: Image.memory(base64Decode(pix.qrBase64), width: 240, height: 240, gaplessPlayback: true));
     } catch (_) {}
     final expira = pix.expiraEm;
     return Card(

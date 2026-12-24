@@ -24,7 +24,7 @@ typedef Reg = Map<String, Object?>;
 const diasGestacao = 290;
 
 /// Tabelas que o contador grava (o financeiro).
-const tabelasContador = {'contas', 'dividas', 'custos', 'contatos', 'cotacoes', 'config', 'config_fin', 'funcionarios', 'pagamentos_func', 'abates', 'contratos'};
+const tabelasContador = {'contas', 'dividas', 'custos', 'contatos', 'cotacoes', 'config', 'config_fin', 'funcionarios', 'pagamentos_func', 'abates', 'contratos', 'seguros'};
 
 /// Ajustes com dados pessoais e financeiros do dono (CPF e contas do LCDPR,
 /// patrimônio, negócio). Ficam em config_fin, que o peão, o veterinário e o
@@ -36,11 +36,11 @@ const configFinanceira = {'lcdpr', 'patrimonio', 'negocio', 'contas_ajustes'};
 const tabelasPorPapel = <String, Set<String>>{
   'peao': {'animais', 'pesagens', 'sanidade', 'reproducoes', 'escores', 'ordenhas', 'pastagens', 'ocorrencias',
     'contagens', 'chuvas', 'insumos', 'estoque', 'semens', 'fotos', 'tarefas', 'config', 'protocolos', 'pesagens_avulsas',
-    'maquinas', 'manutencoes', 'volumosos'},
+    'maquinas', 'manutencoes', 'volumosos', 'diario'},
   'veterinario': {'animais', 'reproducoes', 'protocolos', 'estacoes', 'semens', 'sanidade', 'escores', 'pesagens',
-    'ocorrencias', 'fotos', 'tarefas', 'config', 'estoque', 'pastagens', 'pesagens_avulsas', 'exames_androl'},
+    'ocorrencias', 'fotos', 'tarefas', 'config', 'estoque', 'pastagens', 'pesagens_avulsas', 'exames_androl', 'diario'},
   'zootecnista': {'pesagens', 'escores', 'insumos', 'precos_insumo', 'batidas', 'estoque', 'formulas', 'dietas',
-    'confinamentos', 'cocho', 'fotos', 'tarefas', 'config', 'pastagens', 'ocorrencias', 'animais', 'reproducoes', 'sanidade', 'custos', 'pesagens_avulsas', 'volumosos'},
+    'confinamentos', 'cocho', 'fotos', 'tarefas', 'config', 'pastagens', 'ocorrencias', 'animais', 'reproducoes', 'sanidade', 'custos', 'pesagens_avulsas', 'volumosos', 'diario'},
   'contador': tabelasContador,
 };
 
@@ -54,6 +54,8 @@ const _nomeTabela = {
   'custos': 'custos',
   'contas': 'contas',
   'config_fin': 'dados fiscais, do LCDPR e do patrimônio',
+  'seguros': 'seguros',
+  'diario': 'caderno, recados e ponto',
 };
 
 /// Situação do animal conforme o tipo de saída.
@@ -358,6 +360,8 @@ class Db {
     'contratos',
     'escalas',
     'travas',
+    'diario',
+    'seguros',
     'animais',
     'reproducoes',
     'sanidade',
@@ -419,7 +423,7 @@ class Db {
   static ({String uid, String nome})? autor;
 
   /// Tabelas que o peão e o veterinário não leem (financeiro). As regras do Firestore bloqueiam.
-  static const tabelasSemPeao = {'contas', 'dividas', 'custos', 'funcionarios', 'pagamentos_func', 'contratos', 'config_fin'};
+  static const tabelasSemPeao = {'contas', 'dividas', 'custos', 'funcionarios', 'pagamentos_func', 'contratos', 'config_fin', 'seguros'};
 
   /// Marca quem lançou (registro novo) ou quem alterou (registro existente).
   static Reg _carimbar(String tabela, Reg? atual, Reg v, {bool mesclando = false}) {
@@ -795,7 +799,7 @@ class Db {
         final maqs = {for (final x in _todos('maquinas')) if (_int(x['propriedade_id']) == id) _int(x['id'])};
         final funcs = {for (final x in _todos('funcionarios')) if (_int(x['propriedade_id']) == id) _int(x['id'])};
         for (final t in ['protocolos', 'estacoes', 'custos', 'chuvas', 'insumos', 'precos_insumo', 'batidas', 'formulas', 'dividas', 'estoque', 'dietas', 'confinamentos', 'cocho', 'pontos', 'contagens', 'contas', 'tarefas', 'contatos', 'pesagens_avulsas',
-          'abates', 'volumosos', 'contratos', 'maquinas', 'funcionarios', 'escalas', 'travas']) {
+          'abates', 'volumosos', 'contratos', 'maquinas', 'funcionarios', 'escalas', 'travas', 'diario', 'seguros']) {
           for (final p in _todos(t).where((x) => _int(x['propriedade_id']) == id)) {
             m.apagar(t, p['id']!);
           }

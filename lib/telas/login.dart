@@ -18,6 +18,7 @@ import '../widgets/fundo_foto.dart';
 import '../widgets/logo_eito.dart';
 import '../widgets/relogio.dart';
 import 'login_secoes.dart';
+import '../widgets/tela_escura.dart';
 
 class TelaLogin extends StatefulWidget {
   const TelaLogin({super.key});
@@ -467,7 +468,7 @@ class _Marca extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
         decoration: BoxDecoration(color: const Color(0xFFFAFBFA), borderRadius: BorderRadius.circular(20)),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Center(child: Image.asset('assets/logo/eito_logomarca.jpg', width: 230, semanticLabel: Marca.nome)),
+          Center(child: SemEscurecer(child: Image.asset('assets/logo/eito_logomarca.jpg', width: 230, semanticLabel: Marca.nome))),
           const SizedBox(height: 14),
           Center(
             child: Container(
@@ -1211,7 +1212,7 @@ class _PreviaDoAppState extends State<PreviaDoApp> {
                 padding: const EdgeInsets.symmetric(horizontal: 6),
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(16),
-                  child: Image.asset('assets/imagens/telas/tela-${i + 1}.jpg', fit: BoxFit.contain),
+                  child: SemEscurecer(child: Image.asset('assets/imagens/telas/tela-${i + 1}.jpg', fit: BoxFit.contain)),
                 ),
               ),
             ),

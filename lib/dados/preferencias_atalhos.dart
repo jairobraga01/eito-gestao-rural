@@ -50,6 +50,11 @@ class PreferenciasTela {
   static const _chaveLetra = 'tela_letra_grande';
   static const _chaveSol = 'tela_sol_forte';
   static const _chaveInicio = 'tela_inicio_simples';
+  static const _chaveEscura = 'tela_escura';
+
+  /// Cores escuras para usar à noite (o app inteiro com as cores trocadas;
+  /// fotos e mapa continuam normais).
+  static final escura = ValueNotifier<bool>(false);
 
   /// Início só com 6 botões grandes (Pesar, Vacinar, Nasceu, Morreu, Vendeu,
   /// Chuva), para o peão ou para quem não quer ver o resto.
@@ -70,6 +75,7 @@ class PreferenciasTela {
       letraGrande.value = p.getBool(_chaveLetra) ?? false;
       solForte.value = p.getBool(_chaveSol) ?? false;
       inicioSimples.value = p.getBool(_chaveInicio) ?? false;
+      escura.value = p.getBool(_chaveEscura) ?? false;
     } catch (_) {}
   }
 
@@ -81,6 +87,11 @@ class PreferenciasTela {
   static void mudarInicioSimples(bool v) {
     inicioSimples.value = v;
     SharedPreferences.getInstance().then((p) => p.setBool(_chaveInicio, v)).catchError((Object _) => false);
+  }
+
+  static void mudarEscura(bool v) {
+    escura.value = v;
+    SharedPreferences.getInstance().then((p) => p.setBool(_chaveEscura, v)).catchError((Object _) => false);
   }
 
   static void mudarSolForte(bool v) {

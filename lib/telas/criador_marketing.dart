@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../dados/marketing.dart';
 import '../tema.dart';
 import '../util/util.dart';
+import '../widgets/tela_escura.dart';
 
 /// Endereço público do arquivo (para mandar a alguém).
 String linkMarketing(String arquivo) => '$siteEito/marketing/$arquivo';
@@ -157,11 +158,11 @@ class _Post extends StatelessWidget {
             onTap: () => _abrir(_local(arquivo)),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(8),
-              child: Image.network(_local(arquivo),
+              child: SemEscurecer(child: Image.network(_local(arquivo),
                   width: 96,
                   height: 96,
                   fit: BoxFit.cover,
-                  errorBuilder: (_, __, ___) => const SizedBox(width: 96, height: 96, child: Icon(Icons.image_outlined))),
+                  errorBuilder: (_, __, ___) => const SizedBox(width: 96, height: 96, child: Icon(Icons.image_outlined)))),
             ),
           ),
           const SizedBox(width: 12),

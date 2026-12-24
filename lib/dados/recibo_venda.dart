@@ -55,17 +55,24 @@ String textoRecibo(Reg s, {String produtor = '', String fazenda = ''}) => [
     ].join('\n');
 
 /// Recibo para imprimir ou salvar em PDF.
-String htmlRecibo(Reg s, {String produtor = '', String cpf = '', String fazenda = ''}) {
+/// [assinaturas]: PNG em base64 de quem assinou no celular ('Vendedor', 'Comprador').
+String htmlRecibo(Reg s, {String produtor = '', String cpf = '', String fazenda = '', Map<String, String> assinaturas = const {}}) {
+  String ass(String quem) {
+    final b = assinaturas[quem];
+    final img = b == null || b.isEmpty ? '' : '<img src="data:image/png;base64,$b" style="max-height:90px;max-width:100%;display:block;margin:0 auto -4px">';
+    return '<div style="border-top:none;padding-top:0">$img<div style="border-top:1px solid #333;padding-top:6px">$quem</div></div>';
+  }
+
   final linhas = [for (final (r, v) in linhasRecibo(s)) '<tr><th>${_esc(r)}</th><td>${_esc(v)}</td></tr>'].join();
   final valor = s['valor_total'] is num ? _reais(s['valor_total'] as num) : '';
   return '''<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>Recibo de venda</title>
 <style>body{font-family:Arial,sans-serif;max-width:720px;margin:24px auto;color:#222}h1{font-size:22px;color:#2e5d34}
 table{width:100%;border-collapse:collapse;margin:16px 0}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid #ddd}
-th{width:38%;color:#555;font-weight:600}.ass{margin-top:64px;display:flex;gap:40px}.ass div{flex:1;border-top:1px solid #333;text-align:center;padding-top:6px;font-size:13px}</style>
+th{width:38%;color:#555;font-weight:600}.ass{margin-top:64px;display:flex;gap:40px}.ass>div{flex:1;text-align:center;font-size:13px}</style>
 </head><body><h1>Recibo de venda de gado</h1>
 <p>${_esc(produtor.isEmpty ? 'O vendedor' : produtor)}${cpf.isEmpty ? '' : ', CPF ${_esc(cpf)}'}${fazenda.isEmpty ? '' : ', da ${_esc(fazenda)}'}, recebeu${valor.isEmpty ? '' : ' $valor'} de ${_esc(_t(s['destino']).isEmpty ? 'o comprador' : s['destino'])} pela venda dos animais abaixo.</p>
 <table>$linhas</table>
-<div class="ass"><div>Vendedor</div><div>Comprador</div></div>
+<div class="ass">${ass('Vendedor')}${ass('Comprador')}</div>
 <p style="font-size:11px;color:#888;margin-top:32px">Gerado pelo Eito Gestão Rural</p>
 <script>window.onload=function(){window.print()}</script></body></html>''';
 }

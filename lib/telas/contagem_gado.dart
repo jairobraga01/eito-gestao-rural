@@ -13,6 +13,7 @@ import '../dispositivos/voz_stub.dart' if (dart.library.js_interop) '../disposit
 import '../tema.dart';
 import '../util/util.dart';
 import 'base.dart';
+import '../widgets/tela_escura.dart';
 
 /// Resultado de uma contagem feita numa destas telas.
 typedef ResultadoContagem = ({int total, String metodo});
@@ -333,7 +334,7 @@ class _ContagemFotoPageState extends State<ContagemFotoPage> {
                             width: w,
                             height: h,
                             child: Stack(fit: StackFit.expand, children: [
-                              Image.memory(b, fit: BoxFit.fill, gaplessPlayback: true),
+                              SemEscurecer(child: Image.memory(b, fit: BoxFit.fill, gaplessPlayback: true)),
                               CustomPaint(painter: PintorMarcas(marcas)),
                             ]),
                           ),
@@ -543,7 +544,7 @@ class _ContagemVideoPageState extends State<ContagemVideoPage> {
               width: w,
               height: h,
               child: Stack(fit: StackFit.expand, children: [
-                Image.memory(img, fit: BoxFit.fill, gaplessPlayback: true),
+                SemEscurecer(child: Image.memory(img, fit: BoxFit.fill, gaplessPlayback: true)),
                 CustomPaint(painter: PintorPorteira(a, b)),
               ]),
             ),
@@ -687,7 +688,7 @@ class _ContagemVideoPageState extends State<ContagemVideoPage> {
                               borderRadius: BorderRadius.circular(8),
                               child: p.foto == null
                                   ? const ColoredBox(color: Colors.black12)
-                                  : Image.memory(Uint8List.fromList(p.foto!), fit: BoxFit.cover),
+                                  : SemEscurecer(child: Image.memory(Uint8List.fromList(p.foto!), fit: BoxFit.cover)),
                             ),
                             if (fora) const Center(child: Icon(Icons.close, color: Cores.alerta, size: 48)),
                           ]),

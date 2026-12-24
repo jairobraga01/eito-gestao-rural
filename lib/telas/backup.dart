@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../dados/db.dart';
+import '../dispositivos/arquivo_stub.dart' if (dart.library.js_interop) '../dispositivos/arquivo_web.dart';
 import '../util/util.dart';
 import 'base.dart';
 
@@ -23,6 +24,9 @@ class _BackupPageState extends State<BackupPage> {
   @override
   void initState() {
     super.initState();
+    SharedPreferences.getInstance()
+        .then((p) => lembreteSemanal.value = p.getBool(_chaveSemanal) ?? false)
+        .catchError((Object _) => false);
     Db.carregarFotos().then((n) {
       if (mounted) {
         setState(() {
@@ -45,6 +49,24 @@ class _BackupPageState extends State<BackupPage> {
     }).catchError((Object _) {
       if (mounted) _mostrarTexto(json);
     });
+  }
+
+  /// Manda o arquivo do backup para o Google Drive (pelo "Compartilhar" do
+  /// celular). Sem o Compartilhar, baixa o arquivo para a pessoa subir no Drive.
+  Future<void> paraODrive() async {
+    final json = Db.exportarJson();
+    final nome = 'eito-backup-${hojeIso()}.json';
+    if (await compartilharArquivo(nome, json)) {
+      marcarBackupFeito();
+      if (mounted) avisar(context, 'Escolha "Drive" (Google Drive) na lista para guardar o arquivo.');
+      return;
+    }
+    if (baixarArquivo(nome, json, tipo: 'application/json')) {
+      marcarBackupFeito();
+      if (mounted) avisar(context, 'Arquivo $nome baixado. Abra o Google Drive e toque em + › Enviar para guardar.');
+      return;
+    }
+    if (mounted) avisar(context, 'Este aparelho não deixou salvar o arquivo. Use "Copiar backup".');
   }
 
   void _mostrarTexto(String json) {
@@ -149,6 +171,24 @@ class _BackupPageState extends State<BackupPage> {
             icon: const Icon(Icons.copy_all),
             label: const Text('Copiar backup'),
           ),
+          gap,
+          FilledButton.icon(
+            key: const Key('backup-drive'),
+            style: FilledButton.styleFrom(backgroundColor: const Color(0xFF1A73E8)),
+            onPressed: ocupado || lendoFotos ? null : paraODrive,
+            icon: const Icon(Icons.add_to_drive),
+            label: const Text('Salvar no Google Drive'),
+          ),
+          ValueListenableBuilder<bool>(
+            valueListenable: lembreteSemanal,
+            builder: (c, v, _) => SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Lembrar toda semana'),
+              subtitle: const Text('O Painel avisa quando fizer 7 dias sem cópia (desligado: 30 dias).'),
+              value: v,
+              onChanged: mudarLembreteSemanal,
+            ),
+          ),
           TextButton(
             onPressed: ocupado || lendoFotos ? null : () => _mostrarTexto(Db.exportarJson()),
             child: const Text('Ver o texto do backup'),
@@ -167,6 +207,15 @@ class _BackupPageState extends State<BackupPage> {
 }
 
 const _chaveBackup = 'backup_feito_em';
+const _chaveSemanal = 'backup_lembrar_semana';
+
+/// Lembrete da cópia toda semana (em vez de a cada 30 dias), neste aparelho.
+final lembreteSemanal = ValueNotifier<bool>(false);
+
+void mudarLembreteSemanal(bool v) {
+  lembreteSemanal.value = v;
+  SharedPreferences.getInstance().then((p) => p.setBool(_chaveSemanal, v)).catchError((Object _) => false);
+}
 
 /// Anota que a cópia de segurança foi feita hoje (some o lembrete do Painel).
 void marcarBackupFeito() => SharedPreferences.getInstance()
@@ -179,11 +228,12 @@ Future<bool> lembrarBackup(String hoje) async {
   try {
     final p = await SharedPreferences.getInstance();
     final ultimo = p.getString(_chaveBackup);
+    lembreteSemanal.value = p.getBool(_chaveSemanal) ?? false;
     if (ultimo == null) {
       await p.setString(_chaveBackup, hoje);
       return false;
     }
-    return somaDias(ultimo, 30).compareTo(hoje) <= 0;
+    return somaDias(ultimo, lembreteSemanal.value ? 7 : 30).compareTo(hoje) <= 0;
   } catch (_) {
     return false;
   }

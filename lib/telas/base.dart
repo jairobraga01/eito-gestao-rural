@@ -36,6 +36,7 @@ import 'lancar_documento.dart';
 import 'lancar_whatsapp.dart';
 import 'lotes.dart';
 import 'modo_curral.dart';
+import 'dia_a_dia.dart';
 import 'modo_inseminacao.dart';
 import 'painel_gado.dart';
 import 'propriedades.dart';
@@ -760,6 +761,21 @@ class MenuLateral extends StatelessWidget {
                       ]
                     : [for (final i in itens) secao(i)],
               ),
+            // Caderno, recados, ponto, conferência e as contas rápidas (uma tela só).
+            if (!simples && !Db.ehContador)
+              _GrupoMenu(
+                key: const ValueKey('menu_Dia a dia da fazenda'),
+                icone: Icons.wb_twilight,
+                titulo: 'Dia a dia da fazenda',
+                ativo: false,
+                selo: PendenciasMenu.selos.value['Dia a dia da fazenda'] ?? 0,
+                dicaSelo: PendenciasMenu.explica['Dia a dia da fazenda'],
+                abrir: () {
+                  fechar();
+                  Navigator.push(context, MaterialPageRoute(builder: (_) => const DiaADiaPage()));
+                },
+                children: const [],
+              ),
             // Ferramentas e conta em lista, como os itens de Rebanho.
             _GrupoMenu(
               key: const ValueKey('menu_Ferramentas'),
@@ -772,7 +788,7 @@ class MenuLateral extends StatelessWidget {
                 fechar();
                 Navigator.push(context, MaterialPageRoute(builder: (_) => const OrganizarMenuPage()));
               }),
-              (Icons.format_size, 'Letra grande e sol forte', const Color(0xFF5E35B1), () {
+              (Icons.format_size, 'Letra grande, sol forte e tela escura', const Color(0xFF5E35B1), () {
                 fechar();
                 mostrarAjustesTela(context);
               }),
@@ -898,6 +914,7 @@ class _MenuCores {
     'Agenda Sanitária': Color(0xFF00695C),
     'Normas e Regulamentações': Color(0xFF5D4037),
     'Ajustes do app': Color(0xFF5E35B1),
+    'Dia a dia da fazenda': Color(0xFF00897B),
     'Conta e ajuda': Color(0xFF546E7A),
     'Preço do boi': Color(0xFFE65100),
     'Relatórios e dados': Color(0xFF455A64),

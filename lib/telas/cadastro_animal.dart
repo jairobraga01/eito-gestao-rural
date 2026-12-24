@@ -15,6 +15,7 @@ import '../dispositivos/voz_stub.dart' if (dart.library.js_interop) '../disposit
 import '../tema.dart';
 import '../util/util.dart';
 import 'anexos.dart';
+import '../widgets/tela_escura.dart';
 
 String _n(num v, [int casas = 1]) => v % 1 == 0 ? '${v.toInt()}' : v.toStringAsFixed(casas).replaceAll('.', ',');
 
@@ -360,7 +361,7 @@ class _OcorrenciaAnimalPageState extends State<OcorrenciaAnimalPage> {
           Stack(children: [
             ClipRRect(
               borderRadius: BorderRadius.circular(12),
-              child: Image.memory(base64Decode(foto!), height: 220, width: double.infinity, fit: BoxFit.cover),
+              child: SemEscurecer(child: Image.memory(base64Decode(foto!), height: 220, width: double.infinity, fit: BoxFit.cover)),
             ),
             Positioned(
               right: 4,

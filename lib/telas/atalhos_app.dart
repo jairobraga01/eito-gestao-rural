@@ -298,7 +298,8 @@ Future<void> mostrarAjustesTela(BuildContext context) => showModalBottomSheet<vo
       context: context,
       showDragHandle: true,
       builder: (c) => ListenableBuilder(
-        listenable: Listenable.merge([PreferenciasTela.letraGrande, PreferenciasTela.solForte, PreferenciasTela.inicioSimples]),
+        listenable: Listenable.merge(
+            [PreferenciasTela.letraGrande, PreferenciasTela.solForte, PreferenciasTela.inicioSimples, PreferenciasTela.escura]),
         builder: (c, _) => SafeArea(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             const Padding(
@@ -318,6 +319,14 @@ Future<void> mostrarAjustesTela(BuildContext context) => showModalBottomSheet<vo
               subtitle: const Text('Fundo branco, letra preta e em negrito, para ler no curral ao meio-dia.'),
               value: PreferenciasTela.solForte.value,
               onChanged: PreferenciasTela.mudarSolForte,
+            ),
+            SwitchListTile(
+              key: const Key('ajuste-tela-escura'),
+              secondary: const Icon(Icons.dark_mode_outlined, size: 30, color: Color(0xFF283593)),
+              title: const Text('Tela escura'),
+              subtitle: const Text('Cores escuras para usar à noite sem ofuscar. Fotos e mapa ficam normais.'),
+              value: PreferenciasTela.escura.value,
+              onChanged: PreferenciasTela.mudarEscura,
             ),
             SwitchListTile(
               secondary: const Icon(Icons.grid_view_rounded, size: 30, color: Color(0xFF2E7D32)),

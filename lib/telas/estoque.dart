@@ -66,7 +66,9 @@ class EstoquePage extends StatelessWidget {
                 medicamentos
                     ? 'Nenhum medicamento. Cadastre vacinas e remédios pelo botão no alto.'
                     : 'Nenhum insumo. Cadastre milho, sorgo, sal e ração pelo botão no alto.',
-                icone: medicamentos ? Icons.medication_outlined : Icons.inventory_2_outlined);
+                icone: medicamentos ? Icons.medication_outlined : Icons.inventory_2_outlined,
+                botao: Db.podeGravar('insumos') ? (medicamentos ? 'Cadastrar o primeiro remédio' : 'Cadastrar o primeiro insumo') : null,
+                onBotao: () => Navigator.push(context, MaterialPageRoute(builder: (_) => InsumoFormPage(categorias: categorias))));
           }
           return ListView(padding: const EdgeInsets.only(bottom: 88), children: [
             if (!medicamentos)

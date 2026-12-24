@@ -298,7 +298,7 @@ Future<void> mostrarAjustesTela(BuildContext context) => showModalBottomSheet<vo
       context: context,
       showDragHandle: true,
       builder: (c) => ListenableBuilder(
-        listenable: Listenable.merge([PreferenciasTela.letraGrande, PreferenciasTela.solForte]),
+        listenable: Listenable.merge([PreferenciasTela.letraGrande, PreferenciasTela.solForte, PreferenciasTela.inicioSimples]),
         builder: (c, _) => SafeArea(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             const Padding(
@@ -318,6 +318,13 @@ Future<void> mostrarAjustesTela(BuildContext context) => showModalBottomSheet<vo
               subtitle: const Text('Fundo branco, letra preta e em negrito, para ler no curral ao meio-dia.'),
               value: PreferenciasTela.solForte.value,
               onChanged: PreferenciasTela.mudarSolForte,
+            ),
+            SwitchListTile(
+              secondary: const Icon(Icons.grid_view_rounded, size: 30, color: Color(0xFF2E7D32)),
+              title: const Text('Início simples'),
+              subtitle: const Text('Só 6 botões grandes no início: Pesar, Vacinar, Nasceu, Morreu, Vendeu e Chuva.'),
+              value: PreferenciasTela.inicioSimples.value,
+              onChanged: PreferenciasTela.mudarInicioSimples,
             ),
             const Padding(
               padding: EdgeInsets.fromLTRB(16, 4, 16, 16),

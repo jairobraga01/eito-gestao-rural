@@ -53,7 +53,10 @@ class EntradasPage extends StatelessWidget {
         carregar: Db.entradas,
         builder: (context, lista) {
           if (lista.isEmpty) {
-            return const Vazio('Nenhuma compra ou entrada registrada.', icone: iconeEntrada);
+            return Vazio('Nenhuma compra ou entrada registrada.',
+                icone: iconeEntrada,
+                botao: Db.ehContador ? null : 'Lançar a primeira compra',
+                onBotao: () => lancarComDesfazer(context, 'Gado comprado', const EntradaFormPage()));
           }
           final ano = DateTime.now().year;
           final resumo = resumoCompras(lista, ano);

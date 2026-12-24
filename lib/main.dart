@@ -14,6 +14,7 @@ import 'firebase_options.dart';
 import 'marca.dart';
 import 'tema.dart';
 import 'dados/preferencias_atalhos.dart' show PreferenciasTela;
+import 'dados/lixeira.dart';
 import 'telas/atalhos_app.dart' show abrirAtalhoDoIcone;
 import 'telas/ajuda.dart';
 import 'telas/backup.dart';
@@ -89,6 +90,7 @@ Future<void> main() async {
 
   // Letra grande e sol forte já valem na primeira tela.
   await PreferenciasTela.ler();
+  await Lixeira.ligar();
 
   runApp(const EitoApp());
 }

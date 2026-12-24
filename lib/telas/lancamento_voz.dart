@@ -78,6 +78,8 @@ class _LancamentoVozPageState extends State<LancamentoVozPage> {
         comando = null;
       });
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Lançado: $feito')));
+      // Confirmação falada: o peão ouve o que foi salvo sem olhar a tela.
+      falarTexto('Salvo. $feito');
     } on StateError catch (e) {
       if (mounted) setState(() => erro = e.message);
     }

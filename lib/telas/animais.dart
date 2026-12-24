@@ -171,8 +171,10 @@ class _AnimaisPageState extends State<AnimaisPage> {
                   busca: busca, sexo: sexo, soAtivos: soAtivos, ordem: Db.ordens[ordem] ?? 'numero'),
               builder: (context, lista) {
                 if (lista.isEmpty) {
-                  return const Vazio('Nenhum animal nesta propriedade.\nToque em + para cadastrar.',
-                      icone: Icons.pets);
+                  return Vazio('Nenhum animal nesta propriedade.',
+                      icone: Icons.pets,
+                      botao: Db.podeGravar('animais') && busca.isEmpty ? 'Cadastrar o primeiro animal' : null,
+                      onBotao: () => menuNovoAnimal(context));
                 }
                 return ListView.separated(
                   padding: const EdgeInsets.only(bottom: 88),

@@ -1,5 +1,6 @@
 // Painel: busca, previsão do tempo, alertas, modos, indicadores e atalhos da propriedade.
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../dados/agenda_sanitaria.dart' show agendaSanitariaDef;
 import '../dados/calendario_fiscal.dart' show checklistPendente, nomesMes;
@@ -37,6 +38,7 @@ import 'popup_arroba.dart';
 import 'equipe.dart' show MeuPlanoPage;
 import 'mover.dart' show MudarPastoPage;
 import 'relatorios.dart' show partosPrevistos, diagnosticosAtrasados, aplicacoesProximas, animaisEmCarencia;
+import 'resumo_semanal.dart';
 import 'reproducao.dart';
 import 'sanidade.dart';
 import 'sem_brinco.dart' show DarBrincoEmSeriePage;
@@ -60,6 +62,9 @@ class _Painel {
   /// Contas atrasadas, vencendo hoje ou amanhã.
   int contasVencendo = 0;
   int escalasAbate = 0;
+
+  /// Já faz uma semana que o resumo não vai para o WhatsApp.
+  bool lembrarResumo = false;
 
   /// Próximo prazo fiscal em até 15 dias e o mês com checklist aberto.
   PrazoFiscal? prazoFiscal, prazoSanitario;
@@ -95,6 +100,7 @@ Future<_Painel> _carregar() async {
   p.parcelasGado = parcelasDeGadoVencendo(hojeIso()).length;
   if (podeVer(secContas)) p.contasVencendo = vencimentos(hojeIso()).total;
   p.escalasAbate = escalasProximas(hojeIso()).length;
+  if (Db.ehDono) p.lembrarResumo = await lembrarResumo(hojeIso());
   if (podeVer(secFiscal)) {
     p.prazoFiscal = agendaFiscal(hoje: hojeIso(), meses: 1, tema: TemaNorma.impostos)
         .where((x) => diasEntre(hojeIso(), x.data) <= 15)
@@ -139,6 +145,7 @@ class _InicioPageState extends State<InicioPage> {
   void dispose() {
     PreferenciasAtalhos.escolhidos.removeListener(_prefsMudaram);
     PreferenciasAtalhos.recentes.removeListener(_prefsMudaram);
+    PreferenciasTela.inicioSimples.removeListener(_prefsMudaram);
     super.dispose();
   }
 
@@ -147,6 +154,7 @@ class _InicioPageState extends State<InicioPage> {
     super.initState();
     PreferenciasAtalhos.escolhidos.addListener(_prefsMudaram);
     PreferenciasAtalhos.recentes.addListener(_prefsMudaram);
+    PreferenciasTela.inicioSimples.addListener(_prefsMudaram);
     PreferenciasAtalhos.ler();
     // Dono e gerente marcam o dia em que o rebanho passou do limite do plano.
     if (!Db.ehCampo && podeLancar) {
@@ -193,6 +201,9 @@ class _InicioPageState extends State<InicioPage> {
         if (p.desmamas > 0 && podeVer(secNascimentos))
           ('Desmama em 30 dias (${p.desmamas})', Icons.event_available, const Color(0xFF2E7D32),
               () => _abrir(const PrevisaoDesmamaPage())),
+        if (p.lembrarResumo)
+          ('Mandar o resumo da semana no WhatsApp', Icons.share, const Color(0xFF25A244),
+              () => _abrir(const ResumoSemanalPage())),
         if (p.contasVencendo > 0 && podeVer(secContas))
           ('Contas atrasadas ou vencendo (${p.contasVencendo})', Icons.alarm, const Color(0xFFC62828), () => Nav.ir(secContas)),
         if (p.parcelasGado > 0 && podeVer(secContas))
@@ -377,7 +388,9 @@ class _InicioPageState extends State<InicioPage> {
             ),
         ];
         final largo = MediaQuery.sizeOf(context).width >= 700;
-        final simples = versaoSimples;
+        // Início simples (escolha do aparelho) usa os mesmos botões grandes da versão simples.
+        final inicioSimples = PreferenciasTela.inicioSimples.value && !versaoSimples;
+        final simples = versaoSimples || inicioSimples;
         return ListView(
           padding: EdgeInsets.zero,
           children: [
@@ -420,6 +433,8 @@ class _InicioPageState extends State<InicioPage> {
                 ),
               ),
             const SizedBox(height: 4),
+            // Conta nova: os primeiros passos logo abaixo dos alertas.
+            if (Db.ehDono && !inicioSimples) const _PrimeirosPassos(),
             if (_daEpoca(p, simples) case final epoca when epoca.isNotEmpty) ...[
               const _RotuloSecao('Para esta época'),
               Padding(
@@ -498,7 +513,7 @@ class _InicioPageState extends State<InicioPage> {
                         icon: const Icon(Icons.edit_outlined, color: Color(0xFF55645B)),
                         onPressed: () => _abrir(const EscolherAtalhosPage()),
                       )),
-            if (simples) _AtalhosSimples(largo: largo, p: p),
+            if (simples) _AtalhosSimples(largo: largo, p: p, rapido: inicioSimples),
             if (!simples)
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
@@ -614,13 +629,25 @@ class _VozDestaque extends StatelessWidget {
 
 /// Versão simples: poucos atalhos, grandes, e o convite para ver as outras funções.
 class _AtalhosSimples extends StatelessWidget {
-  const _AtalhosSimples({required this.largo, required this.p});
+  const _AtalhosSimples({required this.largo, required this.p, this.rapido = false});
   final bool largo;
   final _Painel p;
 
+  /// Início simples: os 6 serviços do dia a dia, em vez das telas da versão simples.
+  final bool rapido;
+
   @override
   Widget build(BuildContext context) {
-    final itens = <(String, IconData, Color, int, int)>[
+    final itens = (rapido
+            ? <(String, IconData, Color, int, int)>[
+                ('Pesar', Icons.monitor_weight_outlined, const Color(0xFF1565C0), secPesagem, 0),
+                ('Vacinar', Icons.vaccines_outlined, const Color(0xFF00796B), secSanidade, p.aplicacoes.length),
+                ('Nasceu', Icons.child_friendly_outlined, const Color(0xFF6A1B9A), secNascimentos, p.partos.length),
+                ('Morreu', Icons.heart_broken_outlined, const Color(0xFF5D4037), secMortes, 0),
+                ('Vendeu', Icons.arrow_circle_up_outlined, Cores.alerta, secVendas, 0),
+                ('Chuva', Icons.water_drop_outlined, const Color(0xFF0277BD), secChuva, 0),
+              ]
+            : <(String, IconData, Color, int, int)>[
       ('Animais', Icons.pets, const Color(0xFF2E7D32), secRebanho, 0),
       ('Pesagem', Icons.monitor_weight_outlined, const Color(0xFF1565C0), secPesagem, 0),
       ('Vacinas e remédios', Icons.vaccines_outlined, const Color(0xFF00796B), secSanidade, p.aplicacoes.length),
@@ -629,7 +656,9 @@ class _AtalhosSimples extends StatelessWidget {
       ('Gado vendido', Icons.arrow_circle_up_outlined, Cores.alerta, secVendas, 0),
       ('Financeiro', Icons.receipt_long_outlined, const Color(0xFF37474F), secContas, 0),
       ('Contagem do gado', Icons.format_list_numbered, const Color(0xFF4E342E), secContagem, 0),
-    ].where((it) => podeVer(it.$4)).toList();
+    ])
+        .where((it) => podeVer(it.$4))
+        .toList();
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
       child: Column(children: [
@@ -657,6 +686,13 @@ class _AtalhosSimples extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 12),
+        if (rapido)
+          TextButton.icon(
+            icon: const Icon(Icons.apps),
+            label: const Text('Voltar ao início completo'),
+            onPressed: () => PreferenciasTela.mudarInicioSimples(false),
+          ),
+        if (!rapido) ...[
         Text('Você está na versão simples do app.',
             textAlign: TextAlign.center, style: TextStyle(color: Colors.grey.shade700)),
         TextButton.icon(
@@ -667,7 +703,98 @@ class _AtalhosSimples extends StatelessWidget {
             Scaffold.maybeOf(context)?.openDrawer();
           },
         ),
+        ],
       ]),
+    );
+  }
+}
+
+/// Primeiros passos da conta nova: cinco tarefas que se marcam sozinhas
+/// quando são feitas. Some quando tudo está pronto ou quando o dono fecha.
+class _PrimeirosPassos extends StatefulWidget {
+  const _PrimeirosPassos();
+
+  @override
+  State<_PrimeirosPassos> createState() => _PrimeirosPassosState();
+}
+
+class _PrimeirosPassosState extends State<_PrimeirosPassos> {
+  static const _chave = 'primeiros_passos_fechado';
+  bool _fechado = true;
+
+  @override
+  void initState() {
+    super.initState();
+    SharedPreferences.getInstance().then((p) {
+      if (mounted) setState(() => _fechado = p.getBool(_chave) ?? false);
+    }).catchError((Object _) {});
+  }
+
+  void _fechar() {
+    setState(() => _fechado = true);
+    SharedPreferences.getInstance().then((p) => p.setBool(_chave, true)).catchError((Object _) => false);
+  }
+
+  bool _tem(String tabela) => Db.registros(tabela).any((r) {
+        final pid = r['propriedade_id'];
+        return pid == null || pid == Db.pid;
+      });
+
+  @override
+  Widget build(BuildContext context) {
+    if (_fechado) return const SizedBox.shrink();
+    final passos = <(String, bool, int)>[
+      ('Cadastrar os pastos', _tem('piquetes'), secPiquetes),
+      ('Cadastrar os animais', _tem('animais'), secRebanho),
+      ('Fazer a primeira pesagem', _tem('pesagens'), secPesagem),
+      ('Lançar a primeira vacina', _tem('sanidade'), secSanidade),
+      ('Anotar a chuva do dia', _tem('chuvas'), secChuva),
+    ];
+    final feitos = passos.where((x) => x.$2).length;
+    if (feitos == passos.length) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+      child: Card(
+        color: const Color(0xFFE8F3EA),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 6, 10),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              const Icon(Icons.rocket_launch_outlined, color: Color(0xFF2E7D32)),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text('Primeiros passos · $feitos de ${passos.length}',
+                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: Color(0xFF1B5E20))),
+              ),
+              IconButton(tooltip: 'Fechar', icon: const Icon(Icons.close), onPressed: _fechar),
+            ]),
+            Padding(
+              padding: const EdgeInsets.only(right: 10, bottom: 4),
+              child: LinearProgressIndicator(
+                value: feitos / passos.length,
+                minHeight: 8,
+                borderRadius: BorderRadius.circular(4),
+                color: const Color(0xFF2E7D32),
+                backgroundColor: Colors.white,
+              ),
+            ),
+            for (final (texto, feito, secao) in passos)
+              ListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(feito ? Icons.check_circle : Icons.radio_button_unchecked,
+                    color: feito ? const Color(0xFF2E7D32) : Colors.grey.shade600, size: 28),
+                title: Text(texto,
+                    style: TextStyle(
+                        fontSize: 16,
+                        decoration: feito ? TextDecoration.lineThrough : null,
+                        color: feito ? Colors.grey.shade600 : const Color(0xFF2A3530))),
+                trailing: feito || !podeVer(secao) ? null : const Icon(Icons.chevron_right),
+                onTap: feito || !podeVer(secao) ? null : () => Nav.ir(secao),
+              ),
+          ]),
+        ),
+      ),
     );
   }
 }

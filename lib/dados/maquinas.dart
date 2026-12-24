@@ -1,6 +1,6 @@
 // Máquinas e veículos: horímetro (ou km), abastecimentos, trocas de óleo,
 // revisões e consertos. Avisa quando a troca de óleo ou a revisão estão
-// perto pelo horímetro e lança o gasto em "Custos e margem"
+// perto pelo horímetro e lança o gasto em "Quanto custa cada cabeça"
 // (Combustível e máquinas) para quem pode lançar custos.
 //
 // maquinas: {nome, tipo, unidade ('h' ou 'km'), intervalo_oleo, intervalo_revisao}

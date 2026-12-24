@@ -1,4 +1,4 @@
-// Sanidade obrigatória: a campanha nacional de vacinação contra a brucelose
+// Vacinação obrigatória: a campanha nacional de vacinação contra a brucelose
 // (Portaria MAPA nº 1.633/2026) — fêmeas bovinas e bubalinas de 3 a 8 meses,
 // vacinação de janeiro a junho (comprovação até 10 de julho) e de julho a
 // dezembro (comprovação até 10 de janeiro). Estados com campanha própria

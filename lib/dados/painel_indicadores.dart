@@ -192,8 +192,8 @@ PainelIndicadores painelIndicadores(String hoje, {double? arrobaReferencia}) {
       valor: desembolso,
       texto: desembolso == null ? 'sem dados' : 'R\$ ${_br(desembolso, 2)}',
       ref: refDesembolso,
-      detalhe: desembolso == null ? 'Lance as despesas em Custos e margem.' : 'R\$ ${_br(custos, 0)} em 12 meses · $cab cab.',
-      comoCalcula: 'Despesas lançadas nos últimos 12 meses (Custos e margem) ÷ cabeças de hoje ÷ 12. '
+      detalhe: desembolso == null ? 'Lance as despesas em Quanto custa cada cabeça.' : 'R\$ ${_br(custos, 0)} em 12 meses · $cab cab.',
+      comoCalcula: 'Despesas lançadas nos últimos 12 meses (Quanto custa cada cabeça) ÷ cabeças de hoje ÷ 12. '
           'Compra de gado não entra. Referência: até R\$ 90 bom, até R\$ 130 atenção.',
       dica: 'Veja abaixo onde o dinheiro mais vai. Cotar insumos e medicamentos com vários fornecedores '
           'e acertar a dieta do cocho costuma ser onde mais se economiza.',

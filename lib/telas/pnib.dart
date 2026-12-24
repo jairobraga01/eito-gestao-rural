@@ -42,7 +42,7 @@ class PnibPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Pagina(
-      titulo: 'Identificação (PNIB)',
+      titulo: 'Brinco oficial (PNIB)',
       fab: FloatingActionButton.extended(
         onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const VincularPnibPage())),
         icon: const Icon(Icons.contactless_outlined),

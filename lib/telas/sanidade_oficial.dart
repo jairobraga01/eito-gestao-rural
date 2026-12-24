@@ -108,7 +108,7 @@ class SanidadeOficialPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final hoje = hojeIso();
     return Pagina(
-      titulo: 'Sanidade obrigatória',
+      titulo: 'Vacinação obrigatória',
       acoes: [IconButton(tooltip: 'Regras do seu estado', icon: const Icon(Icons.tune), onPressed: () => _ajustes(context))],
       corpo: AoMudar<SituacaoBrucelose>(
         carregar: () async => situacaoBrucelose(hoje),

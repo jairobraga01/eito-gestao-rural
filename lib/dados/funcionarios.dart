@@ -1,5 +1,5 @@
 // Funcionários: cadastro, diárias trabalhadas, salários, adiantamentos e
-// outros pagamentos. Cada pagamento vai para "Custos e margem" (Mão de obra).
+// outros pagamentos. Cada pagamento vai para "Quanto custa cada cabeça" (Mão de obra).
 // O peão, o veterinário e o zootecnista não veem esta parte (é financeiro).
 //
 // funcionarios: {nome, funcao, telefone, admissao, forma ('Mensal'|'Diária'), salario, diaria, ativo}

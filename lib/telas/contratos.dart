@@ -16,7 +16,7 @@ class ContratosPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final hoje = hojeIso();
     return Pagina(
-      titulo: 'Contratos (pastoreio, arrendamento, parceria)',
+      titulo: 'Arrendamento e aluguel de pasto',
       fab: FloatingActionButton.extended(
         heroTag: null,
         icon: const Icon(Icons.add),

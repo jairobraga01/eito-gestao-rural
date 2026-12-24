@@ -249,7 +249,7 @@ class _ContasPageState extends State<ContasPage> {
             PopupMenuItem(value: 'orcamento', child: ListTile(leading: Icon(Icons.pie_chart_outline), title: Text('Orçamento do mês'))),
             PopupMenuItem(value: 'atividade', child: ListTile(leading: Icon(Icons.category_outlined), title: Text('Resultado por atividade'))),
             PopupMenuItem(value: 'ajustes', child: ListTile(leading: Icon(Icons.tune), title: Text('Categorias e fechar o mês'))),
-            PopupMenuItem(value: 'exportar', child: ListTile(leading: Icon(Icons.ios_share), title: Text('Exportações (contador, LCDPR)'))),
+            PopupMenuItem(value: 'exportar', child: ListTile(leading: Icon(Icons.ios_share), title: Text('Arquivos para o contador'))),
           ],
         ),
       ],

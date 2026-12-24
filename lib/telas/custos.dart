@@ -13,7 +13,7 @@ class CustosPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Pagina(
-      titulo: 'Custos e margem',
+      titulo: 'Quanto custa cada cabeça',
       fab: FloatingActionButton.extended(
         heroTag: null,
         icon: const Icon(Icons.add),

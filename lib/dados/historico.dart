@@ -36,7 +36,7 @@ const nomesTabela = {
   'precos_insumo': 'Preço de insumo',
   'batidas': 'Batida',
   'contatos': 'Contato',
-  'abates': 'Romaneio de abate',
+  'abates': 'Romaneio do frigorífico',
   'maquinas': 'Máquina',
   'manutencoes': 'Manutenção',
   'funcionarios': 'Funcionário',

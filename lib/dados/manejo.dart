@@ -164,7 +164,7 @@ List<ItemFila> filaDoDia(String hoje) {
   for (final (chave, titulo, detalhe, atrasado) in avisosCria(hoje)) {
     itens.add(ItemFila(TipoFila.bezerro, chave, titulo, detalhe, atrasado: atrasado));
   }
-  // Sanidade obrigatória (brucelose, comprovação e declaração de rebanho).
+  // Vacinação obrigatória (brucelose, comprovação e declaração de rebanho).
   for (final (chave, titulo, detalhe, atrasado) in avisosSanidadeOficial(hoje)) {
     itens.add(ItemFila(TipoFila.sanidade, chave, titulo, detalhe, atrasado: atrasado));
   }

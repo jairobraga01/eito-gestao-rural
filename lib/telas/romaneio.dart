@@ -200,7 +200,7 @@ class RomaneioPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Pagina(
-      titulo: 'Romaneio de abate',
+      titulo: 'Romaneio do frigorífico',
       corpo: AoMudar<List<Reg>>(
         carregar: () async => vendasParaRomaneio(),
         builder: (context, vendas) {

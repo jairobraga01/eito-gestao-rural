@@ -37,7 +37,7 @@ class GraficoLucro extends StatelessWidget {
               child: Row(children: [
                 SizedBox(
                   width: 92,
-                  child: Text(b.rotulo, style: TextStyle(fontSize: 12, color: cinza), overflow: TextOverflow.ellipsis),
+                  child: Text(b.rotulo, style: TextStyle(fontSize: 13, color: cinza), overflow: TextOverflow.ellipsis),
                 ),
                 Expanded(
                   child: LayoutBuilder(builder: (context, box) {
@@ -67,7 +67,7 @@ class GraficoLucro extends StatelessWidget {
                   child: Text(moeda(b.valor),
                       textAlign: TextAlign.right,
                       style: TextStyle(
-                          fontSize: 12, fontWeight: FontWeight.w700, color: b.valor < 0 ? vermelho : verde)),
+                          fontSize: 13, fontWeight: FontWeight.w700, color: b.valor < 0 ? vermelho : verde)),
                 ),
               ]),
             ),

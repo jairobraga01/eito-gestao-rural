@@ -2,6 +2,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../dispositivos/voz_stub.dart' if (dart.library.js_interop) '../dispositivos/voz_web.dart';
 import '../dados/agenda_sanitaria.dart' show agendaSanitariaDef;
 import '../dados/calendario_fiscal.dart' show checklistPendente, nomesMes;
 import '../dados/clima.dart';
@@ -26,6 +27,7 @@ import 'cadastro_animal.dart' show OcorrenciaAnimalPage;
 import 'cria.dart' show ModoMaternidadePage, PrevisaoDesmamaPage;
 import 'fila_do_dia.dart';
 import 'atalhos_app.dart' show EscolherAtalhosPage, atalhosDoPainel, lancarComDesfazer;
+import 'backup.dart' show lembrarBackup;
 import 'base.dart';
 import 'clima.dart' show iconeTempo;
 import 'cotacao_compra.dart' show CartaoCotacoesRespondidas;
@@ -66,6 +68,9 @@ class _Painel {
   /// Já faz uma semana que o resumo não vai para o WhatsApp.
   bool lembrarResumo = false;
 
+  /// Faz mais de 30 dias sem cópia de segurança.
+  bool lembrarBackup = false;
+
   /// Próximo prazo fiscal em até 15 dias e o mês com checklist aberto.
   PrazoFiscal? prazoFiscal, prazoSanitario;
   (int, int)? checklistFiscal, checklistSanitario;
@@ -101,6 +106,7 @@ Future<_Painel> _carregar() async {
   if (podeVer(secContas)) p.contasVencendo = vencimentos(hojeIso()).total;
   p.escalasAbate = escalasProximas(hojeIso()).length;
   if (Db.ehDono) p.lembrarResumo = await lembrarResumo(hojeIso());
+  if (Db.ehDono) p.lembrarBackup = await lembrarBackup(hojeIso());
   if (podeVer(secFiscal)) {
     p.prazoFiscal = agendaFiscal(hoje: hojeIso(), meses: 1, tema: TemaNorma.impostos)
         .where((x) => diasEntre(hojeIso(), x.data) <= 15)
@@ -133,6 +139,24 @@ const _alertasVisiveis = 3;
 
 class _InicioPageState extends State<InicioPage> {
   String busca = '';
+  final _buscaCtrl = TextEditingController();
+
+  /// Busca falando: "vaca 48", "vacina", "chuva".
+  Future<void> _buscarFalando() async {
+    if (!vozDisponivel) {
+      avisar(context, 'Este navegador não ouve voz. No iPhone, use o microfone do teclado.');
+      return;
+    }
+    avisar(context, 'Pode falar: por exemplo "vaca 48" ou "vacina".');
+    final (frase, erro) = await ouvirFrase();
+    if (!mounted) return;
+    if (frase != null && frase.trim().isNotEmpty) {
+      _buscaCtrl.text = frase.trim();
+      setState(() => busca = frase.trim());
+    } else if (erro != null) {
+      avisar(context, erro);
+    }
+  }
 
   /// Mostra todos os alertas (senão só os 3 primeiros, os mais urgentes).
   bool _todosAlertas = false;
@@ -146,6 +170,7 @@ class _InicioPageState extends State<InicioPage> {
     PreferenciasAtalhos.escolhidos.removeListener(_prefsMudaram);
     PreferenciasAtalhos.recentes.removeListener(_prefsMudaram);
     PreferenciasTela.inicioSimples.removeListener(_prefsMudaram);
+    _buscaCtrl.dispose();
     super.dispose();
   }
 
@@ -201,6 +226,9 @@ class _InicioPageState extends State<InicioPage> {
         if (p.desmamas > 0 && podeVer(secNascimentos))
           ('Desmama em 30 dias (${p.desmamas})', Icons.event_available, const Color(0xFF2E7D32),
               () => _abrir(const PrevisaoDesmamaPage())),
+        if (p.lembrarBackup)
+          ('Fazer a cópia de segurança (faz mais de 30 dias)', Icons.backup_outlined, const Color(0xFF455A64),
+              () => Nav.ir(secBackup)),
         if (p.lembrarResumo)
           ('Mandar o resumo da semana no WhatsApp', Icons.share, const Color(0xFF25A244),
               () => _abrir(const ResumoSemanalPage())),
@@ -257,8 +285,18 @@ class _InicioPageState extends State<InicioPage> {
             color: Cores.olivaEscuro,
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
             child: TextField(
+              controller: _buscaCtrl,
               decoration: InputDecoration(
                 prefixIcon: const Icon(Icons.search),
+                suffixIcon: busca.isNotEmpty
+                    ? IconButton(
+                        tooltip: 'Limpar',
+                        icon: const Icon(Icons.close),
+                        onPressed: () {
+                          _buscaCtrl.clear();
+                          setState(() => busca = '');
+                        })
+                    : IconButton(tooltip: 'Buscar falando', icon: const Icon(Icons.mic_none), onPressed: _buscarFalando),
                 hintText: 'Buscar animal ou função',
                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
               ),
@@ -831,7 +869,7 @@ class _Indicador extends StatelessWidget {
             Text(rotulo,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Colors.white70, fontSize: 12.5, fontWeight: FontWeight.w500)),
+                style: const TextStyle(color: Colors.white70, fontSize: 13.5, fontWeight: FontWeight.w500)),
           ]),
         ),
       ),
@@ -1015,7 +1053,7 @@ class _ComSelo extends StatelessWidget {
   Widget build(BuildContext context) => n <= 0
       ? child
       : Badge(
-          label: Text(n > 99 ? '99+' : '$n', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+          label: Text(n > 99 ? '99+' : '$n', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800)),
           backgroundColor: Cores.alerta,
           largeSize: 22,
           padding: const EdgeInsets.symmetric(horizontal: 6),
@@ -1145,10 +1183,10 @@ class _PrevisaoTopoState extends State<_PrevisaoTopo> {
             for (final (i, d) in c.dias.take(7).indexed)
               Expanded(
                 child: Column(children: [
-                  Text(_dia(d.data, i), style: const TextStyle(color: Color(0xFF7A867F), fontSize: 12)),
+                  Text(_dia(d.data, i), style: const TextStyle(color: Color(0xFF7A867F), fontSize: 13)),
                   Icon(iconeTempo(d.codigo), size: 20, color: Cores.azul),
-                  Text('${d.max?.round() ?? '—'}°', style: const TextStyle(color: Cores.tinta, fontSize: 12)),
-                  Text('${num1(d.chuvaMm ?? 0)}mm', style: const TextStyle(color: Color(0xFF1565C0), fontSize: 11)),
+                  Text('${d.max?.round() ?? '—'}°', style: const TextStyle(color: Cores.tinta, fontSize: 13)),
+                  Text('${num1(d.chuvaMm ?? 0)}mm', style: const TextStyle(color: Color(0xFF1565C0), fontSize: 12)),
                 ]),
               ),
           ]),

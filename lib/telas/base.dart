@@ -1000,7 +1000,7 @@ class _RotuloMenu extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(24, 20, 20, 6),
         child: Text(texto.toUpperCase(),
             style: const TextStyle(
-                color: _MenuCores.rotulo, fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: 1.2)),
+                color: _MenuCores.rotulo, fontSize: 13, fontWeight: FontWeight.w700, letterSpacing: 1.2)),
       );
 }
 
@@ -1066,7 +1066,7 @@ class _SubtituloMenu extends StatelessWidget {
         width: double.infinity,
         padding: const EdgeInsets.fromLTRB(24, 10, 16, 2),
         child: Text(texto.toUpperCase(),
-            style: const TextStyle(color: Cores.olivaEscuro, fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: 1.2)),
+            style: const TextStyle(color: Cores.olivaEscuro, fontSize: 13, fontWeight: FontWeight.w800, letterSpacing: 1.2)),
       );
 }
 
@@ -1145,7 +1145,7 @@ class _GrupoMenuState extends State<_GrupoMenu> {
                       decoration: BoxDecoration(color: const Color(0xFFD32F2F), borderRadius: BorderRadius.circular(12)),
                       child: Text(widget.selo > 99 ? '99+' : '${widget.selo}',
                           textAlign: TextAlign.center,
-                          style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w800)),
+                          style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w800)),
                     ),
                   ),
                 if (widget.lancar != null)
@@ -1199,7 +1199,7 @@ class _SeloTopo extends StatelessWidget {
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           Icon(icone, size: 14, color: Colors.white),
           const SizedBox(width: 4),
-          Text(texto, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
+          Text(texto, style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700)),
         ]),
       );
 }
@@ -1475,7 +1475,7 @@ class BotaoMenu extends StatelessWidget {
                   FittedBox(
                     fit: BoxFit.scaleDown,
                     child: Text('(Clique/Aperte Aqui)',
-                        style: TextStyle(color: Cores.laranja, fontSize: 11, fontWeight: FontWeight.w700, height: 1.1)),
+                        style: TextStyle(color: Cores.laranja, fontSize: 12, fontWeight: FontWeight.w700, height: 1.1)),
                   ),
                 ]),
               ),

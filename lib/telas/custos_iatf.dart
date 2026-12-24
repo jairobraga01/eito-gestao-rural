@@ -64,7 +64,7 @@ Future<ItemCustoIatf?> editarItem(BuildContext context, Reg p, ItemCustoIatf? it
         title: Text(item == null ? (despesa ? 'Nova despesa' : 'Novo item') : 'Editar'),
         content: SingleChildScrollView(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            TextField(controller: desc, decoration: const InputDecoration(labelText: 'Descrição'), autofocus: item == null),
+            TextField(textCapitalization: TextCapitalization.sentences, controller: desc, decoration: const InputDecoration(labelText: 'Descrição'), autofocus: item == null),
             Autocomplete<String>(
               initialValue: TextEditingValue(text: fornecedor),
               optionsBuilder: (v) {
@@ -72,7 +72,7 @@ Future<ItemCustoIatf?> editarItem(BuildContext context, Reg p, ItemCustoIatf? it
                 return k.isEmpty ? fornecedores : fornecedores.where((n) => n.toLowerCase().contains(k));
               },
               onSelected: (v) => fornecedor = v,
-              fieldViewBuilder: (c, ctrl, foco, _) => TextField(
+              fieldViewBuilder: (c, ctrl, foco, _) => TextField(textCapitalization: TextCapitalization.sentences, 
                 controller: ctrl,
                 focusNode: foco,
                 onChanged: (v) => fornecedor = v,

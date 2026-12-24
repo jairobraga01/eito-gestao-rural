@@ -65,8 +65,8 @@ class ProtocolosPage extends StatelessWidget {
         carregar: Db.protocolos,
         builder: (context, lista) {
           if (lista.isEmpty) {
-            return const Vazio('Nenhum protocolo.\nToque em "Novo protocolo", escolha o D0 e leia os brincos das vacas.',
-                icone: Icons.event_note);
+            return Vazio('Nenhum protocolo.\nToque em "Novo protocolo", escolha o D0 e leia os brincos das vacas.',
+                icone: Icons.event_note, botao: 'Novo protocolo', onBotao: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ProtocoloFormPage())));
           }
           final hoje = hojeIso();
           return ListView.separated(
@@ -514,7 +514,7 @@ class _Numero extends StatelessWidget {
         ),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(valor, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: cor)),
-          Text(titulo, style: const TextStyle(fontSize: 12, color: Colors.black54)),
+          Text(titulo, style: const TextStyle(fontSize: 13, color: Colors.black54)),
         ]),
       );
 }
@@ -847,7 +847,7 @@ class _ProtocoloFormPageState extends State<ProtocoloFormPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return AvisoSairSemSalvar(child: Scaffold(
       appBar: AppBar(
         title: Text(p == null ? 'Novo protocolo' : 'Editar protocolo'),
         actions: [
@@ -947,7 +947,7 @@ class _ProtocoloFormPageState extends State<ProtocoloFormPage> {
           ),
         ]),
       ]),
-    );
+    ));
   }
 }
 

@@ -284,7 +284,7 @@ class _Quadro extends StatelessWidget {
               Text(valor, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: cor)),
               if (_comparacao != null) ...[
                 const SizedBox(height: 2),
-                Text(_comparacao!, style: const TextStyle(fontSize: 12, color: Colors.black54)),
+                Text(_comparacao!, style: const TextStyle(fontSize: 13, color: Colors.black54)),
               ],
             ]),
           ),

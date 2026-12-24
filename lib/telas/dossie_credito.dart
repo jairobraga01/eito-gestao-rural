@@ -76,7 +76,7 @@ class _DossieCreditoPageState extends State<DossieCreditoPage> {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Column(children: [
-                TextField(
+                TextField(textCapitalization: TextCapitalization.sentences, 
                   controller: finalidade,
                   decoration: const InputDecoration(
                       labelText: 'Finalidade', hintText: 'Ex.: custeio da recria, compra de matrizes, reforma de pasto'),

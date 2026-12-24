@@ -293,7 +293,7 @@ class SaidasPage extends StatelessWidget {
     if (!Db.podeGravar('saidas') || !Db.podeGravar('animais')) return;
     if (await confirmar(context, 'Excluir saída?',
         'O registro será apagado e os animais voltarão a ficar ativos no rebanho.',
-        ok: 'Excluir')) {
+        ok: 'Excluir', lixeira: true)) {
       try {
         await Db.excluirSaida(s['id'] as int);
       } on RegistroDuplicado catch (e) {
@@ -769,7 +769,7 @@ class _SaidaFormPageState extends State<SaidaFormPage> {
     final conta = _conta();
     final v = conta?.liquido;
     final n = animais.length;
-    return Scaffold(
+    return AvisoSairSemSalvar(child: Scaffold(
       appBar: AppBar(title: Text(editando ? 'Corrigir ${txt(widget.editar!['tipo']).toLowerCase()}' : 'Nova saída')),
       body: ListView(
         padding: const EdgeInsets.all(16),
@@ -880,7 +880,7 @@ class _SaidaFormPageState extends State<SaidaFormPage> {
               const Padding(
                 padding: EdgeInsets.only(top: 4),
                 child: Text('Arrobas = peso × rendimento ÷ 15. Use 100% se o peso já é de carcaça.',
-                    style: TextStyle(color: Colors.black54, fontSize: 12)),
+                    style: TextStyle(color: Colors.black54, fontSize: 13)),
               ),
             if (porArroba)
               if ((cotacaoDaData(data), lerNumero(valor.text)) case (final c?, final pr?) when difCotacaoPct(pr, c) != null)
@@ -1034,7 +1034,7 @@ class _SaidaFormPageState extends State<SaidaFormPage> {
           ),
         ],
       ),
-    );
+    ));
   }
 }
 

@@ -48,9 +48,9 @@ class PastejoPage extends StatelessWidget {
                     SizedBox(
                       width: 40,
                       child: Text(_mesesCurtos[int.parse(m.substring(5, 7)) - 1],
-                          textAlign: TextAlign.center, style: const TextStyle(fontSize: 12, color: Colors.black54)),
+                          textAlign: TextAlign.center, style: const TextStyle(fontSize: 13, color: Colors.black54)),
                     ),
-                  const SizedBox(width: 56, child: Text('uso', textAlign: TextAlign.center, style: TextStyle(fontSize: 12))),
+                  const SizedBox(width: 56, child: Text('uso', textAlign: TextAlign.center, style: TextStyle(fontSize: 13))),
                 ]),
                 for (final l in linhas)
                   Padding(
@@ -65,7 +65,7 @@ class PastejoPage extends StatelessWidget {
                           alignment: Alignment.center,
                           decoration: BoxDecoration(color: cor(l.dias[m]! / diasNoMes(m)), borderRadius: BorderRadius.circular(4)),
                           child: Text(l.dias[m] == 0 ? '' : '${l.dias[m]}',
-                              style: TextStyle(fontSize: 12, color: l.dias[m]! / diasNoMes(m) > 0.5 ? Colors.white : Colors.black87)),
+                              style: TextStyle(fontSize: 13, color: l.dias[m]! / diasNoMes(m) > 0.5 ? Colors.white : Colors.black87)),
                         ),
                       SizedBox(
                         width: 56,

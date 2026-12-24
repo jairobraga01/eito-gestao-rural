@@ -84,7 +84,7 @@ class _LancarWhatsAppPageState extends State<LancarWhatsAppPage> {
         const Text('No WhatsApp, segure as mensagens, toque em Copiar e cole aqui. '
             'Também serve a conversa exportada (Mais › Exportar conversa › sem mídia).'),
         const SizedBox(height: 12),
-        TextField(
+        TextField(textCapitalization: TextCapitalization.sentences, 
           controller: conversa,
           minLines: 5,
           maxLines: 12,

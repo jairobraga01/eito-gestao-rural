@@ -319,7 +319,7 @@ class DocumentosAgendaCard extends StatelessWidget {
               const Padding(
                 padding: EdgeInsets.only(top: 8),
                 child: Text('Anexe em Propriedades › Documentos da fazenda.',
-                    style: TextStyle(fontSize: 12.5, color: Colors.black54)),
+                    style: TextStyle(fontSize: 13.5, color: Colors.black54)),
               ),
             ]),
           ),

@@ -88,7 +88,7 @@ class PropriedadesPage extends StatelessWidget {
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
                                       Text(rotulo,
-                                          style: TextStyle(fontSize: 11, color: Theme.of(context).hintColor)),
+                                          style: TextStyle(fontSize: 12, color: Theme.of(context).hintColor)),
                                       SelectableText(valor,
                                           style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
                                     ],
@@ -270,7 +270,7 @@ class _PropriedadeFormPageState extends State<PropriedadeFormPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return AvisoSairSemSalvar(child: Scaffold(
       appBar: AppBar(
         title: Text(p == null ? 'ADICIONAR PROPRIEDADE' : 'EDITAR PROPRIEDADE'),
         actions: [
@@ -386,7 +386,7 @@ class _PropriedadeFormPageState extends State<PropriedadeFormPage> {
             ),
         ],
       ),
-    );
+    ));
   }
 }
 

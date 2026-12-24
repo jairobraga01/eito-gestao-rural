@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../dados/db.dart';
 import '../util/util.dart';
@@ -36,6 +37,7 @@ class _BackupPageState extends State<BackupPage> {
   /// logo após o toque no botão.
   void exportar() {
     final json = Db.exportarJson();
+    marcarBackupFeito();
     Clipboard.setData(ClipboardData(text: json)).then((_) {
       if (!mounted) return;
       avisar(context,
@@ -46,6 +48,7 @@ class _BackupPageState extends State<BackupPage> {
   }
 
   void _mostrarTexto(String json) {
+    marcarBackupFeito();
     showDialog<void>(
       context: context,
       builder: (c) => AlertDialog(
@@ -53,7 +56,7 @@ class _BackupPageState extends State<BackupPage> {
         content: SizedBox(
           width: double.maxFinite,
           height: 320,
-          child: SingleChildScrollView(child: SelectableText(json, style: const TextStyle(fontSize: 12))),
+          child: SingleChildScrollView(child: SelectableText(json, style: const TextStyle(fontSize: 13))),
         ),
         actions: [
           TextButton(
@@ -79,7 +82,7 @@ class _BackupPageState extends State<BackupPage> {
             children: [
               const Text('Cole abaixo o texto do backup. Todos os dados atuais serão substituídos.'),
               gap,
-              TextField(controller: ctrl, maxLines: 6, decoration: const InputDecoration(hintText: '{"app": ...')),
+              TextField(textCapitalization: TextCapitalization.sentences, controller: ctrl, maxLines: 6, decoration: const InputDecoration(hintText: '{"app": ...')),
               TextButton.icon(
                 icon: const Icon(Icons.content_paste),
                 label: const Text('Colar da área de transferência'),
@@ -160,5 +163,28 @@ class _BackupPageState extends State<BackupPage> {
         ],
       ),
     );
+  }
+}
+
+const _chaveBackup = 'backup_feito_em';
+
+/// Anota que a cópia de segurança foi feita hoje (some o lembrete do Painel).
+void marcarBackupFeito() => SharedPreferences.getInstance()
+    .then((p) => p.setString(_chaveBackup, hojeIso()))
+    .catchError((Object _) => false);
+
+/// Faz mais de 30 dias sem cópia de segurança neste aparelho? (Na primeira vez
+/// só começa a contar.)
+Future<bool> lembrarBackup(String hoje) async {
+  try {
+    final p = await SharedPreferences.getInstance();
+    final ultimo = p.getString(_chaveBackup);
+    if (ultimo == null) {
+      await p.setString(_chaveBackup, hoje);
+      return false;
+    }
+    return somaDias(ultimo, 30).compareTo(hoje) <= 0;
+  } catch (_) {
+    return false;
   }
 }

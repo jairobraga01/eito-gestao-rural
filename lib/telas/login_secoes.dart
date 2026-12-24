@@ -252,7 +252,7 @@ class FaixaConfianca extends StatelessWidget {
                 const SizedBox(height: 4),
                 Text(v.$2,
                     textAlign: TextAlign.center,
-                    style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w700, height: 1.2)),
+                    style: const TextStyle(color: Colors.white, fontSize: 13.5, fontWeight: FontWeight.w700, height: 1.2)),
               ]),
             ),
           ],

@@ -145,7 +145,7 @@ class _LancarVariasPageState extends State<LancarVariasPage> {
           }),
         ),
         const SizedBox(height: 8),
-        const Text('Uma linha por conta. Sem categoria, o Eito sugere pela descrição.', style: TextStyle(fontSize: 12)),
+        const Text('Uma linha por conta. Sem categoria, o Eito sugere pela descrição.', style: TextStyle(fontSize: 13)),
         for (final (i, l) in linhas.indexed)
           Card(
             child: Padding(
@@ -279,11 +279,11 @@ class _CalendarioContasPageState extends State<CalendarioContasPage> {
                           color: iso == hoje ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.08) : null,
                         ),
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text('$d', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
+                          Text('$d', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
                           if (x != null && x.entra > 0)
-                            Text(_curto(x.entra), style: const TextStyle(color: GraficoLucro.verde, fontSize: 10)),
+                            Text(_curto(x.entra), style: const TextStyle(color: GraficoLucro.verde, fontSize: 12)),
                           if (x != null && x.sai > 0)
-                            Text(_curto(x.sai), style: const TextStyle(color: GraficoLucro.vermelho, fontSize: 10)),
+                            Text(_curto(x.sai), style: const TextStyle(color: GraficoLucro.vermelho, fontSize: 12)),
                         ]),
                       ),
                     );
@@ -331,7 +331,7 @@ class FaturasPage extends StatelessWidget {
       builder: (d) => AlertDialog(
         title: const Text('Novo cartão'),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
-          TextField(controller: nome, decoration: const InputDecoration(labelText: 'Nome (ex.: Sicoob final 1234)')),
+          TextField(textCapitalization: TextCapitalization.sentences, controller: nome, decoration: const InputDecoration(labelText: 'Nome (ex.: Sicoob final 1234)')),
           TextField(controller: fecha, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Dia em que a fatura fecha')),
           TextField(controller: vence, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Dia do vencimento')),
         ]),
@@ -445,7 +445,7 @@ class SaldosPage extends StatelessWidget {
               TextField(controller: valor, keyboardType: const TextInputType.numberWithOptions(decimal: true),
                   decoration: const InputDecoration(labelText: 'Valor', prefixText: r'R$ ')),
               DateField(label: 'Data', value: data, obrigatorio: true, onChanged: (x) => set(() => data = x!)),
-              TextField(controller: obs, decoration: const InputDecoration(labelText: 'Observação (ex.: saque para pagar diaristas)')),
+              TextField(textCapitalization: TextCapitalization.sentences, controller: obs, decoration: const InputDecoration(labelText: 'Observação (ex.: saque para pagar diaristas)')),
             ]),
           ),
           actions: [
@@ -503,7 +503,7 @@ class SaldosPage extends StatelessWidget {
           return ListView(padding: const EdgeInsets.fromLTRB(12, 12, 12, 88), children: [
             Text('Total: ${moeda(total)}', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
             const Text('Saldo inicial + recebido − pago ± transferências. Toque para acertar o saldo inicial e bater com o extrato.',
-                style: TextStyle(fontSize: 12)),
+                style: TextStyle(fontSize: 13)),
             const SizedBox(height: 8),
             for (final e in nomes.entries)
               Card(
@@ -518,7 +518,7 @@ class SaldosPage extends StatelessWidget {
               ),
             if (nomes.length == 1)
               const Text('Cadastre as contas do banco em Exportações › Dados do LCDPR para ver o saldo de cada uma.',
-                  style: TextStyle(fontSize: 12)),
+                  style: TextStyle(fontSize: 13)),
             if (ts.isNotEmpty) ...[
               const SizedBox(height: 12),
               const Text('Transferências', style: TextStyle(fontWeight: FontWeight.w700)),
@@ -599,7 +599,7 @@ class _OrcamentoPageState extends State<OrcamentoPage> {
               IconButton(icon: const Icon(Icons.chevron_right), onPressed: () => setState(() => mes = _mesMais(mes, 1))),
             ]),
             const Text('Toque numa categoria para pôr o limite do mês. O Eito avisa na tela de contas quando passar.',
-                style: TextStyle(fontSize: 12)),
+                style: TextStyle(fontSize: 13)),
             for (final cat in categoriasDe(false))
               () {
                 final l = com[cat];
@@ -652,7 +652,7 @@ class _AtividadesPageState extends State<AtividadesPage> {
             IconButton(icon: const Icon(Icons.chevron_right), onPressed: () => setState(() => ano++)),
           ]),
           const Text('Contas pagas do ano, pela atividade escolhida no lançamento (cria, recria, engorda, leite ou geral).',
-              style: TextStyle(fontSize: 12)),
+              style: TextStyle(fontSize: 13)),
           const SizedBox(height: 8),
           if (r.isEmpty)
             const Text('Nenhuma conta paga neste ano.')
@@ -747,7 +747,7 @@ class AjustesContasPage extends StatelessWidget {
                         onPressed: () => fecharMes(null),
                         child: const Text('Reabrir os meses'),
                       ),
-                    if (!Db.ehDono) const Text('Só o dono fecha ou reabre o mês.', style: TextStyle(fontSize: 12)),
+                    if (!Db.ehDono) const Text('Só o dono fecha ou reabre o mês.', style: TextStyle(fontSize: 13)),
                   ]),
                 ]),
               ),
@@ -778,7 +778,7 @@ class AprovarContasPage extends StatelessWidget {
         carregar: () async => contasParaAprovar(),
         builder: (context, l) => ListView(padding: const EdgeInsets.all(12), children: [
           const Text('Contas lançadas pelo gerente ou pelo contador. Só entram no resultado e no LCDPR depois de aprovadas.',
-              style: TextStyle(fontSize: 12)),
+              style: TextStyle(fontSize: 13)),
           if (l.isEmpty) const Padding(padding: EdgeInsets.all(24), child: Text('Nada esperando aprovação.')),
           for (final c in l)
             Card(

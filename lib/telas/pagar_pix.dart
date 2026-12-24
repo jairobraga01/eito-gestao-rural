@@ -175,7 +175,7 @@ class _QrCode extends StatelessWidget {
                 style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
             if (expira != null) Text('Vale até ${br(expira.toIso8601String())} às ${expira.hour}h${expira.minute.toString().padLeft(2, '0')}'),
             const SizedBox(height: 12),
-            SelectableText(pix.copiaECola, maxLines: 2, style: const TextStyle(fontSize: 12, color: Colors.black54)),
+            SelectableText(pix.copiaECola, maxLines: 2, style: const TextStyle(fontSize: 13, color: Colors.black54)),
             const SizedBox(height: 8),
             FilledButton.icon(
               style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),

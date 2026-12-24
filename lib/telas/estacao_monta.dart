@@ -220,7 +220,7 @@ class _EstacaoFormPageState extends State<EstacaoFormPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return AvisoSairSemSalvar(child: Scaffold(
       appBar: AppBar(
         title: Text(e == null ? 'Nova estação' : 'Editar estação'),
         actions: [
@@ -241,6 +241,6 @@ class _EstacaoFormPageState extends State<EstacaoFormPage> {
           child: Text('Veterinário, mão de obra, frete... O sêmen e os hormônios dos protocolos entram sozinhos.'),
         ),
       ]),
-    );
+    ));
   }
 }

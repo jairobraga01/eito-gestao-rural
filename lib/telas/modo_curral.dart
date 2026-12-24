@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../dados/db.dart';
 import '../dispositivos/leitor_teclado.dart';
@@ -41,6 +42,21 @@ class _ModoCurralState extends State<ModoCurral> {
       if (parecePeso(codigo)) return; // leitura da balança fora da pesagem
       abrirPorCodigo(context, codigo);
     });
+    WidgetsBinding.instance.addPostFrameCallback((_) => _primeiraVez());
+  }
+
+  /// Na primeira vez, três passos rápidos mostram como usar o curral.
+  Future<void> _primeiraVez() async {
+    const chave = 'curral_intro_vista';
+    try {
+      final p = await SharedPreferences.getInstance();
+      if (p.getBool(chave) ?? false) return;
+      await p.setBool(chave, true);
+    } catch (_) {
+      return;
+    }
+    if (!mounted) return;
+    await mostrarIntroCurral(context);
   }
 
   @override
@@ -239,4 +255,47 @@ class _PainelLeitura extends StatelessWidget {
       ]),
     );
   }
+}
+
+/// Como usar o Modo Curral em 3 passos (aparece na primeira vez).
+Future<void> mostrarIntroCurral(BuildContext context) {
+  Widget passo(int n, IconData icone, String titulo, String texto) => Padding(
+        padding: const EdgeInsets.only(bottom: 14),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          CircleAvatar(
+            radius: 22,
+            backgroundColor: const Color(0xFFFFF3C4),
+            child: Text('$n', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Color(0xFF5D4600))),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Icon(icone, size: 22),
+                const SizedBox(width: 6),
+                Flexible(child: Text(titulo, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800))),
+              ]),
+              const SizedBox(height: 2),
+              Text(texto, style: const TextStyle(fontSize: 16, height: 1.35)),
+            ]),
+          ),
+        ]),
+      );
+  return showDialog<void>(
+    context: context,
+    builder: (c) => AlertDialog(
+      title: const Text('Como usar o Modo Curral'),
+      content: SingleChildScrollView(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          passo(1, Icons.nfc, 'Ache o animal',
+              'Encoste o bastão no brinco ou toque em "Digitar nº do brinco". A ficha do animal abre sozinha.'),
+          passo(2, Icons.touch_app, 'Lance o serviço',
+              'Toque no botão grande: Pesar, Vacinar, Diagnóstico... Ou fale: "brinco 25 peso 380".'),
+          passo(3, Icons.cloud_done, 'Confira e siga',
+              'A faixa no topo mostra se está salvo. Sem sinal, fica guardado no celular e sobe depois.'),
+        ]),
+      ),
+      actions: [FilledButton(onPressed: () => Navigator.pop(c), child: const Text('Entendi, vamos lá'))],
+    ),
+  );
 }

@@ -70,7 +70,7 @@ class BarraInferior extends StatelessWidget {
             backgroundColor: Colors.white,
             indicatorColor: Cores.oliva.withValues(alpha: 0.14),
             labelTextStyle: WidgetStateProperty.resolveWith((s) => TextStyle(
-                fontSize: 12.5,
+                fontSize: 13.5,
                 fontWeight: aceso(s) ? FontWeight.w800 : FontWeight.w600,
                 color: aceso(s) ? Cores.olivaEscuro : const Color(0xFF55645B))),
             iconTheme: WidgetStateProperty.resolveWith((s) => IconThemeData(

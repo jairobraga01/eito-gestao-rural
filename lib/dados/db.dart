@@ -1815,6 +1815,7 @@ class Db {
   }
 
   static Future<void> excluirGrupoSanidade(String grupo) async {
+    final apagado = _todos('sanidade').where((r) => '${r['grupo']}' == grupo).firstOrNull;
     final m = _Mudancas();
     for (final s in _todos('sanidade').where((x) => '${x['grupo']}' == grupo)) {
       m.apagar('sanidade', s['id']!);
@@ -1822,7 +1823,9 @@ class Db {
     for (final e in _todos('estoque').where((x) => '${x['grupo']}' == grupo)) {
       m.apagar('estoque', e['id']!);
     }
+    final antes = Map.of(m._antes);
     m.enviar();
+    if (apagado != null && m._recusadas.isEmpty) aoExcluir?.call('sanidade', apagado, antes);
   }
 
   // ---------- Pesagens ----------
@@ -2027,6 +2030,7 @@ class Db {
     for (final a in animais) {
       _checarAnimal({...a, 'status': 'Ativo'});
     }
+    final apagado = _reg('saidas', id);
     final m = _Mudancas();
     for (final a in animais) {
       m.mesclar('animais', a['id']!, {'status': 'Ativo', 'saida_id': null});
@@ -2035,7 +2039,9 @@ class Db {
       if (_int(p['saida_id']) == id) m.apagar('pesagens', p['id']!);
     }
     m.apagar('saidas', id);
+    final antes = Map.of(m._antes);
     m.enviar();
+    if (apagado != null && m._recusadas.isEmpty) aoExcluir?.call('saidas', apagado, antes);
   }
 
   // ---------- Entradas (compras, transferências...) ----------
@@ -2099,6 +2105,7 @@ class Db {
   /// Exclui a entrada. Com [apagarAnimais], apaga também os animais que
   /// chegaram nela (e o histórico deles); sem, eles continuam no rebanho.
   static Future<void> excluirEntrada(int id, {bool apagarAnimais = false}) async {
+    final apagado = _reg('entradas', id);
     final m = _Mudancas();
     if (apagarAnimais) {
       // Só os que ainda estão no rebanho: os vendidos ou mortos ficam ligados às saídas.
@@ -2107,7 +2114,9 @@ class Db {
       }
     }
     _apagarCascata(m, 'entradas', id);
+    final antes = Map.of(m._antes);
     m.enviar();
+    if (apagado != null && m._recusadas.isEmpty) aoExcluir?.call('entradas', apagado, antes);
   }
 
   // ---------- Backup ----------

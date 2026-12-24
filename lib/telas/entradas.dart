@@ -621,7 +621,7 @@ class _EntradaFormPageState extends State<EntradaFormPage> {
     final conta = _conta(n);
     final v = conta?.total;
     final editando = widget.editar != null;
-    return Scaffold(
+    return AvisoSairSemSalvar(child: Scaffold(
       appBar: AppBar(title: Text(editando ? 'Corrigir ${txt(widget.editar!['tipo']).toLowerCase()}' : 'Nova entrada'), actions: [
         IconButton(
           key: const Key('compra-ler-romaneio'),
@@ -699,7 +699,7 @@ class _EntradaFormPageState extends State<EntradaFormPage> {
               decoration: const InputDecoration(labelText: 'Quantos animais *', suffixText: 'cab.'),
             ),
             gap,
-            TextField(
+            TextField(textCapitalization: TextCapitalization.sentences, 
               controller: prefixo,
               onChanged: (_) => setState(() {
                 prefixoEditado = true;
@@ -872,7 +872,7 @@ class _EntradaFormPageState extends State<EntradaFormPage> {
           ),
         ],
       ),
-    );
+    ));
   }
 }
 

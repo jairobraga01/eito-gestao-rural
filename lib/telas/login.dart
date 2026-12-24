@@ -655,7 +655,7 @@ class SeloGooglePlay extends StatelessWidget {
               Icon(Icons.shop, color: Color(0xFF34A853), size: 32),
               SizedBox(width: 10),
               Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                Text('DISPONÍVEL NO', style: TextStyle(color: Colors.white, fontSize: 10.5, letterSpacing: .8)),
+                Text('DISPONÍVEL NO', style: TextStyle(color: Colors.white, fontSize: 12.5, letterSpacing: .8)),
                 Text('Google Play', style: TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.w700, height: 1.1)),
               ]),
             ]),
@@ -790,7 +790,7 @@ class _Promocao extends StatelessWidget {
                   style: const TextStyle(color: Cores.tinta, fontSize: 14, fontWeight: FontWeight.w800)),
               const SizedBox(height: 2),
               Text(p.maxAnimais == null ? 'acima de 300 animais' : 'até ${p.maxAnimais} animais',
-                  textAlign: TextAlign.center, style: const TextStyle(color: Cores.tinta, fontSize: 12)),
+                  textAlign: TextAlign.center, style: const TextStyle(color: Cores.tinta, fontSize: 13)),
               const SizedBox(height: 4),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
@@ -800,7 +800,7 @@ class _Promocao extends StatelessWidget {
                 ),
                 child: Text(p.versao,
                     style: TextStyle(
-                        color: p.completo ? Colors.white : Cores.olivaEscuro, fontSize: 11, fontWeight: FontWeight.w700)),
+                        color: p.completo ? Colors.white : Cores.olivaEscuro, fontSize: 12, fontWeight: FontWeight.w700)),
               ),
               const SizedBox(height: 6),
               FittedBox(
@@ -808,7 +808,7 @@ class _Promocao extends StatelessWidget {
                 child: Text('R\$ ${p.mes}',
                     style: const TextStyle(color: Cores.olivaEscuro, fontSize: 22, fontWeight: FontWeight.w900)),
               ),
-              const Text('por mês', style: TextStyle(color: Cores.tinta, fontSize: 12, fontWeight: FontWeight.w600)),
+              const Text('por mês', style: TextStyle(color: Cores.tinta, fontSize: 13, fontWeight: FontWeight.w600)),
               const SizedBox(height: 4),
               FittedBox(
                 fit: BoxFit.scaleDown,
@@ -858,7 +858,7 @@ class _Promocao extends StatelessWidget {
                   Icon(Icons.star, color: Cores.laranja, size: 14),
                   SizedBox(width: 3),
                   Text('MAIS ESCOLHIDO',
-                      style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: .5)),
+                      style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w900, letterSpacing: .5)),
                 ]),
               ),
             ),
@@ -1003,7 +1003,7 @@ class CartaoDiagnostico extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
                     decoration: BoxDecoration(color: Cores.laranja, borderRadius: BorderRadius.circular(20)),
                     child: const Text('GRÁTIS',
-                        style: TextStyle(color: Cores.azul, fontWeight: FontWeight.w900, fontSize: 12, letterSpacing: 1)),
+                        style: TextStyle(color: Cores.azul, fontWeight: FontWeight.w900, fontSize: 13, letterSpacing: 1)),
                   ),
                   const SizedBox(height: 4),
                   const Text('Diagnóstico da sua fazenda',

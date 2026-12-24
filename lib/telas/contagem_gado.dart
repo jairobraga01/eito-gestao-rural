@@ -694,7 +694,7 @@ class _ContagemVideoPageState extends State<ContagemVideoPage> {
                         ),
                         Text('${i + 1}. ${p.sentido > 0 ? 'entrou' : 'voltou'} ${minutoSegundo(p.segundo)}',
                             style: TextStyle(
-                                fontSize: 12, color: p.sentido > 0 ? Cores.sucesso : Cores.alerta, fontWeight: FontWeight.w600)),
+                                fontSize: 13, color: p.sentido > 0 ? Cores.sucesso : Cores.alerta, fontWeight: FontWeight.w600)),
                       ]),
                     ),
                   );

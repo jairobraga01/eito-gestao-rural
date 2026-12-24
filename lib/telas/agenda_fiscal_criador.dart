@@ -89,7 +89,7 @@ class _Item extends StatelessWidget {
                           if ('${d['origem'] ?? ''}'.isNotEmpty) 'veio de ${d['origem']}',
                         ].where((t) => t.isNotEmpty).join(' · '),
                       ),
-                      Text(quando, style: const TextStyle(color: Colors.black54, fontSize: 12)),
+                      Text(quando, style: const TextStyle(color: Colors.black54, fontSize: 13)),
                     ],
                   ),
                 ),

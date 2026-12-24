@@ -252,18 +252,18 @@ class _CartaoIndicador extends StatelessWidget {
                 Text(i.texto,
                     textAlign: TextAlign.center,
                     style: TextStyle(fontSize: 19, fontWeight: FontWeight.w900, color: i.valor == null ? Colors.blueGrey : Cores.tinta)),
-                Text(i.unidade, style: const TextStyle(color: Colors.black54, fontSize: 12)),
+                Text(i.unidade, style: const TextStyle(color: Colors.black54, fontSize: 13)),
                 const SizedBox(height: 4),
                 Text(i.detalhe,
                     textAlign: TextAlign.center,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 12, color: Colors.black87)),
+                    style: const TextStyle(fontSize: 13, color: Colors.black87)),
                 const SizedBox(height: 6),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
                   decoration: BoxDecoration(color: cor.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(20)),
-                  child: Text(_rotulo(i.cor), style: TextStyle(color: cor, fontWeight: FontWeight.w800, fontSize: 12)),
+                  child: Text(_rotulo(i.cor), style: TextStyle(color: cor, fontWeight: FontWeight.w800, fontSize: 13)),
                 ),
               ]),
             ),
@@ -294,7 +294,7 @@ class _Despesas extends StatelessWidget {
                 child: Text('Despesas por categoria', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16))),
             Text(total == 0 ? '' : _reais(total), style: const TextStyle(fontWeight: FontWeight.w800)),
           ]),
-          const Text('Últimos 12 meses', style: TextStyle(color: Colors.black54, fontSize: 12)),
+          const Text('Últimos 12 meses', style: TextStyle(color: Colors.black54, fontSize: 13)),
           const SizedBox(height: 10),
           if (cats.isEmpty) const Text('Nenhuma despesa lançada em Quanto custa cada cabeça nos últimos 12 meses.'),
           for (final (k, (nome, v)) in cats.indexed)
@@ -334,7 +334,7 @@ class _Legenda extends StatelessWidget {
           'Toque num relógio para ver como é calculado e como melhorar. As faixas verde, amarela e vermelha são '
           'referências aproximadas da pecuária de corte a pasto; cada fazenda tem a sua realidade. '
           'Para pôr as suas metas, use Relatórios › Metas × realizado.',
-          style: TextStyle(color: Colors.black54, fontSize: 12.5),
+          style: TextStyle(color: Colors.black54, fontSize: 13.5),
         ),
       );
 }

@@ -427,7 +427,7 @@ class _RomaneioFormPageState extends State<RomaneioFormPage> {
   @override
   Widget build(BuildContext context) {
     final res = ResultadoAbate(_valores());
-    return Scaffold(
+    return AvisoSairSemSalvar(child: Scaffold(
       appBar: AppBar(title: Text('Romaneio · venda de ${br(widget.venda['data'])}'), actions: [
         IconButton(
           tooltip: 'Ler romaneio (foto ou PDF)',
@@ -574,6 +574,6 @@ class _RomaneioFormPageState extends State<RomaneioFormPage> {
         const SizedBox(height: 24),
         BotaoSalvar(onPressed: _salvar),
       ]),
-    );
+    ));
   }
 }

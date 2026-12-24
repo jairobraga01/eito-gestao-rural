@@ -83,6 +83,9 @@ String rotulo(Reg a) {
   return n.isEmpty ? txt(a['brinco']) : '${a['brinco']} – $n';
 }
 
+/// Avisos que não dependem de uma tela aberta (ex.: "Desfazer" depois de apagar).
+final mensageiro = GlobalKey<ScaffoldMessengerState>();
+
 void avisar(BuildContext context, String msg) {
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
@@ -90,7 +93,13 @@ void avisar(BuildContext context, String msg) {
 }
 
 Future<bool> confirmar(BuildContext context, String titulo, String msg,
-    {String ok = 'Confirmar'}) async {
+    {String ok = 'Confirmar', bool lixeira = false}) async {
+  // "Apagar" é a palavra do dia a dia; "Excluir" soa a computador.
+  titulo = titulo.replaceFirst('Excluir', 'Apagar');
+  if (ok == 'Excluir') ok = 'Apagar';
+  if (lixeira) {
+    msg = '${msg.isEmpty ? '' : '$msg\n\n'}Apagou sem querer? Fica 30 dias na Lixeira (Menu › Ajustes do app) e volta com um toque.';
+  }
   final r = await showDialog<bool>(
     context: context,
     builder: (c) => AlertDialog(
@@ -291,6 +300,28 @@ class DateField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // "Hoje" e "Ontem" com um toque, sem abrir o calendário.
+    final hoje = hojeIso();
+    final ontem = somaDias(hoje, -1);
+    Widget atalho(String texto, String dia) => Padding(
+          padding: const EdgeInsets.only(right: 8),
+          child: ChoiceChip(
+            label: Text(texto),
+            selected: value == dia,
+            visualDensity: VisualDensity.compact,
+            onSelected: (_) => onChanged(dia),
+          ),
+        );
+    return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+      _campo(context),
+      Padding(
+        padding: const EdgeInsets.only(top: 4),
+        child: Row(children: [atalho('Hoje', hoje), atalho('Ontem', ontem)]),
+      ),
+    ]);
+  }
+
+  Widget _campo(BuildContext context) {
     return InkWell(
       onTap: () async {
         final agora = DateTime.now();
@@ -738,6 +769,55 @@ class BotaoSalvar extends StatelessWidget {
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Pergunta antes de sair de um lançamento que já começou a ser preenchido
+/// ("Você não salvou. Sair mesmo?"). Começou = tocou em algum campo.
+/// Salvar fecha com Navigator.pop, que não passa por aqui.
+class AvisoSairSemSalvar extends StatefulWidget {
+  const AvisoSairSemSalvar({super.key, required this.child});
+  final Widget child;
+
+  @override
+  State<AvisoSairSemSalvar> createState() => _AvisoSairSemSalvarState();
+}
+
+class _AvisoSairSemSalvarState extends State<AvisoSairSemSalvar> {
+  bool _mexeu = false;
+  Offset? _toque;
+
+  @override
+  Widget build(BuildContext context) {
+    return PopScope(
+      canPop: !_mexeu,
+      onPopInvokedWithResult: (saiu, _) async {
+        if (saiu) return;
+        final sair = await confirmar(context, 'Você não salvou', 'O que foi preenchido aqui vai se perder. Sair mesmo?',
+            ok: 'Sair sem salvar');
+        if (sair && context.mounted) Navigator.of(context).pop();
+      },
+      // Começou = tocou num campo (foco) ou deu um toque curto abaixo da barra
+      // do topo (marcar vacina, escolher opção). Arrastar a tela não conta.
+      child: Listener(
+        onPointerDown: (e) => _toque = e.position,
+        onPointerUp: (e) {
+          final ini = _toque;
+          _toque = null;
+          if (_mexeu || ini == null || (e.position - ini).distance > 12) return;
+          final topo = MediaQuery.paddingOf(context).top + kToolbarHeight;
+          if (e.position.dy > topo) setState(() => _mexeu = true);
+        },
+        child: Focus(
+          canRequestFocus: false,
+          skipTraversal: true,
+          onFocusChange: (foco) {
+            if (foco && !_mexeu) setState(() => _mexeu = true);
+          },
+          child: widget.child,
         ),
       ),
     );

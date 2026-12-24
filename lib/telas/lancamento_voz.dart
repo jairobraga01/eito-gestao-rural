@@ -122,7 +122,7 @@ class _LancamentoVozPageState extends State<LancamentoVozPage> {
           value: automatico,
           onChanged: (v) => setState(() => automatico = v),
         ),
-        TextField(
+        TextField(textCapitalization: TextCapitalization.sentences, 
           controller: frase,
           decoration: InputDecoration(
             labelText: 'Frase',

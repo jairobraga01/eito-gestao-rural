@@ -29,8 +29,8 @@ class DietaPage extends StatelessWidget {
         carregar: () async => dietas(),
         builder: (context, ds) {
           if (ds.isEmpty) {
-            return const Vazio('Nenhuma dieta. Diga o que vai no cocho de cada piquete/pasto (proteinado, sal, ração) e quanto por cabeça.',
-                icone: Icons.restaurant_outlined);
+            return Vazio('Nenhuma dieta. Diga o que vai no cocho de cada piquete/pasto (proteinado, sal, ração) e quanto por cabeça.',
+                icone: Icons.restaurant_outlined, botao: 'Criar dieta', onBotao: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DietaFormPage())));
           }
           final porLocal = <String, List<Dieta>>{};
           for (final d in ds) {
@@ -269,7 +269,7 @@ class _DietaFormPageState extends State<DietaFormPage> {
   @override
   Widget build(BuildContext context) {
     final fs = [for (final f in formulas()) {...f, 'rotulo': '${f['nome']} (${f['tipo']})'}];
-    return Scaffold(
+    return AvisoSairSemSalvar(child: Scaffold(
       appBar: AppBar(
         title: Text(d == null ? 'Nova dieta' : 'Dieta'),
         actions: [if (d != null) IconButton(tooltip: 'Excluir', icon: const Icon(Icons.delete_outline), onPressed: _excluir)],
@@ -304,6 +304,6 @@ class _DietaFormPageState extends State<DietaFormPage> {
         const SizedBox(height: 16),
         BotaoSalvar(onPressed: _salvar),
       ]),
-    );
+    ));
   }
 }

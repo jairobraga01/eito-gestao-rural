@@ -26,7 +26,7 @@ class FuncionariosPage extends StatelessWidget {
       corpo: AoMudar<List<Reg>>(
         carregar: () async => funcionarios(),
         builder: (context, l) {
-          if (l.isEmpty) return const Vazio('Cadastre quem trabalha na fazenda para lançar diárias e pagamentos.', icone: Icons.badge_outlined);
+          if (l.isEmpty) return Vazio('Cadastre quem trabalha na fazenda para lançar diárias e pagamentos.', icone: Icons.badge_outlined, botao: 'Cadastrar funcionário', onBotao: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const FuncionarioFormPage())));
           final mes = _mesAtual();
           return ListView(padding: const EdgeInsets.only(bottom: 96), children: [
             Padding(
@@ -50,7 +50,7 @@ class FuncionariosPage extends StatelessWidget {
                   trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
                     Text(c.saldo > 0 ? 'a pagar ${moeda(c.saldo)}' : (c.saldo < 0 ? 'adiantado ${moeda(-c.saldo)}' : 'em dia'),
                         style: TextStyle(fontWeight: FontWeight.w700, color: c.saldo > 0 ? Cores.alerta : null)),
-                    const Text('neste mês', style: TextStyle(fontSize: 11, color: Colors.black54)),
+                    const Text('neste mês', style: TextStyle(fontSize: 12, color: Colors.black54)),
                   ]),
                   onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => FuncionarioPage(id: f['id'] as int))),
                 );
@@ -109,7 +109,7 @@ class _FuncionarioFormPageState extends State<FuncionarioFormPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return AvisoSairSemSalvar(child: Scaffold(
       appBar: AppBar(title: Text(f == null ? 'Novo funcionário' : 'Editar funcionário')),
       body: ListView(padding: const EdgeInsets.all(16), children: [
         campoTexto(nome, 'Nome', foco: f == null),
@@ -131,7 +131,7 @@ class _FuncionarioFormPageState extends State<FuncionarioFormPage> {
         const SizedBox(height: 24),
         BotaoSalvar(onPressed: _salvar),
       ]),
-    );
+    ));
   }
 }
 

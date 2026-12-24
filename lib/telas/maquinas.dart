@@ -25,8 +25,8 @@ class MaquinasPage extends StatelessWidget {
         carregar: () async => [for (final m in maquinas()) situacaoMaquina(m, hojeIso())],
         builder: (context, l) {
           if (l.isEmpty) {
-            return const Vazio('Cadastre o trator, a caminhonete e os outros equipamentos para controlar óleo, revisão e diesel.',
-                icone: Icons.agriculture);
+            return Vazio('Cadastre o trator, a caminhonete e os outros equipamentos para controlar óleo, revisão e diesel.',
+                icone: Icons.agriculture, botao: 'Cadastrar máquina', onBotao: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MaquinaFormPage())));
           }
           return ListView(padding: const EdgeInsets.only(bottom: 96), children: [
             for (final s in l)
@@ -94,7 +94,7 @@ class _MaquinaFormPageState extends State<MaquinaFormPage> {
   @override
   Widget build(BuildContext context) {
     final u = unidade == 'km' ? 'km' : 'horas';
-    return Scaffold(
+    return AvisoSairSemSalvar(child: Scaffold(
       appBar: AppBar(title: Text(m == null ? 'Nova máquina' : 'Editar máquina')),
       body: ListView(padding: const EdgeInsets.all(16), children: [
         campoTexto(nome, 'Nome (ex.: Trator MF 275)', foco: m == null),
@@ -115,7 +115,7 @@ class _MaquinaFormPageState extends State<MaquinaFormPage> {
         const SizedBox(height: 24),
         BotaoSalvar(onPressed: _salvar),
       ]),
-    );
+    ));
   }
 }
 
@@ -148,7 +148,7 @@ class MaquinaPage extends StatelessWidget {
                   const Padding(
                     padding: EdgeInsets.only(top: 4),
                     child: Text('O valor fica na máquina; o dono ou o gerente leva para os custos.',
-                        style: TextStyle(fontSize: 12, color: Colors.black54)),
+                        style: TextStyle(fontSize: 13, color: Colors.black54)),
                   ),
                 gap,
                 campoTexto(obs, 'Observação'),

@@ -216,6 +216,28 @@ Future<void> apagarDocumentosDaCompra(int entradaId) async {
   }
 }
 
+// ---------- Documentos da conta (recibo, nota, boleto, comprovante) ----------
+
+const camposDocumentoConta = {
+  'recibo': 'Recibo ou nota',
+  'boleto': 'Boleto',
+  'comprovante': 'Comprovante de pagamento',
+  'outro': 'Outro',
+};
+
+Future<List<DocumentoFazenda>> documentosDaConta(int contaId) => _anexosDe('conta_id', contaId);
+
+/// Anexa a foto ou o PDF do recibo, do boleto ou do comprovante à conta.
+Future<String> guardarDocumentoConta(int contaId, String campo,
+        {required String nome, required String tipo, required Uint8List bytes}) =>
+    _guardarAnexo('conta_id', 'k', contaId, campo, nome: nome, tipo: tipo, bytes: bytes);
+
+Future<void> apagarDocumentosDaConta(int contaId) async {
+  for (final d in await documentosDaConta(contaId)) {
+    await apagarDocumento(d.id);
+  }
+}
+
 Future<List<DocumentoFazenda>> _anexosDe(String chave, int dono) async {
   final q = await _col.where(chave, isEqualTo: dono).get();
   final r = [

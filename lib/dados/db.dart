@@ -29,7 +29,7 @@ const tabelasContador = {'contas', 'dividas', 'custos', 'contatos', 'cotacoes', 
 /// Ajustes com dados pessoais e financeiros do dono (CPF e contas do LCDPR,
 /// patrimônio, negócio). Ficam em config_fin, que o peão, o veterinário e o
 /// zootecnista não leem nem gravam (antes ficavam em config).
-const configFinanceira = {'lcdpr', 'patrimonio', 'negocio'};
+const configFinanceira = {'lcdpr', 'patrimonio', 'negocio', 'contas_ajustes'};
 
 /// O que cada papel da equipe grava. Espelha campoGrava em firestore.rules:
 /// mudou lá, muda aqui.

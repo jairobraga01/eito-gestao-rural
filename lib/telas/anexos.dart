@@ -162,3 +162,20 @@ class DocumentosCompraPage extends StatelessWidget {
         vazio: 'Anexe a foto ou o PDF da GTA, da nota fiscal e do romaneio desta compra.',
       );
 }
+
+/// Recibo, boleto e comprovante de uma conta a pagar ou a receber.
+class DocumentosContaPage extends StatelessWidget {
+  const DocumentosContaPage({super.key, required this.contaId});
+  final int contaId;
+
+  @override
+  Widget build(BuildContext context) => AnexosPage(
+        titulo: 'Recibos da conta',
+        campos: camposDocumentoConta,
+        icone: (k) => k == 'comprovante' ? Icons.check_circle_outline : Icons.receipt_long_outlined,
+        carregar: () => documentosDaConta(contaId),
+        guardar: (campo, {required nome, required tipo, required bytes}) =>
+            guardarDocumentoConta(contaId, campo, nome: nome, tipo: tipo, bytes: bytes),
+        vazio: 'Anexe a foto ou o PDF do recibo, da nota, do boleto ou do comprovante.',
+      );
+}

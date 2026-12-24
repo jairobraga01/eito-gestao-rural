@@ -5,6 +5,7 @@
 // do Pix, orçamento, vales, cartão de crédito, transferências e saldos,
 // aprovação do dono, histórico, fechamento do mês, cobrança e calendário.
 import 'db.dart';
+import 'dividas.dart' show dividas, saldoDevedor, quitada, proximaParcela;
 import 'financeiro.dart';
 import 'gestao.dart' show categoriasCusto;
 
@@ -732,6 +733,69 @@ Map<int, DiaContas> calendarioDoMes(String mes) {
     final d = _dataDa(c);
     if (!d.startsWith(mes)) continue;
     r.putIfAbsent(int.parse(d.substring(8, 10)), DiaContas.new).contas.add(c);
+  }
+  return r;
+}
+
+// ---------- Resumo de dívidas e créditos ----------
+
+/// Quanto a fazenda deve e tem a receber: contas em aberto (sem as da casa e
+/// as que esperam aprovação) e saldo das dívidas e financiamentos.
+class ResumoContas {
+  double aPagar = 0, aReceber = 0, atrasadoPagar = 0, atrasadoReceber = 0, pagar30 = 0, receber30 = 0, dividas = 0;
+  int nAtrasadoPagar = 0, nAtrasadoReceber = 0, nDividas = 0;
+  String? proximaDivida;
+  final proximas = <Reg>[];
+  var devo = <(String, double)>[], meDevem = <(String, double)>[];
+
+  /// Créditos menos tudo que se deve (contas e dívidas).
+  double get saldo => aReceber - aPagar - dividas;
+}
+
+ResumoContas resumoContas(String hoje) {
+  final r = ResumoContas();
+  final em30 = DateTime.parse(hoje).add(const Duration(days: 30)).toIso8601String().substring(0, 10);
+  final devo = <String, double>{}, meDevem = <String, double>{};
+  final abertas = contas(pagas: false, soFazenda: true)..sort((a, b) => _dia(a['vencimento']).compareTo(_dia(b['vencimento'])));
+  for (final c in abertas) {
+    final v = _n(c['valor']);
+    final receita = c['tipo'] == 'Receita';
+    final venc = _dia(c['vencimento']);
+    final quem = _t(c['participante']).trim().isEmpty ? 'Sem nome' : _t(c['participante']).trim();
+    if (receita) {
+      r.aReceber += v;
+      meDevem[quem] = (meDevem[quem] ?? 0) + v;
+    } else {
+      r.aPagar += v;
+      devo[quem] = (devo[quem] ?? 0) + v;
+    }
+    if (venc.compareTo(hoje) < 0) {
+      if (receita) {
+        r.atrasadoReceber += v;
+        r.nAtrasadoReceber++;
+      } else {
+        r.atrasadoPagar += v;
+        r.nAtrasadoPagar++;
+      }
+    } else if (venc.compareTo(em30) <= 0) {
+      if (receita) {
+        r.receber30 += v;
+      } else {
+        r.pagar30 += v;
+      }
+    }
+    if (r.proximas.length < 8) r.proximas.add(c);
+  }
+  List<(String, double)> ordem(Map<String, double> m) =>
+      ([for (final e in m.entries) (e.key, e.value)]..sort((a, b) => b.$2.compareTo(a.$2))).take(5).toList();
+  r.devo = ordem(devo);
+  r.meDevem = ordem(meDevem);
+  for (final d in dividas()) {
+    if (quitada(d)) continue;
+    r.dividas += saldoDevedor(d);
+    r.nDividas++;
+    final p = _t(proximaParcela(d)?['vencimento']);
+    if (p.isNotEmpty && (r.proximaDivida == null || p.compareTo(r.proximaDivida!) < 0)) r.proximaDivida = p;
   }
   return r;
 }

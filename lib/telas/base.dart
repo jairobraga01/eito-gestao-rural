@@ -29,6 +29,7 @@ import 'equipe.dart';
 import 'indicacoes.dart';
 import 'criador.dart';
 import 'lancamento_voz.dart';
+import 'menu_extras.dart';
 import 'lancar_documento.dart';
 import 'lancar_whatsapp.dart';
 import 'lotes.dart';
@@ -143,6 +144,8 @@ const itensMenu = <(String, IconData)>[
   ('Painel de indicadores', Icons.speed),
   ('Venda e embarque', Icons.local_shipping_outlined),
   ('Lucro e prejuízo', Icons.query_stats),
+  ('Despesas', Icons.payments_outlined),
+  ('Receitas', Icons.savings_outlined),
 ];
 
 // Índices usados pelos atalhos.
@@ -156,7 +159,8 @@ const secPainel = 0, secPropriedades = 1, secLotes = 2, secRebanho = 3, secRepro
     secFornecedoresInsumos = 40, secFornecedores = 41, secCompradores = 42, secCadastroMedicamentos = 43,
     secCadastroInsumos = 44, secRecuperacaoPastagem = 45, secCorrecaoPastagem = 46, secConfinamento = 47,
     secPesagemAvulsa = 48, secContagem = 49, secMaquinas = 50, secFuncionarios = 51, secRomaneio = 52, secPnib = 53, secSanidadeOficial = 54, secVolumoso = 55, secContratos = 56, secExtrato = 57,
-    secMovInsumos = 58, secMovMedicamentos = 59, secFiscal = 60, secIndicadores = 61, secComercial = 62, secLucro = 63;
+    secMovInsumos = 58, secMovMedicamentos = 59, secFiscal = 60, secIndicadores = 61, secComercial = 62, secLucro = 63,
+    secDespesas = 64, secReceitas = 65;
 
 /// Rebanho dividido em partes, cada uma com um título pequeno no menu.
 const subgruposRebanho = <(String, List<int>)>[
@@ -183,10 +187,14 @@ const gruposMenu = <(String, IconData, List<int>)>[
   ('Medicamentos', Icons.medication_outlined, [secCadastroMedicamentos, secCotacaoMedicamentos, secMovMedicamentos, secMedicamentos]),
   ('Fornecedores e compradores', Icons.local_shipping_outlined,
       [secFornecedoresMedicamentos, secFornecedoresInsumos, secFornecedores, secCompradores]),
+  // Despesas, Receitas e Fiscal têm um item só: o cartão abre a tela direto.
+  ('Despesas', Icons.payments_outlined, [secDespesas]),
+  ('Receitas', Icons.savings_outlined, [secReceitas]),
   ('Financeiro', Icons.attach_money, [
-    secLucro, secRelatorioFinanceiro, secPatrimonio, secCustos, secContas, secExtrato, secContatos, secDividas, secContratos,
-    secFuncionarios, secFiscal,
+    secContas, secLucro, secRelatorioFinanceiro, secPatrimonio, secCustos, secExtrato, secContatos, secDividas, secContratos,
+    secFuncionarios,
   ]),
+  ('Fiscal e normas', Icons.gavel_outlined, [secFiscal]),
   ('Análise e Previsões de Mercado', Icons.trending_up, [secCotacao, secVender]),
   ('Relatórios e dados', Icons.bar_chart, [secIndicadores, secRelatorios, secExportacoes, secHistorico, secBackup]),
 ];
@@ -219,7 +227,9 @@ const palavrasMenu = <int, String>{
   secProteinado: 'racao sal mineral batida',
   secDieta: 'cocho trato',
   secConfinamento: 'cocho trato engorda',
-  secContas: 'financeiro pagar receber despesa receita',
+  secContas: 'financeiro pagar receber resumo dividas creditos',
+  secDespesas: 'despesa gasto pagar conta boleto financeiro',
+  secReceitas: 'receita receber recebimento entrada dinheiro financeiro',
   secCustos: 'custo margem',
   secLucro: 'lucro prejuizo resultado dre margem rentabilidade equilibrio arroba produzida caixa previsto safra',
   secCotacao: 'arroba b3 preco boi',
@@ -319,6 +329,7 @@ const secoesContador = {
   secPainel, secRelatorioFinanceiro, secCustos, secContas, secContatos, secDividas, secPatrimonio, secCotacao,
   secFornecedoresMedicamentos, secFornecedoresInsumos, secFornecedores, secCompradores,
   secEntradas, secVendas, secRelatorios, secExportacoes, secAjuda, secGuia, secFuncionarios, secRomaneio, secContratos, secExtrato, secFiscal, secIndicadores, secComercial, secLucro,
+  secDespesas, secReceitas,
 };
 
 /// Seções só do dono (nem o gerente vê).
@@ -328,7 +339,7 @@ const secoesDono = {secRelatorioFinanceiro, secLucro};
 /// Em ordem, como aparece no menu curto.
 const menuSimples = [
   secRebanho, secPesagem, secPesagemAvulsa, secContagem, secSanidade, secNascimentos, secEntradas, secVendas, secMortes, secOutrasSaidas,
-  secContas, secCotacao, secIndicadores, secPropriedades, secBackup,
+  secDespesas, secReceitas, secContas, secCotacao, secIndicadores, secPropriedades, secBackup,
 ];
 
 /// Seções abertas na versão simples (as do menu curto, mais painel, guia e ajuda).
@@ -463,7 +474,8 @@ class MenuLateral extends StatelessWidget {
       backgroundColor: _MenuCores.fundo,
       shape: fixo ? const RoundedRectangleBorder() : null,
       child: ListenableBuilder(
-        listenable: Listenable.merge([Nav.secao, Nav.mostrarTudo, busca, FavoritosMenu.lista]),
+        listenable: Listenable.merge(
+            [Nav.secao, Nav.mostrarTudo, busca, FavoritosMenu.lista, PendenciasMenu.selos, OrdemMenu.ordem, OrdemMenu.escondidos]),
         builder: (context, _) => _lista(context, Nav.secao.value, fechar, item),
       ),
     );
@@ -484,6 +496,8 @@ class MenuLateral extends StatelessWidget {
           },
         );
     FavoritosMenu.ler();
+    OrdemMenu.ler();
+    PendenciasMenu.atualizar();
     // Item de uma seção: segurar o dedo põe ou tira dos favoritos (estrela).
     Widget secao(int i, {String? texto}) => _ItemMenu(
           icone: itensMenu[i].$2,
@@ -529,6 +543,16 @@ class MenuLateral extends StatelessWidget {
                     ),
                     if (Nav.usuario?.email != null)
                       Text(Nav.usuario!.email!, style: const TextStyle(color: Colors.white70, fontSize: 13)),
+                    const SizedBox(height: 8),
+                    // Quem está usando: função e plano, num selo claro.
+                    ValueListenableBuilder<String?>(
+                      valueListenable: Db.planoDaFazenda,
+                      builder: (c, _, _) => Wrap(spacing: 6, runSpacing: 4, children: [
+                        _SeloTopo(Icons.person_outline,
+                            Db.ehDono ? 'Dono' : (papeis[Equipe.atual?.papel] ?? 'Equipe')),
+                        _SeloTopo(Icons.workspace_premium_outlined, planoAtual().titulo),
+                      ]),
+                    ),
                     if (Equipe.atual != null)
                       Text(
                           '${papeis[Equipe.atual!.papel] ?? ''} · fazenda de '
@@ -547,7 +571,7 @@ class MenuLateral extends StatelessWidget {
           prefixIcon: const Icon(Icons.search),
           hintText: 'Procurar função',
           suffixIcon: MenuLateral.busca.text.isEmpty
-              ? null
+              ? IconButton(icon: const Icon(Icons.mic_none), tooltip: 'Procurar falando', onPressed: () => procurarPorVoz(context))
               : IconButton(icon: const Icon(Icons.close), tooltip: 'Limpar', onPressed: MenuLateral.busca.clear),
           filled: true,
           fillColor: const Color(0xFFF1F4F2),
@@ -578,7 +602,13 @@ class MenuLateral extends StatelessWidget {
             procurar,
             if (favoritos.isNotEmpty) ...[
               const _RotuloMenu('Meus favoritos'),
-              for (final i in favoritos) secao(i),
+              _GradeMenu([
+                for (final i in favoritos)
+                  (itensMenu[i].$2, itensMenu[i].$1, corDaSecao(i), () {
+                    fechar();
+                    Nav.ir(i);
+                  }),
+              ]),
             ],
             const _RotuloMenu('Principal'),
             item(itensMenu[0].$2, itensMenu[0].$1, () {
@@ -670,7 +700,7 @@ class MenuLateral extends StatelessWidget {
             // Versão simples: lista curta, sem grupos.
             if (simples)
               for (final i in menuSimples.where(podeVer))
-                secao(i, texto: i == secContas ? 'Financeiro (contas a pagar e receber)' : null),
+                secao(i),
             if (simples)
               _ItemMenu(
                 icone: Nav.mostrarTudo.value ? Icons.visibility_off_outlined : Icons.apps,
@@ -695,13 +725,23 @@ class MenuLateral extends StatelessWidget {
               if (Db.ehDono) travado(Icons.group_outlined, 'Equipe e permissões'),
             ],
             if (!simples)
-            for (final (titulo, icone, todos) in gruposMenu)
+            for (final (titulo, icone, todos) in gruposOrdenados())
               if (todos.where(podeVer).toList() case final itens when itens.isNotEmpty)
               _GrupoMenu(
                 key: ValueKey('menu_$titulo'),
                 icone: icone,
                 titulo: titulo,
                 ativo: itens.contains(atual),
+                selo: PendenciasMenu.selos.value[titulo] ?? 0,
+                dicaSelo: PendenciasMenu.explica[titulo],
+                lancar: lancarDoGrupo(context, titulo, fechar),
+                dicaLancar: dicaLancar[titulo],
+                abrir: itens.length == 1 && titulo != 'Rebanho'
+                    ? () {
+                        fechar();
+                        Nav.ir(itens.first);
+                      }
+                    : null,
                 children: titulo == 'Rebanho'
                     ? [
                         for (final (sub, secoes) in subgruposRebanho)
@@ -713,8 +753,17 @@ class MenuLateral extends StatelessWidget {
                     : [for (final i in itens) secao(i)],
               ),
             // Ferramentas e conta em cartões coloridos, dois por linha.
-            const _RotuloMenu('Ferramentas'),
+            _GrupoMenu(
+              key: const ValueKey('menu_Ferramentas'),
+              icone: Icons.build_outlined,
+              titulo: 'Ferramentas',
+              ativo: false,
+              children: [
             _GradeMenu([
+              (Icons.tune, 'Organizar o menu', const Color(0xFF00897B), () {
+                fechar();
+                Navigator.push(context, MaterialPageRoute(builder: (_) => const OrganizarMenuPage()));
+              }),
               (Icons.format_size, 'Letra grande e sol forte', const Color(0xFF5E35B1), () {
                 fechar();
                 mostrarAjustesTela(context);
@@ -758,7 +807,14 @@ class MenuLateral extends StatelessWidget {
                     ])
                   : const SizedBox.shrink(),
             ),
-            const _RotuloMenu('Conta e ajuda'),
+              ],
+            ),
+            _GrupoMenu(
+              key: const ValueKey('menu_Conta e ajuda'),
+              icone: Icons.person_outline,
+              titulo: 'Conta e ajuda',
+              ativo: false,
+              children: [
             _GradeMenu([
               (itensMenu[secGuia].$2, itensMenu[secGuia].$1, const Color(0xFF2E7D32), () {
                 fechar();
@@ -777,6 +833,8 @@ class MenuLateral extends StatelessWidget {
                 atualizarApp();
               }),
             ]),
+              ],
+            ),
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
               child: OutlinedButton.icon(
@@ -821,7 +879,12 @@ class _MenuCores {
     'Insumos': Color(0xFF6D4C41),
     'Medicamentos': Color(0xFF00838F),
     'Fornecedores e compradores': Color(0xFF4527A0),
+    'Despesas': Color(0xFFC62828),
+    'Receitas': Color(0xFF2E7D32),
     'Financeiro': Color(0xFF00695C),
+    'Fiscal e normas': Color(0xFF283593),
+    'Ferramentas': Color(0xFF5E35B1),
+    'Conta e ajuda': Color(0xFF546E7A),
     'Análise e Previsões de Mercado': Color(0xFFE65100),
     'Relatórios e dados': Color(0xFF455A64),
   };
@@ -881,7 +944,7 @@ class _GradeMenu extends StatelessWidget {
     }
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
       child: Column(children: [
         for (var k = 0; k < itens.length; k += 2)
           Padding(
@@ -984,8 +1047,29 @@ class _SubtituloMenu extends StatelessWidget {
 
 /// Grupo expansível com seta ">" que gira ao abrir.
 class _GrupoMenu extends StatefulWidget {
-  const _GrupoMenu({super.key, required this.icone, required this.titulo, required this.ativo, required this.children});
+  const _GrupoMenu(
+      {super.key,
+      required this.icone,
+      required this.titulo,
+      required this.ativo,
+      required this.children,
+      this.abrir,
+      this.selo = 0,
+      this.dicaSelo,
+      this.lancar,
+      this.dicaLancar});
   final IconData icone;
+  /// Número de pendências (selo vermelho) e o que ele quer dizer.
+  final int selo;
+  final String? dicaSelo;
+  /// Botão "+" que lança direto (ex.: despesa) e a dica dele.
+  final VoidCallback? lancar;
+  final String? dicaLancar;
+
+  /// Só um grupo aberto por vez: o título do que está aberto.
+  static final aberto = ValueNotifier<String?>(null);
+  /// Grupo de um item só: tocar abre a tela direto, sem expandir.
+  final VoidCallback? abrir;
   final String titulo;
   final bool ativo;
   final List<Widget> children;
@@ -995,12 +1079,19 @@ class _GrupoMenu extends StatefulWidget {
 }
 
 class _GrupoMenuState extends State<_GrupoMenu> {
-  late bool aberto = widget.ativo;
+  // Antes de tocar em algum grupo, fica aberto o grupo da tela atual.
+  bool get aberto => _GrupoMenu.aberto.value == null ? widget.ativo : _GrupoMenu.aberto.value == widget.titulo;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ValueListenableBuilder<String?>(
+        valueListenable: _GrupoMenu.aberto,
+        builder: (context, _, _) => _cartao(context),
+      );
+
+  Widget _cartao(BuildContext context) {
     // Cada grupo é um cartão colorido, como os modos do topo do menu.
-    final cor = _MenuCores.corGrupo[widget.titulo] ?? Cores.olivaEscuro;
+    final cor = corDoGrupo(widget.titulo);
+    final aberto = this.aberto;
     return Column(children: [
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
@@ -1009,9 +1100,9 @@ class _GrupoMenuState extends State<_GrupoMenu> {
           borderRadius: BorderRadius.circular(12),
           child: InkWell(
             borderRadius: BorderRadius.circular(12),
-            onTap: () => setState(() => aberto = !aberto),
+            onTap: widget.abrir ?? () => _GrupoMenu.aberto.value = aberto ? '' : widget.titulo,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+              padding: EdgeInsets.fromLTRB(16, widget.lancar == null ? 16 : 6, 12, widget.lancar == null ? 16 : 6),
               child: Row(children: [
                 Icon(widget.icone, size: 28, color: cor),
                 const SizedBox(width: 18),
@@ -1019,8 +1110,28 @@ class _GrupoMenuState extends State<_GrupoMenu> {
                   child: Text(widget.titulo,
                       style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: cor)),
                 ),
+                if (widget.selo > 0)
+                  Tooltip(
+                    message: '${widget.selo} ${widget.dicaSelo ?? 'pendência(s)'}',
+                    child: Container(
+                      margin: const EdgeInsets.only(left: 6),
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                      constraints: const BoxConstraints(minWidth: 24),
+                      decoration: BoxDecoration(color: const Color(0xFFD32F2F), borderRadius: BorderRadius.circular(12)),
+                      child: Text(widget.selo > 99 ? '99+' : '${widget.selo}',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w800)),
+                    ),
+                  ),
+                if (widget.lancar != null)
+                  IconButton(
+                    tooltip: widget.dicaLancar ?? 'Lançar',
+                    onPressed: widget.lancar,
+                    style: IconButton.styleFrom(backgroundColor: cor, foregroundColor: Colors.white),
+                    icon: const Icon(Icons.add, size: 20),
+                  ),
                 AnimatedRotation(
-                  turns: aberto ? 0.25 : 0,
+                  turns: aberto && widget.abrir == null ? 0.25 : 0,
                   duration: const Duration(milliseconds: 180),
                   child: Icon(Icons.chevron_right, color: cor, size: 26),
                 ),
@@ -1032,7 +1143,7 @@ class _GrupoMenuState extends State<_GrupoMenu> {
       AnimatedSize(
         duration: const Duration(milliseconds: 180),
         alignment: Alignment.topCenter,
-        child: aberto
+        child: aberto && widget.abrir == null
             ? Container(
                 margin: const EdgeInsets.only(left: 24, right: 12, top: 2, bottom: 6),
                 padding: const EdgeInsets.symmetric(vertical: 4),
@@ -1048,6 +1159,35 @@ class _GrupoMenuState extends State<_GrupoMenu> {
       ),
     ]);
   }
+}
+
+/// Selo claro no topo do menu (função e plano de quem está usando).
+class _SeloTopo extends StatelessWidget {
+  const _SeloTopo(this.icone, this.texto);
+  final IconData icone;
+  final String texto;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.18), borderRadius: BorderRadius.circular(20)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(icone, size: 14, color: Colors.white),
+          const SizedBox(width: 4),
+          Text(texto, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
+        ]),
+      );
+}
+
+/// Cor do cartão de um grupo do menu.
+Color corDoGrupo(String titulo) => _MenuCores.corGrupo[titulo] ?? Cores.olivaEscuro;
+
+/// Cor de uma seção: a do grupo em que ela está.
+Color corDaSecao(int secao) {
+  for (final g in gruposMenu) {
+    if (g.$3.contains(secao)) return corDoGrupo(g.$1);
+  }
+  return Cores.olivaEscuro;
 }
 
 /// Faixa com a propriedade atual; tocar troca de propriedade.

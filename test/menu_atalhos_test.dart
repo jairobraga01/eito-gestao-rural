@@ -1,4 +1,5 @@
 import 'package:eito_gestao_rural/telas/base.dart';
+import 'package:eito_gestao_rural/telas/menu_extras.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -7,8 +8,8 @@ void main() {
     expect(rebanho, [for (final s in subgruposRebanho) ...s.$2]);
   });
 
-  test('Entrada e Saídas ficam dentro de Rebanho e o menu tem 10 grupos', () {
-    expect(gruposMenu.length, 10);
+  test('Entrada e Saídas ficam dentro de Rebanho e o menu tem 13 grupos', () {
+    expect(gruposMenu.length, 13);
     final rebanho = gruposMenu.firstWhere((g) => g.$1 == 'Rebanho').$3;
     expect(rebanho, containsAll([secEntradas, secNascimentos, secVendas, secRomaneio, secMortes, secOutrasSaidas]));
   });
@@ -28,5 +29,13 @@ void main() {
     // Começo de palavra: "pes" acha Pesagem, mas não "despesa" (Contas).
     expect(buscarNoMenu('pes'), containsAll([secPesagem, secPesagemAvulsa]));
     expect(buscarNoMenu('pes'), isNot(contains(secContas)));
+  });
+
+  test('organizar o menu: ordem escolhida, novos no lugar padrão e escondidos fora', () {
+    final g = gruposOrdenados(ordem: ['Despesas', 'Clima'], escondidos: {'Nutrição'});
+    expect(g.take(2).map((x) => x.$1), ['Despesas', 'Clima']);
+    expect(g.map((x) => x.$1), isNot(contains('Nutrição')));
+    expect(g.length, gruposMenu.length - 1);
+    expect(gruposOrdenados(ordem: const [], escondidos: const {}).map((x) => x.$1), [for (final x in gruposMenu) x.$1]);
   });
 }

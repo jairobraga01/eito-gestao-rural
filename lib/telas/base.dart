@@ -712,43 +712,46 @@ class MenuLateral extends StatelessWidget {
                       ]
                     : [for (final i in itens) secao(i)],
               ),
+            // Ferramentas e conta em cartões coloridos, dois por linha.
             const _RotuloMenu('Ferramentas'),
-            item(Icons.format_size, 'Letra grande e sol forte', () {
-              fechar();
-              mostrarAjustesTela(context);
-            }),
-            item(Icons.bluetooth, 'Bastão e balança', () {
-              fechar();
-              Navigator.push(context, MaterialPageRoute(builder: (_) => const TelaDispositivos()));
-            }),
-            if (Db.ehDono)
-              item(Icons.workspace_premium_outlined, 'Meu plano', () {
+            _GradeMenu([
+              (Icons.format_size, 'Letra grande e sol forte', const Color(0xFF5E35B1), () {
                 fechar();
-                Navigator.push(context, MaterialPageRoute(builder: (_) => const MeuPlanoPage()));
+                mostrarAjustesTela(context);
               }),
-            if (Db.ehDono)
-              item(Icons.mark_email_unread_outlined, 'Avisos no celular e e-mail', () {
+              (Icons.bluetooth, 'Bastão e balança', const Color(0xFF1565C0), () {
                 fechar();
-                Navigator.push(context, MaterialPageRoute(builder: (_) => const AvisosEmailPage()));
+                Navigator.push(context, MaterialPageRoute(builder: (_) => const TelaDispositivos()));
               }),
-            if (Db.ehDono && !simples)
-              item(Icons.group_outlined, 'Equipe e permissões', () {
-                fechar();
-                Navigator.push(context, MaterialPageRoute(builder: (_) => const EquipePage()));
-              }),
+              if (Db.ehDono)
+                (Icons.workspace_premium_outlined, 'Meu plano', const Color(0xFFB8860B), () {
+                  fechar();
+                  Navigator.push(context, MaterialPageRoute(builder: (_) => const MeuPlanoPage()));
+                }),
+              if (Db.ehDono)
+                (Icons.mark_email_unread_outlined, 'Avisos no celular e e-mail', const Color(0xFFE65100), () {
+                  fechar();
+                  Navigator.push(context, MaterialPageRoute(builder: (_) => const AvisosEmailPage()));
+                }),
+              if (Db.ehDono && !simples)
+                (Icons.group_outlined, 'Equipe e permissões', const Color(0xFF00838F), () {
+                  fechar();
+                  Navigator.push(context, MaterialPageRoute(builder: (_) => const EquipePage()));
+                }),
+            ]),
             FutureBuilder<bool>(
               future: Indicacoes.souAdmin(),
               builder: (c, s) => s.data == true
-                  ? Column(children: [
-                      item(Icons.admin_panel_settings_outlined, 'Gestão de Clientes (Painel do criador)', () {
+                  ? _GradeMenu([
+                      (Icons.admin_panel_settings_outlined, 'Gestão de Clientes', Cores.azul, () {
                         fechar();
                         Navigator.push(context, MaterialPageRoute(builder: (_) => const CriadorPage()));
-                      }, cor: Cores.azul),
-                      item(Icons.dashboard_outlined, 'Relatório Gado Guaraí', () {
+                      }),
+                      (Icons.dashboard_outlined, 'Relatório Gado Guaraí', const Color(0xFF2E7D32), () {
                         fechar();
                         Navigator.push(context, MaterialPageRoute(builder: (_) => const PainelGadoPage()));
                       }),
-                      item(Icons.card_giftcard_outlined, 'Códigos de indicação', () {
+                      (Icons.card_giftcard_outlined, 'Códigos de indicação', const Color(0xFFAD1457), () {
                         fechar();
                         Navigator.push(context, MaterialPageRoute(builder: (_) => const IndicacoesPage()));
                       }),
@@ -756,26 +759,42 @@ class MenuLateral extends StatelessWidget {
                   : const SizedBox.shrink(),
             ),
             const _RotuloMenu('Conta e ajuda'),
-            item(itensMenu[secGuia].$2, itensMenu[secGuia].$1, () {
-              fechar();
-              Nav.ir(secGuia);
-            }, atual: atual == secGuia),
-            item(itensMenu[secAjuda].$2, itensMenu[secAjuda].$1, () {
-              fechar();
-              Nav.ir(secAjuda);
-            }, atual: atual == secAjuda),
-            item(Icons.manage_accounts_outlined, 'Minha conta', () {
-              fechar();
-              Navigator.push(context, MaterialPageRoute(builder: (_) => const TelaConta()));
-            }),
-            item(Icons.system_update_alt, 'Atualizar o app', () {
-              fechar();
-              atualizarApp();
-            }),
-            item(Icons.logout, 'Sair da conta', () {
-              fechar();
-              sairDaConta(context);
-            }, cor: _MenuCores.sair),
+            _GradeMenu([
+              (itensMenu[secGuia].$2, itensMenu[secGuia].$1, const Color(0xFF2E7D32), () {
+                fechar();
+                Nav.ir(secGuia);
+              }),
+              (itensMenu[secAjuda].$2, itensMenu[secAjuda].$1, const Color(0xFF0277BD), () {
+                fechar();
+                Nav.ir(secAjuda);
+              }),
+              (Icons.manage_accounts_outlined, 'Minha conta', const Color(0xFF455A64), () {
+                fechar();
+                Navigator.push(context, MaterialPageRoute(builder: (_) => const TelaConta()));
+              }),
+              (Icons.system_update_alt, 'Atualizar o app', Cores.oliva, () {
+                fechar();
+                atualizarApp();
+              }),
+            ]),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: _MenuCores.sair,
+                  side: BorderSide(color: _MenuCores.sair.withValues(alpha: 0.5)),
+                  minimumSize: const Size.fromHeight(52),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                ),
+                icon: const Icon(Icons.logout),
+                label: const Text('Sair da conta'),
+                onPressed: () {
+                  fechar();
+                  sairDaConta(context);
+                },
+              ),
+            ),
             const SizedBox(height: 16),
           ],
         );
@@ -824,6 +843,63 @@ class _CurvaTopo extends CustomClipper<Path> {
 
   @override
   bool shouldReclip(_CurvaTopo oldClipper) => false;
+}
+
+/// Cartões coloridos, dois por linha: ícone num círculo e o nome embaixo.
+class _GradeMenu extends StatelessWidget {
+  const _GradeMenu(this.itens);
+  final List<(IconData, String, Color, VoidCallback)> itens;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget cartao((IconData, String, Color, VoidCallback) i) {
+      final (icone, texto, cor, onTap) = i;
+      return Material(
+        color: cor.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: onTap,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 104),
+            padding: const EdgeInsets.fromLTRB(12, 12, 10, 12),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              CircleAvatar(
+                radius: 20,
+                backgroundColor: cor.withValues(alpha: 0.18),
+                child: Icon(icone, color: cor, size: 24),
+              ),
+              const SizedBox(height: 10),
+              Text(texto,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 15, height: 1.2, fontWeight: FontWeight.w700, color: Color.lerp(cor, Colors.black, 0.25))),
+            ]),
+          ),
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+      child: Column(children: [
+        for (var k = 0; k < itens.length; k += 2)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: IntrinsicHeight(
+              child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                // Quando sobra um sozinho no fim, ele ocupa a linha toda.
+                Expanded(child: cartao(itens[k])),
+                if (k + 1 < itens.length) ...[
+                  const SizedBox(width: 10),
+                  Expanded(child: cartao(itens[k + 1])),
+                ],
+              ]),
+            ),
+          ),
+      ]),
+    );
+  }
 }
 
 /// Rótulo de seção do menu (como "SGD" no exemplo).

@@ -100,10 +100,12 @@ class PiquetesPage extends StatelessWidget {
         builder: (context, d) {
           final (lista, lot, rod) = d;
           if (lista.isEmpty) {
-            return const Vazio(
+            return Vazio(
                 'Nenhum piquete cadastrado.\nCadastre as divisões de pasto da propriedade '
                 'ou importe do Google Earth (botão no topo).',
-                icone: Icons.fence);
+                icone: Icons.fence,
+                botao: Db.podeGravar('piquetes') ? 'Cadastrar o primeiro pasto' : null,
+                onBotao: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PiqueteFormPage())));
           }
           final area = lista.map((p) => p['area']).whereType<num>().fold<num>(0, (a, b) => a + b);
           final ocupados = lista.where((p) => (p['qtd'] as int) > 0).length;

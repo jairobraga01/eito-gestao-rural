@@ -760,11 +760,18 @@ class Db {
 
   /// Exclui e aplica as mesmas regras do banco antigo (apaga os registros
   /// dependentes ou limpa a ligação).
-  static Future<void> excluir(String tabela, int id) async {
+  static Future<void> excluir(String tabela, int id, {bool lixeira = true}) async {
     final m = _Mudancas();
+    final apagado = _reg(tabela, id);
     _apagarCascata(m, tabela, id);
+    final antes = Map.of(m._antes);
     m.enviar();
+    if (lixeira && apagado != null && m._recusadas.isEmpty) aoExcluir?.call(tabela, apagado, antes);
   }
+
+  /// Avisado a cada exclusão com o registro apagado e como estava tudo o que
+  /// a exclusão mexeu (a Lixeira guarda para poder voltar).
+  static void Function(String tabela, Reg apagado, Map<(String, String), Reg?> antes)? aoExcluir;
 
   static void _apagarCascata(_Mudancas m, String t, int id) {
     switch (t) {

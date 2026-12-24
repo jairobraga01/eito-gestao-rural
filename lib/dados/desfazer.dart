@@ -29,7 +29,7 @@ class FotoLancamento {
       final atual = Db.registro(t, id);
       if (velho == null) {
         if (atual != null) {
-          await Db.excluir(t, id);
+          await Db.excluir(t, id, lixeira: false);
           n++;
         }
       } else if (atual == null) {

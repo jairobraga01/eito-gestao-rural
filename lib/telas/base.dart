@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../dados/ajuda_telas.dart';
 import '../dados/cotacao_compra.dart';
 import '../dados/db.dart';
 import '../dados/equipe.dart';
@@ -24,6 +25,7 @@ import 'avisos_email.dart';
 import 'conta.dart';
 import 'cotacao_compra.dart' show AlertaCotacaoRespondida, FaixaCotacaoRecebida;
 import 'dispositivos.dart';
+import 'lixeira.dart';
 import '../dispositivos/instalar_stub.dart' if (dart.library.js_interop) '../dispositivos/instalar_web.dart' show atualizarApp;
 import 'equipe.dart';
 import 'indicacoes.dart';
@@ -774,6 +776,10 @@ class MenuLateral extends StatelessWidget {
                 fechar();
                 mostrarAjustesTela(context);
               }),
+              (Icons.delete_outline, 'Lixeira (o que foi apagado)', const Color(0xFF6D4C41), () {
+                fechar();
+                Navigator.push(context, MaterialPageRoute(builder: (_) => const LixeiraPage()));
+              }),
               (Icons.bluetooth, 'Bastão e balança', const Color(0xFF1565C0), () {
                 fechar();
                 Navigator.push(context, MaterialPageRoute(builder: (_) => const TelaDispositivos()));
@@ -1209,6 +1215,41 @@ Color corDaSecao(int secao) {
   return Cores.olivaEscuro;
 }
 
+/// Janela com a explicação curta da tela e o caminho para o Guia completo.
+void mostrarAjudaDaTela(BuildContext context, String titulo, String ajuda) {
+  showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    builder: (c) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            const Icon(Icons.help_outline, color: Cores.oliva, size: 28),
+            const SizedBox(width: 10),
+            Expanded(child: Text(titulo, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800))),
+          ]),
+          const SizedBox(height: 14),
+          Text(ajuda, style: const TextStyle(fontSize: 17, height: 1.45)),
+          const SizedBox(height: 18),
+          Row(children: [
+            TextButton.icon(
+              icon: const Icon(Icons.menu_book_outlined),
+              label: const Text('Ver o Guia completo'),
+              onPressed: () {
+                Navigator.pop(c);
+                Nav.ir(secGuia);
+              },
+            ),
+            const Spacer(),
+            FilledButton(onPressed: () => Navigator.pop(c), child: const Text('Entendi')),
+          ]),
+        ]),
+      ),
+    ),
+  );
+}
+
 /// Faixa com a propriedade atual; tocar troca de propriedade.
 class PropriedadeBar extends StatelessWidget {
   const PropriedadeBar({super.key});
@@ -1331,6 +1372,13 @@ class Pagina extends StatelessWidget {
               reverse: true,
               child: Row(mainAxisSize: MainAxisSize.min, children: [
                 ...?acoes,
+                // "?" explica a tela em poucas linhas.
+                if (ajudaDaTela(titulo) case final ajuda?)
+                  IconButton(
+                    tooltip: 'Para que serve esta tela?',
+                    icon: const Icon(Icons.help_outline),
+                    onPressed: () => mostrarAjudaDaTela(context, titulo, ajuda),
+                  ),
                 const AlertaCotacaoRespondida(),
                 const SininhoAvisos(),
                 // Voz em qualquer tela: fala o lançamento e o app grava no lugar certo.

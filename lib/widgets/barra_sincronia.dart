@@ -22,10 +22,28 @@ class BarraSincronia extends StatefulWidget {
 class _BarraSincroniaState extends State<BarraSincronia> {
   StreamSubscription<List<ConnectivityResult>>? _sub;
   bool _online = true;
+  // Quando os lançamentos guardados terminam de subir, mostra "Tudo enviado"
+  // por alguns segundos, para quem lançou sem sinal ter certeza.
+  int _ultimo = Db.pendentes.value;
+  bool _enviou = false;
+  Timer? _timer;
+
+  void _aoMudarPendentes() {
+    final n = Db.pendentes.value;
+    if (_ultimo > 0 && n == 0 && _online && mounted) {
+      setState(() => _enviou = true);
+      _timer?.cancel();
+      _timer = Timer(const Duration(seconds: 4), () {
+        if (mounted) setState(() => _enviou = false);
+      });
+    }
+    _ultimo = n;
+  }
 
   @override
   void initState() {
     super.initState();
+    Db.pendentes.addListener(_aoMudarPendentes);
     Connectivity().checkConnectivity().then(_atualizar);
     _sub = Connectivity().onConnectivityChanged.listen(_atualizar);
   }
@@ -38,6 +56,8 @@ class _BarraSincroniaState extends State<BarraSincronia> {
   @override
   void dispose() {
     _sub?.cancel();
+    _timer?.cancel();
+    Db.pendentes.removeListener(_aoMudarPendentes);
     super.dispose();
   }
 
@@ -46,7 +66,7 @@ class _BarraSincroniaState extends State<BarraSincronia> {
     return ValueListenableBuilder<int>(
       valueListenable: Db.pendentes,
       builder: (context, n, _) {
-        if (!widget.sempre && _online && n == 0) return const SizedBox.shrink();
+        if (!widget.sempre && _online && n == 0 && !_enviou) return const SizedBox.shrink();
         final (Color cor, IconData icone, String texto) = !_online
             ? (
                 Cores.tinta,
@@ -57,7 +77,7 @@ class _BarraSincroniaState extends State<BarraSincronia> {
               )
             : n > 0
                 ? (Cores.azul, Icons.cloud_upload, 'Enviando $n ${n == 1 ? 'lançamento' : 'lançamentos'} para a nuvem…')
-                : (Cores.olivaClaro, Icons.cloud_done, 'Tudo salvo na nuvem.');
+                : (Cores.olivaClaro, Icons.cloud_done, _enviou ? 'Tudo enviado ✓ Os lançamentos já estão na nuvem.' : 'Tudo salvo na nuvem.');
         return Semantics(
           liveRegion: true,
           child: Container(

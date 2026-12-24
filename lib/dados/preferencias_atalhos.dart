@@ -49,6 +49,11 @@ class PreferenciasTela {
   PreferenciasTela._();
   static const _chaveLetra = 'tela_letra_grande';
   static const _chaveSol = 'tela_sol_forte';
+  static const _chaveInicio = 'tela_inicio_simples';
+
+  /// Início só com 6 botões grandes (Pesar, Vacinar, Nasceu, Morreu, Vendeu,
+  /// Chuva), para o peão ou para quem não quer ver o resto.
+  static final inicioSimples = ValueNotifier<bool>(false);
 
   /// Letras e botões 25% maiores (quem enxerga pouco ou usa luva no curral).
   static final letraGrande = ValueNotifier<bool>(false);
@@ -64,12 +69,18 @@ class PreferenciasTela {
       final p = await SharedPreferences.getInstance();
       letraGrande.value = p.getBool(_chaveLetra) ?? false;
       solForte.value = p.getBool(_chaveSol) ?? false;
+      inicioSimples.value = p.getBool(_chaveInicio) ?? false;
     } catch (_) {}
   }
 
   static void mudarLetraGrande(bool v) {
     letraGrande.value = v;
     SharedPreferences.getInstance().then((p) => p.setBool(_chaveLetra, v)).catchError((Object _) => false);
+  }
+
+  static void mudarInicioSimples(bool v) {
+    inicioSimples.value = v;
+    SharedPreferences.getInstance().then((p) => p.setBool(_chaveInicio, v)).catchError((Object _) => false);
   }
 
   static void mudarSolForte(bool v) {

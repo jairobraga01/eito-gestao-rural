@@ -227,7 +227,9 @@ class _PesagemAvulsaState extends State<PesagemAvulsa> {
     }
     setState(() => _pesos.addAll(pesos));
     _salvar();
-    avisar(context, pesos.length == 1 ? 'Peso ${kg(pesos.first)} adicionado.' : '${pesos.length} pesos adicionados.');
+    final msg = pesos.length == 1 ? 'Peso ${kg(pesos.first)} adicionado.' : '${pesos.length} pesos adicionados.';
+    avisar(context, msg);
+    falarTexto(msg);
   }
 
   /// Planilha (CSV/TXT, como o Excel salva) ou foto/PDF da anotação lida pelo app.

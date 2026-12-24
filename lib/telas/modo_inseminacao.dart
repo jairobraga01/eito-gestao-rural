@@ -395,7 +395,10 @@ class _ModoInseminacaoState extends State<ModoInseminacao> {
     setState(() => _ouvindo = true);
     final (texto, falha) = await ouvirFrase();
     if (!mounted) return;
-    setState(() => _ouvindo = false);
+    setState(() {
+      _ouvindo = false;
+      _mensagem = null;
+    });
     if (texto == null || texto.trim().isEmpty) return _avisar(falha ?? 'Não ouvi nada.', cor: Cores.alerta);
     final semens = await Db.semens();
     if (!mounted) return;
@@ -436,6 +439,8 @@ class _ModoInseminacaoState extends State<ModoInseminacao> {
       case 'descarte' when _inseminar:
         await _descartar(a!);
     }
+    // Confirmação falada do que foi lançado pela voz.
+    if (mounted && _mensagem != null) falarTexto(_mensagem!);
   }
 
   /// Resumo do manejo do dia: WhatsApp ou copiar.

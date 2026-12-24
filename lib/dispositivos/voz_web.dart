@@ -41,3 +41,18 @@ Future<(String?, String?)> ouvirFrase() {
   }
   return c.future;
 }
+
+/// Fala o texto em voz alta (pt-BR), para confirmar o que foi salvo sem
+/// precisar olhar a tela. Se o navegador não tiver voz, não faz nada.
+void falarTexto(String texto) {
+  try {
+    if (!globalContext.has('speechSynthesis') || !globalContext.has('SpeechSynthesisUtterance')) return;
+    final sintese = globalContext['speechSynthesis'] as JSObject;
+    final ctor = globalContext['SpeechSynthesisUtterance'] as JSFunction;
+    final fala = ctor.callAsConstructor<JSObject>(texto.toJS);
+    fala['lang'] = 'pt-BR'.toJS;
+    fala['rate'] = 1.0.toJS;
+    sintese.callMethod<JSAny?>('cancel'.toJS);
+    sintese.callMethod<JSAny?>('speak'.toJS, fala);
+  } catch (_) {}
+}

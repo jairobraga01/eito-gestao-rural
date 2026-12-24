@@ -55,8 +55,10 @@ class _ManejosTab extends StatelessWidget {
         carregar: Db.sanidadeGrupos,
         builder: (context, lista) {
           if (lista.isEmpty) {
-            return const Vazio('Nenhum manejo sanitário.\nLance vacinas, vermífugos e tratamentos.',
-                icone: Icons.vaccines_outlined);
+            return Vazio('Nenhum manejo sanitário.\nLance vacinas, vermífugos e tratamentos.',
+                icone: Icons.vaccines_outlined,
+                botao: 'Lançar a primeira vacina',
+                onBotao: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SanidadeFormPage())));
           }
           return ListView.separated(
             padding: const EdgeInsets.only(bottom: 88),
@@ -498,7 +500,8 @@ class _PesagensTab extends StatelessWidget {
         carregar: Db.pesagens,
         builder: (context, lista) {
           if (lista.isEmpty) {
-            return const Vazio('Nenhuma pesagem registrada.', icone: Icons.monitor_weight_outlined);
+            return Vazio('Nenhuma pesagem registrada.',
+                icone: Icons.monitor_weight_outlined, botao: 'Fazer a primeira pesagem', onBotao: () => menuPesagem(context));
           }
           return ListView.separated(
             padding: const EdgeInsets.only(bottom: 88),

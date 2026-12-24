@@ -529,9 +529,13 @@ class Secao extends StatelessWidget {
 }
 
 class Vazio extends StatelessWidget {
-  const Vazio(this.msg, {super.key, this.icone = Icons.inbox_outlined});
+  const Vazio(this.msg, {super.key, this.icone = Icons.inbox_outlined, this.botao, this.onBotao});
   final String msg;
   final IconData icone;
+
+  /// Botão grande para dar o primeiro passo ("Cadastrar o primeiro animal").
+  final String? botao;
+  final VoidCallback? onBotao;
 
   @override
   Widget build(BuildContext context) {
@@ -544,6 +548,18 @@ class Vazio extends StatelessWidget {
             Icon(icone, size: 48, color: Theme.of(context).colorScheme.outline),
             const SizedBox(height: 12),
             Text(msg, textAlign: TextAlign.center),
+            if (botao != null && onBotao != null) ...[
+              const SizedBox(height: 20),
+              FilledButton.icon(
+                style: FilledButton.styleFrom(
+                    minimumSize: const Size(0, 56),
+                    padding: const EdgeInsets.symmetric(horizontal: 24),
+                    textStyle: Theme.of(context).textTheme.titleMedium?.copyWith(fontSize: 17, fontWeight: FontWeight.w700)),
+                icon: const Icon(Icons.add),
+                label: Text(botao!),
+                onPressed: onBotao,
+              ),
+            ],
           ],
         ),
       ),

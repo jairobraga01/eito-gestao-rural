@@ -90,7 +90,10 @@ class SaidasPage extends StatelessWidget {
         builder: (context, d) {
           final lista = d.$1;
           if (lista.isEmpty) {
-            return Vazio(vazio, icone: Icons.arrow_circle_up_outlined);
+            return Vazio(vazio,
+                icone: Icons.arrow_circle_up_outlined,
+                botao: Db.ehContador ? null : novo,
+                onBotao: () => lancarComDesfazer(context, titulo, SaidaFormPage(tipoInicial: tipoInicial)));
           }
           final ano = DateTime.now().year;
           final porFinalidade = tipo == TipoSaidas.vendas ? resumoPorFinalidade(lista, ano) : const <ResumoFinalidade>[];

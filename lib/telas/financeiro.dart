@@ -1259,7 +1259,7 @@ class _ExportacoesPageState extends State<ExportacoesPage> {
         ),
       ]);
     return widget.doMenu
-        ? Pagina(titulo: 'Exportações', corpo: corpo)
+        ? Pagina(titulo: 'Arquivos para o contador', corpo: corpo)
         : Scaffold(appBar: AppBar(title: const Text('Exportações')), body: corpo);
   }
 }

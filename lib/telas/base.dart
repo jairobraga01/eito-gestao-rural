@@ -758,14 +758,14 @@ class MenuLateral extends StatelessWidget {
                       ]
                     : [for (final i in itens) secao(i)],
               ),
-            // Ferramentas e conta em cartões coloridos, dois por linha.
+            // Ferramentas e conta em lista, como os itens de Rebanho.
             _GrupoMenu(
               key: const ValueKey('menu_Ferramentas'),
               icone: Icons.build_outlined,
               titulo: 'Ferramentas',
               ativo: false,
               children: [
-            _GradeMenu([
+            _ListaMenu([
               (Icons.tune, 'Organizar o menu', const Color(0xFF00897B), () {
                 fechar();
                 Navigator.push(context, MaterialPageRoute(builder: (_) => const OrganizarMenuPage()));
@@ -797,7 +797,7 @@ class MenuLateral extends StatelessWidget {
             FutureBuilder<bool>(
               future: Indicacoes.souAdmin(),
               builder: (c, s) => s.data == true
-                  ? _GradeMenu([
+                  ? _ListaMenu([
                       (Icons.admin_panel_settings_outlined, 'Gestão de Clientes', Cores.azul, () {
                         fechar();
                         Navigator.push(context, MaterialPageRoute(builder: (_) => const CriadorPage()));
@@ -821,7 +821,7 @@ class MenuLateral extends StatelessWidget {
               titulo: 'Conta e ajuda',
               ativo: false,
               children: [
-            _GradeMenu([
+            _ListaMenu([
               (itensMenu[secGuia].$2, itensMenu[secGuia].$1, const Color(0xFF2E7D32), () {
                 fechar();
                 Nav.ir(secGuia);
@@ -971,6 +971,17 @@ class _GradeMenu extends StatelessWidget {
       ]),
     );
   }
+}
+
+/// Itens de um grupo em lista simples (ícone e nome), como os de Rebanho.
+class _ListaMenu extends StatelessWidget {
+  const _ListaMenu(this.itens);
+  final List<(IconData, String, Color, VoidCallback)> itens;
+
+  @override
+  Widget build(BuildContext context) => Column(children: [
+        for (final (icone, texto, _, onTap) in itens) _ItemMenu(icone: icone, texto: texto, onTap: onTap),
+      ]);
 }
 
 /// Rótulo de seção do menu (como "SGD" no exemplo).

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../dados/reforma_tributaria.dart';
 import '../tema.dart';
 import '../util/util.dart';
+import 'reforma_2027.dart' show BotaoReforma2027;
 
 /// Faturamento perto do limite de R$ 3,6 milhões e despesas com nota fiscal.
 class ReformaTributariaPage extends StatelessWidget {
@@ -17,6 +18,8 @@ class ReformaTributariaPage extends StatelessWidget {
         builder: (context, p) {
           final pct = p.percentualLimite;
           return ListView(padding: const EdgeInsets.all(16), children: [
+            const BotaoReforma2027(),
+            const SizedBox(height: 12),
             const Text(
               'Com o IBS e a CBS, a nota fiscal vira o centro da conta. A CBS começa em 01/01/2027. O produtor com '
               'faturamento acima de R\$ 3,6 milhões por ano (valor corrigido pelo IPCA) é contribuinte; abaixo disso pode escolher '

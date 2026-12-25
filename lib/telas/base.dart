@@ -249,7 +249,7 @@ const palavrasMenu = <int, String>{
   secTarefas: 'tarefa equipe',
   secBackup: 'copia seguranca',
   secExportacoes: 'exportacoes gta lcdpr contador imposto',
-  secFiscal: 'imposto funrural lcdpr ibs cbs calendario fiscal agenda prazos checklist itr ccir car',
+  secFiscal: 'imposto funrural lcdpr ibs cbs calendario fiscal agenda prazos checklist itr ccir car reforma 2027 tributaria simular contribuinte declaracao comprador contador',
   secNormas: 'normas lei portaria sanitario pnib brucelose gta aftosa',
   secAgendaSanitaria: 'agenda sanitaria vacina vermifugo brucelose raiva clostridiose carrapato mosca reprodutivas calendario manejo',
   secRelatorios: 'relatorio pdf',

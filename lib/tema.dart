@@ -96,7 +96,7 @@ ThemeData temaEito({bool solForte = false}) {
     dividerTheme: solForte ? const DividerThemeData(color: Colors.black54, thickness: 1.2) : null,
     snackBarTheme: const SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
-      contentTextStyle: TextStyle(fontSize: 17),
+      contentTextStyle: TextStyle(fontSize: 17, color: Colors.white),
     ),
   );
 }

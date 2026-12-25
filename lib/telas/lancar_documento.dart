@@ -43,15 +43,18 @@ class _LancarDocumentoPageState extends State<LancarDocumentoPage> {
     super.dispose();
   }
 
-  Future<void> _ler() async {
+  /// [colar]: usa a foto ou o print copiado, em vez de abrir a escolha de arquivo.
+  Future<void> _ler({bool colar = false}) async {
     setState(() {
       lendo = true;
-      status = 'Escolha a foto ou o PDF…';
+      status = colar ? 'Se o celular perguntar, toque em "Colar"…' : 'Escolha a foto ou o PDF…';
     });
     try {
-      final t = await lerNotaDeArquivo(aviso: (s) {
+      void aviso(String s) {
         if (mounted) setState(() => status = s);
-      });
+      }
+
+      final t = await (colar ? lerNotaColada(aviso: aviso) : lerNotaDeArquivo(aviso: aviso));
       if (t == null || !mounted) return;
       final n = lerNotaXml(t) ?? lerNotaTexto(t);
       final nomes = [for (final i in Db.registros('insumos')) if (i['propriedade_id'] == Db.pid) '${i['nome'] ?? ''}'];
@@ -128,13 +131,20 @@ class _LancarDocumentoPageState extends State<LancarDocumentoPage> {
     return Scaffold(
       appBar: AppBar(title: const Text('Lançar por foto ou PDF')),
       body: ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 32), children: [
-        const Text('Tire uma foto ou escolha o PDF da nota de compra, do recibo ou da anotação do caderno. '
+        const Text('Tire uma foto, cole um print ou escolha o PDF da nota de compra, do recibo ou da anotação do caderno. '
             'O Eito lê no seu aparelho e mostra o que dá para lançar. Você confere antes.'),
         gap,
         FilledButton.icon(
           icon: const Icon(Icons.document_scanner_outlined),
           label: Text(texto == null ? 'Escolher foto ou PDF' : 'Ler outro arquivo'),
           onPressed: lendo || lancando ? null : _ler,
+        ),
+        const SizedBox(height: 10),
+        FilledButton.icon(
+          style: FilledButton.styleFrom(backgroundColor: const Color(0xFF1565C0), foregroundColor: Colors.white),
+          icon: const Icon(Icons.content_paste),
+          label: const Text('Colar foto ou print'),
+          onPressed: lendo || lancando ? null : () => _ler(colar: true),
         ),
         if (lendo) ...[
           gap,

@@ -58,7 +58,7 @@ class _LancarDocumentoPageState extends State<LancarDocumentoPage> {
       if (t == null || !mounted) return;
       final n = lerNotaXml(t) ?? lerNotaTexto(t);
       final nomes = [for (final i in Db.registros('insumos')) if (i['propriedade_id'] == Db.pid) '${i['nome'] ?? ''}'];
-      final ls = lerConversaWhatsApp(t, insumos: nomes).where((m) => m.comando != null).toList();
+      final ls = lerConversaWhatsApp(t, insumos: nomes, contas: false).where((m) => m.comando != null).toList();
       final total = totalDoDocumento(t, nota: n);
       final itens = n.itens.map((i) => i.descricao).join(' ');
       setState(() {

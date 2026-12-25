@@ -10,6 +10,7 @@ import 'estoque.dart' show entradaEstoque;
 import 'gestao.dart' show categoriasCusto;
 import 'indicadores.dart' show lancarEcc;
 import 'leite.dart' show lancarOrdenha;
+import 'lista_contas.dart';
 
 enum TipoVoz { pesagem, sanidade, diagnostico, leite, chuva, inseminacao, parto, morte, escore, pasto, despesa, estoque }
 
@@ -405,8 +406,31 @@ Future<String> executarVoz(ComandoVoz c, {required String data}) async {
 
 /// Uma mensagem colada do WhatsApp, já interpretada.
 class MensagemWhatsApp {
-  MensagemWhatsApp(this.texto, this.data, this.autor, this.comando, {this.hora});
+  MensagemWhatsApp(this.texto, this.data, this.autor, this.comando,
+      {this.hora, this.conta, this.lista, String? ref, String? original})
+      : ref = ref ?? DateTime.now().toIso8601String().substring(0, 10),
+        original = original ?? texto;
   final String texto;
+
+  /// Como veio do WhatsApp, antes de alguém corrigir na conferência.
+  final String original;
+
+  /// Cabeçalho da lista em que a linha está, e a data para achar o ano.
+  final CabecalhoLista? lista;
+  final String ref;
+
+  /// A mesma mensagem, com o texto corrigido e lido de novo.
+  MensagemWhatsApp reler(String novo, {List<String> insumos = const []}) =>
+      _lerMensagem(novo.trim(), data, autor, hora, lista, ref, insumos, original: original);
+
+  /// A mesma mensagem, com a conta corrigida.
+  MensagemWhatsApp comConta(ContaColada nova) => MensagemWhatsApp(texto, nova.data, autor, null,
+      hora: hora, conta: nova, lista: lista, ref: ref, original: original);
+
+  /// Despesa ou receita de uma lista com cabeçalho; aí não há [comando].
+  final ContaColada? conta;
+
+  bool get entendida => comando != null || conta != null;
 
   /// Hora do cabeçalho ("14:20"), quando veio.
   final String? hora;
@@ -414,7 +438,7 @@ class MensagemWhatsApp {
   /// Marca da mensagem (data, hora, autor e texto), para não lançar duas vezes
   /// a mesma mensagem quando a conversa é colada de novo. Só existe quando a
   /// mensagem veio com o cabeçalho do WhatsApp.
-  String? get chave => data == null || hora == null ? null : marcaCurta('$data $hora|${autor ?? ''}|$texto');
+  String? get chave => data == null || hora == null ? null : marcaCurta('$data $hora|${autor ?? ''}|$original');
 
   /// Data da mensagem (aaaa-mm-dd) quando veio no cabeçalho do WhatsApp.
   final String? data;
@@ -424,8 +448,14 @@ class MensagemWhatsApp {
 
 /// Lê mensagens copiadas ou exportadas do WhatsApp. Aceita as linhas
 /// "[25/10/2026 14:20] Zé: brinco 45 peso 450", "25/10/2026 14:20 - Zé: ..."
-/// e frases soltas, uma por linha.
-List<MensagemWhatsApp> lerConversaWhatsApp(String conversa, {List<String> insumos = const []}) {
+/// e frases soltas, uma por linha. Também lê a lista "Lançamentos de Despesa
+/// em 22/12:" com um item por linha; o cabeçalho e o total não viram mensagem.
+/// [hoje] (aaaa-mm-dd) serve para achar o ano das datas sem ano. Com [contas]
+/// false, só as frases de [interpretarVoz] (a despesa continua como comando).
+List<MensagemWhatsApp> lerConversaWhatsApp(String conversa, {List<String> insumos = const [], String? hoje, bool contas = true}) {
+  final agora = hoje ?? DateTime.now().toIso8601String().substring(0, 10);
+  CabecalhoLista? lista;
+  var ref = agora;
   final cab = RegExp(r'^\[?(\d{1,2})/(\d{1,2})/(\d{2,4})[ ,]+(\d{1,2}:\d{2})(?::\d{2})?\]?\s*-?\s*(?:([^:]{1,40}):\s*)?');
   final r = <MensagemWhatsApp>[];
   for (var linha in conversa.split(RegExp(r'\r?\n'))) {
@@ -447,10 +477,40 @@ List<MensagemWhatsApp> lerConversaWhatsApp(String conversa, {List<String> insumo
       autor = m[5]?.trim();
       linha = linha.substring(m.end).trim();
     }
+    if (m != null) {
+      lista = null; // outra mensagem: a lista acabou
+      ref = data ?? agora;
+    }
     if (linha.isEmpty || linha.startsWith('<')) continue; // "<Mídia oculta>"
-    r.add(MensagemWhatsApp(linha, data, autor, interpretarVoz(linha, insumos: insumos), hora: hora));
+    if (!contas) {
+      r.add(MensagemWhatsApp(linha, data, autor, interpretarVoz(linha, insumos: insumos), hora: hora, ref: ref));
+      continue;
+    }
+    if (lerCabecalhoLista(linha, ref: ref) case final cabecalho?) {
+      lista = cabecalho;
+      continue;
+    }
+    if (lista != null && ehTotalDaLista(linha)) continue;
+    r.add(_lerMensagem(linha, data, autor, hora, lista, ref, insumos));
   }
   return r;
+}
+
+/// Item da lista, despesa solta ou frase de manejo, nessa ordem.
+MensagemWhatsApp _lerMensagem(
+    String linha, String? data, String? autor, String? hora, CabecalhoLista? lista, String ref, List<String> insumos,
+    {String? original}) {
+  var conta = lista != null
+      ? lerItemLista(linha, lista, ref: ref)
+      : lerItemSolto(linha, data: data, ref: ref);
+  var comando = conta == null ? interpretarVoz(linha, insumos: insumos) : null;
+  // "Despesa 350 reais diesel" também passa pela conferência das contas.
+  if (comando != null && comando.tipo == TipoVoz.despesa && comando.valor! > 0) {
+    conta = ContaColada(receita: false, descricao: comando.produto!, valor: comando.valor!, data: data ?? lista?.data);
+    comando = null;
+  }
+  return MensagemWhatsApp(linha, data, autor, comando,
+      hora: hora, conta: conta, lista: lista, ref: ref, original: original);
 }
 
 /// Resumo curto de um texto (FNV-1a de 32 bits, em base 36): serve de marca
@@ -475,6 +535,13 @@ Future<void> guardarMensagensLancadas(Iterable<String> novas) async {
   final atual = [for (final x in (Db.registro('config', _chaveLancadas)?['marcas'] as List?) ?? const []) '$x'];
   final todas = [...atual, ...novas.where((n) => !atual.contains(n))];
   await Db.salvarConfig(_chaveLancadas, {'marcas': todas.length > 3000 ? todas.sublist(todas.length - 3000) : todas});
+}
+
+/// Lançamento desfeito: as mensagens podem ser lançadas de novo.
+Future<void> esquecerMensagensLancadas(Iterable<String> marcas) async {
+  final fora = marcas.toSet();
+  if (fora.isEmpty) return;
+  await Db.salvarConfig(_chaveLancadas, {'marcas': [...mensagensJaLancadas().where((m) => !fora.contains(m))]});
 }
 
 /// "piquete 2": o piquete cujo número no nome é exatamente 2 (P2, não P12).

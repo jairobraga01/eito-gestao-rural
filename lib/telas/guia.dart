@@ -99,6 +99,7 @@ const _assuntos = <_Assunto>[
     'No Painel, toque em Lançar do WhatsApp e cole a mensagem com os pesos ou o manejo.',
     'Em Lançar por foto ou PDF, escolha a foto da anotação ou o arquivo, ou copie um print e toque em Colar foto ou print; o Eito lê e mostra para você conferir antes de gravar.',
     'Também dá para ditar qualquer lançamento pelo microfone.',
+    'Em Lançar do WhatsApp também serve a lista de despesas: "Lançamentos de Despesa em 22/12:" e, embaixo, uma por linha com fornecedor, descrição e valor. Toque no lápis para corrigir e marque Geral ou Gado.',
   ]),
   (Icons.fence, 'Pastos, mapa e rodízio', 'Onde o gado está.', [
     'Menu › Pasto e fazenda › Piquete/Pasto: cadastre área e animais de cada um.',

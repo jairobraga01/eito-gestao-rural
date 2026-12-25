@@ -23,6 +23,7 @@ const categoriasDespesa = [
   'Combustível e manutenção',
   'Pastagem e adubo',
   'Arrendamento pago',
+  'Frete',
   'Impostos e taxas',
   'Investimento (máquinas, cercas, benfeitorias)',
   'Vale / adiantamento',
@@ -102,7 +103,7 @@ List<Reg> _doRebanho(int? ano, {bool todas = false, bool custos = true, Set<Stri
         ('funrural', 'Funrural', 'Impostos e taxas'),
         ('fundepec', 'Fundepec', 'Impostos e taxas'),
         ('nota', 'Nota fiscal', 'Impostos e taxas'),
-        ('frete', 'Frete', 'Outra despesa'),
+        ('frete', 'Frete', 'Frete'),
         ('outros', 'Outros descontos', 'Outra despesa'),
       ])
         if (_n(s[k]) > 0) (k, nome, cat, _n(s[k])),

@@ -75,16 +75,68 @@ class DiaADiaPage extends StatelessWidget {
       body: ListView(padding: const EdgeInsets.only(bottom: 24), children: [
         for (final (titulo, l) in itens) ...[
           Secao(titulo),
-          for (final (i, cor, nome, sub, tela) in l)
-            ListTile(
-              leading: _icone(i, cor),
-              title: Text(nome, style: TextStyle(fontWeight: FontWeight.w700, color: cor)),
-              subtitle: Text(sub),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => _abrir(context, tela),
-            ),
+          _GradeDiaADia([
+            for (final (i, cor, nome, sub, tela) in l) (i, cor, nome, sub, () => _abrir(context, tela)),
+          ]),
         ],
       ]),
+    );
+  }
+}
+
+/// Botões coloridos com ícone grande, dois por linha no celular
+/// (três ou quatro em telas largas), no mesmo jeito da tela Relatórios.
+class _GradeDiaADia extends StatelessWidget {
+  const _GradeDiaADia(this.itens);
+  final List<(IconData, Color, String, String, VoidCallback)> itens;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+      child: LayoutBuilder(builder: (context, c) {
+        final colunas = c.maxWidth >= 900 ? 4 : (c.maxWidth >= 560 ? 3 : 2);
+        final w = (c.maxWidth - (colunas - 1) * 10) / colunas;
+        return Wrap(spacing: 10, runSpacing: 10, children: [
+          for (final (icone, cor, nome, sub, acao) in itens)
+            SizedBox(
+              width: w,
+              height: 140,
+              child: Material(
+                color: cor,
+                elevation: 1.5,
+                borderRadius: BorderRadius.circular(16),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: acao,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 12, 10, 10),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Container(
+                        padding: const EdgeInsets.all(7),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.22),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Icon(icone, color: Colors.white, size: 28),
+                      ),
+                      const Spacer(),
+                      Text(nome,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w800, height: 1.1)),
+                      const SizedBox(height: 2),
+                      Text(sub,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: Colors.white.withValues(alpha: 0.88), fontSize: 12, height: 1.15)),
+                    ]),
+                  ),
+                ),
+              ),
+            ),
+        ]);
+      }),
     );
   }
 }

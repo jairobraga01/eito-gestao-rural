@@ -14,7 +14,11 @@ O app mostra "Pagamento confirmado!" na hora. Se o aviso atrasar, o botão
 
 Aviso de vencimento: 7 dias antes de `plano_ate`, o painel do dono mostra uma
 faixa laranja; vencido, vermelha. Plano pago escolhido sem pagamento também avisa.
-(Hoje o vencimento só avisa; não rebaixa o plano.)
+Sem pagamento, **7 dias depois de vencer** a fazenda passa a valer como Fazenda Simples
+(versão simples, até 100 animais). Nada é apagado e o plano contratado fica guardado
+em `contas/{uid}.plano`: ao pagar, ele volta na hora. Quem já estiver vencido, ou num
+plano pago sem pagamento, quando a chave for ligada tem 7 dias a partir desse dia.
+Teste, Cortesia e plano dado pelo criador sem data de fim não mudam.
 
 A cobrança fica **desligada** até o criador ligar no Painel do criador ›
 Visão geral › "Cobrança por Pix". Desligada, tudo funciona como antes (troca

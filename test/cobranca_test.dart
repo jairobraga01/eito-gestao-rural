@@ -35,6 +35,44 @@ void main() {
     });
   });
 
+  group('rebaixar quem não paga', () {
+    final ligou = DateTime(2026, 11, 1);
+    String? vale(Map<String, dynamic> c, DateTime agora, {DateTime? desde}) =>
+        planoEfetivo(c, agora, cobrancaDesde: desde ?? ligou);
+    final plus = conta('Plus', DateTime(2026, 12, 10, 9));
+
+    test('só 7 dias depois de vencer', () {
+      expect(vale(plus, DateTime(2026, 12, 16, 23, 59)), 'Plus');
+      expect(vale(plus, DateTime(2026, 12, 17)), 'Simples');
+      expect(plus['plano'], 'Plus'); // o plano contratado fica guardado
+    });
+    test('pagou, volta na hora', () {
+      expect(vale({...plus, 'plano_ate': Timestamp.fromDate(DateTime(2027, 1, 17))}, DateTime(2026, 12, 17)), 'Plus');
+    });
+    test('cobrança desligada não rebaixa', () {
+      expect(planoEfetivo(plus, DateTime(2027, 6, 1)), 'Plus');
+    });
+    test('já vencido quando a chave liga: 7 dias a partir desse dia', () {
+      final desde = DateTime(2026, 12, 19, 15);
+      expect(vale(plus, DateTime(2026, 12, 25, 23), desde: desde), 'Plus');
+      expect(vale(plus, DateTime(2026, 12, 26), desde: desde), 'Simples');
+      expect(vale(conta('Média', null), DateTime(2026, 12, 25), desde: desde), 'Média');
+      expect(vale(conta('Média', null), DateTime(2026, 12, 26), desde: desde), 'Simples');
+    });
+    test('teste, cortesia e plano dado sem fim não mudam', () {
+      final longe = DateTime(2028);
+      expect(vale(conta('Teste', null), longe), 'Teste');
+      expect(vale(conta('Cortesia', null), longe), 'Cortesia');
+      expect(vale({'plano': 'Plus', 'plano_concedido_em': 'x'}, longe), 'Plus');
+      expect(dataRebaixamento(conta('Simples', DateTime(2026, 12, 1)), ligou), isNull);
+    });
+    test('o aviso diz a data e, depois, o que aconteceu', () {
+      String? aviso(DateTime d) => avisoVencimento(plus, d, cobrancaLigada: true, cobrancaDesde: ligou);
+      expect(aviso(DateTime(2026, 12, 12)), allOf(contains('venceu há 2 dia'), contains('Fazenda Simples em 17/12')));
+      expect(aviso(DateTime(2026, 12, 17)), allOf(contains('passou para o Fazenda Simples'), contains('dados continuam')));
+    });
+  });
+
   group('preços da função de Pix batem com os do app', () {
     final js = File('functions/logica.js').readAsStringSync();
     test('tabela', () {

@@ -10,6 +10,7 @@
 // são os mesmos nas duas, então subir de plano não perde nada.
 import 'package:cloud_firestore/cloud_firestore.dart' show Timestamp;
 
+import 'cobranca.dart' show planoRebaixado;
 import 'db.dart';
 
 class PlanoEito {
@@ -102,8 +103,10 @@ const diasDeTeste = 30;
 /// Plano que vale para a conta: o Teste vencido (30 dias depois do cadastro
 /// ou a data do painel, a mais tarde) passa a valer como Simples. No teste, a
 /// conta escolhe a versão (campo versao): 'simples' usa o app enxuto; sem o
-/// campo (contas antigas) ou 'completa', o app inteiro.
-String? planoEfetivo(Map<String, dynamic>? conta, DateTime agora) {
+/// campo (contas antigas) ou 'completa', o app inteiro. Com a cobrança por Pix
+/// ligada desde [cobrancaDesde], o plano pago vencido há 7 dias também vale como Simples.
+String? planoEfetivo(Map<String, dynamic>? conta, DateTime agora, {DateTime? cobrancaDesde}) {
+  if (planoRebaixado(conta, agora, cobrancaDesde)) return PlanoEito.simples.nome;
   final plano = conta?['plano'] as String?;
   if (plano != 'Teste') return plano;
   if (testeVencido(conta!, agora)) return PlanoEito.simples.nome;

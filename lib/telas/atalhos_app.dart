@@ -9,6 +9,7 @@ import '../tema.dart';
 import '../util/util.dart';
 import 'animais.dart' show FichaAnimalPage;
 import 'base.dart';
+import 'dia_a_dia.dart' show PontoPage;
 import 'fila_do_dia.dart';
 import 'lancamento_voz.dart';
 import 'mover.dart' show MudarPastoPage;
@@ -166,6 +167,9 @@ final catalogoAtalhos = <AtalhoPainel>[
   // Fila do dia: o que fazer hoje; as tarefas da equipe abrem de dentro dela.
   AtalhoPainel('fila', 'Fila do dia', Icons.format_list_bulleted, const Color(0xFFE65100), secTarefas,
       tela: () => const FilaDoDiaPage()),
+  // Ponto dos funcionários (Dia a dia da fazenda): chegada e saída com um toque.
+  AtalhoPainel('ponto', 'Ponto Eletrônico', Icons.access_time, const Color(0xFF1565C0), secTarefas,
+      tela: () => const PontoPage()),
   const AtalhoPainel('relatorios', 'Relatórios', Icons.bar_chart, Color(0xFF455A64), secRelatorios),
   const AtalhoPainel('indicadores', 'Números da fazenda', Icons.speed, Color(0xFFD84315), secIndicadores),
 ];
@@ -175,7 +179,7 @@ AtalhoPainel? atalhoPorId(String id) => catalogoAtalhos.where((a) => a.id == id)
 /// Atalhos de cada papel quando a pessoa ainda não escolheu os seus.
 List<String> atalhosDoPapel() {
   if (Db.ehPeao) {
-    return ['animais', 'pesagem', 'sanidade', 'nascimentos', 'piquetes', 'mudar_pasto', 'contagem', 'pesagem_avulsa',
+    return ['ponto', 'animais', 'pesagem', 'sanidade', 'nascimentos', 'piquetes', 'mudar_pasto', 'contagem', 'pesagem_avulsa',
         'chuva', 'fila', 'mapa', 'lotes'];
   }
   if (Db.ehVeterinario) {
@@ -191,8 +195,8 @@ List<String> atalhosDoPapel() {
         'relatorios'];
   }
   // Os 8 primeiros aparecem no painel; os outros em "Mais atalhos".
-  return ['animais', 'reproducao', 'sanidade', 'pesagem', 'nascimentos', 'piquetes', 'financeiro', 'relatorios',
-      'lotes', 'mudar_pasto', 'confinamento', 'pesagem_avulsa', 'contagem', 'compras', 'vendas', 'estoque', 'chuva',
+  return ['animais', 'reproducao', 'sanidade', 'pesagem', 'nascimentos', 'piquetes', 'ponto', 'financeiro',
+      'relatorios', 'lotes', 'mudar_pasto', 'confinamento', 'pesagem_avulsa', 'contagem', 'compras', 'vendas', 'estoque', 'chuva',
       'fila', 'indicadores'];
 }
 

@@ -248,12 +248,8 @@ Future<String?> lerNotaDeArquivo({void Function(String)? aviso,
                 buf.toDart.asUint8List());
           } catch (_) {}
         }
-        final progresso = ((JSString status, JSNumber fracao) {
-          final pct = (fracao.toDartDouble * 100).round();
-          aviso?.call(pct > 0 ? 'Lendo a nota… $pct%' : 'Lendo a nota…');
-        }).toJS;
-        final r = await (globalContext.callMethod<JSPromise<JSString>>('eitoLerNota'.toJS, f, progresso)).toDart;
-        if (!c.isCompleted) c.complete(r.toDart);
+        final r = await _lerNota(f, aviso);
+        if (!c.isCompleted) c.complete(r);
       } catch (e) {
         if (!c.isCompleted) c.completeError('Não consegui ler o arquivo. Confira a internet e tente de novo, ou use o XML da nota.');
       }
@@ -280,4 +276,50 @@ Future<String?> lerNotaDeArquivo({void Function(String)? aviso,
     if (!c.isCompleted) c.complete(null);
   }
   return c.future;
+}
+
+/// Lê o texto de [arquivo] (File ou Blob) no próprio aparelho, avisando o andamento.
+Future<String> _lerNota(JSObject arquivo, void Function(String)? aviso) async {
+  final progresso = ((JSString status, JSNumber fracao) {
+    final pct = (fracao.toDartDouble * 100).round();
+    aviso?.call(pct > 0 ? 'Lendo a nota… $pct%' : 'Lendo a nota…');
+  }).toJS;
+  final r = await globalContext.callMethod<JSPromise<JSString>>('eitoLerNota'.toJS, arquivo, progresso).toDart;
+  return r.toDart;
+}
+
+/// Lê a foto ou o print que a pessoa copiou (área de transferência) e devolve o texto.
+/// Lança um erro com a mensagem para a pessoa se não houver imagem ou a leitura falhar.
+Future<String?> lerNotaColada({void Function(String)? aviso}) async {
+  final nav = globalContext['navigator'] as JSObject;
+  final area = nav['clipboard'] as JSObject?;
+  if (area == null || !area.has('read')) {
+    throw 'Este navegador não deixa colar imagem. Use o botão "Escolher foto ou PDF".';
+  }
+  final List<JSObject> itens;
+  try {
+    // Sem nenhum await antes: o Safari só libera a colagem dentro do toque no botão.
+    itens = (await area.callMethod<JSPromise<JSArray<JSObject>>>('read'.toJS).toDart).toDart;
+  } catch (_) {
+    throw 'Não deu para colar. Toque de novo no botão e confirme em "Colar" quando o celular perguntar.';
+  }
+  JSObject? imagem;
+  for (final item in itens) {
+    final tipos = (item['types'] as JSArray<JSString>).toDart.map((t) => t.toDart);
+    final tipo = tipos.where((t) => t.startsWith('image/') && t != 'image/svg+xml').firstOrNull;
+    if (tipo == null) continue;
+    try {
+      imagem = await item.callMethod<JSPromise<JSObject>>('getType'.toJS, tipo.toJS).toDart;
+      break;
+    } catch (_) {}
+  }
+  if (imagem == null) {
+    throw 'Não achei foto copiada. Abra a foto ou o print, toque em Compartilhar e em Copiar, e volte aqui para colar.';
+  }
+  aviso?.call('Lendo a nota…');
+  try {
+    return await _lerNota(imagem, aviso);
+  } catch (_) {
+    throw 'Não consegui ler a imagem colada. Confira a internet e tente de novo.';
+  }
 }

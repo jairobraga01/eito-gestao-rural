@@ -97,7 +97,7 @@ const _assuntos = <_Assunto>[
   ]),
   (Icons.chat_outlined, 'Lançar do WhatsApp, foto ou PDF', 'Sem digitar de novo.', [
     'No Painel, toque em Lançar do WhatsApp e cole a mensagem com os pesos ou o manejo.',
-    'Em Lançar por foto ou PDF, escolha a foto da anotação ou o arquivo; o Eito lê e mostra para você conferir antes de gravar.',
+    'Em Lançar por foto ou PDF, escolha a foto da anotação ou o arquivo, ou copie um print e toque em Colar foto ou print; o Eito lê e mostra para você conferir antes de gravar.',
     'Também dá para ditar qualquer lançamento pelo microfone.',
   ]),
   (Icons.fence, 'Pastos, mapa e rodízio', 'Onde o gado está.', [

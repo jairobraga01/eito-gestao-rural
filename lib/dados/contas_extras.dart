@@ -221,6 +221,7 @@ Future<void> ligarCustos(int contaId, Reg conta, List<int> lotes, {bool todoGado
   for (final c in [...Db.registros('custos')]) {
     if (_int(c['conta_id']) == contaId) await Db.excluir('custos', _int(c['id'])!);
   }
+  if (_t(conta['origem']).startsWith('custo:')) return; // já nasceu de um custo
   if (conta['tipo'] == 'Receita' || (lotes.isEmpty && !todoGado)) return;
   final data = _dia(conta['pago_em']).length == 10 ? _dia(conta['pago_em']) : _dia(conta['vencimento']);
   final partes = todoGado ? <int?, double>{null: _n(conta['valor'])} : divisaoPorLote(_n(conta['valor']), lotes);

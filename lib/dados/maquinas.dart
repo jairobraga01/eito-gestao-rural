@@ -122,6 +122,7 @@ Future<void> lancarManutencao(Reg maquina, Reg v) async {
   int? custo;
   if (valor != null && valor > 0 && Db.podeGravar('custos')) {
     custo = await Db.inserir('custos', {
+      'pagamento': true,
       'propriedade_id': Db.pid,
       'categoria': 'Combustível e máquinas',
       'descricao': '${v['tipo']} · ${maquina['nome']}',
@@ -137,6 +138,7 @@ Future<void> levarParaCustos(Reg maquina, Reg x) async {
   final valor = _num(x['valor']);
   if (valor == null || valor <= 0 || x['custo_id'] != null || !Db.podeGravar('custos')) return;
   final custo = await Db.inserir('custos', {
+    'pagamento': true,
     'propriedade_id': Db.pid,
     'categoria': 'Combustível e máquinas',
     'descricao': '${x['tipo']} · ${maquina['nome']}',

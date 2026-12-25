@@ -90,8 +90,10 @@ Future<void> lancarPagamento(Reg f, Reg v) async {
   final valor = _num(v['valor']);
   if (v['tipo'] != diariasTrabalhadas && valor != null && valor > 0 && Db.podeGravar('custos')) {
     custo = await Db.inserir('custos', {
+      'pagamento': true,
       'propriedade_id': Db.pid,
       'categoria': 'Mão de obra',
+      'participante': f['nome'],
       'descricao': '${v['tipo']} · ${f['nome']}',
       'valor': valor,
       'data': v['data'],

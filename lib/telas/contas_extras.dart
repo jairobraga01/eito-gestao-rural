@@ -548,7 +548,7 @@ class _SaldosPageState extends State<SaldosPage> {
               Expanded(child: _Movimento('Saiu no mês', m.saiu, Icons.arrow_upward, Colors.red.shade700)),
             ]),
             const SizedBox(height: 4),
-            const Text('Saldo inicial + recebido − pago ± transferências. Gado comprado e vendido entram sozinhos. '
+            const Text('Saldo inicial + recebido − pago ± transferências. Gado, funcionários e máquinas entram sozinhos. '
                 'Toque numa conta para acertar o saldo inicial e bater com o extrato.',
                 style: TextStyle(fontSize: 13)),
             const SizedBox(height: 8),

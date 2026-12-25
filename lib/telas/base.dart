@@ -147,8 +147,8 @@ const itensMenu = <(String, IconData)>[
   ('Números da fazenda', Icons.speed),
   ('Venda e embarque', Icons.local_shipping_outlined),
   ('Lucro e prejuízo', Icons.query_stats),
-  ('Despesas', Icons.payments_outlined),
-  ('Receitas', Icons.savings_outlined),
+  ('Despesas e Pagamentos', Icons.payments_outlined),
+  ('Receitas e Recebimentos', Icons.savings_outlined),
   ('Normas e Regulamentações', Icons.gavel_outlined),
   ('Agenda Sanitária', Icons.health_and_safety_outlined),
   ('Saldo em Caixa', Icons.account_balance_wallet),
@@ -177,6 +177,9 @@ const subgruposRebanho = <(String, List<int>)>[
   ('Gado que saiu', [secVendas, secComercial, secRomaneio, secMortes, secOutrasSaidas]),
 ];
 
+/// Tudo o que sai e tudo o que entra: um lugar só para cada um.
+const grupoDespesas = 'Despesas e Pagamentos', grupoReceitas = 'Receitas e Recebimentos';
+
 /// Menu lateral agrupado por tópico (índices de [itensMenu]). Rebanho segue a
 /// ordem de [subgruposRebanho].
 const gruposMenu = <(String, IconData, List<int>)>[
@@ -195,8 +198,8 @@ const gruposMenu = <(String, IconData, List<int>)>[
   ('Fornecedores e compradores', Icons.local_shipping_outlined,
       [secFornecedoresMedicamentos, secFornecedoresInsumos, secFornecedores, secCompradores]),
   // Despesas, Receitas, as Agendas e Normas têm um item só: o cartão abre a tela direto.
-  ('Despesas', Icons.payments_outlined, [secDespesas]),
-  ('Receitas', Icons.savings_outlined, [secReceitas]),
+  (grupoDespesas, Icons.payments_outlined, [secDespesas]),
+  (grupoReceitas, Icons.savings_outlined, [secReceitas]),
   ('Saldo em Caixa', Icons.account_balance_wallet, [secSaldoCaixa]),
   ('Financeiro', Icons.attach_money, [
     secContas, secFluxoCaixa, secLucro, secRelatorioFinanceiro, secPatrimonio, secCustos, secExtrato, secContatos, secDividas, secContratos,
@@ -238,8 +241,8 @@ const palavrasMenu = <int, String>{
   secDieta: 'cocho trato',
   secConfinamento: 'cocho trato engorda',
   secContas: 'financeiro pagar receber resumo dividas creditos',
-  secDespesas: 'despesa gasto pagar conta boleto financeiro',
-  secReceitas: 'receita receber recebimento entrada dinheiro financeiro',
+  secDespesas: 'despesa gasto custo custas saida pagamento pagar conta boleto financeiro',
+  secReceitas: 'receita receber recebimento entradas entrada dinheiro financeiro',
   secSaldoCaixa: 'saldo caixa dinheiro banco conta corrente extrato transferencia quanto tenho',
   secFluxoCaixa: 'fluxo caixa previsao previsto simular safra negativo mes a mes',
   secCustos: 'custos custo margem',
@@ -924,8 +927,8 @@ class _MenuCores {
     'Insumos': Color(0xFF6D4C41),
     'Medicamentos': Color(0xFF00838F),
     'Fornecedores e compradores': Color(0xFF4527A0),
-    'Despesas': Color(0xFFC62828),
-    'Receitas': Color(0xFF2E7D32),
+    grupoDespesas: Color(0xFFC62828),
+    grupoReceitas: Color(0xFF2E7D32),
     'Saldo em Caixa': Color(0xFF1565C0),
     'Financeiro': Color(0xFF00695C),
     'Agenda Fiscal': Color(0xFF283593),

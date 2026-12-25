@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../dados/db.dart';
+import '../dados/financeiro.dart' show sincronizarGadoNasContas;
 import '../dados/maquinas.dart';
 import '../tema.dart';
 import '../util/util.dart';
@@ -171,6 +172,7 @@ class MaquinaPage extends StatelessWidget {
         'valor': lerNumero(valor.text),
         'obs': nulo(obs.text),
       });
+      await sincronizarGadoNasContas(); // entra em Despesas e Pagamentos
     }
     for (final x in [hor, litros, valor, obs]) {
       x.dispose();

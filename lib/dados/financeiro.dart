@@ -1,6 +1,7 @@
 // Contas a pagar e a receber, livro caixa, LCDPR (Livro Caixa Digital do
 // Produtor Rural, leiaute 1.3 da Receita Federal) e planilhas para o
 // contador e para a GTA.
+import 'contas_extras.dart' show noMesFechado;
 import 'db.dart';
 import 'dividas.dart' show dividas, saldoDevedor, parcelasAVencer;
 import 'indicadores.dart' show faixaSidago;
@@ -149,6 +150,7 @@ List<Reg> _doRebanho(int? ano, {bool todas = false, bool custos = true, Set<Stri
   for (final c in custos ? Db.registros('custos') : const <Reg>[]) {
     if (fora(c) || _n(c['valor']) <= 0 || !doAno(c['data'])) continue;
     if (doEstoque.contains(_t(c['id']))) continue; // consumo do estoque, não é pagamento
+    if (c['fora_caixa'] == true) continue; // o produtor disse que já está lançado
     if (c['conta_id'] != null) continue; // veio do rateio de uma conta: já está nas contas
     prop = c['propriedade_id'];
     criar('custo:${c['id']}', {
@@ -162,6 +164,7 @@ List<Reg> _doRebanho(int? ano, {bool todas = false, bool custos = true, Set<Stri
         _ => 'Outra despesa',
       },
       'descricao': _t(c['descricao']).isEmpty ? _t(c['categoria']) : _t(c['descricao']),
+      'participante': c['participante'],
       'valor': _n(c['valor']),
       'vencimento': _dia(c['data']),
       'pago_em': _dia(c['data']),
@@ -185,7 +188,8 @@ Future<int> trazerDoRebanho(int ano, {bool todas = false}) async {
 /// contas já pagas, na data da compra ou venda), e daí no livro caixa, LCDPR,
 /// Imposto de Renda e relatórios. Compra e venda a prazo já entram pelas
 /// parcelas. As contas criadas aqui ('auto') acompanham a venda ou compra
-/// quando ela é corrigida. Devolve quantas contas criou, mudou ou tirou.
+/// quando ela é corrigida. O pagamento lançado em Funcionários, Máquinas ou
+/// Custos ('pagamento') também entra. Devolve quantas criou, mudou ou tirou.
 Future<int> sincronizarGadoNasContas() async {
   if (!Db.podeGravar('contas')) return 0;
   var n = 0;
@@ -224,8 +228,88 @@ Future<int> sincronizarGadoNasContas() async {
     await Db.inserir('contas', {...v, 'propriedade_id': v['propriedade_id'] ?? Db.pid});
     n++;
   }
+  // Pagamentos lançados fora daqui. O que parece repetido ou cai em mês
+  // fechado espera a conferência (ver [pagamentosParaConferir]).
+  for (final v in _doRebanho(null, todas: true, ja: ja)) {
+    final custo = custoDaConta(v);
+    if (custo?['pagamento'] != true || contaParecida(v) != null || noMesFechado(_dia(v['pago_em']))) continue;
+    await _levarCusto(v);
+    n++;
+  }
   return n;
 }
+
+/// O custo que deu origem à conta ("custo:id"), se houver.
+Reg? custoDaConta(Reg conta) {
+  final o = _t(conta['origem']);
+  return o.startsWith('custo:') ? Db.registro('custos', int.tryParse(o.substring(6))) : null;
+}
+
+/// Usa o número do custo na conta: dois aparelhos que levem o mesmo custo
+/// gravam a mesma conta, e ele não entra duas vezes.
+Future<void> _levarCusto(Reg v) async {
+  final id = _int(custoDaConta(v)?['id']);
+  await Db.inserir('contas', {
+    ...v,
+    if (id != null && Db.registro('contas', id) == null) 'id': id,
+    'propriedade_id': v['propriedade_id'] ?? Db.pid,
+  });
+}
+
+/// Despesa lançada à mão com o mesmo valor, na mesma fazenda, até 5 dias antes
+/// ou depois: o custo [v] pode ser o mesmo pagamento.
+Reg? contaParecida(Reg v) {
+  final d = DateTime.tryParse(_dia(v['pago_em']));
+  if (d == null) return null;
+  for (final c in contas(receita: false, todasPropriedades: true)) {
+    if (_t(c['origem']).isNotEmpty || _int(c['propriedade_id']) != _int(v['propriedade_id'])) continue;
+    if ((_n(c['valor']) - _n(v['valor'])).abs() > 0.004) continue;
+    final dc = DateTime.tryParse(_dia(c['pago'] == true ? c['pago_em'] : c['vencimento']));
+    if (dc != null && dc.difference(d).inDays.abs() <= 5) return c;
+  }
+  return null;
+}
+
+/// Custos já lançados (de todas as fazendas) que ainda não saíram do caixa, do
+/// mais novo para o mais antigo. Não inclui o consumo do estoque.
+List<Reg> pagamentosParaConferir() => [
+      for (final v in _doRebanho(null, todas: true))
+        if (custoDaConta(v) != null) v,
+    ]..sort((a, b) => _dia(b['pago_em']).compareTo(_dia(a['pago_em'])));
+
+/// Leva os [escolhidos] de [pagamentosParaConferir] para as despesas pagas.
+/// Quem está em mês fechado fica. Devolve quantos entraram.
+Future<int> levarPagamentos(Iterable<Reg> escolhidos) async {
+  final ja = {for (final c in Db.registros('contas')) _t(c['origem'])};
+  var n = 0;
+  for (final v in escolhidos) {
+    if (ja.contains(_t(v['origem'])) || noMesFechado(_dia(v['pago_em']))) continue;
+    await _levarCusto(v);
+    n++;
+  }
+  return n;
+}
+
+/// O pagamento já está lançado de outro jeito: não pergunta mais nem conta
+/// de novo nos relatórios. O custo do gado não muda.
+Future<void> deixarForaDoCaixa(Iterable<Reg> escolhidos) async {
+  for (final v in escolhidos) {
+    if (_int(custoDaConta(v)?['id']) case final id?) await Db.atualizar('custos', id, {'fora_caixa': true});
+  }
+}
+
+// ---------- Tipos de saída e de entrada ----------
+
+/// Grupo da conta nos botões da tela.
+String grupoDaConta(Reg c) => switch ((c['tipo'] == 'Receita', _t(c['categoria']))) {
+      (true, 'Venda de gado') => 'Gado vendido',
+      (true, 'Arrendamento recebido') => 'Arrendamento',
+      (true, _) => 'Outros',
+      (_, 'Compra de gado') => 'Gado',
+      (_, 'Mão de obra' || 'Vale / adiantamento') => 'Funcionários',
+      (_, 'Combustível e manutenção') => 'Máquinas',
+      _ => 'Contas',
+    };
 
 // ---------- Relatório financeiro geral (só o dono) ----------
 
@@ -624,7 +708,7 @@ ArquivoLcdpr gerarLcdpr(int ano, {Set<int>? fazendas}) {
   final faltam = _doRebanho(ano, todas: true).where((x) => naEscolha(x['propriedade_id'])).length;
   if (faltam > 0) {
     avisos.add('$faltam lançamento(s) do rebanho (vendas, compras, custos) ainda não estão nas contas: '
-        'em Contas, toque em "Trazer vendas, compras e custos" e escolha $ano antes de gerar o LCDPR.');
+        'em Despesas e Pagamentos, abra "Pagamentos para conferir" antes de gerar o LCDPR.');
   }
   if (extratoSemBanco > 0) {
     avisos.add('$extratoSemBanco lançamento(s) vindos do extrato do banco estão sem a conta bancária: saíram como dinheiro (000).');

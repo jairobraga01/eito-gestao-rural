@@ -6,6 +6,7 @@ import '../dados/comercial.dart' show comparaQuebra, oportunidadeDaVenda, quebra
 import '../dados/db.dart';
 import '../dados/indicadores.dart';
 import '../dados/resultado.dart' show avisoPrejuizoVenda, custoDosAnimais;
+import '../dados/financeiro.dart' show sincronizarGadoNasContas;
 import '../dados/negocio.dart';
 import '../dados/pnib.dart' show avisoSaidaPnib;
 import '../util/util.dart';
@@ -655,6 +656,7 @@ class _SaidaFormPageState extends State<SaidaFormPage> {
       );
     }
     await _guardarArquivosLidos(id);
+    await sincronizarGadoNasContas(); // venda à vista entra nas Receitas
     if (!mounted) return;
     avisar(context, 'Saída registrada.');
     // Devolve o id da saída (o romaneio lido liga-se a ela).
@@ -756,6 +758,7 @@ class _SaidaFormPageState extends State<SaidaFormPage> {
     }
     if (!mounted) return;
     final mudou = conta == null || conta.liquido == e['valor_total'] ? 0 : await reajustarParcelas('saida:${e['id']}', conta.liquido);
+    await sincronizarGadoNasContas();
     if (!mounted) return;
     avisar(context, mudou > 0 ? 'Saída corrigida. $mudou parcela(s) a receber ajustada(s) ao novo valor.' : 'Saída corrigida.');
     Navigator.pop(context, e['id']);

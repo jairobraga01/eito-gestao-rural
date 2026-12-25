@@ -69,15 +69,16 @@ bool atrasada(Reg c, String hoje) => c['pago'] != true && _dia(c['vencimento']).
 /// Vendas, compras de gado e custos lançados no ano que ainda não estão nas
 /// contas, no formato de conta paga (com a 'origem'). Não inclui o consumo de
 /// ração tirado do estoque (a compra do insumo é que é o gasto).
-List<Reg> _doRebanho(int ano, {bool todas = false}) {
+List<Reg> _doRebanho(int? ano, {bool todas = false, bool custos = true, Set<String>? ja}) {
   bool fora(Reg x) => !todas && _int(x['propriedade_id']) != Db.pid;
-  final ja = {for (final c in Db.registros('contas')) _t(c['origem'])}..remove('');
+  ja ??= {for (final c in Db.registros('contas')) _t(c['origem'])}..remove('');
   final doEstoque = {for (final e in Db.registros('estoque')) _t(e['grupo'])};
   final r = <Reg>[];
-  bool doAno(Object? d) => _dia(d).startsWith('$ano-');
+  bool doAno(Object? d) => ano == null ? _dia(d).length == 10 : _dia(d).startsWith('$ano-');
   Object? prop; // propriedade do lançamento de origem (a conta vai para ela)
   void criar(String origem, Reg v) {
-    if (!ja.contains(origem)) r.add({'pago': true, 'tipo_doc': 1, 'origem': origem, 'propriedade_id': prop, ...v});
+    // 'auto': a conta acompanha a venda ou compra quando ela é corrigida.
+    if (!ja!.contains(origem)) r.add({'pago': true, 'tipo_doc': 1, 'origem': origem, 'auto': true, 'propriedade_id': prop, ...v});
   }
 
   for (final s in Db.registros('saidas')) {
@@ -142,7 +143,7 @@ List<Reg> _doRebanho(int ano, {bool todas = false}) {
       'pago_em': _dia(e['data']),
     });
   }
-  for (final c in Db.registros('custos')) {
+  for (final c in custos ? Db.registros('custos') : const <Reg>[]) {
     if (fora(c) || _n(c['valor']) <= 0 || !doAno(c['data'])) continue;
     if (doEstoque.contains(_t(c['id']))) continue; // consumo do estoque, não é pagamento
     if (c['conta_id'] != null) continue; // veio do rateio de uma conta: já está nas contas
@@ -175,6 +176,52 @@ Future<int> trazerDoRebanho(int ano, {bool todas = false}) async {
     await Db.inserir('contas', {...v, 'propriedade_id': v['propriedade_id'] ?? Db.pid});
   }
   return novas.length;
+}
+
+/// Gado comprado e gado vendido entram sozinhos nas Despesas e Receitas (como
+/// contas já pagas, na data da compra ou venda), e daí no livro caixa, LCDPR,
+/// Imposto de Renda e relatórios. Compra e venda a prazo já entram pelas
+/// parcelas. As contas criadas aqui ('auto') acompanham a venda ou compra
+/// quando ela é corrigida. Devolve quantas contas criou, mudou ou tirou.
+Future<int> sincronizarGadoNasContas() async {
+  if (!Db.podeGravar('contas')) return 0;
+  var n = 0;
+  // Contas automáticas que já existem: atualiza pelo lançamento de hoje.
+  final esperado = {
+    for (final v in _doRebanho(null, todas: true, custos: false, ja: <String>{})) _t(v['origem']): v,
+  };
+  final ja = <String>{};
+  for (final c in [...Db.registros('contas')]) {
+    final o = _t(c['origem']);
+    if (o.isEmpty) continue;
+    ja.add(o);
+    if (c['auto'] != true || c['pago'] != true || _int(c['id']) == null) continue;
+    final partes = o.split(':');
+    if (partes.length < 2 || (partes[0] != 'saida' && partes[0] != 'entrada')) continue;
+    final fonte = Db.registro(partes[0] == 'saida' ? 'saidas' : 'entradas', int.tryParse(partes[1]));
+    if (fonte == null) continue; // venda/compra excluída: a tela pergunta se apaga
+    final v = esperado[o];
+    if (v == null) {
+      // Desconto que deixou de existir (ou a venda ficou sem valor).
+      await Db.excluir('contas', _int(c['id'])!);
+      n++;
+      continue;
+    }
+    final mudar = <String, Object?>{
+      for (final k in const ['valor', 'vencimento', 'pago_em', 'descricao', 'participante', 'propriedade_id'])
+        if (_t(c[k]) != _t(v[k])) k: v[k],
+    };
+    if (mudar.isNotEmpty) {
+      await Db.atualizar('contas', _int(c['id'])!, mudar);
+      n++;
+    }
+  }
+  // Vendas e compras que ainda não têm conta nenhuma.
+  for (final v in _doRebanho(null, todas: true, custos: false, ja: ja)) {
+    await Db.inserir('contas', {...v, 'propriedade_id': v['propriedade_id'] ?? Db.pid});
+    n++;
+  }
+  return n;
 }
 
 // ---------- Relatório financeiro geral (só o dono) ----------

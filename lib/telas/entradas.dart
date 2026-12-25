@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../dados/comercial.dart' show garantiaDePeso;
 import '../dados/db.dart';
+import '../dados/financeiro.dart' show sincronizarGadoNasContas;
 import '../dados/negocio.dart';
 import '../dados/numeracao.dart';
 import '../dados/cadastro_animal.dart' show diasQuarentena;
@@ -478,6 +479,7 @@ class _EntradaFormPageState extends State<EntradaFormPage> {
     });
     if (!mounted) return;
     final mudou = conta == null || conta.total == e['valor_total'] ? 0 : await reajustarParcelas('entrada:${e['id']}', conta.total);
+    await sincronizarGadoNasContas();
     if (!mounted) return;
     avisar(context, mudou > 0 ? 'Compra corrigida. $mudou parcela(s) a pagar ajustada(s) ao novo valor.' : 'Compra corrigida.');
     Navigator.pop(context, true);
@@ -600,6 +602,7 @@ class _EntradaFormPageState extends State<EntradaFormPage> {
       if (mounted) avisar(context, e.mensagem);
       return;
     }
+    await sincronizarGadoNasContas(); // compra à vista entra nas Despesas
     if (!mounted) return;
     avisar(context, 'Entrada registrada.');
     Navigator.pop(context, true);

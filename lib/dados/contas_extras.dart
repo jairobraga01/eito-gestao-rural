@@ -624,6 +624,36 @@ Map<int, double> saldos() {
   return r;
 }
 
+/// Saldo em Caixa: a soma do dinheiro em mãos e em todas as contas do banco.
+double saldoEmCaixa() => saldos().values.fold(0.0, (a, b) => a + b);
+
+/// O que entrou e saiu do caixa no mês (aaaa-mm), sem transferências.
+({double entrou, double saiu}) movimentoDoMes(String mes) {
+  var e = 0.0, s = 0.0;
+  for (final c in contas(pagas: true, todasPropriedades: true)) {
+    if (c['aprovar'] == true || !_dia(c['pago_em']).startsWith(mes)) continue;
+    if (c['tipo'] == 'Receita') {
+      e += _n(c['valor']);
+    } else {
+      s += _n(c['valor']);
+    }
+  }
+  return (entrou: e, saiu: s);
+}
+
+/// Últimas contas pagas e recebidas (mais novas primeiro), com o saldo depois
+/// de cada uma. Transferências não mudam o total, por isso não aparecem.
+List<(Reg, double)> extratoDoCaixa({int limite = 30}) {
+  var saldo = saldosIniciais().values.fold(0.0, (a, b) => a + b);
+  final r = <(Reg, double)>[];
+  for (final c in contas(pagas: true, todasPropriedades: true)) {
+    if (c['aprovar'] == true) continue;
+    saldo += (c['tipo'] == 'Receita' ? 1 : -1) * _n(c['valor']);
+    r.add((c, saldo));
+  }
+  return r.reversed.take(limite).toList();
+}
+
 // ---------- 85. Aprovação do dono ----------
 
 /// Gerente e contador lançam; a conta espera o dono aprovar.

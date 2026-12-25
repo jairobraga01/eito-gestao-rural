@@ -2,6 +2,7 @@
 // programa da Receita, com a planilha para baixar.
 import 'package:material_ui/material_ui.dart';
 
+import '../dados/financeiro.dart' show sincronizarGadoNasContas;
 import '../dados/imposto_renda.dart';
 import '../tema.dart';
 import '../util/util.dart';
@@ -17,6 +18,14 @@ class ImpostoRendaPage extends StatefulWidget {
 class _ImpostoRendaPageState extends State<ImpostoRendaPage> {
   // A declaração entregue neste ano é a do ano passado.
   int ano = DateTime.now().year - 1;
+
+  @override
+  void initState() {
+    super.initState();
+    sincronizarGadoNasContas().then((n) {
+      if (n > 0 && mounted) setState(() {});
+    }).ignore();
+  }
 
   @override
   Widget build(BuildContext context) {

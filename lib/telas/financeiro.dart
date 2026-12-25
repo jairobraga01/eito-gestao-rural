@@ -150,6 +150,15 @@ class _ContasPageState extends State<ContasPage> {
   final selecionadas = <int>{};
 
   @override
+  void initState() {
+    super.initState();
+    // Gado comprado e vendido aparecem aqui sem precisar "trazer".
+    sincronizarGadoNasContas().then((n) {
+      if (n > 0 && mounted) setState(() {});
+    }).ignore();
+  }
+
+  @override
   void dispose() {
     busca.dispose();
     super.dispose();
@@ -162,8 +171,9 @@ class _ContasPageState extends State<ContasPage> {
     final ano = await showDialog<int>(
       context: context,
       builder: (c) => AlertDialog(
-        title: const Text('Trazer vendas, compras e custos?'),
-        content: const Text('Cria contas já pagas com as vendas de gado, compras de gado e custos do ano escolhido, '
+        title: const Text('Trazer custos lançados?'),
+        content: const Text('O gado comprado e o gado vendido já entram aqui sozinhos. '
+            'Isto cria contas já pagas com os custos lançados no ano escolhido, '
             'de todas as propriedades, que ainda não estão aqui. '
             'O consumo de ração tirado do estoque não entra (a compra do insumo é que é o gasto).'),
         actions: [
@@ -306,6 +316,11 @@ class _ContasPageState extends State<ContasPage> {
                                 icone: Icons.event_available, cor: const Color(0xFF455A64)))),
                   ]),
                 ),
+                () {
+                  final caixa = saldoEmCaixa();
+                  return _Faixa(Icons.account_balance_wallet, caixa < 0 ? const Color(0xFFC62828) : const Color(0xFF1565C0),
+                      'Saldo em Caixa: ${moeda(caixa)}', () => _abrir(const SaldosPage()));
+                }(),
                 if (d.venc.total > 0)
                   _Faixa(
                     Icons.alarm,
@@ -1179,6 +1194,12 @@ class ExportacoesPage extends StatefulWidget {
 
 class _ExportacoesPageState extends State<ExportacoesPage> {
   int ano = DateTime.now().year;
+
+  @override
+  void initState() {
+    super.initState();
+    sincronizarGadoNasContas().ignore(); // livro caixa e LCDPR com o gado
+  }
 
   Future<void> _lcdpr() async {
     final a = gerarLcdpr(ano);

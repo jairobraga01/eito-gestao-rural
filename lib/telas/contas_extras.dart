@@ -491,18 +491,48 @@ class SaldosPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Saldos e transferências')),
+      appBar: AppBar(title: const Text('Saldo em Caixa')),
       floatingActionButton: FloatingActionButton.extended(
           heroTag: null, onPressed: () => _transferir(context), icon: const Icon(Icons.swap_horiz), label: const Text('Transferir')),
       body: AoMudar<(Map<int, double>, List<Reg>)>(
-        carregar: () async => (saldos(), transferencias()),
+        carregar: () async {
+          await sincronizarGadoNasContas(); // gado comprado e vendido no caixa
+          return (saldos(), transferencias());
+        },
         builder: (context, d) {
           final (s, ts) = d;
           final nomes = contasDeDinheiro();
           final total = s.values.fold<double>(0, (a, b) => a + b);
+          final mes = hojeIso().substring(0, 7);
+          final m = movimentoDoMes(mes);
+          final extrato = extratoDoCaixa();
+          final cor = total < 0 ? GraficoLucro.vermelho : const Color(0xFF1565C0);
           return ListView(padding: const EdgeInsets.fromLTRB(12, 12, 12, 88), children: [
-            Text('Total: ${moeda(total)}', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
-            const Text('Saldo inicial + recebido − pago ± transferências. Toque para acertar o saldo inicial e bater com o extrato.',
+            Card(
+              color: cor,
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  const Row(children: [
+                    Icon(Icons.account_balance_wallet, color: Colors.white),
+                    SizedBox(width: 8),
+                    Text('Saldo em Caixa hoje', style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w600)),
+                  ]),
+                  const SizedBox(height: 6),
+                  Text(moeda(total), style: const TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 4),
+                  Text('Dinheiro em mãos + bancos, de todas as fazendas.',
+                      style: TextStyle(color: Colors.white.withValues(alpha: .9), fontSize: 13)),
+                ]),
+              ),
+            ),
+            Row(children: [
+              Expanded(child: _Movimento('Entrou no mês', m.entrou, Icons.arrow_downward, Colors.green.shade700)),
+              Expanded(child: _Movimento('Saiu no mês', m.saiu, Icons.arrow_upward, Colors.red.shade700)),
+            ]),
+            const SizedBox(height: 4),
+            const Text('Saldo inicial + recebido − pago ± transferências. Gado comprado e vendido entram sozinhos. '
+                'Toque numa conta para acertar o saldo inicial e bater com o extrato.',
                 style: TextStyle(fontSize: 13)),
             const SizedBox(height: 8),
             for (final e in nomes.entries)
@@ -519,6 +549,22 @@ class SaldosPage extends StatelessWidget {
             if (nomes.length == 1)
               const Text('Cadastre as contas do banco em Exportações › Dados do LCDPR para ver o saldo de cada uma.',
                   style: TextStyle(fontSize: 13)),
+            if (extrato.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              const Text('Últimos lançamentos', style: TextStyle(fontWeight: FontWeight.w700)),
+              for (final (c, depois) in extrato)
+                ListTile(
+                  dense: true,
+                  leading: Icon(c['tipo'] == 'Receita' ? Icons.arrow_downward : Icons.arrow_upward,
+                      color: c['tipo'] == 'Receita' ? Colors.green : Colors.red),
+                  title: Text(txt(c['descricao']).isEmpty ? txt(c['categoria']) : txt(c['descricao']),
+                      maxLines: 1, overflow: TextOverflow.ellipsis),
+                  subtitle: Text('${br(c['pago_em'])} · saldo ${moeda(depois)}'),
+                  trailing: Text('${c['tipo'] == 'Receita' ? '+' : '−'} ${moeda(c['valor'] as num?)}',
+                      style: TextStyle(fontWeight: FontWeight.w700, color: c['tipo'] == 'Receita' ? Colors.green[800] : Colors.red[800])),
+                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ContaFormPage(conta: c))),
+                ),
+            ],
             if (ts.isNotEmpty) ...[
               const SizedBox(height: 12),
               const Text('Transferências', style: TextStyle(fontWeight: FontWeight.w700)),
@@ -539,6 +585,35 @@ class SaldosPage extends StatelessWidget {
       ),
     );
   }
+}
+
+class _Movimento extends StatelessWidget {
+  const _Movimento(this.titulo, this.valor, this.icone, this.cor);
+  final String titulo;
+  final double valor;
+  final IconData icone;
+  final Color cor;
+
+  @override
+  Widget build(BuildContext context) => Card(
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(children: [
+            Icon(icone, color: cor),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(moeda(valor), style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: cor)),
+                ),
+                Text(titulo, style: const TextStyle(fontSize: 13)),
+              ]),
+            ),
+          ]),
+        ),
+      );
 }
 
 // ---------- 80. Orçamento do mês ----------

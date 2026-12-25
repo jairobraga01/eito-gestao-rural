@@ -8,8 +8,8 @@ void main() {
     expect(rebanho, [for (final s in subgruposRebanho) ...s.$2]);
   });
 
-  test('Entrada e Saídas ficam dentro de Rebanho e o menu tem 15 grupos', () {
-    expect(gruposMenu.length, 15);
+  test('Entrada e Saídas ficam dentro de Rebanho e o menu tem 16 grupos', () {
+    expect(gruposMenu.length, 16);
     final rebanho = gruposMenu.firstWhere((g) => g.$1 == 'Rebanho').$3;
     expect(rebanho, containsAll([secEntradas, secNascimentos, secVendas, secRomaneio, secMortes, secOutrasSaidas]));
   });

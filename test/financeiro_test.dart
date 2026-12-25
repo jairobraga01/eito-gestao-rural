@@ -1,3 +1,4 @@
+import 'package:eito_gestao_rural/dados/contas_extras.dart' show saldoEmCaixa;
 import 'package:eito_gestao_rural/dados/db.dart';
 import 'package:eito_gestao_rural/dados/financeiro.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
@@ -36,6 +37,43 @@ void main() {
     await pumpEventQueue();
     expect(await trazerDoRebanho(2026), 0);
     expect(livroCaixa(2026).last.saldo, 1800);
+  });
+
+  test('gado comprado e vendido entram sozinhos nas Despesas e Receitas e acompanham a correção', () async {
+    final venda = await Db.inserir('saidas', {
+      'propriedade_id': pid, 'tipo': 'Venda', 'data': '2026-05-01', 'destino': 'Frigorífico',
+      'valor_total': 4800, 'bruto': 5000, 'funrural': 200,
+    });
+    final compra = await Db.inserir('entradas', {'propriedade_id': pid, 'tipo': 'Compra', 'data': '2025-11-10', 'valor_total': 3000});
+    // Compra a prazo: já tem parcela, não entra de novo.
+    final prazo = await Db.inserir('entradas', {'propriedade_id': pid, 'tipo': 'Compra', 'data': '2026-02-10', 'valor_total': 900});
+    await Db.inserir('contas', {'propriedade_id': pid, 'tipo': 'Despesa', 'valor': 900, 'vencimento': '2026-03-10', 'pago': false, 'origem': 'entrada:$prazo'});
+    await Db.inserir('custos', {'propriedade_id': pid, 'categoria': 'Sanidade', 'data': '2026-02-01', 'valor': 200});
+    await Db.inserir('saidas', {'propriedade_id': pid, 'tipo': 'Morte', 'data': '2026-05-02'});
+    await pumpEventQueue();
+    // Venda + descontos (receita) + Funrural (despesa) + compra do ano passado. Custos não.
+    expect(await sincronizarGadoNasContas(), 4);
+    await pumpEventQueue();
+    expect(await sincronizarGadoNasContas(), 0);
+    expect(contas(receita: true, ano: 2026).fold<double>(0, (t, c) => t + (c['valor'] as num)), 5000);
+    expect(contas(receita: false, ano: 2025).single['categoria'], 'Compra de gado');
+    expect(contas().where((c) => c['origem'] == 'entrada:$prazo').length, 1);
+
+    // Corrigiu a venda: a conta acompanha; o desconto que sumiu sai.
+    await Db.atualizar('saidas', venda, {'valor_total': 6000, 'bruto': null, 'funrural': null, 'data': '2026-06-01'});
+    await Db.atualizar('entradas', compra, {'valor_total': 3100});
+    await Future<void>.delayed(const Duration(milliseconds: 60));
+    expect(await sincronizarGadoNasContas(), 4);
+    await Future<void>.delayed(const Duration(milliseconds: 60));
+    final receitas = contas(receita: true);
+    expect(receitas.single['valor'], 6000);
+    expect(receitas.single['pago_em'], '2026-06-01');
+    expect(contas(receita: false, ano: 2025).single['valor'], 3100);
+    expect(contas(receita: false, ano: 2026).where((c) => c['origem'] == 'saida:$venda:funrural'), isEmpty);
+    // E o relatório financeiro não conta duas vezes.
+    expect(relatorioFinanceiro(2026).receitas, 6000);
+    // Saldo em Caixa: vendeu 6.000, comprou 3.100.
+    expect(saldoEmCaixa(), 2900);
   });
 
   test('LCDPR segue o leiaute: registros, valores sem vírgula e total de linhas', () async {

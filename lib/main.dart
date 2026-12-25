@@ -36,6 +36,7 @@ import 'telas/estoque.dart';
 import 'telas/inicio.dart';
 import 'telas/login.dart';
 import 'telas/financeiro.dart';
+import 'telas/contas_extras.dart' show SaldosPage;
 import 'telas/funcionarios.dart';
 import 'telas/maquinas.dart';
 import 'telas/pnib.dart';
@@ -323,6 +324,7 @@ class _InicioState extends State<Inicio> {
         secContas => const ResumoContasPage(),
         secDespesas => const ContasPage(tipo: 'Despesa'),
         secReceitas => const ContasPage(tipo: 'Receita'),
+        secSaldoCaixa => const SaldosPage(),
         secProteinado => const ProteinadoPage(),
         secEstoque => const EstoquePage(),
         secMedicamentos => const EstoquePage(medicamentos: true),

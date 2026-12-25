@@ -451,9 +451,8 @@ class MensagemWhatsApp {
 /// "[25/10/2026 14:20] Zé: brinco 45 peso 450", "25/10/2026 14:20 - Zé: ..."
 /// e frases soltas, uma por linha. Também lê a lista "Lançamentos de Despesa
 /// em 22/12:" com um item por linha; o cabeçalho e o total não viram mensagem.
-/// [hoje] (aaaa-mm-dd) serve para achar o ano das datas sem ano. Com [contas]
-/// false, só as frases de [interpretarVoz] (a despesa continua como comando).
-List<MensagemWhatsApp> lerConversaWhatsApp(String conversa, {List<String> insumos = const [], String? hoje, bool contas = true}) {
+/// [hoje] (aaaa-mm-dd) serve para achar o ano das datas sem ano.
+List<MensagemWhatsApp> lerConversaWhatsApp(String conversa, {List<String> insumos = const [], String? hoje}) {
   final agora = hoje ?? DateTime.now().toIso8601String().substring(0, 10);
   CabecalhoLista? lista;
   var ref = agora;
@@ -483,10 +482,6 @@ List<MensagemWhatsApp> lerConversaWhatsApp(String conversa, {List<String> insumo
       ref = data ?? agora;
     }
     if (linha.isEmpty || linha.startsWith('<')) continue; // "<Mídia oculta>"
-    if (!contas) {
-      r.add(MensagemWhatsApp(linha, data, autor, interpretarVoz(linha, insumos: insumos), hora: hora, ref: ref));
-      continue;
-    }
     if (lerCabecalhoLista(linha, ref: ref) case final cabecalho?) {
       lista = cabecalho;
       continue;

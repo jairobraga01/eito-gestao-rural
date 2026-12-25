@@ -28,6 +28,7 @@ class ContaColada {
     this.data,
     this.dataObs,
     this.emAberto = false,
+    this.tipoDoc = 3,
   });
 
   final bool receita;
@@ -45,8 +46,24 @@ class ContaColada {
   /// A observação diz que ainda não foi paga.
   final bool emAberto;
 
-  /// Despesa do gado: entra também no custo do rebanho. Senão, é geral da fazenda.
-  bool gado = false;
+  /// Tipo de documento do LCDPR (3 = recibo, 1 = nota fiscal).
+  final int tipoDoc;
+
+  /// Escolha da pessoa na conferência; null = ainda não mexeu.
+  bool? gadoEscolhido;
+
+  /// Despesa do gado: entra também no custo do rebanho. Senão, é geral da
+  /// fazenda. Sem escolha, vale a da última despesa com o mesmo fornecedor.
+  bool get gado => !receita && (gadoEscolhido ?? ultimaFoiDoGado(participante ?? '') ?? false);
+  set gado(bool v) => gadoEscolhido = v;
+
+  /// O fornecedor já tem lançamento e a pessoa ainda não mudou a sugestão.
+  bool get lembrada {
+    if (categoria != null || gadoEscolhido != null || participante == null) return false;
+    if (!receita) return ultimaFoiDoGado(participante!) != null;
+    final ultimo = ultimoDo(participante!);
+    return ultimo != null && ultimo['tipo'] == 'Receita';
+  }
 
   /// Escolhida na conferência; sem ela vale a sugerida.
   String? categoria;
@@ -75,7 +92,7 @@ class ContaColada {
         emAberto: !paga,
       )
         ..categoria = categoria
-        ..gado = gado;
+        ..gadoEscolhido = gadoEscolhido;
 
   /// Como fica em Despesas e Receitas. [dataTela] vale quando a lista não traz a data.
   Reg paraConta(String dataTela, {String? hoje}) {
@@ -91,7 +108,7 @@ class ContaColada {
       'vencimento': emAberto ? (dataObs ?? dia) : dia,
       'pago': pago,
       'pago_em': pago ? pagoEm : null,
-      'tipo_doc': 3,
+      'tipo_doc': tipoDoc,
       'conta_banco': 0,
       if (lancamentoPrecisaAprovar) 'aprovar': true,
     };
@@ -130,7 +147,7 @@ String? _lerData(String texto, String ref, {bool futura = false}) {
 final _marcador = RegExp(r'^[\s•·▪◦●*\-–—]+');
 
 final _cabecalho = RegExp(
-    r'^(?:lan[çc]amentos?\s+(?:d[aeo]s?\s+)?)?(despesas?|gastos?|receitas?)'
+    r'^(?:lan[çc]amentos?\s+(?:d[aeo]s?\s+)?)?(despesas?|gastos?|pagamentos?|receitas?|recebimentos?)'
     r'(?:\s+(?:em|de|do|no|dia)|\s*[-–:])*\s*(\d{1,2}/\d{1,2}(?:/(?:\d{4}|\d{2}))?)?\s*:?$',
     caseSensitive: false);
 
@@ -139,7 +156,7 @@ CabecalhoLista? lerCabecalhoLista(String linha, {required String ref}) {
   final m = _cabecalho.firstMatch(linha.replaceAll('*', '').replaceFirst(_marcador, '').trim());
   if (m == null) return null;
   return CabecalhoLista(
-    receita: m[1]!.toLowerCase().startsWith('receita'),
+    receita: m[1]!.toLowerCase().startsWith('rece'),
     data: m[2] == null ? null : _lerData(m[2]!, ref),
   );
 }

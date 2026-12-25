@@ -794,6 +794,7 @@ class _ContaFormPageState extends State<ContaFormPage> {
       }
       if (valor.text.trim().isEmpty && u['valor'] is num) valor.text = numeroBr((u['valor'] as num).toDouble(), casas: 2);
       if (txt(u['atividade']).isNotEmpty) atividade = txt(u['atividade']);
+      if (c == null && lotes.isEmpty && !receita) todoGado = ultimaFoiDoGado(nome) ?? todoGado;
     });
   }
 

@@ -499,10 +499,11 @@ class Db {
 
   /// Liga a escuta das tabelas do usuário e carrega a propriedade selecionada.
   /// [dono] e [papel] vêm da equipe; [nome] marca os lançamentos.
-  static Future<void> iniciar(String uid, {String? dono, String papel = 'dono', String? nome}) async {
+  static Future<void> iniciar(String uid, {String? dono, String papel = 'dono', String? nome, List<int>? fazendas}) async {
     await encerrar();
     _uid = dono ?? uid;
     Db.papel.value = papel;
+    fazendasLiberadas = papel == 'dono' || fazendas == null || fazendas.isEmpty ? null : fazendas.toSet();
     if (nome != null) autor = (uid: uid, nome: nome);
     final prontos = <Future<void>>[];
     for (final t in tabelas) {
@@ -653,7 +654,13 @@ class Db {
 
   // ---------- Acesso direto (somente leitura) ----------
 
-  static List<Reg> _todos(String t) => [...?_dados[t]?.values];
+  static List<Reg> _todos(String t) => t == 'propriedades' && fazendasLiberadas != null
+      ? [for (final p in _dados[t]?.values ?? const <Reg>[]) if (fazendasLiberadas!.contains(_int(p['id']))) p]
+      : [...?_dados[t]?.values];
+
+  /// Pessoa da equipe que o dono limitou a algumas fazendas: só elas aparecem
+  /// (escolha de fazenda, relatórios e saldos). null = todas.
+  static Set<int>? fazendasLiberadas;
 
   /// Muda a cada alteração nos dados deste aparelho (gravação ou o que veio da
   /// nuvem). Os índices abaixo se refazem quando ela muda.

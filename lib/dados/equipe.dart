@@ -68,23 +68,29 @@ String usuarioPeao(String nome, [Random? rnd]) {
 
 /// Onde a pessoa trabalha, quando entrou por convite.
 class Acesso {
-  const Acesso({required this.dono, required this.papel, required this.nome, this.donoNome = ''});
+  const Acesso({required this.dono, required this.papel, required this.nome, this.donoNome = '', this.fazendas});
   final String dono;
   final String papel;
   final String nome;
   final String donoNome;
+
+  /// Fazendas que a pessoa pode abrir (null = todas).
+  final List<int>? fazendas;
 }
+
+List<int>? _fazendas(Object? v) => v is List && v.isNotEmpty ? [for (final x in v) if (x is num) x.toInt()] : null;
 
 /// Pessoa da equipe (já entrou) ou convite ainda não usado.
 class Membro {
   const Membro(
-      {required this.email, required this.nome, required this.papel, this.uid, this.usuario, this.pausado = false});
+      {required this.email, required this.nome, required this.papel, this.uid, this.usuario, this.pausado = false, this.fazendas});
   final String email;
   final String nome;
   final String papel;
   final String? uid; // null: ainda não entrou
   final String? usuario; // login de peão
   final bool pausado; // o dono pausou o acesso (férias, afastamento)
+  final List<int>? fazendas; // só estas fazendas (null = todas)
   bool get pendente => uid == null;
 }
 
@@ -209,6 +215,7 @@ class Equipe {
       papel: '${m['papel']}',
       nome: '${m['nome'] ?? email}',
       donoNome: '${c['dono_nome'] ?? ''}',
+      fazendas: _fazendas(m['fazendas']),
     );
     await _lembrar(uid, a);
     return atual = a;
@@ -218,7 +225,9 @@ class Equipe {
     try {
       final p = await SharedPreferences.getInstance();
       await p.setString('acesso_$uid',
-          a == null ? '' : jsonEncode({'dono': a.dono, 'papel': a.papel, 'nome': a.nome, 'dono_nome': a.donoNome}));
+          a == null
+              ? ''
+              : jsonEncode({'dono': a.dono, 'papel': a.papel, 'nome': a.nome, 'dono_nome': a.donoNome, 'fazendas': a.fazendas}));
     } catch (_) {}
   }
 
@@ -229,7 +238,9 @@ class Equipe {
       if (t == null) return false;
       if (t.isEmpty) return null;
       final j = jsonDecode(t) as Map<String, dynamic>;
-      return Acesso(dono: '${j['dono']}', papel: '${j['papel']}', nome: '${j['nome']}', donoNome: '${j['dono_nome'] ?? ''}');
+      return Acesso(
+          dono: '${j['dono']}', papel: '${j['papel']}', nome: '${j['nome']}', donoNome: '${j['dono_nome'] ?? ''}',
+          fazendas: _fazendas(j['fazendas']));
     } catch (_) {
       return null;
     }
@@ -314,6 +325,7 @@ class Equipe {
           uid: d.id,
           usuario: d.data()['usuario'] as String?,
           pausado: d.data()['pausado'] == true,
+          fazendas: _fazendas(d.data()['fazendas']),
         ),
     ];
     final emails = {for (final m in lista) m.email};
@@ -366,6 +378,12 @@ class Equipe {
   static Future<void> pausar(String dono, Membro m, bool pausado) async {
     if (m.uid == null) return;
     await _equipe(dono).doc(m.uid).update({'pausado': pausado});
+  }
+
+  /// Fazendas que a pessoa pode abrir (lista vazia ou null = todas).
+  static Future<void> limitarFazendas(String dono, Membro m, List<int>? fazendas) async {
+    if (m.uid == null) return;
+    await _equipe(dono).doc(m.uid).update({'fazendas': fazendas == null || fazendas.isEmpty ? FieldValue.delete() : fazendas});
   }
 
   /// Quantos lançamentos cada pessoa (uid) fez nos últimos [dias] dias, pelos dados do aparelho.

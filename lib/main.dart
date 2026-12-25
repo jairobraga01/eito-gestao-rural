@@ -36,6 +36,7 @@ import 'telas/estoque.dart';
 import 'telas/inicio.dart';
 import 'telas/login.dart';
 import 'telas/financeiro.dart';
+import 'telas/caixa.dart' show FluxoCaixaMensalPage;
 import 'telas/contas_extras.dart' show SaldosPage;
 import 'telas/funcionarios.dart';
 import 'telas/maquinas.dart';
@@ -186,7 +187,10 @@ class _CarregarDadosState extends State<CarregarDados> {
       throw 'Este login não está ligado a nenhuma fazenda. Fale com o dono.';
     }
     await Db.iniciar(u.uid,
-        dono: acesso?.dono, papel: acesso?.papel ?? 'dono', nome: acesso?.nome ?? u.displayName ?? u.email ?? '');
+        dono: acesso?.dono,
+        papel: acesso?.papel ?? 'dono',
+        nome: acesso?.nome ?? u.displayName ?? u.email ?? '',
+        fazendas: acesso?.fazendas);
     await Plataforma.registrarAcesso(u, dono: acesso?.dono, papel: acesso?.papel ?? 'dono');
     Plataforma.iniciarAvisos(u.uid);
     if (Db.ehDono) Plataforma.acertarEmailDosAvisos(u);
@@ -325,6 +329,7 @@ class _InicioState extends State<Inicio> {
         secDespesas => const ContasPage(tipo: 'Despesa'),
         secReceitas => const ContasPage(tipo: 'Receita'),
         secSaldoCaixa => const SaldosPage(),
+        secFluxoCaixa => const FluxoCaixaMensalPage(),
         secProteinado => const ProteinadoPage(),
         secEstoque => const EstoquePage(),
         secMedicamentos => const EstoquePage(medicamentos: true),

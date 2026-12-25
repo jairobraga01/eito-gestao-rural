@@ -26,6 +26,7 @@ const categoriasDespesa = [
   'Impostos e taxas',
   'Investimento (máquinas, cercas, benfeitorias)',
   'Vale / adiantamento',
+  'Retirada do produtor',
   'Outra despesa',
 ];
 
@@ -39,7 +40,8 @@ List<Reg> contas({bool? receita, bool? pagas, int? ano, bool todasPropriedades =
   final r = <Reg>[];
   for (final c in Db.registros('contas')) {
     if (!todasPropriedades && _int(c['propriedade_id']) != Db.pid) continue;
-    if (soFazenda && (c['pessoal'] == true || c['aprovar'] == true)) continue;
+    // Empréstimo entre fazendas também fica fora: não é receita nem despesa.
+    if (soFazenda && (c['pessoal'] == true || c['aprovar'] == true || c['entre_fazendas'] != null)) continue;
     if (receita != null && (c['tipo'] == 'Receita') != receita) continue;
     if (pagas != null && (c['pago'] == true) != pagas) continue;
     if (ano != null) {

@@ -7,7 +7,7 @@ import '../dados/agenda_sanitaria.dart' show agendaSanitariaDef;
 import '../dados/calendario_fiscal.dart' show checklistPendente, nomesMes;
 import '../dados/clima.dart';
 import '../dados/cobranca.dart';
-import '../dados/contas_extras.dart' show vencimentos;
+import '../dados/contas_extras.dart' show movimentoDoMes, saldoEmCaixa, vencimentos;
 import '../dados/db.dart';
 import '../dados/estoque.dart' show alertasEstoque;
 import '../dados/fiscal.dart' show PrazoFiscal, TemaNorma, agendaFiscal;
@@ -576,6 +576,7 @@ class _Cabecalho extends StatelessWidget {
                 style: const TextStyle(color: Colors.white70, fontSize: 20, fontWeight: FontWeight.w500)),
           ]),
         ),
+        if (!Db.ehCampo && podeVer(secSaldoCaixa)) _SaldoNoPainel(ir(secSaldoCaixa)),
         const SizedBox(height: 14),
         LayoutBuilder(builder: (context, c) {
           final colunas = c.maxWidth >= 700 ? 6 : 3;
@@ -586,6 +587,34 @@ class _Cabecalho extends StatelessWidget {
           ]);
         }),
       ]),
+    );
+  }
+}
+
+/// Saldo em Caixa da fazenda aberta no cabeçalho do painel, com a seta do mês.
+class _SaldoNoPainel extends StatelessWidget {
+  const _SaldoNoPainel(this.onTap);
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final saldo = saldoEmCaixa();
+    final m = movimentoDoMes(hojeIso().substring(0, 7));
+    final sobe = m.entrou >= m.saiu;
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(8),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          const Icon(Icons.account_balance_wallet, color: Colors.white70, size: 18),
+          const SizedBox(width: 6),
+          Text('Saldo em Caixa: ${moeda(saldo)}',
+              style: TextStyle(color: saldo < 0 ? const Color(0xFFFFB3A8) : Colors.white, fontSize: 15, fontWeight: FontWeight.w700)),
+          const SizedBox(width: 6),
+          Icon(sobe ? Icons.trending_up : Icons.trending_down, color: sobe ? const Color(0xFFA5D6A7) : const Color(0xFFFFB3A8), size: 20),
+        ]),
+      ),
     );
   }
 }

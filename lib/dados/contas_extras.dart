@@ -606,7 +606,8 @@ Future<void> apagarTransferencia(Object id) =>
 
 /// Saldo inicial de cada conta desta fazenda (chave "fazenda:conta"). A chave
 /// antiga, sem fazenda, só vale quando há uma fazenda só.
-Map<String, double> saldosIniciais() {
+Map<String, double> saldosIniciais({int? pid}) {
+  final p = pid ?? Db.pid;
   final tudo = (ajustesContas()['saldo_inicial'] as Map?) ?? const {};
   final umaSo = Db.registros('propriedades').length <= 1;
   final r = <String, double>{};
@@ -614,7 +615,7 @@ Map<String, double> saldosIniciais() {
     if (value is! num) continue;
     final k = '$key';
     if (!k.contains(':') && umaSo) r.putIfAbsent(k, () => value.toDouble());
-    if (k.startsWith('${Db.pid}:')) r[k.substring(k.indexOf(':') + 1)] = value.toDouble();
+    if (k.startsWith('$p:')) r[k.substring(k.indexOf(':') + 1)] = value.toDouble();
   }
   return r;
 }

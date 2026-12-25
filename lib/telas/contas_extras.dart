@@ -483,7 +483,7 @@ class SaldosPage extends StatelessWidget {
       ),
     );
     if (ok == true) {
-      await salvarAjustesContas({'saldo_inicial': {...saldosIniciais(), '$conta': lerNumero(ctl.text) ?? 0}});
+      await salvarSaldoInicial(conta, lerNumero(ctl.text) ?? 0);
     }
     ctl.dispose();
   }
@@ -521,7 +521,7 @@ class SaldosPage extends StatelessWidget {
                   const SizedBox(height: 6),
                   Text(moeda(total), style: const TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w800)),
                   const SizedBox(height: 4),
-                  Text('Dinheiro em mãos + bancos, de todas as fazendas.',
+                  Text('Dinheiro em mãos + bancos · ${txt(Db.registro('propriedades', Db.pid)?['nome'])}',
                       style: TextStyle(color: Colors.white.withValues(alpha: .9), fontSize: 13)),
                 ]),
               ),

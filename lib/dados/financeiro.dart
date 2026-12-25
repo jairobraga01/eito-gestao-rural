@@ -385,7 +385,7 @@ String planilhaRelatorioFinanceiro(int ano) {
 String planilhaLivroCaixa(int ano) => csv(
       ['Data', 'Propriedade', 'Tipo', 'Categoria', 'Histórico', 'Participante', 'CPF/CNPJ', 'Documento', 'Entrada', 'Saída', 'Saldo'],
       [
-        for (final l in livroCaixa(ano, todasPropriedades: true))
+        for (final l in livroCaixa(ano))
           [
             _br(l.conta['pago_em']),
             _prop(l.conta['propriedade_id']),
@@ -405,7 +405,7 @@ String planilhaLivroCaixa(int ano) => csv(
 String planilhaContas(int ano) => csv(
       ['Vencimento', 'Propriedade', 'Tipo', 'Categoria', 'Descrição', 'Participante', 'CPF/CNPJ', 'Valor', 'Situação', 'Pago em'],
       [
-        for (final c in contas(ano: ano, todasPropriedades: true))
+        for (final c in contas(ano: ano))
           [
             _br(c['vencimento']),
             _prop(c['propriedade_id']),

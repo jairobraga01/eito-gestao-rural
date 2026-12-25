@@ -1,4 +1,4 @@
-import 'package:eito_gestao_rural/dados/contas_extras.dart' show saldoEmCaixa;
+import 'package:eito_gestao_rural/dados/contas_extras.dart' show saldoEmCaixa, salvarSaldoInicial;
 import 'package:eito_gestao_rural/dados/db.dart';
 import 'package:eito_gestao_rural/dados/financeiro.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
@@ -74,6 +74,22 @@ void main() {
     expect(relatorioFinanceiro(2026).receitas, 6000);
     // Saldo em Caixa: vendeu 6.000, comprou 3.100.
     expect(saldoEmCaixa(), 2900);
+  });
+
+  test('Saldo em Caixa e livro caixa são de cada fazenda', () async {
+    await salvarConta({'tipo': 'Receita', 'valor': 1000, 'vencimento': '2026-03-01', 'pago': true, 'pago_em': '2026-03-01'});
+    final outra = await Db.inserir('propriedades', {'nome': 'Fazenda Dois'});
+    await Db.inserir('contas', {
+      'propriedade_id': outra, 'tipo': 'Despesa', 'valor': 700, 'vencimento': '2026-03-02', 'pago': true, 'pago_em': '2026-03-02',
+    });
+    await salvarSaldoInicial(0, 50);
+    await pumpEventQueue();
+    expect(saldoEmCaixa(), 1050);
+    expect(livroCaixa(2026).length, 1);
+    expect(planilhaLivroCaixa(2026).contains('700,00'), isFalse);
+    Db.prop.value = Db.registro('propriedades', outra);
+    expect(saldoEmCaixa(), -700); // o saldo inicial da primeira não vale aqui
+    expect(livroCaixa(2026).single.saida, 700);
   });
 
   test('LCDPR segue o leiaute: registros, valores sem vírgula e total de linhas', () async {

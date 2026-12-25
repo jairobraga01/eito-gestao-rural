@@ -491,7 +491,10 @@ class ArquivoLcdpr {
 }
 
 /// Gera o arquivo do LCDPR do ano com as contas pagas de todas as propriedades.
-ArquivoLcdpr gerarLcdpr(int ano) {
+/// LCDPR do ano. [fazendas]: só essas propriedades (separado ou em conjunto
+/// com as escolhidas); null = todas.
+ArquivoLcdpr gerarLcdpr(int ano, {Set<int>? fazendas}) {
+  bool naEscolha(Object? pid) => fazendas == null || fazendas.contains(_int(pid));
   final d = dadosLcdpr();
   final avisos = <String>[];
   final linhas = <List<Object?>>[];
@@ -525,8 +528,11 @@ ArquivoLcdpr gerarLcdpr(int ano) {
   ]);
 
   // Imóveis: as propriedades que têm lançamento no ano (ou todas, se nenhuma tiver).
-  final lanc = contas(pagas: true, ano: ano, todasPropriedades: true, soFazenda: true);
-  final props = Db.registros('propriedades').toList()..sort((a, b) => (_int(a['id']) ?? 0).compareTo(_int(b['id']) ?? 0));
+  final lanc = [
+    for (final c in contas(pagas: true, ano: ano, todasPropriedades: true, soFazenda: true))
+      if (naEscolha(c['propriedade_id'])) c,
+  ];
+  final props = Db.registros('propriedades').where((p) => naEscolha(p['id'])).toList()..sort((a, b) => (_int(a['id']) ?? 0).compareTo(_int(b['id']) ?? 0));
   final comLanc = {for (final c in lanc) _int(c['propriedade_id'])};
   final usadas = props.where((p) => comLanc.contains(_int(p['id']))).toList();
   final imoveis = usadas.isEmpty ? props : usadas;
@@ -612,7 +618,7 @@ ArquivoLcdpr gerarLcdpr(int ano) {
     ]);
   }
   if (lanc.isEmpty) avisos.add('Nenhuma conta paga no ano.');
-  final faltam = _doRebanho(ano, todas: true).length;
+  final faltam = _doRebanho(ano, todas: true).where((x) => naEscolha(x['propriedade_id'])).length;
   if (faltam > 0) {
     avisos.add('$faltam lançamento(s) do rebanho (vendas, compras, custos) ainda não estão nas contas: '
         'em Contas, toque em "Trazer vendas, compras e custos" e escolha $ano antes de gerar o LCDPR.');

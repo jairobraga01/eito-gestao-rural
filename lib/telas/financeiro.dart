@@ -1202,7 +1202,7 @@ class _ExportacoesPageState extends State<ExportacoesPage> {
   }
 
   Future<void> _lcdpr() async {
-    final a = gerarLcdpr(ano);
+    final a = gerarLcdpr(ano, fazendas: fazendasEscolhidas());
     if (a.avisos.isNotEmpty) {
       final seguir = await showDialog<bool>(
         context: context,
@@ -1250,6 +1250,7 @@ class _ExportacoesPageState extends State<ExportacoesPage> {
         item(Icons.pets_outlined, 'Rebanho (planilha)', 'Animais ativos com SISBOV, faixa do SIDAGO e último peso',
             () => entregarArquivo(context, 'rebanho_${hojeIso()}.csv', planilhaRebanho(hojeIso()))),
         const Secao('Receita Federal'),
+        const EscolherFazendas(),
         ListTile(
           leading: const Icon(Icons.account_balance_outlined),
           title: const Text('Imposto de Renda · Atividade rural'),

@@ -525,8 +525,7 @@ class _InicioPageState extends State<InicioPage> {
                   for (final a in _todosAtalhos ? atalhos : atalhos.take(_atalhosVisiveis))
                     _Botao(a.texto, a.icone, a.cor, () => a.abrir(context), selo: _selo(a.id, p)),
                   if (atalhos.length > _atalhosVisiveis)
-                    _Botao(_todosAtalhos ? 'Menos atalhos' : 'Mais atalhos', _todosAtalhos ? Icons.expand_less : Icons.apps,
-                        const Color(0xFF55645B), () => setState(() => _todosAtalhos = !_todosAtalhos)),
+                    _BotaoMais(_todosAtalhos, () => setState(() => _todosAtalhos = !_todosAtalhos)),
                 ],
               ),
             ),
@@ -952,6 +951,50 @@ class _Botao extends StatelessWidget {
       ),
     );
   }
+}
+
+/// "Mais atalhos" em laranja, cheio, com seta para baixo (ou "Menos atalhos" com seta para cima),
+/// para se destacar dos outros cartões.
+class _BotaoMais extends StatelessWidget {
+  const _BotaoMais(this.aberto, this.onTap);
+  final bool aberto;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+        borderRadius: BorderRadius.circular(18),
+        clipBehavior: Clip.antiAlias,
+        elevation: 2,
+        shadowColor: const Color(0x55E65100),
+        child: Ink(
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Color(0xFFFB8C00), Color(0xFFE65100)],
+            ),
+          ),
+          child: InkWell(
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.all(6),
+              child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                Container(
+                  width: 56,
+                  height: 56,
+                  decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.22), shape: BoxShape.circle),
+                  child: Icon(aberto ? Icons.keyboard_double_arrow_up : Icons.keyboard_double_arrow_down,
+                      color: Colors.white, size: 38),
+                ),
+                const SizedBox(height: 10),
+                Text(aberto ? 'Menos atalhos' : 'Mais atalhos',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: Colors.white)),
+              ]),
+            ),
+          ),
+        ),
+      );
 }
 
 /// Lançar direto no animal achado na busca, sem abrir a ficha inteira.

@@ -2,13 +2,14 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../dados/caixa.dart' show possivelRepetida;
-import '../dados/contas_extras.dart' show categoriasDe, lancamentoPrecisaAprovar;
+import '../dados/contas_extras.dart' show lancamentoPrecisaAprovar;
 import '../dados/db.dart';
 import '../dados/desfazer.dart';
 import '../dados/lista_contas.dart';
 import '../dados/voz.dart';
 import '../tema.dart';
 import '../util/util.dart';
+import 'conta_colada.dart';
 import 'lancamento_voz.dart' show exemplosVoz;
 
 /// Cola as mensagens do WhatsApp (o peão escreve "brinco 45 peso 450" no grupo)
@@ -72,12 +73,7 @@ class _LancarWhatsAppPageState extends State<LancarWhatsAppPage> {
       });
 
   Future<void> _corrigirConta(int i) async {
-    final nova = await showModalBottomSheet<ContaColada>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (_) => _CorrigirConta(mensagens[i].conta!, data),
-    );
+    final nova = await corrigirContaColada(context, mensagens[i].conta!, data);
     if (nova != null && mounted) _trocar(i, mensagens[i].comConta(nova));
   }
 
@@ -234,11 +230,12 @@ class _LancarWhatsAppPageState extends State<LancarWhatsAppPage> {
           children: const [
             Text(exemplosVoz),
             SizedBox(height: 8),
-            Text('Lista de despesas (ou receitas), que vai para Despesas e Receitas:\n'
+            Text('Lista de despesas ou de receitas:\n'
             'Lançamentos de Despesa em 22/12:\n'
             '• Agro Modelo: adubo - R\$ 1.500,00\n'
             '• Maria Exemplo: frete - R\$ 500,00 (Pix feito em 20/12)\n'
-            'Em cada uma, marque Geral (da fazenda) ou Gado (entra também no custo do rebanho).'),
+            'Para receitas, comece com "Lançamentos de Receita em 22/12:".\n'
+            'Em cada despesa, marque Geral (da fazenda) ou Gado (entra também no custo do rebanho).'),
           ],
         ),
       ]),
@@ -255,58 +252,17 @@ class _LancarWhatsAppPageState extends State<LancarWhatsAppPage> {
     return [if (d > 0 || r == 0) 'Despesas marcadas: ${moeda(d)}', if (r > 0) 'Receitas marcadas: ${moeda(r)}'].join(' · ');
   }
 
-  Widget _linhaConta(int i, ContaColada c) {
-    final r = resultado[i];
-    final feito = r != null && r.startsWith('ok');
-    final v = c.paraConta(data);
-    final quando = v['pago'] == true ? 'Pago em ${br(v['pago_em'])}' : 'Em aberto, vence ${br(v['vencimento'])}';
-    final (texto, cor) = switch (r) {
-      null when repetidas.contains(i) => ('$quando · parece já lançada', Cores.alerta),
-      null => (quando, null),
-      _ when feito => ('Lançado em Despesas e Receitas', Cores.sucesso),
-      _ => (r, Cores.alerta),
-    };
-    return CheckboxListTile(
-      value: feito || marcadas.contains(i),
-      onChanged: feito || lancando ? null : (v) => setState(() => v! ? marcadas.add(i) : marcadas.remove(i)),
-      title: Text(c.titulo),
-      secondary: feito || lancando ? null : _lapis(() => _corrigirConta(i)),
-      subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('${c.receita ? 'Receita' : 'Despesa'} ${moeda(c.valor)}', style: const TextStyle(fontWeight: FontWeight.w600)),
-        Text(texto, style: TextStyle(color: cor)),
-        PopupMenuButton<String>(
-          tooltip: 'Trocar a categoria',
-          enabled: !feito && !lancando,
-          initialValue: c.categoriaFinal,
-          onSelected: (x) => setState(() => c.categoria = x),
-          itemBuilder: (_) => [for (final x in categoriasDe(c.receita)) PopupMenuItem(value: x, child: Text(x))],
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 6),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              const Icon(Icons.sell_outlined, size: 16, color: Cores.sucesso),
-              const SizedBox(width: 4),
-              Flexible(child: Text(c.categoriaFinal, style: const TextStyle(color: Cores.sucesso))),
-              if (!feito) const Icon(Icons.arrow_drop_down, size: 18, color: Cores.sucesso),
-            ]),
-          ),
-        ),
-        if (!c.receita)
-          Wrap(spacing: 8, children: [
-            for (final (gado, nome, cor) in const [(false, 'Geral', Color(0xFF1565C0)), (true, 'Gado', Color(0xFF8D4B1F))])
-              ChoiceChip(
-                label: Text(nome),
-                selected: c.gado == gado,
-                selectedColor: cor,
-                checkmarkColor: Colors.white,
-                labelStyle: TextStyle(color: c.gado == gado ? Colors.white : cor),
-                side: BorderSide(color: cor),
-                onSelected: feito || lancando ? null : (_) => setState(() => c.gado = gado),
-              ),
-          ]),
-      ]),
-      controlAffinity: ListTileControlAffinity.leading,
-    );
-  }
+  Widget _linhaConta(int i, ContaColada c) => LinhaContaColada(
+        conta: c,
+        dataTela: data,
+        marcada: marcadas.contains(i),
+        repetida: repetidas.contains(i),
+        resultado: resultado[i],
+        ocupado: lancando,
+        aoMarcar: (v) => setState(() => v ? marcadas.add(i) : marcadas.remove(i)),
+        aoMudar: () => setState(() {}),
+        aoCorrigir: () => _corrigirConta(i),
+      );
 
   Widget _lapis(VoidCallback aoTocar) => IconButton(
         tooltip: 'Corrigir',
@@ -373,92 +329,5 @@ class _CorrigirTextoState extends State<_CorrigirTexto> {
           TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancelar')),
           FilledButton(onPressed: () => Navigator.pop(context, texto.text), child: const Text('Conferir')),
         ],
-      );
-}
-
-/// Corrige valor, data, fornecedor e descrição de uma despesa antes de lançar.
-class _CorrigirConta extends StatefulWidget {
-  const _CorrigirConta(this.conta, this.dataTela);
-  final ContaColada conta;
-  final String dataTela;
-
-  @override
-  State<_CorrigirConta> createState() => _CorrigirContaState();
-}
-
-class _CorrigirContaState extends State<_CorrigirConta> {
-  late final c = widget.conta;
-  late final antes = c.paraConta(widget.dataTela);
-  late final participante = TextEditingController(text: txt(c.participante));
-  late final descricao = TextEditingController(text: c.descricao);
-  late final valor = TextEditingController(text: numeroBr(c.valor, casas: 2));
-  late bool paga = antes['pago'] == true;
-  late String data = txt(antes['pago_em'] ?? antes['vencimento']);
-  String? erro;
-
-  @override
-  void dispose() {
-    participante.dispose();
-    descricao.dispose();
-    valor.dispose();
-    super.dispose();
-  }
-
-  void _salvar() {
-    final v = lerNumero(valor.text);
-    final falta = v == null || v <= 0
-        ? 'Informe o valor.'
-        : descricao.text.trim().isEmpty
-            ? 'Informe a descrição.'
-            : paga && data.compareTo(hojeIso()) > 0
-                ? 'A data do pagamento ainda não chegou. Corrija a data ou desligue "Já foi pago".'
-                : null;
-    if (falta != null) {
-      setState(() => erro = falta);
-      return;
-    }
-    Navigator.pop(
-      context,
-      c.corrigida(
-        participante: nulo(participante.text),
-        descricao: descricao.text.trim(),
-        valor: v!,
-        data: data,
-        paga: paga,
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) => SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + MediaQuery.viewInsetsOf(context).bottom),
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text(c.receita ? 'Corrigir receita' : 'Corrigir despesa', style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 12),
-          campoTexto(valor, 'Valor (R\$)', numero: true),
-          const SizedBox(height: 12),
-          campoTexto(participante, c.receita ? 'Comprador' : 'Fornecedor'),
-          const SizedBox(height: 12),
-          campoTexto(descricao, 'Descrição'),
-          const SizedBox(height: 12),
-          DateField(
-            label: paga ? 'Data do pagamento' : 'Vencimento',
-            value: data,
-            obrigatorio: true,
-            onChanged: (v) => setState(() => data = v!),
-          ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Já foi pago'),
-            value: paga,
-            onChanged: (v) => setState(() => paga = v),
-          ),
-          if (erro != null)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Text(erro!, style: const TextStyle(color: Cores.alerta)),
-            ),
-          FilledButton.icon(icon: const Icon(Icons.check), label: const Text('Pronto'), onPressed: _salvar),
-        ]),
       );
 }

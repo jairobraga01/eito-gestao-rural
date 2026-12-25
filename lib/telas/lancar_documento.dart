@@ -1,19 +1,25 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../dados/db.dart';
-import '../dados/gestao.dart' show categoriasCusto;
+import '../dados/caixa.dart' show possivelRepetida;
+import '../dados/contas_extras.dart' show categoriaSugerida, categoriasDe, lancamentoPrecisaAprovar, ultimaFoiDoGado;
+import '../dados/lista_contas.dart';
 import '../dados/nota_compra.dart';
 import '../dados/voz.dart';
 import '../dispositivos/arquivo_stub.dart' if (dart.library.js_interop) '../dispositivos/arquivo_web.dart';
 import '../tema.dart';
 import '../util/util.dart';
+import 'conta_colada.dart';
 import 'nota_compra.dart';
 
 /// Lê uma foto ou PDF (nota de compra, recibo, anotação do caderno) e oferece
 /// o lançamento que cabe: produtos no estoque, despesa no financeiro ou as
 /// linhas que o app entende ("brinco 45 peso 450").
 class LancarDocumentoPage extends StatefulWidget {
-  const LancarDocumentoPage({super.key});
+  const LancarDocumentoPage({super.key, this.textoInicial});
+
+  /// Texto já lido, para abrir direto na conferência.
+  final String? textoInicial;
 
   @override
   State<LancarDocumentoPage> createState() => _LancarDocumentoPageState();
@@ -29,8 +35,20 @@ class _LancarDocumentoPageState extends State<LancarDocumentoPage> {
 
   final descricao = TextEditingController();
   final valor = TextEditingController();
-  String categoria = 'Outros';
+  final fornecedor = TextEditingController();
+  String? categoria; // null = a sugerida
+  bool? gado; // null = como na última vez com o fornecedor
   bool despesaLancada = false;
+
+  /// Texto da nota de onde sai a categoria sugerida.
+  String textoCategoria = '';
+
+  String get categoriaFinal =>
+      categoria ??
+      categoriaSugerida('${descricao.text} $textoCategoria', receita: false, participante: fornecedor.text) ??
+      categoriasDe(false).last;
+
+  bool get gadoFinal => gado ?? ultimaFoiDoGado(fornecedor.text) ?? false;
 
   List<MensagemWhatsApp> linhas = [];
   final marcadas = <int>{};
@@ -39,6 +57,7 @@ class _LancarDocumentoPageState extends State<LancarDocumentoPage> {
   @override
   void dispose() {
     descricao.dispose();
+    fornecedor.dispose();
     valor.dispose();
     super.dispose();
   }
@@ -56,29 +75,7 @@ class _LancarDocumentoPageState extends State<LancarDocumentoPage> {
 
       final t = await (colar ? lerNotaColada(aviso: aviso) : lerNotaDeArquivo(aviso: aviso));
       if (t == null || !mounted) return;
-      final n = lerNotaXml(t) ?? lerNotaTexto(t);
-      final nomes = [for (final i in Db.registros('insumos')) if (i['propriedade_id'] == Db.pid) '${i['nome'] ?? ''}'];
-      final ls = lerConversaWhatsApp(t, insumos: nomes, contas: false).where((m) => m.comando != null).toList();
-      final total = totalDoDocumento(t, nota: n);
-      final itens = n.itens.map((i) => i.descricao).join(' ');
-      setState(() {
-        texto = t;
-        nota = n;
-        if (n.data != null) data = n.data!;
-        descricao.text = n.fornecedor.isNotEmpty ? n.fornecedor : (n.itens.firstOrNull?.descricao ?? '');
-        valor.text = total == null ? '' : numeroBr(total, casas: 2);
-        categoria = categoriaDespesa('${n.fornecedor} $itens ${itens.isEmpty ? t : ''}');
-        despesaLancada = false;
-        linhas = ls;
-        resultado.clear();
-        marcadas
-          ..clear()
-          // Numa nota fiscal, linha "entendida" pode ser engano: a pessoa marca.
-          ..addAll(n.itens.isEmpty ? List.generate(ls.length, (i) => i) : const <int>[]);
-      });
-      if (n.itens.isEmpty && total == null && ls.isEmpty && mounted) {
-        avisar(context, 'Não entendi este arquivo. Tente uma foto mais nítida, de frente e com boa luz.');
-      }
+      _mostrar(t);
     } catch (e) {
       if (mounted) avisar(context, '$e');
     } finally {
@@ -86,16 +83,72 @@ class _LancarDocumentoPageState extends State<LancarDocumentoPage> {
     }
   }
 
+  @override
+  void initState() {
+    super.initState();
+    if (widget.textoInicial case final t?) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _mostrar(t));
+    }
+  }
+
+  /// Mostra para conferir o que foi entendido do texto lido.
+  void _mostrar(String t) {
+    final n = lerNotaXml(t) ?? lerNotaTexto(t);
+    final nomes = [for (final i in Db.registros('insumos')) if (i['propriedade_id'] == Db.pid) '${i['nome'] ?? ''}'];
+    final ls = lerConversaWhatsApp(t, insumos: nomes).where((m) => m.entendida).toList();
+    final total = totalDoDocumento(t, nota: n);
+    final itens = n.itens.map((i) => i.descricao).join(' ');
+    setState(() {
+      texto = t;
+      nota = n;
+      if (n.data != null) data = n.data!;
+      fornecedor.text = n.fornecedor;
+      descricao.text = n.itens.firstOrNull?.descricao ?? '';
+      textoCategoria = '$itens ${itens.isEmpty ? t : ''}';
+      valor.text = total == null ? '' : numeroBr(total, casas: 2);
+      categoria = null;
+      gado = null;
+      despesaLancada = false;
+      linhas = ls;
+      resultado.clear();
+      marcadas
+        ..clear()
+        // Numa nota fiscal, linha "entendida" pode ser engano: a pessoa marca.
+        ..addAll([
+            for (final (i, m) in ls.indexed)
+              // Uma conta só, num recibo com total, é a mesma despesa do quadro de cima.
+              if (n.itens.isEmpty && (m.conta == null || total == null || ls.where((x) => x.conta != null).length > 1)) i,
+          ]);
+    });
+    if (n.itens.isEmpty && total == null && ls.isEmpty && mounted) {
+      avisar(context, 'Não entendi este arquivo. Tente uma foto mais nítida, de frente e com boa luz.');
+    }
+  }
+
   Future<void> _lancarDespesa() async {
     final v = lerNumero(valor.text);
     if (v == null || v <= 0) return avisar(context, 'Informe o valor.');
-    final d = nulo(descricao.text) ?? 'Nota de compra';
+    final conta = ContaColada(
+      receita: false,
+      participante: nulo(fornecedor.text),
+      descricao: nulo(descricao.text) ?? 'Nota de compra',
+      valor: v,
+      tipoDoc: 1,
+    )
+      ..categoria = categoriaFinal
+      ..gado = gadoFinal;
+    if (possivelRepetida(conta.paraConta(data)) != null &&
+        !await confirmar(context, 'Parece repetida', 'Já existe uma despesa parecida, com o mesmo valor. Lançar mesmo assim?',
+            ok: 'Lançar mesmo assim')) {
+      return;
+    }
+    if (!mounted) return;
     setState(() => lancando = true);
     try {
-      await executarVoz(ComandoVoz(TipoVoz.despesa, valor: v, produto: d, categoria: categoria), data: data);
+      await lancarContaColada(conta, data);
       if (!mounted) return;
       setState(() => despesaLancada = true);
-      avisar(context, 'Despesa de ${moeda(v)} lançada em $categoria.');
+      avisar(context, 'Despesa de ${moeda(v)} lançada em ${conta.categoriaFinal}.${lancamentoPrecisaAprovar ? ' Espera o dono aprovar.' : ''}');
     } on StateError catch (e) {
       if (mounted) avisar(context, e.message);
     } finally {
@@ -108,7 +161,12 @@ class _LancarDocumentoPageState extends State<LancarDocumentoPage> {
     var ok = 0;
     for (final i in marcadas.toList()..sort()) {
       try {
-        resultado[i] = 'ok: ${await executarVoz(linhas[i].comando!, data: linhas[i].data ?? data)}';
+        if (linhas[i].conta case final conta?) {
+          await lancarContaColada(conta, data);
+          resultado[i] = 'ok: ${conta.titulo}';
+        } else {
+          resultado[i] = 'ok: ${await executarVoz(linhas[i].comando!, data: linhas[i].data ?? data)}';
+        }
         ok++;
       } on StateError catch (e) {
         resultado[i] = e.message;
@@ -176,13 +234,25 @@ class _LancarDocumentoPageState extends State<LancarDocumentoPage> {
                 'Lance como despesa só o que não vai para o estoque (diesel, peças, serviços).',
                 style: TextStyle(color: Colors.black54)),
           gap,
-          campoTexto(descricao, 'Descrição'),
+          campoTexto(fornecedor, 'Fornecedor', onChanged: (_) => setState(() {})),
           gap,
-          Row(children: [
-            Expanded(child: campoTexto(valor, 'Valor (R\$)', numero: true)),
-            const SizedBox(width: 12),
-            Expanded(child: escolha('Categoria', categoria, categoriasCusto, (v) => setState(() => categoria = v ?? categoria))),
-          ]),
+          campoTexto(descricao, 'Descrição', onChanged: (_) => setState(() {})),
+          gap,
+          campoTexto(valor, 'Valor (R\$)', numero: true),
+          gap,
+          DropdownButtonFormField<String>(
+            key: ValueKey(categoriaFinal),
+            initialValue: categoriaFinal,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'Categoria'),
+            items: [for (final x in categoriasDe(false)) DropdownMenuItem(value: x, child: Text(x))],
+            onChanged: (v) => setState(() => categoria = v ?? categoria),
+          ),
+          const SizedBox(height: 8),
+          EscolhaGeralGado(gado: gadoFinal, onChanged: despesaLancada ? null : (v) => setState(() => gado = v)),
+          if (!despesaLancada && categoria == null && gado == null && ultimaFoiDoGado(fornecedor.text) != null)
+            Text('Como na última vez com ${fornecedor.text.trim()}',
+                style: const TextStyle(fontSize: 13, color: Color(0xFF6A1B9A))),
           const SizedBox(height: 8),
           FilledButton.icon(
             icon: Icon(despesaLancada ? Icons.check : Icons.payments_outlined),
@@ -211,7 +281,25 @@ class _LancarDocumentoPageState extends State<LancarDocumentoPage> {
     );
   }
 
+  Future<void> _corrigir(int i) async {
+    final nova = await corrigirContaColada(context, linhas[i].conta!, data);
+    if (nova != null && mounted) setState(() => linhas[i] = linhas[i].comConta(nova));
+  }
+
   Widget _linha(int i, MensagemWhatsApp m) {
+    if (m.conta case final conta?) {
+      return LinhaContaColada(
+        conta: conta,
+        dataTela: data,
+        marcada: marcadas.contains(i),
+        repetida: possivelRepetida(conta.paraConta(data)) != null,
+        resultado: resultado[i],
+        ocupado: lancando,
+        aoMarcar: (v) => setState(() => v ? marcadas.add(i) : marcadas.remove(i)),
+        aoMudar: () => setState(() {}),
+        aoCorrigir: () => _corrigir(i),
+      );
+    }
     final r = resultado[i];
     final feito = r != null && r.startsWith('ok');
     return CheckboxListTile(

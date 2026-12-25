@@ -67,8 +67,6 @@ void main() {
     expect(ler('Despesa: diesel - R\$ 90').single.conta!.participante, isNull);
     expect(ler('Frigorífico: venda de gado - R\$ 9.000,00').single.conta!.receita, isTrue);
     expect(ler('Despesa 350 reais diesel').single.conta!.valor, 350);
-    // A tela de foto ainda lança a despesa como comando.
-    expect(lerConversaWhatsApp('Despesa 350 reais diesel', contas: false).single.comando?.tipo, TipoVoz.despesa);
     // Conversa com um preço no meio não é lançamento.
     expect(ler('a arroba tá R\$ 300 hoje').single.entendida, isFalse);
     expect(ler('pedi R\$ 50 pra ele').single.entendida, isFalse);
@@ -173,5 +171,47 @@ void main() {
     await t.tap(find.textContaining('SALVAR'));
     await t.pumpAndSettle();
     expect(Db.registros('custos').single['lote_id'], isNull);
+  });
+
+  test('lembra a categoria e o Geral ou Gado da última despesa com o fornecedor', () async {
+    ContaColada nova(String t) => ler(t).single.conta!;
+    final a = nova('Despesas em 10/12:\n• Loja Teste: arame - R\$ 90,00');
+    expect((a.gado, a.lembrada), (false, false));
+    await lancarContaColada(a
+      ..gado = true
+      ..categoria = 'Compra de gado', '2026-12-25');
+    await pumpEventQueue();
+    final b = nova('Despesas em 15/12:\n• loja teste: prego - R\$ 20,00');
+    expect((b.gado, b.categoriaFinal, b.lembrada), (true, 'Compra de gado', true));
+    // A pessoa muda, e a mudança vira a nova lembrança.
+    b.gado = false;
+    expect((b.gado, b.lembrada), (false, false));
+    await lancarContaColada(b, '2026-12-25');
+    await pumpEventQueue();
+    expect(nova('Despesas em 16/12:\n• Loja Teste: tinta - R\$ 30,00').gado, isFalse);
+    // Outro fornecedor não herda.
+    expect(nova('Despesas em 16/12:\n• Outra: tinta - R\$ 30,00').lembrada, isFalse);
+  });
+
+  test('lista de receitas entra como receita, sem custo do gado', () async {
+    final m = ler('Lançamentos de Receita em 22/12:\n• Frigorífico Modelo: venda de boi - R\$ 9.000,00\n'
+        '• Laticínio Teste: leite - R\$ 1.200,00\n\nLançamentos de Despesa em 21/12:\n• Loja: sal - R\$ 50,00');
+    expect([for (final x in m) x.conta!.receita], [true, true, false]);
+    expect([for (final x in m) x.conta!.categoriaFinal], ['Venda de gado', 'Venda de leite', 'Ração, sal e suplemento']);
+    final r = m.first.conta!..gado = true;
+    expect(r.gado, isFalse);
+    await lancarContaColada(r, '2026-12-25');
+    await pumpEventQueue();
+    final c = Db.registros('contas').single;
+    expect((c['tipo'], c['valor'], c['pago_em']), ('Receita', 9000, '2026-12-22'));
+    expect(Db.registros('custos'), isEmpty);
+    expect(ler('Recebimentos em 22/12:\n• A: leite - R\$ 10').single.conta!.receita, isTrue);
+  });
+
+  test('despesa que nasceu de um custo conta como Gado na lembrança', () async {
+    await Db.inserir('contas', {'tipo': 'Despesa', 'participante': 'Loja Teste', 'valor': 50, 'pago': true, 'pago_em': '2026-12-01',
+      'vencimento': '2026-12-01', 'origem': 'custo:1', 'propriedade_id': Db.pid});
+    await pumpEventQueue();
+    expect(ler('Loja Teste: arame - R\$ 90,00').single.conta!.gado, isTrue);
   });
 }

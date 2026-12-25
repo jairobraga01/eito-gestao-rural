@@ -308,6 +308,22 @@ Reg? ultimoDo(String participante) {
   return null;
 }
 
+/// A última despesa com esse fornecedor entrou no custo do gado? Null quando
+/// ainda não há despesa com ele.
+bool? ultimaFoiDoGado(String participante) {
+  final p = _sem(participante.trim());
+  if (p.isEmpty) return null;
+  Reg? ultima;
+  for (final c in Db.registros('contas')) {
+    if (c['tipo'] == 'Receita' || _sem(_t(c['participante']).trim()) != p) continue;
+    if (ultima == null || _dia(c['vencimento']).compareTo(_dia(ultima['vencimento'])) >= 0) ultima = c;
+  }
+  if (ultima == null) return null;
+  if (_t(ultima['origem']).startsWith('custo:')) return true; // já nasceu de um custo do gado
+  final id = _int(ultima['id']);
+  return Db.registros('custos').any((x) => _int(x['conta_id']) == id);
+}
+
 const _palavras = <String, List<String>>{
   'Frete': ['frete', 'fretista', 'carreto'],
   'Ração, sal e suplemento': ['racao', 'sal ', 'sal mineral', 'mineral', 'suplemento', 'proteinado', 'milho', 'farelo', 'soja', 'nucleo', 'ureia'],

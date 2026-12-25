@@ -79,8 +79,9 @@ String situacaoConta(Map<String, dynamic> c) {
         : 'Teste até $d${c['versao'] == 'simples' ? ' (versão simples)' : ''}';
   }
   final fim = dataDe(c['plano_ate']);
-  if (fim == null) return plano;
-  return '$plano até ${fim.day.toString().padLeft(2, '0')}/${fim.month.toString().padLeft(2, '0')}/${fim.year}';
+  if (fim == null) return planoRebaixado(c, DateTime.now(), Cobranca.desde) ? '$plano sem pagamento (vale como Simples)' : plano;
+  return '$plano até ${fim.day.toString().padLeft(2, '0')}/${fim.month.toString().padLeft(2, '0')}/${fim.year}'
+      '${planoRebaixado(c, DateTime.now(), Cobranca.desde) ? ' (vencido, vale como Simples)' : ''}';
 }
 
 class Plataforma {
@@ -122,6 +123,8 @@ class Plataforma {
   /// Registra o acesso e devolve a conta. Lança erro se a conta (ou a do
   /// dono, para quem é da equipe) estiver suspensa.
   static Future<Map<String, dynamic>?> registrarAcesso(User u, {String? dono, required String papel}) async {
+    _contaDaFazenda = null;
+    _uidDoPlano = null;
     final ref = contas.doc(u.uid);
     final resumo = <String, dynamic>{
       'email': (u.email ?? '').toLowerCase(),
@@ -176,19 +179,39 @@ class Plataforma {
     if (c['status'] == 'suspensa') {
       throw 'Esta conta está suspensa. Fale com o suporte do Eito.';
     }
-    Db.planoDaFazenda.value = planoEfetivo(c, DateTime.now());
+    _aplicarPlano(c);
     if (dono != null && dono != u.uid) {
       try {
         final d = (await _lerConta(contas.doc(dono)))?.data();
         if (d?['status'] == 'suspensa') throw 'A conta da fazenda está suspensa. Fale com o dono.';
-        Db.planoDaFazenda.value = planoEfetivo(d, DateTime.now()); // a equipe segue o plano do dono
+        _aplicarPlano(d); // a equipe segue o plano do dono
       } on FirebaseException catch (_) {
         // Sem permissão para ler a conta do dono: segue.
       }
     }
     conta.value = c;
+    _uidDoPlano = u.uid;
     _guardarPlano(u.uid, Db.planoDaFazenda.value);
     return c;
+  }
+
+  /// Conta que manda no plano da fazenda em uso (a do dono) e login que o guarda no aparelho.
+  static Map<String, dynamic>? _contaDaFazenda;
+  static String? _uidDoPlano;
+
+  static void _aplicarPlano(Map<String, dynamic>? c) {
+    _contaDaFazenda = c;
+    Db.planoDaFazenda.value = planoEfetivo(c, DateTime.now(), cobrancaDesde: Cobranca.desde);
+  }
+
+  /// Refaz a conta do plano quando a cobrança por Pix liga ou desliga (a chave
+  /// chega da nuvem depois da conta).
+  static void recalcularPlano() {
+    final c = _contaDaFazenda;
+    if (c == null) return;
+    _aplicarPlano(c);
+    final uid = _uidDoPlano;
+    if (uid != null) _guardarPlano(uid, Db.planoDaFazenda.value);
   }
 
   /// Sem ler a conta (aparelho novo sem sinal): usa o último plano visto
@@ -278,7 +301,7 @@ class Plataforma {
     await comSinal(contas.doc(uid).update({'versao': versao}));
     final c = {...?conta.value, 'versao': versao};
     conta.value = c;
-    if (Equipe.atual == null) Db.planoDaFazenda.value = planoEfetivo(c, DateTime.now());
+    if (Equipe.atual == null) _aplicarPlano(c);
   }
 
   /// O dono muda o plano da conta (por enquanto livre, sem cobrança).
@@ -286,7 +309,7 @@ class Plataforma {
     await comSinal(contas.doc(uid).update({'plano': plano, 'plano_mudado_em': FieldValue.serverTimestamp()}));
     final c = {...?conta.value, 'plano': plano};
     conta.value = c;
-    if (Equipe.atual == null) Db.planoDaFazenda.value = planoEfetivo(c, DateTime.now());
+    if (Equipe.atual == null) _aplicarPlano(c);
   }
 
   /// Liga o sininho (respostas dos chamados) e os comunicados.
@@ -303,7 +326,7 @@ class Plataforma {
     _subs.add(contas.doc(uid).snapshots().listen((s) {
       if (s.exists) {
         conta.value = s.data();
-        if (Equipe.atual == null) Db.planoDaFazenda.value = planoEfetivo(s.data(), DateTime.now());
+        if (Equipe.atual == null) _aplicarPlano(s.data());
         _filtrarAvisos();
       }
     }, onError: (Object e) => debugPrint('Eito: conta: $e')));

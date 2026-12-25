@@ -19,13 +19,16 @@ import 'package:http/http.dart' as http;
 
 import 'db.dart';
 import 'planos.dart';
-import 'plataforma.dart' show dataDe, planosPagos;
+import 'plataforma.dart' show Plataforma, dataDe, planosPagos;
 
 /// Endereço da função que gera e confere o Pix.
 const urlFuncaoPix = 'https://southamerica-east1-caderneta-rebanho.cloudfunctions.net/pix';
 
 /// Dias antes do vencimento em que o aviso começa a aparecer.
 const diasAvisoVencimento = 7;
+
+/// Dias depois do vencimento em que o plano não pago passa a valer como Fazenda Simples.
+const diasParaRebaixar = 7;
 
 class PixGerado {
   const PixGerado({required this.id, required this.valor, required this.copiaECola, required this.qrBase64, this.expiraEm});
@@ -53,17 +56,26 @@ class Cobranca {
 
   /// A cobrança por Pix está ligada? (enquanto não, o dono troca de plano livremente.)
   static final ligada = ValueNotifier<bool>(false);
+
+  /// Quando a cobrança foi ligada (null = desligada).
+  static DateTime? desde;
   static StreamSubscription<Object?>? _sub;
 
   static void escutar() {
     _sub?.cancel();
-    _sub = _chave.snapshots().listen((s) => ligada.value = s.data()?['ligada'] == true,
+    _sub = _chave.snapshots().listen((s) {
+      final sim = s.data()?['ligada'] == true;
+      desde = sim ? dataDe(s.data()?['ligada_em']) : null;
+      ligada.value = sim;
+      Plataforma.recalcularPlano();
+    },
         onError: (Object e) => debugPrint('Eito: cobrança: $e'));
   }
 
   static void parar() {
     _sub?.cancel();
     _sub = null;
+    desde = null;
     ligada.value = false;
   }
 
@@ -120,22 +132,53 @@ int? diasParaVencer(Map<String, dynamic>? conta, DateTime agora) {
   return DateTime(fim.year, fim.month, fim.day).difference(hoje).inDays;
 }
 
+/// Dia em que o plano pago sem pagamento passa a valer como Fazenda Simples:
+/// 7 dias depois do vencimento ou de a cobrança ser ligada ([cobrancaDesde]), o
+/// que for mais tarde, para ninguém cair no dia em que o criador liga a chave.
+/// null = não rebaixa: cobrança desligada, plano que já é o Simples, teste,
+/// cortesia ou plano dado pelo criador sem data de fim.
+DateTime? dataRebaixamento(Map<String, dynamic>? conta, DateTime? cobrancaDesde) {
+  if (conta == null || cobrancaDesde == null || !planosPagos.contains(conta['plano'])) return null;
+  if (PlanoEito.de(conta['plano']) == PlanoEito.simples) return null;
+  final fim = dataDe(conta['plano_ate']);
+  if (fim == null && conta['plano_concedido_em'] != null) return null;
+  final base = fim == null || cobrancaDesde.isAfter(fim) ? cobrancaDesde : fim;
+  return DateTime(base.year, base.month, base.day + diasParaRebaixar);
+}
+
+/// O plano não foi pago e já vale como Fazenda Simples? A conta guarda o plano
+/// contratado: ao pagar, ele volta na hora.
+bool planoRebaixado(Map<String, dynamic>? conta, DateTime agora, DateTime? cobrancaDesde) {
+  final dia = dataRebaixamento(conta, cobrancaDesde);
+  return dia != null && !agora.isBefore(dia);
+}
+
 /// Texto do aviso de vencimento no painel (null = sem aviso). Só com a cobrança
 /// ligada: plano perto de vencer, vencido, ou plano pago escolhido sem pagamento.
-String? avisoVencimento(Map<String, dynamic>? conta, DateTime agora, {required bool cobrancaLigada}) {
+String? avisoVencimento(Map<String, dynamic>? conta, DateTime agora,
+    {required bool cobrancaLigada, DateTime? cobrancaDesde}) {
   if (!cobrancaLigada || conta == null) return null;
   final plano = conta['plano'];
   if (!planosPagos.contains(plano)) return null;
   final titulo = PlanoEito.de(plano).titulo;
   final dias = diasParaVencer(conta, agora);
+  if (planoRebaixado(conta, agora, cobrancaDesde)) {
+    return 'O $titulo ${dias == null ? 'não foi pago' : 'venceu'} e a fazenda passou para o ${PlanoEito.simples.titulo}. '
+        'Seus dados continuam guardados. Pague com Pix em Menu › Meu plano (toque aqui) para voltar.';
+  }
+  final cai = dataRebaixamento(conta, cobrancaDesde);
+  final prazo = cai == null
+      ? ''
+      : ' Sem pagamento, a fazenda passa para o ${PlanoEito.simples.titulo} em '
+          '${'${cai.day}'.padLeft(2, '0')}/${'${cai.month}'.padLeft(2, '0')}.';
   if (dias == null) {
     return conta['plano_concedido_em'] != null
         ? null
-        : 'O $titulo ainda não foi pago. Pague com Pix em Menu › Meu plano (toque aqui) para continuar usando.';
+        : 'O $titulo ainda não foi pago. Pague com Pix em Menu › Meu plano (toque aqui) para continuar usando.$prazo';
   }
   if (dias > diasAvisoVencimento) return null;
   if (dias > 1) return 'Seu $titulo vence em $dias dias. Renove com Pix em Menu › Meu plano (toque aqui).';
   if (dias == 1) return 'Seu $titulo vence amanhã. Renove com Pix em Menu › Meu plano (toque aqui).';
   if (dias == 0) return 'Seu $titulo vence hoje. Renove com Pix em Menu › Meu plano (toque aqui).';
-  return 'Seu $titulo venceu há ${-dias} dia(s). Renove com Pix em Menu › Meu plano (toque aqui).';
+  return 'Seu $titulo venceu há ${-dias} dia(s). Renove com Pix em Menu › Meu plano (toque aqui).$prazo';
 }

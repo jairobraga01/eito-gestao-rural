@@ -1091,7 +1091,7 @@ class _MudarPlano extends StatelessWidget {
             child: Text('Sua conta é cortesia, com tudo liberado. Para mudar, fale com o suporte.'),
           );
         }
-        final atual = planoEfetivo(conta, DateTime.now());
+        final atual = planoEfetivo(conta, DateTime.now(), cobrancaDesde: Cobranca.desde);
         return ValueListenableBuilder<bool>(
           valueListenable: Cobranca.ligada,
           builder: (context, cobrar, _) => Padding(
@@ -1177,7 +1177,7 @@ class _CartaoPlano extends StatelessWidget {
               Text(preco),
               if (p.mes.isNotEmpty) Text('App na ${p.versao}', style: const TextStyle(fontWeight: FontWeight.w600)),
               if (Db.ehDono && dataDe(conta?['plano_ate']) != null && p.mes.isNotEmpty)
-                Text('Pago até ${br(dataDe(conta!['plano_ate'])!.toIso8601String())}',
+                Text('${planoRebaixado(conta, DateTime.now(), Cobranca.desde) ? '${PlanoEito.de(conta!['plano']).titulo} vencido em' : 'Pago até'} ${br(dataDe(conta!['plano_ate'])!.toIso8601String())}',
                     style: TextStyle(
                         fontWeight: FontWeight.w700,
                         color: (diasParaVencer(conta, DateTime.now()) ?? 99) < 0 ? Cores.alerta : Cores.sucesso)),

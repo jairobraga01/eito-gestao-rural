@@ -1394,17 +1394,20 @@ class _AvisoPlano extends StatelessWidget {
           final situacao = p.situacao(n);
           final conta = Plataforma.conta.value;
           final venceu = Db.ehDono && conta?['plano'] == 'Teste' && testeVencido(conta!, DateTime.now());
-          final vencimento = Db.ehDono ? avisoVencimento(conta, DateTime.now(), cobrancaLigada: Cobranca.ligada.value) : null;
+          final vencimento = Db.ehDono ? avisoVencimento(conta, DateTime.now(), cobrancaLigada: Cobranca.ligada.value, cobrancaDesde: Cobranca.desde) : null;
+          final rebaixado = Db.ehDono && planoRebaixado(conta, DateTime.now(), Cobranca.desde);
           if (vencimento != null && situacao == 'ok' && !venceu) return _faixaVencimento(context, vencimento, conta);
           if ((situacao == 'ok' && !venceu) || Db.ehCampo) return const SizedBox.shrink();
           final dias = diasParaTravar(hojeIso());
-          final texto = situacao == 'ok'
+          final limite = situacao == 'ok'
               ? 'Seu teste de $diasDeTeste dias acabou. A fazenda segue no ${PlanoEito.simples.titulo} (versão simples, até '
                   '${PlanoEito.simples.maxAnimais} animais). Para liberar tudo, escolha um plano em Menu › Meu plano (toque aqui).'
               : situacao == 'perto'
               ? 'Plano ${p.nome}: $n de ${p.maxAnimais} animais. Falta pouco para o limite.'
               : 'Plano ${p.nome}: $n animais, acima do limite de ${p.maxAnimais}. '
                   '${dias != null && dias > 0 ? 'Você ainda pode cadastrar por $dias dia(s); depois, só com um plano maior.' : 'Novos cadastros estão travados até mudar de plano.'}';
+          // Rebaixado por falta de pagamento: explica primeiro por que o limite mudou.
+          final texto = rebaixado && vencimento != null ? '$vencimento\n$limite' : limite;
           return Padding(
             padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
             child: Material(

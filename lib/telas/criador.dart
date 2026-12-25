@@ -196,7 +196,8 @@ class _ChaveCobranca extends StatelessWidget {
                 v ? 'Ligar a cobrança por Pix?' : 'Desligar a cobrança?',
                 v
                     ? 'Todos os donos passam a pagar o plano com Pix em "Meu plano", e quem está num plano pago sem pagamento '
-                        'vê um aviso no painel. Confira antes se a conta do Mercado Pago e as funções estão prontas (COBRANCA.md).'
+                        'vê um aviso no painel. Quem não pagar passa para o Fazenda Simples 7 dias depois de vencer (ou de ligar a chave, '
+                        'se já estiver vencido); ao pagar, o plano volta na hora. Confira antes se a conta do Mercado Pago e as funções estão prontas (COBRANCA.md).'
                     : 'Os donos voltam a trocar de plano livremente, sem pagar.',
                 ok: v ? 'Ligar' : 'Desligar',
               );

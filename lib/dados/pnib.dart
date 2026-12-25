@@ -1,13 +1,14 @@
 // PNIB (Programa Nacional de Identificação Individual de Bovinos e Búfalos),
-// conforme a Portaria SDA/MAPA nº 1.331, de 21/07/2025 (cronograma oficial),
-// e o Plano Estratégico PNIB 2025–2032 do MAPA:
+// conforme a Portaria SDA/MAPA nº 1.331, de 21/07/2025, com o cronograma adiado
+// em um ano pela Portaria SDA/MAPA nº 1.730, de 23/12/2026 (DOU de 24/12/2026),
+// e o Plano Estratégico PNIB do MAPA:
 //
 // - Etapa 1 (2025): sistema federal e Base Central.
-// - Etapa 2 (2026): órgãos estaduais de defesa integram seus sistemas.
-// - Etapa 3 (2027–2029): identificação obrigatória das fêmeas vacinadas contra
+// - Etapa 2 (2026–2027): órgãos estaduais de defesa integram seus sistemas.
+// - Etapa 3 (2028–2030): identificação obrigatória das fêmeas vacinadas contra
 //   a brucelose (PNCEBT) e dos animais em protocolos privados aprovados.
-// - Etapa 4 (2030–2032): todo animal identificado antes da 1ª movimentação.
-// - A partir de 01/01/2033: proibido movimentar bovino ou búfalo sem número.
+// - Etapa 4 (2031–2033): todo animal identificado antes da 1ª movimentação.
+// - A partir de 01/01/2034: proibido movimentar bovino ou búfalo sem número.
 // As etapas são cumulativas e o estado pode antecipar o cronograma.
 //
 // Número oficial: "076" (Brasil, ISO) + 6 dígitos gerados pelo sistema +
@@ -90,13 +91,13 @@ class EtapaPnib {
 const etapasPnib = [
   EtapaPnib(1, '2025-01-01', '2025-12-31', 'Estruturação',
       'O MAPA monta o sistema federal e a Base Central de dados.'),
-  EtapaPnib(2, '2026-01-01', '2026-12-31', 'Integração dos estados',
+  EtapaPnib(2, '2026-01-01', '2027-12-31', 'Integração dos estados',
       'Os órgãos estaduais de defesa adaptam seus sistemas e se ligam à Base Central. A identificação avança em manejos sanitários e protocolos privados.'),
-  EtapaPnib(3, '2027-01-01', '2029-12-31', 'Obrigatória em grupos',
+  EtapaPnib(3, '2028-01-01', '2030-12-31', 'Obrigatória em grupos',
       'Número oficial obrigatório nas fêmeas vacinadas contra a brucelose e nos animais de protocolos privados aprovados, até a primeira movimentação.'),
-  EtapaPnib(4, '2030-01-01', '2032-12-31', 'Todo o rebanho',
+  EtapaPnib(4, '2031-01-01', '2033-12-31', 'Todo o rebanho',
       'Todo animal que se movimenta no país precisa estar identificado antes da primeira movimentação.'),
-  EtapaPnib(5, '2033-01-01', '9999-12-31', 'Obrigatoriedade plena',
+  EtapaPnib(5, '2034-01-01', '9999-12-31', 'Obrigatoriedade plena',
       'Fica proibido movimentar bovinos e búfalos sem identificação individual.'),
 ];
 
@@ -261,9 +262,9 @@ String? avisoSaidaPnib(List<int> ids, String data, String? tipo) {
   if (sem.isEmpty) return null;
   final lista = sem.take(12).map((s) => '${s.$1['brinco']} (${s.$2})').join('\n');
   final mais = sem.length > 12 ? '\n… e mais ${sem.length - 12}' : '';
-  final proibido = data.compareTo('2033-01-01') >= 0;
+  final proibido = data.compareTo('2034-01-01') >= 0;
   return '${sem.length} animal(is) sem número oficial do PNIB:\n\n$lista$mais\n\n'
-      '${proibido ? 'Desde 01/01/2033 é proibido movimentar bovino ou búfalo sem identificação individual.' : 'Pela Portaria SDA/MAPA nº 1.331/2025, eles precisam estar identificados antes de sair da fazenda (a GTA pode ser negada).'}'
+      '${proibido ? 'Desde 01/01/2034 é proibido movimentar bovino ou búfalo sem identificação individual.' : 'Pelo cronograma do PNIB (Portaria SDA/MAPA nº 1.730/2026), eles precisam estar identificados antes de sair da fazenda (a GTA pode ser negada).'}'
       ' Registrar mesmo assim?';
 }
 
@@ -277,9 +278,9 @@ List<(String chave, String titulo, String detalhe, bool atrasado)> avisosPnib(St
     r.add(('pnib_obrig_$hoje', 'PNIB · ${s.obrigatorios.length} animal(is) obrigados sem número oficial',
         'Identificar antes de sair da fazenda (${s.etapa.titulo.toLowerCase()})', true));
   } else if (s.etapa.numero == 2) {
-    final faltam = DateTime.parse('2027-01-01').difference(DateTime.parse(hoje)).inDays;
+    final faltam = DateTime.parse('2028-01-01').difference(DateTime.parse(hoje)).inDays;
     if (faltam <= 60 && s.femeasVacinadasSemNumero > 0) {
-      r.add(('pnib_etapa3_$hoje', 'PNIB · etapa 3 começa em 01/01/2027',
+      r.add(('pnib_etapa3_$hoje', 'PNIB · etapa 3 começa em 01/01/2028',
           '${s.femeasVacinadasSemNumero} fêmea(s) vacinada(s) contra brucelose ainda sem número oficial', faltam <= 15));
     }
   }
@@ -327,15 +328,15 @@ List<ItemPlanoPnib> planoAcaoPnib({String? hoje}) {
   final orgao = orgaoDefesa();
   final r = <ItemPlanoPnib>[
     ItemPlanoPnib('cadastro', 'Atualizar o cadastro da propriedade no $orgao',
-        'Cadastro desatualizado trava o registro dos animais na Base Central.', '2026-12-31', feito: feito('cadastro')),
+        'Cadastro desatualizado trava o registro dos animais na Base Central.', '2027-12-31', feito: feito('cadastro')),
     ItemPlanoPnib('estado', 'Perguntar ao $orgao se o estado vai antecipar o cronograma',
-        'O estado pode adiantar as etapas depois de integrar o sistema. Se antecipou, marque em Ajustes.', '2026-12-31',
+        'O estado pode adiantar as etapas depois de integrar o sistema. Se antecipou, marque em Ajustes.', '2027-12-31',
         feito: feito('estado')),
     ItemPlanoPnib('protocolos', 'Ver se a fazenda está em protocolo privado e revisar contratos',
         'Frigorífico, certificadora, SISBOV, Cota Hilton: quem lança os dados, prazos e responsabilidade por erro.',
-        '2026-12-31', feito: feito('protocolos')),
+        '2027-12-31', feito: feito('protocolos')),
     ItemPlanoPnib('car', 'Conferir o CAR e a regularidade ambiental',
-        'Sem embargo nem sobreposição: os dados da rastreabilidade podem ser cruzados com o CAR.', '2026-12-31',
+        'Sem embargo nem sobreposição: os dados da rastreabilidade podem ser cruzados com o CAR.', '2027-12-31',
         feito: feito('car')),
   ];
   final precisam = s.femeasVacinadasSemNumero + (emProtocoloPrivado ? s.semNumero.where((a) => a['sexo'] != 'F').length : 0);
@@ -343,7 +344,7 @@ List<ItemPlanoPnib> planoAcaoPnib({String? hoje}) {
       'brincos',
       'Comprar brincos padrão PNIB${precisam > 0 ? ' (~$precisam para a etapa 3)' : ''}',
       'Amarelo, inviolável, com o número 076 em preto. Bandeira ou botton eletrônico (ou dois visuais). Os números da Base Central são gratuitos.',
-      '2026-12-31',
+      '2027-12-31',
       feito: feito('brincos')));
   r.add(ItemPlanoPnib(
       'bezerras',
@@ -351,15 +352,15 @@ List<ItemPlanoPnib> planoAcaoPnib({String? hoje}) {
       s.femeasVacinadasSemNumero == 0
           ? 'Nenhuma fêmea vacinada sem número.'
           : '${s.femeasVacinadasSemNumero} fêmea(s) vacinada(s) sem número. Aproveite o manejo de 3 a 8 meses para pôr o brinco.',
-      '2027-01-01',
+      '2028-01-01',
       feito: s.femeasVacinadasSemNumero == 0,
       automatico: true));
   if (emProtocoloPrivado) {
     r.add(ItemPlanoPnib('protocolo_animais', 'Identificar os animais do protocolo privado',
-        'Obrigatório na etapa 3, antes da primeira movimentação.', '2027-01-01',
+        'Obrigatório na etapa 3, antes da primeira movimentação.', '2028-01-01',
         feito: s.semNumero.isEmpty, automatico: true));
   }
-  final anos = 2030 - int.parse(dia.substring(0, 4));
+  final anos = 2031 - int.parse(dia.substring(0, 4));
   final meta = anos > 0 ? (s.semNumero.length / anos).ceil() : s.semNumero.length;
   r.add(ItemPlanoPnib(
       'rebanho',
@@ -367,12 +368,12 @@ List<ItemPlanoPnib> planoAcaoPnib({String? hoje}) {
       s.semNumero.isEmpty
           ? 'Todos os animais ativos têm número oficial.'
           : '${s.semNumero.length} sem número${anos > 0 ? ' · meta de ~$meta por ano, começando pelos lotes que vão sair' : ''}.',
-      '2029-12-31',
+      '2030-12-31',
       feito: s.semNumero.isEmpty,
       automatico: true));
   r.add(ItemPlanoPnib('pleno', 'Nenhum animal sai da fazenda sem número oficial',
-      'A partir de 01/01/2033 a movimentação sem identificação é proibida. O Eito avisa na hora de lançar a venda.',
-      '2033-01-01',
+      'A partir de 01/01/2034 a movimentação sem identificação é proibida. O Eito avisa na hora de lançar a venda.',
+      '2034-01-01',
       feito: s.semNumero.isEmpty, automatico: true));
   r.sort((x, y) => x.prazo.compareTo(y.prazo));
   return r;

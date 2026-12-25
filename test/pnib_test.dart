@@ -33,13 +33,14 @@ void main() {
     expect(avisoNumero('105000000000001'), contains('SISBOV'));
   });
 
-  test('cronograma da Portaria 1.331/2025', () {
+  test('cronograma da Portaria 1.730/2026 (adiado em um ano)', () {
     expect(etapaPnib('2025-06-01').numero, 1);
-    expect(etapaPnib('2026-12-01').numero, 2);
-    expect(etapaPnib('2027-01-01').numero, 3);
-    expect(etapaPnib('2029-12-31').numero, 3);
-    expect(etapaPnib('2030-01-01').numero, 4);
-    expect(etapaPnib('2033-01-01').numero, 5);
+    expect(etapaPnib('2027-12-31').numero, 2);
+    expect(etapaPnib('2028-01-01').numero, 3);
+    expect(etapaPnib('2030-12-31').numero, 3);
+    expect(etapaPnib('2031-01-01').numero, 4);
+    expect(etapaPnib('2033-12-31').numero, 4);
+    expect(etapaPnib('2034-01-01').numero, 5);
   });
 
   test('etapa 3: fêmea vacinada contra brucelose fica obrigada; etapa 4: todos', () async {
@@ -49,23 +50,23 @@ void main() {
     await Db.inserir('sanidade', {'animal_id': bezerra, 'data': '2026-12-01', 'tipo': 'Vacinação', 'produto': 'Brucelose B19'});
     await pumpEventQueue();
 
-    expect(situacaoPnib(hoje: '2026-12-01').obrigatorios, isEmpty);
-    final s3 = situacaoPnib(hoje: '2027-03-01');
+    expect(situacaoPnib(hoje: '2027-12-01').obrigatorios, isEmpty);
+    final s3 = situacaoPnib(hoje: '2028-03-01');
     expect([for (final o in s3.obrigatorios) o.$1['brinco']], ['10']);
     expect(s3.semNumero.first['brinco'], '10');
     expect(s3.femeasVacinadasSemNumero, 1);
-    expect(situacaoPnib(hoje: '2030-02-01').obrigatorios.length, 3);
+    expect(situacaoPnib(hoje: '2031-02-01').obrigatorios.length, 3);
 
     // Venda: avisa só quem movimenta; morte não.
-    expect(avisoSaidaPnib([bezerra, boi], '2027-03-01', 'Venda'), contains('10 (Fêmea vacinada'));
-    expect(avisoSaidaPnib([bezerra], '2027-03-01', 'Morte'), isNull);
-    expect(avisoSaidaPnib([boi], '2027-03-01', 'Venda'), isNull);
-    expect(avisoSaidaPnib([boi], '2033-02-01', 'Transferência'), contains('proibido'));
+    expect(avisoSaidaPnib([bezerra, boi], '2028-03-01', 'Venda'), contains('10 (Fêmea vacinada'));
+    expect(avisoSaidaPnib([bezerra], '2028-03-01', 'Morte'), isNull);
+    expect(avisoSaidaPnib([boi], '2028-03-01', 'Venda'), isNull);
+    expect(avisoSaidaPnib([boi], '2034-02-01', 'Transferência'), contains('proibido'));
 
     // Protocolo privado: na etapa 3 todos ficam obrigados.
     await salvarConfigPnib({'protocolo_privado': true});
     await pumpEventQueue();
-    expect(situacaoPnib(hoje: '2027-03-01').obrigatorios.length, 3);
+    expect(situacaoPnib(hoje: '2028-03-01').obrigatorios.length, 3);
   });
 
   test('gravar número com dispositivo eletrônico e usar o eletrônico 076', () async {
@@ -99,8 +100,8 @@ void main() {
     await pumpEventQueue();
     expect(planoAcaoPnib(hoje: '2026-12-01').firstWhere((i) => i.chave == 'cadastro').feito, isTrue);
 
-    expect(avisosPnib('2026-12-01').single.$2, contains('etapa 3'));
-    expect(avisosPnib('2027-02-01').single.$2, contains('obrigados'));
+    expect(avisosPnib('2027-12-01').single.$2, contains('etapa 3'));
+    expect(avisosPnib('2028-02-01').single.$2, contains('obrigados'));
 
     await gravarNumeroOficial(f, '076123456789012', dispositivo: 'Botton eletrônico', data: '2026-12-01');
     await pumpEventQueue();

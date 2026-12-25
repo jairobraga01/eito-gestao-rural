@@ -80,8 +80,8 @@ class _BotaoInstalarState extends State<BotaoInstalar> {
         ),
       );
     }
-    // Dentro do app: Ponto Eletrônico (amarelo, em destaque), Instalar e
-    // Atualizar lado a lado numa linha só.
+    // Dentro do app: Instalar e Atualizar e, à direita, o Ponto Eletrônico
+    // (amarelo, em destaque), lado a lado numa linha só.
     Widget botao(IconData icone, String texto, VoidCallback acao, {bool destaque = false}) => Expanded(
       child: FilledButton(
         style: FilledButton.styleFrom(
@@ -117,6 +117,12 @@ class _BotaoInstalarState extends State<BotaoInstalar> {
       padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
       child: Row(
         children: [
+          if (instalacaoDisponivel) ...[
+            botao(Icons.install_mobile, 'Instalar app', _tocar),
+            const SizedBox(width: 8),
+            botao(Icons.system_update_alt, 'Atualizar app', atualizarApp),
+            if (ponto) const SizedBox(width: 8),
+          ],
           if (ponto)
             botao(
               Icons.access_time_filled,
@@ -124,12 +130,6 @@ class _BotaoInstalarState extends State<BotaoInstalar> {
               () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PontoPage())),
               destaque: true,
             ),
-          if (instalacaoDisponivel) ...[
-            if (ponto) const SizedBox(width: 8),
-            botao(Icons.install_mobile, 'Instalar app', _tocar),
-            const SizedBox(width: 8),
-            botao(Icons.system_update_alt, 'Atualizar app', atualizarApp),
-          ],
         ],
       ),
     );

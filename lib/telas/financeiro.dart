@@ -595,6 +595,7 @@ class _Faixa extends StatelessWidget {
       'pessoas' => (Icons.groups, const Color(0xFF1565C0)),
       'bomba' => (Icons.local_gas_station, const Color(0xFFE65100)),
       'pasto' => (Icons.grass, const Color(0xFF2E7D32)),
+      'frete' => (Icons.local_shipping_outlined, const Color(0xFFAD1457)),
       'casa' => (Icons.home_work_outlined, const Color(0xFF5D4037)),
       'imposto' => (Icons.account_balance, const Color(0xFF455A64)),
       'trator' => (Icons.agriculture, const Color(0xFF558B2F)),
@@ -642,6 +643,9 @@ class _ContaFormPageState extends State<ContaFormPage> {
     for (final x in Db.registros('custos'))
       if (c != null && x['conta_id'] == c!['id'] && x['lote_id'] is int) x['lote_id'] as int,
   };
+  /// Custo de todo o rebanho, sem escolher lote.
+  late bool todoGado = c != null &&
+      Db.registros('custos').any((x) => x['conta_id'] == c!['id'] && x['lote_id'] == null);
   String repetir = 'uma'; // uma, mes, parcelas
   bool descontarVale = false;
   String? boleto;
@@ -852,7 +856,7 @@ class _ContaFormPageState extends State<ContaFormPage> {
     if (!receita && !pessoal) {
       for (final id in ids) {
         final conta = Db.registro('contas', id) ?? {...dados, 'id': id};
-        await ligarCustos(id, conta, lotes.toList());
+        await ligarCustos(id, conta, lotes.toList(), todoGado: todoGado);
       }
     }
     if (vales.isNotEmpty) await descontarVales(vales, ids.first);
@@ -1193,16 +1197,27 @@ class _ContaFormPageState extends State<ContaFormPage> {
           value: pessoal,
           onChanged: (v) => setState(() => pessoal = v),
         ),
-        if (!receita && !pessoal && lotesAtivos.isNotEmpty) ...[
+        if (!receita && !pessoal) ...[
           const SizedBox(height: 4),
-          const Text('Entra no custo do gado destes lotes (dividido pelas cabeças):'),
+          const Text('Entra no custo do gado (dividido pelas cabeças). Sem marcar, é geral da fazenda:'),
           const SizedBox(height: 4),
           Wrap(spacing: 6, runSpacing: 4, children: [
+            FilterChip(
+              label: const Text('Todo o gado'),
+              selected: todoGado,
+              onSelected: (v) => setState(() {
+                todoGado = v;
+                if (v) lotes.clear();
+              }),
+            ),
             for (final l in lotesAtivos)
               FilterChip(
                 label: Text(txt(l['nome'])),
                 selected: lotes.contains(l['id']),
-                onSelected: (v) => setState(() => v ? lotes.add(l['id'] as int) : lotes.remove(l['id'])),
+                onSelected: (v) => setState(() {
+                  v ? lotes.add(l['id'] as int) : lotes.remove(l['id']);
+                  if (v) todoGado = false;
+                }),
               ),
           ]),
         ],

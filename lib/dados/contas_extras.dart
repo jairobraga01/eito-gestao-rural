@@ -66,6 +66,7 @@ const iconesCategoria = <String, String>{
   'Combustível e manutenção': 'bomba',
   'Pastagem e adubo': 'pasto',
   'Arrendamento pago': 'casa',
+  'Frete': 'frete',
   'Impostos e taxas': 'imposto',
   'Investimento (máquinas, cercas, benfeitorias)': 'trator',
   'Vale / adiantamento': 'vale',
@@ -215,13 +216,15 @@ Map<int, double> divisaoPorLote(double valor, List<int> lotes) {
 /// Põe a despesa no custo do gado: um custo por lote (rateado pelas cabeças),
 /// ligado à conta. Assim entra no custo por animal sem lançar duas vezes
 /// (o "Trazer do rebanho" pula custos que vieram de conta).
-Future<void> ligarCustos(int contaId, Reg conta, List<int> lotes) async {
+/// Com [todoGado], um custo só, sem lote, dividido por todo o rebanho da fazenda.
+Future<void> ligarCustos(int contaId, Reg conta, List<int> lotes, {bool todoGado = false}) async {
   for (final c in [...Db.registros('custos')]) {
     if (_int(c['conta_id']) == contaId) await Db.excluir('custos', _int(c['id'])!);
   }
-  if (conta['tipo'] == 'Receita' || lotes.isEmpty) return;
+  if (conta['tipo'] == 'Receita' || (lotes.isEmpty && !todoGado)) return;
   final data = _dia(conta['pago_em']).length == 10 ? _dia(conta['pago_em']) : _dia(conta['vencimento']);
-  for (final MapEntry(key: lote, value: v) in divisaoPorLote(_n(conta['valor']), lotes).entries) {
+  final partes = todoGado ? <int?, double>{null: _n(conta['valor'])} : divisaoPorLote(_n(conta['valor']), lotes);
+  for (final MapEntry(key: lote, value: v) in partes.entries) {
     await Db.inserir('custos', {
       'propriedade_id': conta['propriedade_id'] ?? Db.pid,
       'lote_id': lote,
@@ -305,12 +308,13 @@ Reg? ultimoDo(String participante) {
 }
 
 const _palavras = <String, List<String>>{
+  'Frete': ['frete', 'fretista', 'carreto'],
   'Ração, sal e suplemento': ['racao', 'sal ', 'sal mineral', 'mineral', 'suplemento', 'proteinado', 'milho', 'farelo', 'soja', 'nucleo', 'ureia'],
   'Medicamentos e vacinas': ['vacina', 'vermifugo', 'ivermectina', 'remedio', 'medicamento', 'antibiotico', 'veterin', 'carrapat', 'brucelose', 'aftosa'],
   'Sêmen e reprodução': ['semen', 'iatf', 'implante', 'protocolo', 'inseminacao', 'touro'],
   'Mão de obra': ['salario', 'diaria', 'diarista', 'vaqueiro', 'peao', 'funcionario', 'inss', 'fgts', '13o', 'ferias', 'empreita'],
   'Combustível e manutenção': ['diesel', 'gasolina', 'combustivel', 'oleo', 'pneu', 'oficina', 'peca', 'mecanico', 'trator', 'conserto'],
-  'Pastagem e adubo': ['adubo', 'calcario', 'semente', 'capim', 'herbicida', 'roçada', 'rocada', 'gesso', 'npk'],
+  'Pastagem e adubo': ['adubo', 'adudo', 'fertiliz', 'calcario', 'semente', 'capim', 'herbicida', 'roçada', 'rocada', 'gesso', 'npk'],
   'Arrendamento pago': ['arrendamento', 'aluguel de pasto', 'pastoreio'],
   'Impostos e taxas': ['itr', 'imposto', 'taxa', 'funrural', 'gta', 'ccir', 'car ', 'tarifa', 'iof'],
   'Investimento (máquinas, cercas, benfeitorias)': ['cerca', 'arame', 'mourao', 'curral', 'bebedouro', 'cocho', 'maquina', 'balanca', 'galpao'],
@@ -324,14 +328,15 @@ const _palavras = <String, List<String>>{
 String? categoriaSugerida(String texto, {required bool receita, String participante = ''}) {
   final cats = categoriasDe(receita);
   final ult = ultimoDo(participante);
-  if (ult != null && cats.contains(ult['categoria'])) return _t(ult['categoria']);
+  // "Outra" não diz nada: segue procurando.
+  if (ult != null && ult['categoria'] != cats.last && cats.contains(ult['categoria'])) return _t(ult['categoria']);
   final t = ' ${_sem(texto)} ';
   if (t.trim().isEmpty) return null;
   // Histórico: a primeira palavra de 4+ letras igual na descrição.
   final palavras = t.split(RegExp(r'[^a-z0-9]+')).where((w) => w.length >= 4).toSet();
   final conta = <String, int>{};
   for (final c in Db.registros('contas')) {
-    if ((c['tipo'] == 'Receita') != receita || !cats.contains(c['categoria'])) continue;
+    if ((c['tipo'] == 'Receita') != receita || c['categoria'] == cats.last || !cats.contains(c['categoria'])) continue;
     final d = _sem('${c['descricao'] ?? ''} ${c['participante'] ?? ''}');
     if (palavras.any((w) => d.contains(w))) conta[_t(c['categoria'])] = (conta[_t(c['categoria'])] ?? 0) + 1;
   }

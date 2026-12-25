@@ -12,6 +12,7 @@ import '../dados/documentos_fazenda.dart' show guardarDocumentoConta;
 import '../dados/financeiro.dart';
 import '../dispositivos/arquivo_stub.dart' if (dart.library.js_interop) '../dispositivos/arquivo_web.dart' show lerNotaDeArquivo;
 import '../util/util.dart';
+import 'base.dart' show Pagina;
 import 'financeiro.dart' show ContaFormPage;
 import 'caixa.dart' show AtalhosDoCaixa, AvisosDoCaixa, assistenteSaldoInicial;
 import 'grafico_lucro.dart';
@@ -506,11 +507,12 @@ class _SaldosPageState extends State<SaldosPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Saldo em Caixa')),
-      floatingActionButton: FloatingActionButton.extended(
+    return Pagina(
+      titulo: 'Saldo em Caixa',
+      atalhosTopo: false, // sobra lugar para o nome da tela no celular
+      fab: FloatingActionButton.extended(
           heroTag: null, onPressed: () => _transferir(context), icon: const Icon(Icons.swap_horiz), label: const Text('Transferir')),
-      body: AoMudar<(Map<int, double>, List<Reg>)>(
+      corpo: AoMudar<(Map<int, double>, List<Reg>)>(
         carregar: () async {
           await sincronizarGadoNasContas(); // gado comprado e vendido no caixa
           return (saldos(), transferencias());

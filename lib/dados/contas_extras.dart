@@ -579,27 +579,50 @@ Future<void> pagarVarias(Iterable<Reg> lista, String data) async {
 
 // ---------- 83 e 84. Transferências e saldos ----------
 
-List<Reg> transferencias() =>
-    [for (final t in (ajustesContas()['transferencias'] as List?) ?? const []) Map<String, Object?>.from(t as Map)]
-      ..sort((a, b) => _dia(b['data']).compareTo(_dia(a['data'])));
+List<Reg> _todasTransferencias() =>
+    [for (final t in (ajustesContas()['transferencias'] as List?) ?? const []) Map<String, Object?>.from(t as Map)];
+
+/// Transferências desta fazenda (cada fazenda tem o seu caixa).
+List<Reg> transferencias() => [
+      for (final t in _todasTransferencias())
+        if (t['propriedade_id'] == null || _int(t['propriedade_id']) == Db.pid) t,
+    ]..sort((a, b) => _dia(b['data']).compareTo(_dia(a['data'])));
 
 /// Passa dinheiro de uma conta para outra (0 = caixa em dinheiro). Não é
 /// despesa nem receita: não entra no resultado nem no LCDPR.
 Future<void> transferir({required int de, required int para, required double valor, required String data, String? obs}) =>
     salvarAjustesContas({
       'transferencias': [
-        ...transferencias(),
-        {'id': DateTime.now().microsecondsSinceEpoch, 'de': de, 'para': para, 'valor': _arred(valor), 'data': data, if (obs != null) 'obs': obs},
+        ..._todasTransferencias(),
+        {
+          'id': DateTime.now().microsecondsSinceEpoch, 'de': de, 'para': para, 'valor': _arred(valor), 'data': data,
+          'propriedade_id': Db.pid, if (obs != null) 'obs': obs,
+        },
       ],
     });
 
 Future<void> apagarTransferencia(Object id) =>
-    salvarAjustesContas({'transferencias': transferencias().where((t) => t['id'] != id).toList()});
+    salvarAjustesContas({'transferencias': _todasTransferencias().where((t) => t['id'] != id).toList()});
 
-Map<String, double> saldosIniciais() => {
-      for (final MapEntry(:key, :value) in ((ajustesContas()['saldo_inicial'] as Map?) ?? const {}).entries)
-        if (value is num) '$key': value.toDouble(),
-    };
+/// Saldo inicial de cada conta desta fazenda (chave "fazenda:conta"). A chave
+/// antiga, sem fazenda, só vale quando há uma fazenda só.
+Map<String, double> saldosIniciais({int? pid}) {
+  final p = pid ?? Db.pid;
+  final tudo = (ajustesContas()['saldo_inicial'] as Map?) ?? const {};
+  final umaSo = Db.registros('propriedades').length <= 1;
+  final r = <String, double>{};
+  for (final MapEntry(:key, :value) in tudo.entries) {
+    if (value is! num) continue;
+    final k = '$key';
+    if (!k.contains(':') && umaSo) r.putIfAbsent(k, () => value.toDouble());
+    if (k.startsWith('$p:')) r[k.substring(k.indexOf(':') + 1)] = value.toDouble();
+  }
+  return r;
+}
+
+Future<void> salvarSaldoInicial(int conta, double valor) => salvarAjustesContas({
+      'saldo_inicial': {...((ajustesContas()['saldo_inicial'] as Map?) ?? const {}), '${Db.pid}:$conta': valor},
+    });
 
 /// Nome de cada conta de dinheiro: 0 = caixa, depois as contas do LCDPR.
 Map<int, String> contasDeDinheiro() => {
@@ -607,11 +630,11 @@ Map<int, String> contasDeDinheiro() => {
       for (final b in contasBancarias()) _int(b['codigo'])!: '${b['nome_banco']} · c/c ${b['numero']}',
     };
 
-/// Saldo de hoje de cada conta: saldo inicial + recebido − pago ± transferências.
+/// Saldo de hoje de cada conta desta fazenda: saldo inicial + recebido − pago ± transferências.
 Map<int, double> saldos() {
   final ini = saldosIniciais();
   final r = {for (final k in contasDeDinheiro().keys) k: ini['$k'] ?? 0.0};
-  for (final c in contas(pagas: true, todasPropriedades: true)) {
+  for (final c in contas(pagas: true)) {
     if (c['aprovar'] == true) continue;
     final k = _int(c['conta_banco']) ?? 0;
     r[k] = (r[k] ?? 0) + (c['tipo'] == 'Receita' ? 1 : -1) * _n(c['valor']);
@@ -624,13 +647,13 @@ Map<int, double> saldos() {
   return r;
 }
 
-/// Saldo em Caixa: a soma do dinheiro em mãos e em todas as contas do banco.
+/// Saldo em Caixa desta fazenda: dinheiro em mãos e contas do banco.
 double saldoEmCaixa() => saldos().values.fold(0.0, (a, b) => a + b);
 
 /// O que entrou e saiu do caixa no mês (aaaa-mm), sem transferências.
 ({double entrou, double saiu}) movimentoDoMes(String mes) {
   var e = 0.0, s = 0.0;
-  for (final c in contas(pagas: true, todasPropriedades: true)) {
+  for (final c in contas(pagas: true)) {
     if (c['aprovar'] == true || !_dia(c['pago_em']).startsWith(mes)) continue;
     if (c['tipo'] == 'Receita') {
       e += _n(c['valor']);
@@ -646,7 +669,7 @@ double saldoEmCaixa() => saldos().values.fold(0.0, (a, b) => a + b);
 List<(Reg, double)> extratoDoCaixa({int limite = 30}) {
   var saldo = saldosIniciais().values.fold(0.0, (a, b) => a + b);
   final r = <(Reg, double)>[];
-  for (final c in contas(pagas: true, todasPropriedades: true)) {
+  for (final c in contas(pagas: true)) {
     if (c['aprovar'] == true) continue;
     saldo += (c['tipo'] == 'Receita' ? 1 : -1) * _n(c['valor']);
     r.add((c, saldo));

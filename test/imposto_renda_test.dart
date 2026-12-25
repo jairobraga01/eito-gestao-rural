@@ -83,4 +83,23 @@ void main() {
     expect(Db.registro('contas', c), isNotNull);
     expect(Db.registro('animais', a), isNull);
   });
+
+  test('IR e LCDPR separados por fazenda ou em conjunto com a escolhida', () async {
+    final outra = await Db.inserir('propriedades', {'nome': 'Fazenda Dois'});
+    await salvarConta({'tipo': 'Receita', 'valor': 1000, 'vencimento': '2025-03-01', 'pago': true, 'pago_em': '2025-03-01'});
+    await Db.inserir('contas', {
+      'propriedade_id': outra, 'tipo': 'Receita', 'valor': 400, 'vencimento': '2025-04-01', 'pago': true, 'pago_em': '2025-04-01',
+    });
+    await Db.inserir('animais', {'propriedade_id': outra, 'brinco': '9', 'status': 'Ativo', 'criado_em': '2024-01-01'});
+    await pumpEventQueue();
+    double receita(Set<int>? f) => atividadeRural(2025, fazendas: f).meses.fold(0.0, (s, m) => s + m.receita);
+    expect(receita({pid}), 1000);
+    expect(receita({pid, outra}), 1400);
+    expect(receita(null), 1400);
+    expect(atividadeRural(2025, fazendas: {pid}).imoveis.length, 1);
+    expect(movimentacaoRebanho(2025, fazendas: {outra}).estoqueInicial, 1);
+    expect(movimentacaoRebanho(2025, fazendas: {pid}).estoqueInicial, 0);
+    expect(gerarLcdpr(2025, fazendas: {pid}).texto.split('\r\n').where((l) => l.startsWith('Q100')).length, 1);
+    expect(gerarLcdpr(2025, fazendas: {pid, outra}).texto.split('\r\n').where((l) => l.startsWith('0040')).length, 2);
+  });
 }

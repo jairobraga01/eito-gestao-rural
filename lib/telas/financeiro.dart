@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 
 import 'package:url_launcher/url_launcher.dart';
 
+import '../dados/caixa.dart';
 import '../dados/contas_extras.dart';
 import '../dados/db.dart';
 import '../dados/financeiro.dart';
@@ -142,6 +143,7 @@ class ContasPage extends StatefulWidget {
 }
 
 class _ContasPageState extends State<ContasPage> {
+  final double? _arroba = arrobaDeReferencia();
   String filtro = 'aberto'; // aberto, pagas
   bool get receita => widget.tipo == 'Receita';
   final busca = TextEditingController();
@@ -455,7 +457,11 @@ class _ContasPageState extends State<ContasPage> {
         if (txt(c['participante']).isNotEmpty) txt(c['participante']),
         if (c['recorrente'] == true) 'todo mês',
         if (c['aprovar'] == true) 'aguardando aprovação',
-        if (c['pessoal'] == true) 'casa',
+        if (c['retirada'] == true) 'retirada' else if (c['pessoal'] == true) 'casa',
+        if (c['entre_fazendas'] != null) 'entre fazendas',
+        if (c['conferido'] == true) 'conferida',
+        for (final e in etiquetasDa(c)) '#$e',
+        if (emArrobas(c['valor'] as num?, arroba: _arroba) case final a? when a >= 0.1) '≈ ${num1(a)} @',
       ].join(' · ')),
       trailing: Row(mainAxisSize: MainAxisSize.min, children: [
         Text(moeda(c['valor'] as num?), style: const TextStyle(fontWeight: FontWeight.w700)),
@@ -488,6 +494,66 @@ class _DadosContas {
   final Vencimentos venc;
   final List<Reg> aprovar;
   final List<LinhaOrcamento> orcamento;
+}
+
+/// Etiquetas livres da conta ("reforma do curral", "safra 26/27").
+class _CampoEtiquetas extends StatelessWidget {
+  const _CampoEtiquetas(this.etiquetas, this.mudou);
+  final Set<String> etiquetas;
+  final VoidCallback mudou;
+
+  Future<void> _nova(BuildContext context) async {
+    final ctl = TextEditingController();
+    final usadas = etiquetasUsadas().where((e) => !etiquetas.contains(e)).take(8).toList();
+    final nome = await showDialog<String>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: const Text('Etiqueta'),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          TextField(
+            controller: ctl,
+            autofocus: true,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: const InputDecoration(hintText: 'Ex.: reforma do curral, safra 26/27'),
+            onSubmitted: (v) => Navigator.pop(d, v),
+          ),
+          if (usadas.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Wrap(spacing: 6, children: [
+              for (final e in usadas) ActionChip(label: Text(e), onPressed: () => Navigator.pop(d, e)),
+            ]),
+          ],
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.pop(d, ctl.text), child: const Text('Pôr')),
+        ],
+      ),
+    );
+    ctl.dispose();
+    final n = nome?.trim() ?? '';
+    if (n.isNotEmpty) {
+      etiquetas.add(n);
+      mudou();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Wrap(spacing: 6, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          const Text('Etiquetas:'),
+          for (final e in etiquetas)
+            InputChip(
+              label: Text(e),
+              onDeleted: () {
+                etiquetas.remove(e);
+                mudou();
+              },
+            ),
+          ActionChip(avatar: const Icon(Icons.sell_outlined, size: 18), label: const Text('Pôr etiqueta'), onPressed: () => _nova(context)),
+        ]),
+      );
 }
 
 class _Faixa extends StatelessWidget {
@@ -569,6 +635,7 @@ class _ContaFormPageState extends State<ContaFormPage> {
   late int tipoDoc = (m?['tipo_doc'] as int?) ?? 1;
   late String atividade = txt(m?['atividade']).isEmpty ? 'Geral' : txt(m?['atividade']);
   late bool pessoal = m?['pessoal'] == true;
+  late final etiquetas = <String>{...etiquetasDa(m ?? const {})};
   late String? cartao = m?['cartao'] as String?;
   late String dataCompra = (c?['data_compra'] as String?) ?? hojeIso();
   late final Set<int> lotes = {
@@ -754,12 +821,27 @@ class _ContaFormPageState extends State<ContaFormPage> {
       'tipo_doc': tipoDoc,
       'conta_banco': contaBanco,
       'atividade': atividade == 'Geral' ? null : atividade,
-      'pessoal': pessoal ? true : null,
+      // Retirada do produtor é sempre "da casa": sai do caixa, fica fora do resultado.
+      'pessoal': pessoal || categoria == categoriaRetirada ? true : null,
+      'retirada': categoria == categoriaRetirada ? true : null,
+      'etiquetas': etiquetas.isEmpty ? null : etiquetas.toList(),
       'cartao': cart?['nome'],
       if (cart != null) 'data_compra': dataCompra,
       if (boleto != null) 'boleto': boleto,
       if (c == null && lancamentoPrecisaAprovar) 'aprovar': true,
     };
+    final repetida = c == null ? possivelRepetida(dados) : null;
+    if (repetida != null && mounted) {
+      final seguir = await confirmar(
+        context,
+        'Parece repetida',
+        'Já existe ${txt(repetida['descricao']).isEmpty ? txt(repetida['categoria']) : txt(repetida['descricao'])} '
+            'de ${moeda(repetida['valor'] as num?)} em ${br(repetida['pago'] == true ? repetida['pago_em'] : repetida['vencimento'])}'
+            '${txt(repetida['participante']).isEmpty ? '' : ' (${txt(repetida['participante'])})'}. Lançar mesmo assim?',
+        ok: 'Lançar mesmo assim',
+      );
+      if (!seguir) return;
+    }
     final List<int> ids;
     if (c == null && repetir != 'uma') {
       final n = (int.tryParse(vezes.text.trim()) ?? 1).clamp(1, 120);
@@ -1103,6 +1185,7 @@ class _ContaFormPageState extends State<ContaFormPage> {
           items: [for (final a in atividades) DropdownMenuItem(value: a, child: Text(a))],
           onChanged: (v) => setState(() => atividade = v ?? 'Geral'),
         ),
+        _CampoEtiquetas(etiquetas, () => setState(() {})),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           title: Text(receita ? 'Receita da casa (pessoal)' : 'Despesa da casa (pessoal)'),
@@ -1202,7 +1285,7 @@ class _ExportacoesPageState extends State<ExportacoesPage> {
   }
 
   Future<void> _lcdpr() async {
-    final a = gerarLcdpr(ano);
+    final a = gerarLcdpr(ano, fazendas: fazendasEscolhidas());
     if (a.avisos.isNotEmpty) {
       final seguir = await showDialog<bool>(
         context: context,
@@ -1250,6 +1333,7 @@ class _ExportacoesPageState extends State<ExportacoesPage> {
         item(Icons.pets_outlined, 'Rebanho (planilha)', 'Animais ativos com SISBOV, faixa do SIDAGO e último peso',
             () => entregarArquivo(context, 'rebanho_${hojeIso()}.csv', planilhaRebanho(hojeIso()))),
         const Secao('Receita Federal'),
+        const EscolherFazendas(),
         ListTile(
           leading: const Icon(Icons.account_balance_outlined),
           title: const Text('Imposto de Renda · Atividade rural'),

@@ -5,7 +5,7 @@
 // Junta todas as propriedades da conta, porque a declaração é do produtor.
 import 'db.dart';
 import 'dividas.dart' show parcelas;
-import 'financeiro.dart' show csv, dadosLcdpr, relatorioFinanceiro;
+import 'financeiro.dart' show csv, dadosLcdpr, relatorioFinanceiro, RelatorioFinanceiro;
 import 'patrimonio.dart' show areaPropriedade, bens;
 
 int? _int(Object? v) => v is num ? v.toInt() : int.tryParse('${v ?? ''}');
@@ -137,12 +137,13 @@ double _saldoEm(Reg d, String data) {
   return (cad, 'Outra');
 }
 
-RebanhoIr movimentacaoRebanho(int ano) {
+RebanhoIr movimentacaoRebanho(int ano, {Set<int>? fazendas}) {
   final r = RebanhoIr();
   final inicio = '$ano-01-01', fim = '$ano-12-31';
   final entradas = {for (final e in Db.registros('entradas')) _int(e['id'])!: e};
   final saidas = {for (final s in Db.registros('saidas')) _int(s['id'])!: s};
   for (final a in Db.registros('animais')) {
+    if (fazendas != null && !fazendas.contains(_int(a['propriedade_id']))) continue;
     final (chegou, como) = _chegada(a, entradas);
     final s = saidas[_int(a['saida_id'])];
     // Baixa sem registro de saída (status mudado à mão): sem data, não entra na conta.
@@ -179,9 +180,14 @@ RebanhoIr movimentacaoRebanho(int ano) {
   return r;
 }
 
-AtividadeRuralIr atividadeRural(int ano) {
+/// [fazendas]: só essas propriedades (separado ou em conjunto); null = todas.
+AtividadeRuralIr atividadeRural(int ano, {Set<int>? fazendas}) {
   final avisos = <String>[];
-  final fin = relatorioFinanceiro(ano, todasPropriedades: true);
+  bool naEscolha(Object? pid) => fazendas == null || fazendas.contains(_int(pid));
+  final fin = RelatorioFinanceiro(ano, [
+    for (final m in relatorioFinanceiro(ano, todasPropriedades: true).movimentos)
+      if (naEscolha(m['propriedade_id'])) m,
+  ]);
   final meses = [
     for (var m = 1; m <= 12; m++)
       () {
@@ -197,7 +203,7 @@ AtividadeRuralIr atividadeRural(int ano) {
       }(),
   ];
 
-  final imoveis = [...Db.registros('propriedades')]..sort((a, b) => _t(a['nome']).compareTo(_t(b['nome'])));
+  final imoveis = [...Db.registros('propriedades').where((p) => naEscolha(p['id']))]..sort((a, b) => _t(a['nome']).compareTo(_t(b['nome'])));
   for (final p in imoveis) {
     final nome = _t(p['nome']);
     if (_t(p['lcdpr_cod_itr']).trim().isEmpty) avisos.add('$nome: falta o NIRF/CIB do imóvel.');
@@ -208,6 +214,7 @@ AtividadeRuralIr atividadeRural(int ano) {
   final anterior = '${ano - 1}-12-31', fim = '$ano-12-31';
   final dividas = <DividaIr>[];
   for (final d in Db.registros('dividas')) {
+    if (!naEscolha(d['propriedade_id'])) continue;
     final pago = parcelas(d)
         .where((p) => p['pago'] == true && _dia(p['pago_em']).startsWith('$ano-'))
         .fold(0.0, (s, p) => s + _n(p['valor']));
@@ -218,8 +225,8 @@ AtividadeRuralIr atividadeRural(int ano) {
     avisos.add('Há parcelas de dívida pagas sem a data do pagamento; o saldo pode sair errado.');
   }
 
-  final rebanho = movimentacaoRebanho(ano);
-  final semData = Db.registros('animais').where((a) => (a['status'] ?? 'Ativo') != 'Ativo' && a['saida_id'] == null).length;
+  final rebanho = movimentacaoRebanho(ano, fazendas: fazendas);
+  final semData = Db.registros('animais').where((a) => naEscolha(a['propriedade_id']) && (a['status'] ?? 'Ativo') != 'Ativo' && a['saida_id'] == null).length;
   if (semData > 0) avisos.add('$semData animal(is) baixado(s) sem registro de saída não entram na movimentação.');
 
   final listaBens = bens();
@@ -230,8 +237,8 @@ AtividadeRuralIr atividadeRural(int ano) {
 }
 
 /// Planilha com todos os quadros do anexo, na ordem do programa da Receita.
-String planilhaAtividadeRural(int ano) {
-  final a = atividadeRural(ano);
+String planilhaAtividadeRural(int ano, {Set<int>? fazendas}) {
+  final a = atividadeRural(ano, fazendas: fazendas);
   final d = dadosLcdpr();
   final r = a.rebanho;
   final l = <List<Object?>>[

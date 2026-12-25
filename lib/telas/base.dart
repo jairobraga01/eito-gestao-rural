@@ -152,6 +152,7 @@ const itensMenu = <(String, IconData)>[
   ('Normas e Regulamentações', Icons.gavel_outlined),
   ('Agenda Sanitária', Icons.health_and_safety_outlined),
   ('Saldo em Caixa', Icons.account_balance_wallet),
+  ('Fluxo de Caixa', Icons.waterfall_chart),
 ];
 
 // Índices usados pelos atalhos.
@@ -166,7 +167,7 @@ const secPainel = 0, secPropriedades = 1, secLotes = 2, secRebanho = 3, secRepro
     secCadastroInsumos = 44, secRecuperacaoPastagem = 45, secCorrecaoPastagem = 46, secConfinamento = 47,
     secPesagemAvulsa = 48, secContagem = 49, secMaquinas = 50, secFuncionarios = 51, secRomaneio = 52, secPnib = 53, secSanidadeOficial = 54, secVolumoso = 55, secContratos = 56, secExtrato = 57,
     secMovInsumos = 58, secMovMedicamentos = 59, secFiscal = 60, secIndicadores = 61, secComercial = 62, secLucro = 63,
-    secDespesas = 64, secReceitas = 65, secNormas = 66, secAgendaSanitaria = 67, secSaldoCaixa = 68;
+    secDespesas = 64, secReceitas = 65, secNormas = 66, secAgendaSanitaria = 67, secSaldoCaixa = 68, secFluxoCaixa = 69;
 
 /// Rebanho dividido em partes, cada uma com um título pequeno no menu.
 const subgruposRebanho = <(String, List<int>)>[
@@ -198,7 +199,7 @@ const gruposMenu = <(String, IconData, List<int>)>[
   ('Receitas', Icons.savings_outlined, [secReceitas]),
   ('Saldo em Caixa', Icons.account_balance_wallet, [secSaldoCaixa]),
   ('Financeiro', Icons.attach_money, [
-    secContas, secLucro, secRelatorioFinanceiro, secPatrimonio, secCustos, secExtrato, secContatos, secDividas, secContratos,
+    secContas, secFluxoCaixa, secLucro, secRelatorioFinanceiro, secPatrimonio, secCustos, secExtrato, secContatos, secDividas, secContratos,
     secFuncionarios,
   ]),
   ('Agenda Fiscal', Icons.request_quote_outlined, [secFiscal]),
@@ -240,6 +241,7 @@ const palavrasMenu = <int, String>{
   secDespesas: 'despesa gasto pagar conta boleto financeiro',
   secReceitas: 'receita receber recebimento entrada dinheiro financeiro',
   secSaldoCaixa: 'saldo caixa dinheiro banco conta corrente extrato transferencia quanto tenho',
+  secFluxoCaixa: 'fluxo caixa previsao previsto simular safra negativo mes a mes',
   secCustos: 'custos custo margem',
   secLucro: 'lucro prejuizo resultado dre margem rentabilidade equilibrio arroba produzida caixa previsto safra',
   secCotacao: 'mercado analise previsoes arroba b3 preco boi',
@@ -341,7 +343,7 @@ const secoesContador = {
   secPainel, secRelatorioFinanceiro, secCustos, secContas, secContatos, secDividas, secPatrimonio, secCotacao,
   secFornecedoresMedicamentos, secFornecedoresInsumos, secFornecedores, secCompradores,
   secEntradas, secVendas, secRelatorios, secExportacoes, secAjuda, secGuia, secFuncionarios, secRomaneio, secContratos, secExtrato, secFiscal, secIndicadores, secComercial, secLucro,
-  secDespesas, secReceitas, secNormas, secSaldoCaixa,
+  secDespesas, secReceitas, secNormas, secSaldoCaixa, secFluxoCaixa,
 };
 
 /// Seções só do dono (nem o gerente vê).

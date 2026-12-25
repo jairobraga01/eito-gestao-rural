@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../dados/caixa.dart' show precisaAssistenteSaldo;
 import '../dados/contas_extras.dart';
 import '../dados/db.dart';
 import '../dados/documentos_fazenda.dart' show guardarDocumentoConta;
@@ -12,6 +13,7 @@ import '../dados/financeiro.dart';
 import '../dispositivos/arquivo_stub.dart' if (dart.library.js_interop) '../dispositivos/arquivo_web.dart' show lerNotaDeArquivo;
 import '../util/util.dart';
 import 'financeiro.dart' show ContaFormPage;
+import 'caixa.dart' show AtalhosDoCaixa, AvisosDoCaixa, assistenteSaldoInicial;
 import 'grafico_lucro.dart';
 
 const _meses = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
@@ -413,8 +415,22 @@ class FaturasPage extends StatelessWidget {
 
 // ---------- 83 e 84. Saldos e transferências ----------
 
-class SaldosPage extends StatelessWidget {
+class SaldosPage extends StatefulWidget {
   const SaldosPage({super.key});
+
+  @override
+  State<SaldosPage> createState() => _SaldosPageState();
+}
+
+class _SaldosPageState extends State<SaldosPage> {
+  @override
+  void initState() {
+    super.initState();
+    // Primeira vez nesta fazenda: pede o saldo inicial de cada conta.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && Db.podeGravar('config_fin') && precisaAssistenteSaldo()) assistenteSaldoInicial(context);
+    });
+  }
 
   Future<void> _transferir(BuildContext context) async {
     final nomes = contasDeDinheiro();
@@ -483,7 +499,7 @@ class SaldosPage extends StatelessWidget {
       ),
     );
     if (ok == true) {
-      await salvarAjustesContas({'saldo_inicial': {...saldosIniciais(), '$conta': lerNumero(ctl.text) ?? 0}});
+      await salvarSaldoInicial(conta, lerNumero(ctl.text) ?? 0);
     }
     ctl.dispose();
   }
@@ -521,11 +537,12 @@ class SaldosPage extends StatelessWidget {
                   const SizedBox(height: 6),
                   Text(moeda(total), style: const TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w800)),
                   const SizedBox(height: 4),
-                  Text('Dinheiro em mãos + bancos, de todas as fazendas.',
+                  Text('Dinheiro em mãos + bancos · ${txt(Db.registro('propriedades', Db.pid)?['nome'])}',
                       style: TextStyle(color: Colors.white.withValues(alpha: .9), fontSize: 13)),
                 ]),
               ),
             ),
+            const AvisosDoCaixa(),
             Row(children: [
               Expanded(child: _Movimento('Entrou no mês', m.entrou, Icons.arrow_downward, Colors.green.shade700)),
               Expanded(child: _Movimento('Saiu no mês', m.saiu, Icons.arrow_upward, Colors.red.shade700)),
@@ -565,6 +582,10 @@ class SaldosPage extends StatelessWidget {
                   onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ContaFormPage(conta: c))),
                 ),
             ],
+            const SizedBox(height: 12),
+            const Text('Mais do caixa', style: TextStyle(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 6),
+            const AtalhosDoCaixa(),
             if (ts.isNotEmpty) ...[
               const SizedBox(height: 12),
               const Text('Transferências', style: TextStyle(fontWeight: FontWeight.w700)),

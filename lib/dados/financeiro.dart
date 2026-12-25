@@ -26,6 +26,7 @@ const categoriasDespesa = [
   'Impostos e taxas',
   'Investimento (máquinas, cercas, benfeitorias)',
   'Vale / adiantamento',
+  'Retirada do produtor',
   'Outra despesa',
 ];
 
@@ -39,7 +40,8 @@ List<Reg> contas({bool? receita, bool? pagas, int? ano, bool todasPropriedades =
   final r = <Reg>[];
   for (final c in Db.registros('contas')) {
     if (!todasPropriedades && _int(c['propriedade_id']) != Db.pid) continue;
-    if (soFazenda && (c['pessoal'] == true || c['aprovar'] == true)) continue;
+    // Empréstimo entre fazendas também fica fora: não é receita nem despesa.
+    if (soFazenda && (c['pessoal'] == true || c['aprovar'] == true || c['entre_fazendas'] != null)) continue;
     if (receita != null && (c['tipo'] == 'Receita') != receita) continue;
     if (pagas != null && (c['pago'] == true) != pagas) continue;
     if (ano != null) {
@@ -385,7 +387,7 @@ String planilhaRelatorioFinanceiro(int ano) {
 String planilhaLivroCaixa(int ano) => csv(
       ['Data', 'Propriedade', 'Tipo', 'Categoria', 'Histórico', 'Participante', 'CPF/CNPJ', 'Documento', 'Entrada', 'Saída', 'Saldo'],
       [
-        for (final l in livroCaixa(ano, todasPropriedades: true))
+        for (final l in livroCaixa(ano))
           [
             _br(l.conta['pago_em']),
             _prop(l.conta['propriedade_id']),
@@ -405,7 +407,7 @@ String planilhaLivroCaixa(int ano) => csv(
 String planilhaContas(int ano) => csv(
       ['Vencimento', 'Propriedade', 'Tipo', 'Categoria', 'Descrição', 'Participante', 'CPF/CNPJ', 'Valor', 'Situação', 'Pago em'],
       [
-        for (final c in contas(ano: ano, todasPropriedades: true))
+        for (final c in contas(ano: ano))
           [
             _br(c['vencimento']),
             _prop(c['propriedade_id']),
@@ -491,7 +493,10 @@ class ArquivoLcdpr {
 }
 
 /// Gera o arquivo do LCDPR do ano com as contas pagas de todas as propriedades.
-ArquivoLcdpr gerarLcdpr(int ano) {
+/// LCDPR do ano. [fazendas]: só essas propriedades (separado ou em conjunto
+/// com as escolhidas); null = todas.
+ArquivoLcdpr gerarLcdpr(int ano, {Set<int>? fazendas}) {
+  bool naEscolha(Object? pid) => fazendas == null || fazendas.contains(_int(pid));
   final d = dadosLcdpr();
   final avisos = <String>[];
   final linhas = <List<Object?>>[];
@@ -525,8 +530,11 @@ ArquivoLcdpr gerarLcdpr(int ano) {
   ]);
 
   // Imóveis: as propriedades que têm lançamento no ano (ou todas, se nenhuma tiver).
-  final lanc = contas(pagas: true, ano: ano, todasPropriedades: true, soFazenda: true);
-  final props = Db.registros('propriedades').toList()..sort((a, b) => (_int(a['id']) ?? 0).compareTo(_int(b['id']) ?? 0));
+  final lanc = [
+    for (final c in contas(pagas: true, ano: ano, todasPropriedades: true, soFazenda: true))
+      if (naEscolha(c['propriedade_id'])) c,
+  ];
+  final props = Db.registros('propriedades').where((p) => naEscolha(p['id'])).toList()..sort((a, b) => (_int(a['id']) ?? 0).compareTo(_int(b['id']) ?? 0));
   final comLanc = {for (final c in lanc) _int(c['propriedade_id'])};
   final usadas = props.where((p) => comLanc.contains(_int(p['id']))).toList();
   final imoveis = usadas.isEmpty ? props : usadas;
@@ -612,7 +620,7 @@ ArquivoLcdpr gerarLcdpr(int ano) {
     ]);
   }
   if (lanc.isEmpty) avisos.add('Nenhuma conta paga no ano.');
-  final faltam = _doRebanho(ano, todas: true).length;
+  final faltam = _doRebanho(ano, todas: true).where((x) => naEscolha(x['propriedade_id'])).length;
   if (faltam > 0) {
     avisos.add('$faltam lançamento(s) do rebanho (vendas, compras, custos) ainda não estão nas contas: '
         'em Contas, toque em "Trazer vendas, compras e custos" e escolha $ano antes de gerar o LCDPR.');

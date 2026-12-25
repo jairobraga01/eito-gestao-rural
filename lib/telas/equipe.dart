@@ -359,6 +359,15 @@ class _EquipePageState extends State<EquipePage> {
                   : 'Férias ou afastamento: o login continua, mas não abre a fazenda'),
               onTap: () => Navigator.pop(c, 'pausar'),
             ),
+          if (!m.pendente && Db.registros('propriedades').length > 1)
+            ListTile(
+              leading: const Icon(Icons.home_work_outlined, color: Color(0xFF1565C0)),
+              title: const Text('Fazendas que a pessoa vê'),
+              subtitle: Text(m.fazendas == null
+                  ? 'Todas as fazendas'
+                  : m.fazendas!.map((id) => txt(Db.registro('propriedades', id)?['nome'])).join(', ')),
+              onTap: () => Navigator.pop(c, 'fazendas'),
+            ),
           if (m.usuario != null && m.uid != null)
             ListTile(
               leading: const Icon(Icons.lock_reset, color: Cores.oliva),
@@ -390,6 +399,38 @@ class _EquipePageState extends State<EquipePage> {
               'O login continua, mas a pessoa não abre a fazenda até você liberar. O que ela lançou continua.',
               ok: 'Pausar');
       if (ok) await _executar(() => Equipe.pausar(_dono, m, !m.pausado));
+    } else if (op == 'fazendas') {
+      final props = [...Db.registros('propriedades')]..sort((a, b) => txt(a['nome']).compareTo(txt(b['nome'])));
+      final sel = {...?m.fazendas};
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (d) => StatefulBuilder(
+          builder: (d, set) => AlertDialog(
+            title: Text('Fazendas que ${m.nome} vê'),
+            content: SingleChildScrollView(
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('Nenhuma marcada = todas. A pessoa só abre, lança e vê o caixa das marcadas.',
+                    style: TextStyle(fontSize: 13)),
+                for (final p in props)
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(txt(p['nome'])),
+                    value: sel.contains((p['id'] as num).toInt()),
+                    onChanged: (v) => set(() => v == true ? sel.add((p['id'] as num).toInt()) : sel.remove((p['id'] as num).toInt())),
+                  ),
+              ]),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Cancelar')),
+              FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('Salvar')),
+            ],
+          ),
+        ),
+      );
+      if (ok == true) {
+        await _executar(() => Equipe.limitarFazendas(_dono, m, sel.length == props.length ? null : sel.toList()));
+        if (mounted) avisar(context, 'Vale na próxima vez que a pessoa abrir o app.');
+      }
     } else if (op == 'remover') {
       final ok = await confirmar(context, 'Tirar ${m.nome} da equipe?',
           'A pessoa perde o acesso aos dados desta fazenda na hora. O que ela lançou continua.',

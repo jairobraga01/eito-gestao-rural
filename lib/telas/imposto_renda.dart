@@ -3,10 +3,61 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../dados/financeiro.dart' show sincronizarGadoNasContas;
+import '../dados/db.dart';
 import '../dados/imposto_renda.dart';
 import '../tema.dart';
 import '../util/util.dart';
 import 'financeiro.dart' show DadosLcdprPage, entregarArquivo;
+
+/// Fazendas que entram no LCDPR e no Imposto de Renda: só a aberta (separado)
+/// ou junto com as escolhidas. Vale para as duas telas.
+final fazendasDeclaracao = ValueNotifier<Set<int>?>(null);
+
+Set<int> fazendasEscolhidas() {
+  final ids = {for (final p in Db.registros('propriedades')) if (p['id'] is num) (p['id'] as num).toInt()};
+  final s = (fazendasDeclaracao.value ?? {Db.pid}).where(ids.contains).toSet();
+  return s.isEmpty ? {Db.pid} : s;
+}
+
+/// Escolha das fazendas da declaração (some quando há uma fazenda só).
+class EscolherFazendas extends StatelessWidget {
+  const EscolherFazendas({super.key});
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<Set<int>?>(
+        valueListenable: fazendasDeclaracao,
+        builder: (context, _, _) {
+          final props = [...Db.registros('propriedades')]..sort((a, b) => txt(a['nome']).compareTo(txt(b['nome'])));
+          if (props.length < 2) return const SizedBox.shrink();
+          final sel = fazendasEscolhidas();
+          return Card(
+            margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('Fazendas nesta declaração', style: TextStyle(fontWeight: FontWeight.w700)),
+                Text(sel.length == 1 ? 'Separada: só esta fazenda. Toque em outra para juntar.' : 'Em conjunto: ${sel.length} fazendas.',
+                    style: const TextStyle(fontSize: 13)),
+                const SizedBox(height: 6),
+                Wrap(spacing: 8, runSpacing: 4, children: [
+                  for (final p in props)
+                    FilterChip(
+                      label: Text(txt(p['nome'])),
+                      selected: sel.contains((p['id'] as num).toInt()),
+                      onSelected: (v) {
+                        final id = (p['id'] as num).toInt();
+                        final novo = {...sel};
+                        v ? novo.add(id) : novo.remove(id);
+                        if (novo.isNotEmpty) fazendasDeclaracao.value = novo;
+                      },
+                    ),
+                ]),
+              ]),
+            ),
+          );
+        },
+      );
+}
 
 class ImpostoRendaPage extends StatefulWidget {
   const ImpostoRendaPage({super.key});
@@ -34,11 +85,14 @@ class _ImpostoRendaPageState extends State<ImpostoRendaPage> {
         IconButton(
           tooltip: 'Baixar a planilha',
           icon: const Icon(Icons.download_outlined),
-          onPressed: () => entregarArquivo(context, 'IRPF_atividade_rural_$ano.csv', planilhaAtividadeRural(ano)),
+          onPressed: () => entregarArquivo(context, 'IRPF_atividade_rural_$ano.csv', planilhaAtividadeRural(ano, fazendas: fazendasEscolhidas())),
         ),
       ]),
-      body: AoMudar<AtividadeRuralIr>(
-        carregar: () async => atividadeRural(ano),
+      body: ValueListenableBuilder<Set<int>?>(
+        valueListenable: fazendasDeclaracao,
+        builder: (context, _, _) => AoMudar<AtividadeRuralIr>(
+        key: ValueKey(fazendasEscolhidas().join(',')),
+        carregar: () async => atividadeRural(ano, fazendas: fazendasEscolhidas()),
         builder: (context, a) {
           final r = a.rebanho;
           const negrito = TextStyle(fontWeight: FontWeight.w700);
@@ -55,9 +109,10 @@ class _ImpostoRendaPageState extends State<ImpostoRendaPage> {
             ]),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Text('Declaração de ${ano + 1}. Junta todas as propriedades e segue os quadros do programa da Receita.',
+              child: Text('Declaração de ${ano + 1}. Segue os quadros do programa da Receita.',
                   style: Theme.of(context).textTheme.bodySmall),
             ),
+            const EscolherFazendas(),
             if (a.avisos.isNotEmpty)
               Card(
                 margin: const EdgeInsets.fromLTRB(12, 12, 12, 0),
@@ -160,6 +215,7 @@ class _ImpostoRendaPageState extends State<ImpostoRendaPage> {
               ),
           ]);
         },
+      ),
       ),
     );
   }

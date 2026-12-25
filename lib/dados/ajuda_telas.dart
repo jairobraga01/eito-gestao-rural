@@ -54,9 +54,9 @@ const ajudaTelas = <String, String>{
       'Monte cada receita com os ingredientes. O app calcula o custo por quilo.',
   'Dieta do cocho': 'Quanto trato vai em cada cocho por dia.',
   'Volumoso (silagem, feno, cana)': 'Controle da silagem, do feno e da cana: quanto tem e quanto está saindo.',
-  'Despesas': 'Tudo que a fazenda gastou ou vai pagar.\n'
+  'Despesas e Pagamentos': 'Tudo que sai: contas, funcionários, máquinas, custos e gado comprado.\n'
       'Toque no + para lançar. Dá para fotografar o boleto ou o comprovante.',
-  'Receitas': 'Todo dinheiro que entrou ou vai entrar na fazenda.\nToque no + para lançar.',
+  'Receitas e Recebimentos': 'Tudo que entra: gado vendido, arrendamento e outros recebimentos.\nToque no + para lançar.',
   'Contas a pagar e receber': 'Resumo do que a fazenda deve e do que tem para receber.',
   'Lucro e prejuízo': 'Mostra se a fazenda deu lucro ou prejuízo no ano, e onde o dinheiro foi.',
   'Quanto custa cada cabeça': 'Quanto custa manter cada animal e cada arroba produzida.\n'

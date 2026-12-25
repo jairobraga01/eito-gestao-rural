@@ -32,8 +32,8 @@ void main() {
   });
 
   test('organizar o menu: ordem escolhida, novos no lugar padrão e escondidos fora', () {
-    final g = gruposOrdenados(ordem: ['Despesas', 'Clima'], escondidos: {'Nutrição'});
-    expect(g.take(2).map((x) => x.$1), ['Despesas', 'Clima']);
+    final g = gruposOrdenados(ordem: [OrdemMenu.nomeAtual('Despesas'), 'Clima'], escondidos: {'Nutrição'});
+    expect(g.take(2).map((x) => x.$1), ['Despesas e Pagamentos', 'Clima']);
     expect(g.map((x) => x.$1), isNot(contains('Nutrição')));
     expect(g.length, gruposMenu.length - 1);
     expect(gruposOrdenados(ordem: const [], escondidos: const {}).map((x) => x.$1), [for (final x in gruposMenu) x.$1]);

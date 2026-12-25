@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../dados/db.dart';
+import '../dados/financeiro.dart' show sincronizarGadoNasContas;
 import '../dados/funcionarios.dart';
 import '../tema.dart';
 import '../util/util.dart';
@@ -193,6 +194,7 @@ class FuncionarioPage extends StatelessWidget {
         'valor': lerNumero(valor.text),
         'obs': nulo(obs.text),
       });
+      await sincronizarGadoNasContas(); // entra em Despesas e Pagamentos
     }
     for (final x in [dias, valor, obs]) {
       x.dispose();

@@ -31,8 +31,8 @@ class PendenciasMenu {
       final v = vencimentos(hoje);
       bool receita(Reg c) => c['tipo'] == 'Receita';
       final r = <String, int>{
-        'Despesas': [...v.atrasadas, ...v.hoje].where((c) => !receita(c)).length,
-        'Receitas': v.atrasadas.where(receita).length,
+        grupoDespesas: [...v.atrasadas, ...v.hoje].where((c) => !receita(c)).length,
+        grupoReceitas: v.atrasadas.where(receita).length,
         'Insumos': alertasEstoque(hoje).length,
         'Rebanho': (await aplicacoesProximas(7)).length + (await diagnosticosAtrasados()).length,
         'Agenda Fiscal': _prazosEm15(hoje, TemaNorma.impostos) + (checklistPendente(hoje) == null ? 0 : 1),
@@ -48,8 +48,8 @@ class PendenciasMenu {
 
   /// O que cada número quer dizer, para o leitor de tela e a dica.
   static const explica = {
-    'Despesas': 'despesas atrasadas ou vencendo hoje',
-    'Receitas': 'receitas atrasadas para cobrar',
+    grupoDespesas: 'despesas atrasadas ou vencendo hoje',
+    grupoReceitas: 'receitas atrasadas para cobrar',
     'Insumos': 'avisos de estoque',
     'Rebanho': 'vacinas e remédios para aplicar em 7 dias e diagnósticos atrasados',
     'Agenda Fiscal': 'prazos fiscais em 15 dias e checklist do mês aberto',
@@ -71,14 +71,14 @@ VoidCallback? lancarDoGrupo(BuildContext context, String titulo, VoidCallback fe
 
   return switch (titulo) {
     'Rebanho' when podeLancar => () => abrir(const AnimalFormPage()),
-    'Despesas' => () => abrir(const ContaFormPage()),
-    'Receitas' => () => abrir(const ContaFormPage(receita: true)),
+    grupoDespesas => () => abrir(const ContaFormPage()),
+    grupoReceitas => () => abrir(const ContaFormPage(receita: true)),
     _ => null,
   };
 }
 
 /// O que cada "+" lança (dica do botão).
-const dicaLancar = {'Rebanho': 'Cadastrar animal', 'Despesas': 'Lançar despesa', 'Receitas': 'Lançar receita'};
+const dicaLancar = {'Rebanho': 'Cadastrar animal', grupoDespesas: 'Lançar pagamento', grupoReceitas: 'Lançar recebimento'};
 
 /// Ordem e grupos escondidos do menu, guardados no aparelho.
 class OrdemMenu {
@@ -88,13 +88,16 @@ class OrdemMenu {
   static final escondidos = ValueNotifier<Set<String>>(const {});
   static bool _lido = false;
 
+  /// Grupo que mudou de nome: a ordem guardada no aparelho continua valendo.
+  static String nomeAtual(String t) => switch (t) { 'Despesas' => grupoDespesas, 'Receitas' => grupoReceitas, _ => t };
+
   static Future<void> ler() async {
     if (_lido) return;
     _lido = true;
     try {
       final p = await SharedPreferences.getInstance();
-      ordem.value = p.getStringList(_chaveOrdem) ?? const [];
-      escondidos.value = (p.getStringList(_chaveEscondidos) ?? const <String>[]).toSet();
+      ordem.value = [for (final t in p.getStringList(_chaveOrdem) ?? const <String>[]) nomeAtual(t)];
+      escondidos.value = {for (final t in p.getStringList(_chaveEscondidos) ?? const <String>[]) nomeAtual(t)};
     } catch (_) {}
   }
 

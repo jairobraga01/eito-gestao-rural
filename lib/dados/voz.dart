@@ -325,6 +325,7 @@ Future<String> executarVoz(ComandoVoz c, {required String data}) async {
     if (Db.ehCampo) throw StateError('Seu acesso não lança despesas. Peça ao dono ou ao gerente.');
     if (c.valor == null || c.valor! <= 0) throw StateError('Valor da despesa não entendido.');
     await Db.inserir('custos', {
+      'pagamento': true,
       'propriedade_id': Db.pid,
       'categoria': c.categoria,
       'descricao': c.produto,

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../dados/db.dart';
+import '../dados/financeiro.dart' show sincronizarGadoNasContas;
 import '../dados/gestao.dart';
 import '../dados/negocio.dart' show apagarContasPagas, contasPagasDe;
 import '../util/util.dart';
@@ -131,7 +132,8 @@ class _CustoFormPageState extends State<CustoFormPage> {
       'valor': v,
     };
     if (c == null) {
-      await Db.inserir('custos', {...dados, 'propriedade_id': Db.pid});
+      await Db.inserir('custos', {...dados, 'propriedade_id': Db.pid, 'pagamento': true});
+      await sincronizarGadoNasContas(); // entra em Despesas e Pagamentos
     } else {
       await Db.atualizar('custos', c!['id'] as int, dados);
       // Já levado ao livro caixa: a conta acompanha o valor e a data do custo.

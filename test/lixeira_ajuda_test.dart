@@ -49,7 +49,7 @@ void main() {
     // Toda chave da ajuda é um nome de tela que existe no menu ou um título de página conhecido.
     final nomes = {for (final i in itensMenu) i.$1, 'Gado vendido', 'Mortes', 'Outras Causas', 'Mapa da fazenda'};
     for (final k in ajudaTelas.keys) {
-      expect(nomes.contains(k) || ['Despesas', 'Receitas'].contains(k), isTrue, reason: k);
+      expect(nomes.contains(k), isTrue, reason: k);
     }
   });
 

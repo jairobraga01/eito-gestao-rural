@@ -16,6 +16,7 @@ import 'anexos.dart' show DocumentosContaPage;
 import 'base.dart';
 import 'contas_extras.dart';
 import 'imposto_renda.dart';
+import 'pagamentos_conferir.dart';
 
 /// Baixa o arquivo; se o navegador não deixar, copia o texto.
 Future<void> entregarArquivo(BuildContext context, String nome, String conteudo, {String tipo = 'text/csv'}) async {
@@ -114,8 +115,8 @@ class ResumoContasPage extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12),
               child: Wrap(spacing: 8, runSpacing: 8, children: [
-                ActionChip(avatar: const Icon(Icons.payments_outlined), label: const Text('Despesas'), onPressed: () => Nav.ir(secDespesas)),
-                ActionChip(avatar: const Icon(Icons.savings_outlined), label: const Text('Receitas'), onPressed: () => Nav.ir(secReceitas)),
+                ActionChip(avatar: const Icon(Icons.payments_outlined), label: const Text(grupoDespesas), onPressed: () => Nav.ir(secDespesas)),
+                ActionChip(avatar: const Icon(Icons.savings_outlined), label: const Text(grupoReceitas), onPressed: () => Nav.ir(secReceitas)),
                 ActionChip(
                     avatar: const Icon(Icons.calendar_month), label: const Text('Calendário'), onPressed: () => abrir(const CalendarioContasPage())),
                 ActionChip(
@@ -123,7 +124,7 @@ class ResumoContasPage extends StatelessWidget {
               ]),
             ),
             if (r.aPagar == 0 && r.aReceber == 0 && r.dividas == 0)
-              const Vazio('Nada em aberto. Lance em Despesas ou Receitas.', icone: Icons.check_circle_outline),
+              const Vazio('Nada em aberto. Lance em Despesas ou em Receitas.', icone: Icons.check_circle_outline),
           ]);
         },
       ),
@@ -148,6 +149,7 @@ class _ContasPageState extends State<ContasPage> {
   bool get receita => widget.tipo == 'Receita';
   final busca = TextEditingController();
   String? categoria;
+  String? grupo; // null = tudo; ver [grupoDaConta]
   String periodo = 'tudo'; // tudo, mes, mes_passado, ano
   final selecionadas = <int>{};
 
@@ -164,30 +166,6 @@ class _ContasPageState extends State<ContasPage> {
   void dispose() {
     busca.dispose();
     super.dispose();
-  }
-
-  Future<void> _trazer() async {
-    // O ano anterior também: o que não foi trazido antes da virada ficaria
-    // fora do LCDPR e do livro caixa para sempre.
-    final atual = DateTime.now().year;
-    final ano = await showDialog<int>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: const Text('Trazer custos lançados?'),
-        content: const Text('O gado comprado e o gado vendido já entram aqui sozinhos. '
-            'Isto cria contas já pagas com os custos lançados no ano escolhido, '
-            'de todas as propriedades, que ainda não estão aqui. '
-            'O consumo de ração tirado do estoque não entra (a compra do insumo é que é o gasto).'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancelar')),
-          TextButton(onPressed: () => Navigator.pop(c, atual - 1), child: Text('Trazer ${atual - 1}')),
-          FilledButton(onPressed: () => Navigator.pop(c, atual), child: Text('Trazer $atual')),
-        ],
-      ),
-    );
-    if (ano == null) return;
-    final n = await trazerDoRebanho(ano, todas: true);
-    if (mounted) avisar(context, n == 0 ? 'Nada novo para trazer.' : '$n conta(s) criada(s).');
   }
 
   (String?, String?) _datas(String hoje) {
@@ -233,12 +211,12 @@ class _ContasPageState extends State<ContasPage> {
   Widget build(BuildContext context) {
     final hoje = hojeIso();
     return Pagina(
-      titulo: receita ? 'Receitas' : 'Despesas',
+      titulo: receita ? grupoReceitas : grupoDespesas,
       acoes: [
-        IconButton(tooltip: 'Trazer vendas, compras e custos', icon: const Icon(Icons.download_outlined), onPressed: _trazer),
         PopupMenuButton<String>(
           tooltip: 'Mais',
           onSelected: (v) => switch (v) {
+            'conferir' => _abrir(const ConferirPagamentosPage()),
             'varias' => _abrir(const LancarVariasPage()),
             'repetir' => _repetirUltimo(),
             'pix' => lerComprovantePix(context),
@@ -251,7 +229,10 @@ class _ContasPageState extends State<ContasPage> {
             'exportar' => _abrir(const ExportacoesPage()),
             _ => null,
           },
-          itemBuilder: (_) => const [
+          itemBuilder: (_) => [
+            if (!receita)
+              const PopupMenuItem(value: 'conferir', child: ListTile(leading: Icon(Icons.fact_check_outlined), title: Text('Pagamentos para conferir'))),
+            ...const [
             PopupMenuItem(value: 'varias', child: ListTile(leading: Icon(Icons.playlist_add), title: Text('Lançar várias de uma vez'))),
             PopupMenuItem(value: 'repetir', child: ListTile(leading: Icon(Icons.replay), title: Text('Repetir o último lançamento'))),
             PopupMenuItem(value: 'pix', child: ListTile(leading: Icon(Icons.pix), title: Text('Ler comprovante do Pix'))),
@@ -262,6 +243,7 @@ class _ContasPageState extends State<ContasPage> {
             PopupMenuItem(value: 'atividade', child: ListTile(leading: Icon(Icons.category_outlined), title: Text('Resultado por atividade'))),
             PopupMenuItem(value: 'ajustes', child: ListTile(leading: Icon(Icons.tune), title: Text('Categorias e fechar o mês'))),
             PopupMenuItem(value: 'exportar', child: ListTile(leading: Icon(Icons.ios_share), title: Text('Arquivos para o contador'))),
+            ],
           ],
         ),
       ],
@@ -269,10 +251,12 @@ class _ContasPageState extends State<ContasPage> {
           ? null
           : FloatingActionButton.extended(
               heroTag: null,
-              tooltip: receita ? 'Nova receita' : 'Nova despesa',
-              onPressed: () => _abrir(ContaFormPage(receita: receita)),
+              tooltip: receita ? 'Lançar recebimento' : 'Lançar pagamento',
+              backgroundColor: receita ? const Color(0xFF2E7D32) : const Color(0xFFC62828),
+              foregroundColor: Colors.white,
+              onPressed: _lancar,
               icon: const Icon(Icons.add),
-              label: const Text('Lançar'),
+              label: Text(receita ? 'Lançar recebimento' : 'Lançar pagamento'),
             ),
       corpo: AoMudar<_DadosContas>(
         carregar: () async {
@@ -288,12 +272,17 @@ class _ContasPageState extends State<ContasPage> {
             ..hoje.addAll(v.hoje.where(doTipo))
             ..amanha.addAll(v.amanha.where(doTipo));
           return _DadosContas(
-            filtrarContas(base, texto: busca.text, categoria: categoria, de: de, ate: ate),
+            [
+              for (final c in filtrarContas(base, texto: busca.text, categoria: categoria, de: de, ate: ate))
+                if (grupo == null || grupoDaConta(c) == grupo) c,
+            ],
             soma(contas(receita: receita, pagas: false)),
             soma(contas(receita: receita, pagas: true).where((c) => '${c['pago_em'] ?? ''}'.startsWith(mes))),
             venc,
             Db.ehDono ? contasParaAprovar().where(doTipo).toList() : const [],
             receita ? const [] : orcamentoDoMes(mes).where((l) => l.passou).toList(),
+            receita || !Db.podeGravar('contas') ? 0 : pagamentosParaConferir().length,
+            {for (final x in Db.registros('custos')) if (x['conta_id'] is int) x['conta_id'] as int},
           );
         },
         builder: (context, d) {
@@ -303,19 +292,19 @@ class _ContasPageState extends State<ContasPage> {
           return Column(children: [
             Expanded(
               child: ListView(padding: const EdgeInsets.only(bottom: 88), children: [
+                // No celular, a barra de cima não tem espaço para o nome da tela.
+                if (MediaQuery.sizeOf(context).width < 1000)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 12, 14, 0),
+                    child: Text(receita ? grupoReceitas : grupoDespesas,
+                        style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: corDoGrupo(receita ? grupoReceitas : grupoDespesas))),
+                  ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
                   child: Row(children: [
-                    Expanded(
-                        child: SizedBox(
-                            height: 90,
-                            child: Kpi(receita ? 'A receber' : 'A pagar', moeda(d.aberto),
-                                icone: receita ? Icons.call_received : Icons.call_made, cor: receita ? Colors.green : Colors.red))),
-                    Expanded(
-                        child: SizedBox(
-                            height: 90,
-                            child: Kpi(receita ? 'Recebido no mês' : 'Pago no mês', moeda(d.noMes),
-                                icone: Icons.event_available, cor: const Color(0xFF455A64)))),
+                    Expanded(child: _Quadro(receita ? 'A receber' : 'A pagar', d.aberto, receita ? const Color(0xFF2E7D32) : const Color(0xFFC62828))),
+                    const SizedBox(width: 10),
+                    Expanded(child: _Quadro(receita ? 'Recebido no mês' : 'Pago no mês', d.noMes, const Color(0xFF455A64))),
                   ]),
                 ),
                 () {
@@ -340,6 +329,9 @@ class _ContasPageState extends State<ContasPage> {
                 if (d.aprovar.isNotEmpty)
                   _Faixa(Icons.how_to_reg, const Color(0xFF1565C0), '${d.aprovar.length} conta(s) esperando sua aprovação',
                       () => _abrir(const AprovarContasPage())),
+                if (d.paraConferir > 0)
+                  _Faixa(Icons.fact_check_outlined, const Color(0xFF6A1B9A), '${d.paraConferir} pagamento(s) para conferir',
+                      () => _abrir(const ConferirPagamentosPage())),
                 for (final o in d.orcamento)
                   _Faixa(Icons.pie_chart_outline, const Color(0xFFE65100),
                       '${o.categoria}: ${moeda(o.gasto)} de ${moeda(o.limite)} no mês', () => _abrir(const OrcamentoPage())),
@@ -356,6 +348,17 @@ class _ContasPageState extends State<ContasPage> {
                       selecionadas.clear();
                     }),
                   ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+                  child: Wrap(spacing: 7, runSpacing: 7, children: [
+                    for (final (nome, icone, cor) in receita ? _gruposEntrada : _gruposSaida)
+                      _BotaoGrupo(nome ?? 'Tudo', icone, cor, aceso: grupo == null || grupo == nome, marcado: grupo == nome,
+                          onTap: () => setState(() {
+                                grupo = nome;
+                                selecionadas.clear();
+                              })),
+                  ]),
                 ),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
@@ -399,7 +402,7 @@ class _ContasPageState extends State<ContasPage> {
                     ),
                   ]),
                 ),
-                if (busca.text.isNotEmpty || categoria != null || periodo != 'tudo')
+                if (busca.text.isNotEmpty || categoria != null || grupo != null || periodo != 'tudo')
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
                     child: Text('${lista.length} conta(s) · total ${moeda(totalLista)}',
@@ -408,14 +411,14 @@ class _ContasPageState extends State<ContasPage> {
                 if (lista.isEmpty)
                   Vazio(receita ? 'Nenhuma receita aqui.' : 'Nenhuma despesa aqui.',
                       icone: Icons.receipt_long_outlined,
-                      botao: receita ? 'Lançar receita' : 'Lançar despesa',
-                      onBotao: () => _abrir(ContaFormPage(receita: receita))),
+                      botao: receita ? 'Lançar recebimento' : 'Lançar pagamento',
+                      onBotao: _lancar),
                 if (lista.isNotEmpty && filtro != 'pagas' && selecionadas.isEmpty)
                   const Padding(
                     padding: EdgeInsets.fromLTRB(16, 6, 16, 0),
                     child: Text('Segure numa conta para marcar várias e dar baixa juntas.', style: TextStyle(fontSize: 13)),
                   ),
-                for (final c in lista) _itemConta(c, hoje),
+                for (final c in lista) _itemConta(c, hoje, d.noGado),
               ]),
             ),
             if (selecionadas.isNotEmpty)
@@ -441,20 +444,33 @@ class _ContasPageState extends State<ContasPage> {
     );
   }
 
-  Widget _itemConta(Reg c, String hoje) {
+  /// Funcionário e máquina são lançados na tela deles, que cuida da conta de
+  /// cada um; o resto abre o lançamento comum.
+  void _lancar() => switch (grupo) {
+        'Funcionários' when podeVer(secFuncionarios) => Nav.ir(secFuncionarios),
+        'Máquinas' when podeVer(secMaquinas) => Nav.ir(secMaquinas),
+        'Gado' when podeVer(secEntradas) => Nav.ir(secEntradas),
+        'Gado vendido' when podeVer(secVendas) => Nav.ir(secVendas),
+        'Arrendamento' when podeVer(secContratos) => Nav.ir(secContratos),
+        _ => _abrir(ContaFormPage(receita: receita)),
+      };
+
+  Widget _itemConta(Reg c, String hoje, Set<int> noGado) {
     final id = c['id'] as int;
     final receita = c['tipo'] == 'Receita';
     final marcando = selecionadas.isNotEmpty;
     return ListTile(
       selected: selecionadas.contains(id),
-      leading: Icon(
-          c['pessoal'] == true ? Icons.home_outlined : (c['cartao'] != null ? Icons.credit_card : (receita ? Icons.call_received : Icons.call_made)),
-          color: receita ? Colors.green : Colors.red),
+      leading: () {
+        final (icone, cor) = _visualDaConta(c);
+        return Icon(icone, color: cor);
+      }(),
       title: Text(txt(c['descricao']).isEmpty ? txt(c['categoria']) : txt(c['descricao'])),
       subtitle: Text([
-        c['pago'] == true ? 'Pago em ${br(c['pago_em'])}' : 'Vence ${br(c['vencimento'])}',
+        c['pago'] == true ? '${receita ? 'Recebido' : 'Pago'} em ${br(c['pago_em'])}' : 'Vence ${br(c['vencimento'])}',
         if (atrasada(c, hoje)) 'ATRASADA',
         if (txt(c['participante']).isNotEmpty) txt(c['participante']),
+        if (!receita && txt(c['origem']).isEmpty && c['pessoal'] != true) noGado.contains(id) ? 'Gado' : 'Geral',
         if (c['recorrente'] == true) 'todo mês',
         if (c['aprovar'] == true) 'aguardando aprovação',
         if (c['retirada'] == true) 'retirada' else if (c['pessoal'] == true) 'casa',
@@ -488,12 +504,103 @@ class _ContasPageState extends State<ContasPage> {
 }
 
 class _DadosContas {
-  _DadosContas(this.lista, this.aberto, this.noMes, this.venc, this.aprovar, this.orcamento);
+  _DadosContas(this.lista, this.aberto, this.noMes, this.venc, this.aprovar, this.orcamento, this.paraConferir, this.noGado);
   final List<Reg> lista;
   final double aberto, noMes;
   final Vencimentos venc;
   final List<Reg> aprovar;
   final List<LinhaOrcamento> orcamento;
+
+  /// Pagamentos de outras telas que esperam conferência.
+  final int paraConferir;
+
+  /// Contas divididas no custo do gado.
+  final Set<int> noGado;
+}
+
+/// Botões de tipo no alto da tela (os nomes são os de [grupoDaConta]).
+const _gruposSaida = <(String?, IconData, Color)>[
+  (null, Icons.list, Color(0xFF37474F)),
+  ('Contas', Icons.receipt_long_outlined, Color(0xFFC62828)),
+  ('Funcionários', Icons.badge_outlined, Color(0xFF1565C0)),
+  ('Máquinas', Icons.agriculture_outlined, Color(0xFFE65100)),
+  ('Gado', Icons.pets, Color(0xFF6D4C41)),
+];
+const _gruposEntrada = <(String?, IconData, Color)>[
+  (null, Icons.list, Color(0xFF37474F)),
+  ('Gado vendido', Icons.pets, Color(0xFF6D4C41)),
+  ('Arrendamento', Icons.handshake_outlined, Color(0xFF6A1B9A)),
+  ('Outros', Icons.more_horiz, Color(0xFF1565C0)),
+];
+
+(IconData, Color) _visualDaConta(Reg c) {
+  if (c['pessoal'] == true) return (Icons.home_outlined, const Color(0xFF5D4037));
+  if (c['cartao'] != null) return (Icons.credit_card, const Color(0xFF455A64));
+  final g = grupoDaConta(c);
+  if (g == 'Contas') return visualCategoria(txt(c['categoria']));
+  final (_, icone, cor) = [..._gruposSaida, ..._gruposEntrada].firstWhere((x) => x.$1 == g);
+  return (icone, cor);
+}
+
+class _BotaoGrupo extends StatelessWidget {
+  const _BotaoGrupo(this.nome, this.icone, this.cor, {required this.aceso, required this.marcado, required this.onTap});
+  final String nome;
+  final IconData icone;
+  final Color cor;
+  final bool aceso, marcado;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final frente = aceso ? Colors.white : cor;
+    return Semantics(
+      button: true,
+      selected: marcado,
+      child: Material(
+        color: aceso ? cor : cor.withValues(alpha: .12),
+        borderRadius: BorderRadius.circular(20),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(20),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(10, 9, 14, 9),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(icone, size: 18, color: frente),
+              const SizedBox(width: 6),
+              Text(nome, style: TextStyle(color: frente, fontWeight: FontWeight.w600)),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Total com a faixa colorida do lado.
+class _Quadro extends StatelessWidget {
+  const _Quadro(this.titulo, this.valor, this.cor);
+  final String titulo;
+  final double valor;
+  final Color cor;
+
+  @override
+  Widget build(BuildContext context) => ClipRRect(
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
+          decoration: BoxDecoration(
+            color: Theme.of(context).cardTheme.color,
+            border: Border(left: BorderSide(color: cor, width: 5)),
+          ),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(titulo, maxLines: 1, overflow: TextOverflow.ellipsis),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(moeda(valor), style: TextStyle(color: cor, fontSize: 20, fontWeight: FontWeight.w800)),
+            ),
+          ]),
+        ),
+      );
 }
 
 /// Etiquetas livres da conta ("reforma do curral", "safra 26/27").
@@ -894,6 +1001,7 @@ class _ContaFormPageState extends State<ContaFormPage> {
     for (final x in [c!, if (todas) ...resto]) {
       final id = x['id'] as int;
       await ligarCustos(id, {...x, 'tipo': 'Receita'}, const []); // apaga os custos ligados
+      await deixarForaDoCaixa([x]); // veio de Funcionários, Máquinas ou Custos: não volta sozinha
       await Db.excluir('contas', id);
     }
     if (mounted) Navigator.pop(context);

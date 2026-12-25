@@ -9,7 +9,7 @@ import '../util/util.dart';
 import 'animais.dart' show FichaAnimalPage;
 import 'base.dart';
 
-/// PNIB: cronograma da Portaria SDA/MAPA nº 1.331/2025, plano de ação da
+/// PNIB: cronograma da Portaria SDA/MAPA nº 1.730/2026 (adiou a 1.331/2025), plano de ação da
 /// fazenda, quem falta identificar, número oficial e planilha.
 class PnibPage extends StatelessWidget {
   const PnibPage({super.key});
@@ -97,7 +97,7 @@ class PnibPage extends StatelessWidget {
                   TextButton(onPressed: () => _usarEletronicos(context, s), child: const Text('USAR')),
                 ]),
               ),
-            const Secao('Cronograma da Portaria nº 1.331/2025'),
+            const Secao('Cronograma da Portaria nº 1.730/2026'),
             for (final e in etapasPnib) _LinhaEtapa(e, atual: e.numero == s.etapa.numero, passou: e.fim.compareTo(hoje) < 0),
             Secao('Plano de ação da fazenda (${plano.where((i) => i.feito).length}/${plano.length})'),
             for (final i in plano)
@@ -141,7 +141,7 @@ class PnibPage extends StatelessWidget {
             const Padding(
               padding: EdgeInsets.fromLTRB(16, 16, 16, 0),
               child: Text(
-                'Fonte: Portaria SDA/MAPA nº 1.331, de 21/07/2025, e Plano Estratégico PNIB 2025–2032 (MAPA). '
+                'Fonte: Portaria SDA/MAPA nº 1.331, de 21/07/2025, com o cronograma adiado em um ano pela Portaria SDA/MAPA nº 1.730, de 23/12/2026, e Plano Estratégico PNIB (MAPA). '
                 'Confira no órgão de defesa do seu estado as datas locais.',
                 style: TextStyle(fontSize: 13, color: Colors.black54),
               ),

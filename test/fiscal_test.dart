@@ -37,7 +37,7 @@ void main() {
     expect(datas, [...datas]..sort());
     expect(datas.first.compareTo('2026-12-01') >= 0, isTrue);
     expect(a.any((p) => p.titulo.startsWith('Começa a cobrança da CBS') && p.data == '2027-01-01'), isTrue);
-    expect(a.any((p) => p.titulo.startsWith('PNIB') && p.data == '2027-01-01'), isTrue);
+    expect(a.any((p) => p.titulo.startsWith('PNIB') && p.data == '2028-01-01'), isTrue);
     final irpf2027 = a.firstWhere((p) => p.titulo.startsWith('Fim do prazo do Imposto de Renda'));
     expect(irpf2027.data, '2027-05-31');
     expect(irpf2027.estimada, isTrue);

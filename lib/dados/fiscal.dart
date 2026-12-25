@@ -98,9 +98,13 @@ const normasVigentes = <Norma>[
       'Base legal da rastreabilidade: identificação dos animais e registro da movimentação. O PNIB põe a lei em prática animal por animal.',
       'https://www.planalto.gov.br/ccivil_03/_ato2007-2010/2009/lei/l12097.htm',
       orgao: 'Presidência da República'),
-  Norma(TemaNorma.sanitario, 'Portaria SDA/MAPA nº 1.331/2025', 'PNIB: cronograma oficial',
-      '2025 Base Central; 2026 estados integram os sistemas; 2027–2029 obrigatório para fêmeas vacinadas contra brucelose e protocolos privados; '
-          '2030–2032 todo animal identificado antes da 1ª movimentação; a partir de 01/01/2033 proibido movimentar sem identificação.',
+  Norma(TemaNorma.sanitario, 'Portaria SDA/MAPA nº 1.730/2026', 'PNIB: cronograma adiado em um ano',
+      'Até 31/12/2027 os estados adequam seus sistemas; 2028–2030 obrigatório para os vacinados contra brucelose e protocolos privados homologados; '
+          '2031–2033 etapa final; a partir de 01/01/2034 proibido movimentar bovino ou búfalo sem identificação individual e cadastro. Publicada no DOU de 24/12/2026.',
+      'https://www.in.gov.br/web/dou/-/portaria-sda/mapa-n-1.730-de-23-de-dezembro-de-2026-752636820',
+      orgao: 'MAPA'),
+  Norma(TemaNorma.sanitario, 'Portaria SDA/MAPA nº 1.331/2025', 'PNIB: portaria original',
+      'Criou o cronograma do PNIB (antes com proibição em 01/01/2033). As datas valem agora pela Portaria nº 1.730/2026.',
       'https://www.in.gov.br/en/web/dou/-/portaria-sda/mapa-n-1.331-de-21-de-julho-de-2025-643581903',
       orgao: 'MAPA'),
   Norma(TemaNorma.sanitario, 'Plano Estratégico PNIB 2025–2032', 'PNIB: brinco, número e dados',

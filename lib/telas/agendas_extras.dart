@@ -18,6 +18,7 @@ import '../tema.dart';
 import '../util/util.dart';
 import 'cotacao_compra.dart' show NovaCotacaoPage;
 import 'imposto_renda.dart' show ImpostoRendaPage;
+import 'reforma_2027.dart' show Reforma2027Page, editarDecisao;
 
 String _num(double v, [int casas = 0]) => v.toStringAsFixed(casas).replaceAll('.', ',');
 
@@ -182,6 +183,15 @@ class _FunruralFolhaPageState extends State<FunruralFolhaPage> {
                 const SizedBox(height: 6),
                 const Text('A opção vale para o ano todo. Confirme com o contador antes de janeiro.',
                     style: TextStyle(color: Colors.black54)),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: () => editarDecisao(context,
+                      tema: 'Funrural: venda ou folha',
+                      decisao: c.folhaCompensa ? 'Recolher pela folha' : 'Recolher pela venda',
+                      motivo: 'Venda: ${reais(c.naVenda)} · folha: ${reais(c.naFolha)} por ano.'),
+                  icon: const Icon(Icons.gavel),
+                  label: const Text('REGISTRAR A DECISÃO'),
+                ),
               ]),
             ),
           ),
@@ -275,6 +285,7 @@ class FerramentasFiscais extends StatelessWidget {
             b('SIMULAR O ITR', Icons.landscape_outlined, const SimuladorItrPage()),
             b('FUNRURAL: VENDA OU FOLHA?', Icons.compare_arrows, const FunruralFolhaPage()),
             b('PASTA DO IMPOSTO DE RENDA', Icons.folder_open, const PastaIrPage()),
+            b('REFORMA 2027: SIMULAR E DECIDIR', Icons.calculate_outlined, const Reforma2027Page()),
           ]),
         ]),
       ),

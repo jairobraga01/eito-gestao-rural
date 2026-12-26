@@ -80,12 +80,14 @@ Future<ItemCustoIatf?> editarItem(BuildContext context, Reg p, ItemCustoIatf? it
               ),
             ),
             DropdownButtonFormField<String>(
+              isExpanded: true,
               initialValue: tipo,
               decoration: const InputDecoration(labelText: 'Tipo'),
               items: [for (final t in tiposDespesaIatf) DropdownMenuItem(value: t, child: Text(t))],
               onChanged: (v) => set(() => tipo = v ?? tipo),
             ),
             DropdownButtonFormField<String>(
+              isExpanded: true,
               initialValue: fase,
               decoration: const InputDecoration(labelText: 'Fase'),
               items: [for (final f in fasesIatf(p)) DropdownMenuItem(value: f, child: Text(f))],

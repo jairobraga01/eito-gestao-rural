@@ -45,7 +45,7 @@ class ComercialPage extends StatelessWidget {
             for (final (nome, detalhe, icone, cor, acao) in itens)
               SizedBox(
                 width: w,
-                height: 104,
+                height: MediaQuery.textScalerOf(context).scale(104),
                 child: Material(
                   color: cor,
                   borderRadius: BorderRadius.circular(14),
@@ -349,6 +349,7 @@ class _EscalaFormPageState extends State<EscalaFormPage> {
         campoTexto(cabecas, 'Cabeças', numero: true),
         gap,
         DropdownButtonFormField<int?>(
+          isExpanded: true,
           initialValue: lotes.any((l) => l['id'] == lote) ? lote : null,
           decoration: const InputDecoration(labelText: 'Lote'),
           items: [

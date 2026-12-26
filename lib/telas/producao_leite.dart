@@ -89,7 +89,7 @@ class _ProducaoLeitePageState extends State<ProducaoLeitePage> {
                 crossAxisCount: 2,
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
-                childAspectRatio: 2.2,
+                childAspectRatio: 1.6 / MediaQuery.textScalerOf(context).scale(1),
                 children: [
                   Kpi('Produção total', _l(p.total), icone: Icons.water_drop_outlined),
                   Kpi('Média por vaca/dia', _l(p.mediaVacaDia), icone: Icons.trending_up),

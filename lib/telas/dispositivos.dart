@@ -279,6 +279,7 @@ class _TelaDispositivosState extends State<TelaDispositivos> {
           _conectado(nome)
         else if (nome == null && c.serialDisponivel) ...[
           DropdownButtonFormField<int>(
+            isExpanded: true,
             initialValue: _baud,
             decoration: const InputDecoration(
               labelText: 'Velocidade (só para cabo; no Bluetooth tanto faz)',

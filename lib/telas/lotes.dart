@@ -39,7 +39,7 @@ class LotesPage extends StatelessWidget {
           children: [
             const Secao('Resumo'),
             SizedBox(
-              height: 118,
+              height: MediaQuery.textScalerOf(context).scale(118),
               child: ListView(
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: 12),

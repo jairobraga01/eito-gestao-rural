@@ -292,6 +292,7 @@ class _BatidasPageState extends State<BatidasPage> {
             Padding(
               padding: const EdgeInsets.all(16),
               child: DropdownButtonFormField<int?>(
+                isExpanded: true,
                 initialValue: formulaId,
                 decoration: const InputDecoration(labelText: 'Fórmula'),
                 items: [

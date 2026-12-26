@@ -114,7 +114,7 @@ class PropriedadesPage extends StatelessWidget {
                         OutlinedButton.icon(
                           onPressed: editar,
                           icon: const Icon(Icons.edit_outlined, size: 18),
-                          label: const Text('Editar dados'),
+                          label: const Text('Editar'),
                         ),
                         const SizedBox(height: 6),
                         TextButton.icon(

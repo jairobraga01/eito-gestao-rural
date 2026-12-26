@@ -75,6 +75,7 @@ class _TrocaPageState extends State<TrocaPage> {
           Padding(padding: const EdgeInsets.only(top: 4), child: Text('B3 · $b3', style: const TextStyle(color: Colors.black54))),
         gap,
         DropdownButtonFormField<String>(
+          isExpanded: true,
           initialValue: tipo,
           decoration: const InputDecoration(labelText: 'Reposição'),
           items: [

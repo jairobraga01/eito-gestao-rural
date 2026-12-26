@@ -322,7 +322,7 @@ class _CalendarioContasPageState extends State<CalendarioContasPage> {
               crossAxisCount: 7,
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
-              childAspectRatio: 0.72,
+              childAspectRatio: 0.58 / MediaQuery.textScalerOf(context).scale(1),
               children: [
                 for (var i = 0; i < vazio; i++) const SizedBox.shrink(),
                 for (var d = 1; d <= nDias; d++)
@@ -342,9 +342,9 @@ class _CalendarioContasPageState extends State<CalendarioContasPage> {
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                           Text('$d', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
                           if (x != null && x.entra > 0)
-                            Text(_curto(x.entra), style: const TextStyle(color: GraficoLucro.verde, fontSize: 12)),
+                            FittedBox(child: Text(_curto(x.entra), style: const TextStyle(color: GraficoLucro.verde, fontSize: 12))),
                           if (x != null && x.sai > 0)
-                            Text(_curto(x.sai), style: const TextStyle(color: GraficoLucro.vermelho, fontSize: 12)),
+                            FittedBox(child: Text(_curto(x.sai), style: const TextStyle(color: GraficoLucro.vermelho, fontSize: 12))),
                         ]),
                       ),
                     );

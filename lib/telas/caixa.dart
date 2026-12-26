@@ -1306,6 +1306,7 @@ class _RelatoriosCaixaPageState extends State<RelatoriosCaixaPage> {
           Expanded(child: DateField(label: 'Até', value: ate, obrigatorio: true, onChanged: (x) => setState(() => ate = x!))),
         ]),
         DropdownButtonFormField<bool?>(
+          isExpanded: true,
           initialValue: receita,
           decoration: const InputDecoration(labelText: 'Tipo'),
           items: const [

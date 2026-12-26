@@ -171,7 +171,7 @@ class AtalhosCria extends StatelessWidget {
         physics: const NeverScrollableScrollPhysics(),
         mainAxisSpacing: 8,
         crossAxisSpacing: 8,
-        childAspectRatio: largo ? 1.6 : 1.15,
+        childAspectRatio: (largo ? 1.6 : 1.05) / MediaQuery.textScalerOf(context).scale(1),
         children: [
           _Atalho('Modo Maternidade', Icons.baby_changing_station_outlined, _roxo, () => _ir(context, const ModoMaternidadePage())),
           _Atalho('Painel Cria', Icons.insights_outlined, _azulClaro, () => _ir(context, const PainelCriaPage())),

@@ -63,6 +63,7 @@ class _ImportarHistoricoPageState extends State<ImportarHistoricoPage> {
             'e o que já existe no Eito não é repetido.'),
         gap,
         DropdownButtonFormField<TipoHistorico>(
+          isExpanded: true,
           initialValue: tipo,
           decoration: const InputDecoration(labelText: 'O que importar'),
           items: [for (final e in nomesHistorico.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],

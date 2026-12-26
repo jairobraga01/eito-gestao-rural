@@ -96,6 +96,7 @@ class _ImportarKmlPageState extends State<ImportarKmlPage> {
               Padding(
                 padding: const EdgeInsets.only(bottom: 12),
                 child: DropdownButtonFormField<int>(
+                  isExpanded: true,
                   key: ValueKey('kml_$i'),
                   initialValue: destinos[i],
                   decoration: InputDecoration(labelText: '${x.nome} · ${num1(x.area)} ha'),

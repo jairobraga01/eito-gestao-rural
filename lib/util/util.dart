@@ -119,6 +119,7 @@ const gap = SizedBox(height: 12);
 /// Lista suspensa simples.
 Widget escolha(String label, String? valor, List<String> opcoes, ValueChanged<String?> onChanged) {
   return DropdownButtonFormField<String>(
+    isExpanded: true,
     key: ValueKey('$label|$valor|${opcoes.join(',')}'),
     initialValue: (valor != null && opcoes.contains(valor)) ? valor : null,
     decoration: InputDecoration(labelText: label),
@@ -132,6 +133,7 @@ Widget escolhaId(String label, int? valor, List<Reg> itens, ValueChanged<int?> o
     {String vazio = 'Nenhum', String campo = 'nome'}) {
   final ids = itens.map((e) => e['id'] as int).toList();
   return DropdownButtonFormField<int?>(
+    isExpanded: true,
     key: ValueKey('$label|$valor|${ids.join(',')}'),
     initialValue: ids.contains(valor) ? valor : null,
     decoration: InputDecoration(labelText: label),
@@ -316,7 +318,7 @@ class DateField extends StatelessWidget {
       _campo(context),
       Padding(
         padding: const EdgeInsets.only(top: 4),
-        child: Row(children: [atalho('Hoje', hoje), atalho('Ontem', ontem)]),
+        child: Wrap(children: [atalho('Hoje', hoje), atalho('Ontem', ontem)]),
       ),
     ]);
   }
@@ -571,7 +573,7 @@ class Vazio extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(32),
         child: Column(
           mainAxisSize: MainAxisSize.min,

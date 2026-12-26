@@ -187,4 +187,22 @@ void main() {
     expect(r.devo.single, ('Agropecuária X', 1300.0));
     expect(r.proximas.first['valor'], 1000);
   });
+
+  test('Saldo em Caixa por mês: do mais novo ao mais antigo, com entrou, saiu e saldo', () async {
+    await salvarSaldoInicial(0, 100);
+    Future<void> paga(String tipo, double v, String dia) =>
+        salvarConta({...base(v, venc: dia), 'tipo': tipo, 'pago': true, 'pago_em': dia});
+    await paga('Receita', 500, '2026-12-22');
+    await paga('Despesa', 80, '2026-12-23');
+    await paga('Despesa', 30, '2026-10-05');
+    await salvarConta({...base(999, venc: '2026-12-10'), 'pago': true, 'pago_em': '2026-12-10', 'aprovar': true});
+    await salvarConta(base(777, venc: '2026-12-10')); // em aberto não mexe no caixa
+    await espera();
+    final r = caixaPorMes();
+    expect([for (final m in r) m.nome], ['Dezembro de 2026', 'Outubro de 2026']);
+    expect((r[0].entrou, r[0].saiu, r[0].saldoFim), (500.0, 80.0, 490.0));
+    expect([for (final (c, s) in r[0].lancamentos) (c['pago_em'], s)], [('2026-12-23', 490.0), ('2026-12-22', 570.0)]);
+    expect((r[1].saiu, r[1].saldoFim), (30.0, 70.0));
+    expect(r.first.saldoFim, saldoEmCaixa());
+  });
 }

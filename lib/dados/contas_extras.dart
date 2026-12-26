@@ -7,6 +7,7 @@
 import 'db.dart';
 import 'dividas.dart' show dividas, saldoDevedor, quitada, proximaParcela;
 import 'financeiro.dart';
+import 'resumo_periodo.dart' show nomesMeses;
 import 'gestao.dart' show categoriasCusto;
 
 int? _int(Object? v) => v is num ? v.toInt() : int.tryParse('${v ?? ''}');
@@ -690,17 +691,46 @@ double saldoEmCaixa() => saldos().values.fold(0.0, (a, b) => a + b);
   return (entrou: e, saiu: s);
 }
 
-/// Últimas contas pagas e recebidas (mais novas primeiro), com o saldo depois
-/// de cada uma. Transferências não mudam o total, por isso não aparecem.
-List<(Reg, double)> extratoDoCaixa({int limite = 30}) {
+/// Um mês do Saldo em Caixa: o que entrou, saiu e o saldo no fim dele.
+class MesDoCaixa {
+  MesDoCaixa(this.mes);
+
+  /// aaaa-mm; vazio para o que foi pago sem data.
+  final String mes;
+  double entrou = 0, saiu = 0, saldoFim = 0;
+
+  /// Contas pagas e recebidas (mais novas primeiro), com o saldo depois de cada uma.
+  List<(Reg, double)> lancamentos = [];
+
+  /// "Dezembro de 2026".
+  String get nome => mes.length < 7 ? 'Sem data' : '${nomesMeses[int.parse(mes.substring(5, 7)) - 1]} de ${mes.substring(0, 4)}';
+}
+
+/// Contas pagas e recebidas separadas por mês, do mais novo para o mais antigo.
+/// Transferências não mudam o total, por isso não aparecem.
+List<MesDoCaixa> caixaPorMes() {
   var saldo = saldosIniciais().values.fold(0.0, (a, b) => a + b);
-  final r = <(Reg, double)>[];
+  final r = <MesDoCaixa>[];
   for (final c in contas(pagas: true)) {
     if (c['aprovar'] == true) continue;
-    saldo += (c['tipo'] == 'Receita' ? 1 : -1) * _n(c['valor']);
-    r.add((c, saldo));
+    final dia = _dia(c['pago_em']), v = _n(c['valor']);
+    final mes = dia.length < 7 ? '' : dia.substring(0, 7);
+    if (r.isEmpty || r.last.mes != mes) r.add(MesDoCaixa(mes));
+    final m = r.last;
+    if (c['tipo'] == 'Receita') {
+      m.entrou += v;
+      saldo += v;
+    } else {
+      m.saiu += v;
+      saldo -= v;
+    }
+    m.saldoFim = saldo;
+    m.lancamentos.add((c, saldo));
   }
-  return r.reversed.take(limite).toList();
+  for (final m in r) {
+    m.lancamentos = m.lancamentos.reversed.toList();
+  }
+  return r.reversed.toList();
 }
 
 // ---------- 85. Aprovação do dono ----------

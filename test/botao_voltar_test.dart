@@ -3,6 +3,7 @@ import 'package:eito_gestao_rural/telas/base.dart';
 import 'package:eito_gestao_rural/telas/caixa.dart';
 import 'package:eito_gestao_rural/telas/comercial.dart';
 import 'package:eito_gestao_rural/telas/contas_extras.dart';
+import 'package:eito_gestao_rural/util/util.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -73,4 +74,26 @@ void main() {
       expect(Nav.secao.value, secPainel);
     });
   }
+
+  testWidgets('Saldo em Caixa mostra o nome de quem recebeu ou pagou, com a descrição embaixo', (t) async {
+    t.view.physicalSize = const Size(700, 2400);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final hoje = hojeIso();
+    for (final (nome, oQue) in [('Tales Eduardo', 'Pix'), (null, 'Sal mineral')]) {
+      await Db.inserir('contas', {
+        'propriedade_id': Db.pid, 'tipo': 'Despesa', 'valor': 60, 'participante': nome, 'descricao': oQue, //
+        'vencimento': hoje, 'pago': true, 'pago_em': hoje,
+      });
+    }
+    await t.pumpWidget(const MaterialApp(home: SaldosPage()));
+    await t.pump(const Duration(seconds: 1));
+    await t.pump(const Duration(seconds: 1));
+    Finder titulo(String s) =>
+        find.byWidgetPredicate((w) => w is ListTile && w.title is Text && (w.title! as Text).data == s);
+    expect(titulo('Tales Eduardo'), findsOneWidget);
+    expect(titulo('Pix'), findsNothing);
+    expect(find.text('Pix'), findsOneWidget);
+    expect(titulo('Sal mineral'), findsOneWidget);
+  });
 }

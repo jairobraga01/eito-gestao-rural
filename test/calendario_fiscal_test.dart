@@ -75,9 +75,9 @@ void main() {
   test('checklist: marca, ignora e acha o mês pendente', () async {
     expect(checklistPendente('2027-02-10'), (2027, 1));
     expect(checklistPendente('2027-02-26'), (2027, 2));
-    await marcarVariosChecklist(2027, 1, [for (final i in checklistMensal) if (i.id != 'folha') i.id], true);
+    await marcarVariosChecklist(2027, 1, [for (final i in checklistMensal) if (i.grupo != grupoFolha) i.id], true);
     await pumpEventQueue();
-    expect(faltamNoMes(2027, 1), 1);
+    expect(faltamNoMes(2027, 1), 3); // eSocial, FGTS e DARF
     await ignorarItemChecklist(2027, 'folha', true);
     await pumpEventQueue();
     expect(faltamNoMes(2027, 1), 0);

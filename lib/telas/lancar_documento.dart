@@ -10,6 +10,7 @@ import '../dados/comprovante_pix.dart';
 import '../dados/contas_extras.dart' show categoriaSugerida, categoriasDe, lancamentoPrecisaAprovar, ultimaFoiDoGado;
 import '../dados/documentos_fazenda.dart' show SemSinalAnexo, guardarDocumentoConta;
 import '../dados/extrato_banco.dart';
+import '../dados/folha.dart' show Guia, lerGuia;
 import '../dados/lista_contas.dart';
 import '../dados/nota_compra.dart';
 import '../dados/voz.dart';
@@ -47,6 +48,10 @@ class _LancarDocumentoPageState extends State<LancarDocumentoPage> {
   NotaCompra? nota;
   ComprovantePix? pix;
   ExtratoBanco? extrato;
+
+  /// Guia a pagar (DARF, FGTS ou DAE): entra em aberto, com o vencimento.
+  Guia? guia;
+  bool guiaPaga = false;
   String data = hojeIso();
   String status = '';
   bool lendo = false;
@@ -159,36 +164,40 @@ class _LancarDocumentoPageState extends State<LancarDocumentoPage> {
 
   /// Mostra para conferir o que foi entendido do texto lido.
   void _mostrar(String t) {
-    final n = lerNotaXml(t) ?? lerNotaTexto(t);
+    final g = lerGuia(t);
+    final n = g != null ? NotaCompra(itens: const []) : lerNotaXml(t) ?? lerNotaTexto(t);
     final nomes = [for (final i in Db.registros('insumos')) if (i['propriedade_id'] == Db.pid) '${i['nome'] ?? ''}'];
-    final e = n.itens.isEmpty ? lerExtratoBanco(t) : null;
-    final p = n.itens.isEmpty && e == null ? lerComprovantePix(t) : null;
+    final e = g == null && n.itens.isEmpty ? lerExtratoBanco(t) : null;
+    final p = g == null && n.itens.isEmpty && e == null ? lerComprovantePix(t) : null;
     // O comprovante é uma despesa só, a do quadro de cima.
-    final ls = p != null
+    final ls = p != null || g != null
         ? <MensagemWhatsApp>[]
         : e != null
             ? [for (final c in e.contas) MensagemWhatsApp(c.titulo, c.data, null, null, conta: c)]
             : lerConversaWhatsApp(t, insumos: nomes).where((m) => m.entendida).toList();
     buscarCadastros([for (final m in ls) if (m.conta != null) m.conta!]);
     if (e != null) acharContasAbertas(e.contas, p?.data ?? n.data ?? data);
-    final total = e != null ? null : p?.valor ?? totalDoDocumento(t, nota: n);
+    final total = e != null ? null : g != null ? g.valor : p?.valor ?? totalDoDocumento(t, nota: n);
     final itens = n.itens.map((i) => i.descricao).join(' ');
     setState(() {
       texto = t;
       nota = n;
       pix = p;
       extrato = e;
-      data = p?.data ?? n.data ?? data;
+      guia = g;
+      guiaPaga = false;
+      data = g?.vencimento ?? p?.data ?? n.data ?? data;
       _nomeDoPix = null;
-      fornecedor.text = p?.participante ?? n.fornecedor;
+      fornecedor.text = g?.recebedor ?? p?.participante ?? n.fornecedor;
       _buscarCadastro();
       _nomeDoPix = cadastrado?.nome;
       if (cadastrado case final c?) fornecedor.text = c.nome;
-      descricao.text = p?.descricao ?? n.itens.firstOrNull?.descricao ?? '';
+      if (g != null) novoCadastro = null; // o governo não entra em Fornecedores
+      descricao.text = g?.descricao ?? p?.descricao ?? n.itens.firstOrNull?.descricao ?? '';
       // Os rótulos do comprovante ("Valor", "Conta") não dizem a categoria.
-      textoCategoria = p != null ? '' : '$itens ${itens.isEmpty ? t : ''}';
+      textoCategoria = p != null || g != null ? '' : '$itens ${itens.isEmpty ? t : ''}';
       valor.text = total == null ? '' : numeroBr(total, casas: 2);
-      categoria = null;
+      categoria = g?.categoria;
       gado = null;
       despesaLancada = false;
       anexo = null;
@@ -217,8 +226,10 @@ class _LancarDocumentoPageState extends State<LancarDocumentoPage> {
       participante: nulo(fornecedor.text),
       descricao: nulo(descricao.text) ?? 'Nota de compra',
       valor: v,
-      tipoDoc: pix != null ? 3 : 1, // comprovante de Pix é recibo, não nota
+      tipoDoc: pix != null ? 3 : guia != null ? 2 : 1, // comprovante de Pix é recibo, não nota; guia é fatura
+      emAberto: guia != null && !guiaPaga,
     )
+      ..boleto = guia?.codigo
       ..categoria = categoriaFinal
       ..gado = gadoFinal
       ..documento = _pixDoNome?.documento
@@ -330,7 +341,7 @@ class _LancarDocumentoPageState extends State<LancarDocumentoPage> {
     return Scaffold(
       appBar: AppBar(title: const Text('Lançar por foto ou PDF')),
       body: ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 32), children: [
-        const Text('Tire uma foto, cole um print ou escolha o PDF da nota de compra, do recibo ou da anotação do caderno. '
+        const Text('Tire uma foto, cole um print ou escolha o PDF da nota de compra, do recibo, da guia (DARF ou FGTS) ou da anotação do caderno. '
             'O Eito lê no seu aparelho e mostra o que dá para lançar. Você confere antes, e o arquivo fica guardado no lançamento.'),
         gap,
         FilledButton.icon(
@@ -354,7 +365,29 @@ class _LancarDocumentoPageState extends State<LancarDocumentoPage> {
         // No extrato cada movimento já tem a sua data.
         if (texto != null && (extrato == null || extrato!.contas.any((c) => c.data == null))) ...[
           gap,
-          DateField(label: 'Data', value: data, obrigatorio: true, onChanged: (v) => setState(() => data = v ?? data)),
+          if (guia != null) ...[
+            Wrap(spacing: 8, children: [
+              for (final (paga, nome, cor) in const [(false, 'A pagar', Color(0xFFBF5B00)), (true, 'Já paguei', Cores.sucesso)])
+                ChoiceChip(
+                  label: Text(nome),
+                  selected: guiaPaga == paga,
+                  selectedColor: cor,
+                  checkmarkColor: Colors.white,
+                  labelStyle: TextStyle(color: guiaPaga == paga ? Colors.white : cor),
+                  side: BorderSide(color: cor),
+                  onSelected: despesaLancada
+                      ? null
+                      : (_) => setState(() {
+                            guiaPaga = paga;
+                            data = paga ? hojeIso() : guia!.vencimento ?? data;
+                          }),
+                ),
+            ]),
+            if (guia!.vencimento == null && !guiaPaga)
+              const Text('Não achei o vencimento na guia. Confira a data.', style: TextStyle(color: Cores.alerta)),
+            const SizedBox(height: 8),
+          ],
+          DateField(label: guia == null ? 'Data' : guiaPaga ? 'Data do pagamento' : 'Vencimento', value: data, obrigatorio: true, onChanged: (v) => setState(() => data = v ?? data)),
         ],
         if (n != null && n.itens.isNotEmpty) ...[
           Secao('Produtos para o estoque (${n.itens.length})'),
@@ -390,7 +423,7 @@ class _LancarDocumentoPageState extends State<LancarDocumentoPage> {
           ),
         ],
         if (texto != null && extrato == null && !Db.ehCampo && baixa?.idLancada == null) ...[
-          Secao(receita ? 'Receita no financeiro' : 'Despesa no financeiro'),
+          Secao(receita ? 'Receita no financeiro' : guia == null ? 'Despesa no financeiro' : guiaPaga ? 'Guia paga' : 'Guia a pagar'),
           if (n != null && n.itens.isNotEmpty)
             const Text('Ração, sal e remédios que entram no estoque já viram custo quando forem usados. '
                 'Lance como despesa só o que não vai para o estoque (diesel, peças, serviços).',

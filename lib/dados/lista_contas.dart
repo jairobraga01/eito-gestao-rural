@@ -102,6 +102,9 @@ class ContaColada {
   /// CPF ou CNPJ lido no comprovante.
   String? documento;
 
+  /// Linha digitável da guia, para pagar pelo app do banco.
+  String? boleto;
+
   /// Conta em aberto que este pagamento quitou (só no extrato e no comprovante).
   Reg? aberta;
 
@@ -178,6 +181,7 @@ class ContaColada {
       'pago': pago,
       'pago_em': pago ? pagoEm : null,
       'tipo_doc': tipoDoc,
+      if (boleto != null) 'boleto': boleto,
       'conta_banco': 0,
       if (retirada) ...casa,
       if (lancamentoPrecisaAprovar) 'aprovar': true,

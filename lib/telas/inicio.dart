@@ -11,6 +11,7 @@ import '../dados/contas_extras.dart' show movimentoDoMes, saldoEmCaixa, vencimen
 import '../dados/db.dart';
 import '../dados/estoque.dart' show alertasEstoque;
 import '../dados/fiscal.dart' show PrazoFiscal, TemaNorma, agendaFiscal;
+import '../dados/folha.dart' show AvisoFolha, avisoFolha, contratosCurtosNoFim, diasDoContratoCurto;
 import '../dados/vendas_extras.dart' show parcelasDeGadoVencendo;
 import '../dados/comercial.dart' show escalasProximas;
 import '../dados/cria.dart' show previsaoDesmama;
@@ -32,6 +33,7 @@ import 'base.dart';
 import 'clima.dart' show iconeTempo;
 import 'cotacao_compra.dart' show CartaoCotacoesRespondidas;
 import 'fiscal.dart' show AgendaSanitariaPage, FiscalPage;
+import 'funcionarios.dart' show FuncionarioPage;
 import 'dia_a_dia.dart' show FaixaRecados;
 import 'lancamento_voz.dart';
 import 'lancar_documento.dart';
@@ -75,6 +77,8 @@ class _Painel {
   /// Próximo prazo fiscal em até 15 dias e o mês com checklist aberto.
   PrazoFiscal? prazoFiscal, prazoSanitario;
   (int, int)? checklistFiscal, checklistSanitario;
+  AvisoFolha? folha;
+  List<Reg> contratosCurtos = [];
   List<Reg> partos = [], diagnosticos = [], aplicacoes = [], carencia = [];
   List<Rodizio> trocar = [];
   List<(Reg, int)> semBrinco = [];
@@ -113,7 +117,9 @@ Future<_Painel> _carregar() async {
         .where((x) => diasEntre(hojeIso(), x.data) <= 15)
         .firstOrNull;
     p.checklistFiscal = checklistPendente(hojeIso());
+    if (podeVer(secFuncionarios)) p.folha = avisoFolha(hojeIso());
   }
+  if (podeVer(secFuncionarios)) p.contratosCurtos = contratosCurtosNoFim(hojeIso());
   if (podeVer(secAgendaSanitaria)) {
     p.prazoSanitario = agendaFiscal(hoje: hojeIso(), meses: 1, tema: TemaNorma.sanitario)
         .where((x) => diasEntre(hojeIso(), x.data) <= 15)
@@ -242,6 +248,15 @@ class _InicioPageState extends State<InicioPage> {
         if (p.prazoFiscal != null)
           (_comData(p.prazoFiscal!), Icons.event_note, const Color(0xFF5D4037),
               () => _abrir(const FiscalPage(aba: 1))),
+        if (p.folha case final a?)
+          (a.texto, Icons.badge_outlined, a.dias < 0 ? const Color(0xFFC62828) : const Color(0xFFBF5B00),
+              () => _abrir(const FiscalPage(aba: 2))),
+        for (final f in p.contratosCurtos)
+          (switch (diasDoContratoCurto(f, hojeIso())!) {
+            < 0 => 'Contrato curto de ${f['nome']}: passou dos 2 meses',
+            0 => 'Contrato curto de ${f['nome']}: hoje é o último dia',
+            final d => 'Contrato curto de ${f['nome']}: falta${d == 1 ? '' : 'm'} $d dia${d == 1 ? '' : 's'}',
+          }, Icons.timer_outlined, const Color(0xFF6A1B9A), () => _abrir(FuncionarioPage(id: f['id'] as int))),
         if (p.checklistFiscal != null)
           ('Fechar ${nomesMes[p.checklistFiscal!.$2 - 1]}: checklist fiscal', Icons.fact_check_outlined, const Color(0xFF8A6D00),
               () => _abrir(const FiscalPage(aba: 2))),

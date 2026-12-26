@@ -482,6 +482,8 @@ class SaldosPage extends StatefulWidget {
 }
 
 class _SaldosPageState extends State<SaldosPage> {
+  int _mesesNaTela = 6;
+
   @override
   void initState() {
     super.initState();
@@ -581,7 +583,7 @@ class _SaldosPageState extends State<SaldosPage> {
           final total = s.values.fold<double>(0, (a, b) => a + b);
           final mes = hojeIso().substring(0, 7);
           final m = movimentoDoMes(mes);
-          final extrato = extratoDoCaixa();
+          final meses = caixaPorMes();
           final cor = total < 0 ? GraficoLucro.vermelho : const Color(0xFF1565C0);
           return ListView(padding: const EdgeInsets.fromLTRB(12, 12, 12, 88), children: [
             Card(
@@ -626,20 +628,17 @@ class _SaldosPageState extends State<SaldosPage> {
             if (nomes.length == 1)
               const Text('Cadastre as contas do banco em Exportações › Dados do LCDPR para ver o saldo de cada uma.',
                   style: TextStyle(fontSize: 13)),
-            if (extrato.isNotEmpty) ...[
+            if (meses.isNotEmpty) ...[
               const SizedBox(height: 12),
-              const Text('Últimos lançamentos', style: TextStyle(fontWeight: FontWeight.w700)),
-              for (final (c, depois) in extrato)
-                ListTile(
-                  dense: true,
-                  leading: Icon(c['tipo'] == 'Receita' ? Icons.arrow_downward : Icons.arrow_upward,
-                      color: c['tipo'] == 'Receita' ? Colors.green : Colors.red),
-                  title: Text(txt(c['descricao']).isEmpty ? txt(c['categoria']) : txt(c['descricao']),
-                      maxLines: 1, overflow: TextOverflow.ellipsis),
-                  subtitle: Text('${br(c['pago_em'])} · saldo ${moeda(depois)}'),
-                  trailing: Text('${c['tipo'] == 'Receita' ? '+' : '−'} ${moeda(c['valor'] as num?)}',
-                      style: TextStyle(fontWeight: FontWeight.w700, color: c['tipo'] == 'Receita' ? Colors.green[800] : Colors.red[800])),
-                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ContaFormPage(conta: c))),
+              const Text('Lançamentos por mês', style: TextStyle(fontWeight: FontWeight.w700)),
+              const SizedBox(height: 4),
+              // O mês mais novo já vem aberto; os outros abrem com um toque.
+              for (final (i, x) in meses.take(_mesesNaTela).indexed) _MesDoCaixa(x, aberto: i == 0),
+              if (meses.length > _mesesNaTela)
+                TextButton.icon(
+                  icon: const Icon(Icons.expand_more),
+                  label: const Text('Ver meses mais antigos'),
+                  onPressed: () => setState(() => _mesesNaTela += 12),
                 ),
             ],
             const SizedBox(height: 12),
@@ -664,6 +663,69 @@ class _SaldosPageState extends State<SaldosPage> {
           ]);
         },
       ),
+    );
+  }
+}
+
+/// Cartão de um mês: nome, o que entrou, saiu e o saldo no fim; aberto, mostra os lançamentos.
+class _MesDoCaixa extends StatelessWidget {
+  _MesDoCaixa(this.m, {required this.aberto}) : super(key: PageStorageKey('caixa-${Db.pid}-${m.mes}'));
+  final MesDoCaixa m;
+  final bool aberto;
+
+  @override
+  Widget build(BuildContext context) {
+    const forte = TextStyle(fontSize: 13, fontWeight: FontWeight.w700);
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: ExpansionTile(
+        initiallyExpanded: aberto,
+        backgroundColor: const Color(0xFFE3F2FD),
+        collapsedBackgroundColor: const Color(0xFFE3F2FD),
+        shape: const Border(),
+        title: Text(m.nome, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: Color(0xFF0D47A1))),
+        subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Wrap(spacing: 12, children: [
+            Text('Entrou ${moeda(m.entrou)}', style: forte.copyWith(color: Colors.green[800])),
+            Text('Saiu ${moeda(m.saiu)}', style: forte.copyWith(color: Colors.red[800])),
+          ]),
+          Text('Saldo no fim do mês ${moeda(m.saldoFim)}',
+              style: forte.copyWith(color: m.saldoFim < 0 ? GraficoLucro.vermelho : const Color(0xFF0D47A1))),
+        ]),
+        children: [
+          for (final (c, depois) in m.lancamentos)
+            Material(color: Theme.of(context).cardColor, child: _LancamentoDoCaixa(c, depois)),
+        ],
+      ),
+    );
+  }
+}
+
+/// Um lançamento: em destaque, o fornecedor, funcionário, prestador ou comprador; embaixo, o que foi.
+/// Sem nome, a descrição fica em destaque.
+class _LancamentoDoCaixa extends StatelessWidget {
+  const _LancamentoDoCaixa(this.c, this.depois);
+  final Reg c;
+  final double depois;
+
+  @override
+  Widget build(BuildContext context) {
+    final receita = c['tipo'] == 'Receita';
+    final nome = txt(c['participante']).trim();
+    final oQue = txt(c['descricao']).trim().isEmpty ? txt(c['categoria']) : txt(c['descricao']).trim();
+    return ListTile(
+      dense: true,
+      leading: Icon(receita ? Icons.arrow_downward : Icons.arrow_upward, color: receita ? Colors.green : Colors.red),
+      title: Text(nome.isEmpty ? oQue : nome,
+          maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
+      subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        if (nome.isNotEmpty && oQue.isNotEmpty && oQue.toLowerCase() != nome.toLowerCase())
+          Text(oQue, maxLines: 1, overflow: TextOverflow.ellipsis),
+        Text('${br(c['pago_em'])} · saldo ${moeda(depois)}'),
+      ]),
+      trailing: Text('${receita ? '+' : '−'} ${moeda(c['valor'] as num?)}',
+          style: TextStyle(fontWeight: FontWeight.w700, color: receita ? Colors.green[800] : Colors.red[800])),
+      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ContaFormPage(conta: c))),
     );
   }
 }

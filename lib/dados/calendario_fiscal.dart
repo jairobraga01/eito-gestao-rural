@@ -9,7 +9,6 @@
 // test/calendario_fiscal_test.dart com ATUALIZAR_CALENDARIO=1 para regravar
 // o .json e o .ics.
 import 'db.dart';
-import 'funcionarios.dart' show pagamentoDePrestador;
 import 'fiscal.dart' show TemaNorma;
 import 'negocio.dart' show funruralPfNovo, funruralPfNovoDesde;
 
@@ -141,8 +140,17 @@ List<PrazoDoAno> _calendarioCompleto(int ano) {
 // ---------- Checklist do fim do mês ----------
 
 class ItemChecklist {
-  const ItemChecklist(this.id, this.titulo, this.detalhe, {this.quem = ''});
+  const ItemChecklist(this.id, this.titulo, this.detalhe, {this.quem = '', this.grupo = '', this.mes, this.prazo});
   final String id, titulo, detalhe;
+
+  /// Itens que aparecem juntos e deixam de valer juntos (ex.: [grupoFolha]).
+  final String grupo;
+
+  /// Só neste mês do ano (null: todo mês).
+  final int? mes;
+
+  /// Vencimento (aaaa-mm-dd) do item do mês fechado.
+  final String Function(int ano, int mes)? prazo;
 
   /// Para quem vale (vazio: todo produtor).
   final String quem;
@@ -155,9 +163,54 @@ const checklistMensal = [
   ItemChecklist('livro_caixa', 'Livro caixa / LCDPR em dia', 'Receitas e despesas da atividade rural fechadas no mês.'),
   ItemChecklist('rebanho', 'Rebanho batendo', 'Nascimentos, mortes, compras e vendas lançados; contagem igual ao app.'),
   ItemChecklist('gta', 'GTAs e documentos guardados', 'GTA, romaneio e nota de cada saída e entrada anexados.'),
-  ItemChecklist('folha', 'Folha, eSocial e DCTFWeb', 'eSocial até o dia 15 e DARF até o dia 20 do mês seguinte.',
-      quem: 'quem tem empregados'),
+  ItemChecklist('folha_esocial', 'eSocial', 'Folha do mês enviada e fechada.', quem: _temEmpregados, grupo: grupoFolha, prazo: prazoEsocial),
+  ItemChecklist('folha_fgts', 'Guia do FGTS', 'Paga por Pix, no FGTS Digital.', quem: _temEmpregados, grupo: grupoFolha, prazo: prazoFgtsEDarf),
+  ItemChecklist('folha_darf', 'DARF da DCTFWeb', 'Envie a DCTFWeb para gerar o DARF do INSS.', quem: _temEmpregados, grupo: grupoFolha, prazo: prazoFgtsEDarf),
+  ItemChecklist('folha_13', 'Folha do 13º', 'eSocial, DCTFWeb e DARF do 13º.',
+      quem: _temEmpregados, grupo: grupoFolha, mes: 12, prazo: prazoDecimo),
 ];
+
+const _temEmpregados = 'quem tem empregados';
+const grupoFolha = 'folha', tituloFolha = 'Folha, eSocial e DCTFWeb';
+
+/// Os itens que valem no mês (o 13º só aparece em dezembro).
+List<ItemChecklist> itensDoMes(List<ItemChecklist> itens, int mes) => [for (final i in itens) if (i.mes == null || i.mes == mes) i];
+
+// ---------- Prazos da folha ----------
+
+/// Dia com expediente bancário: fora fim de semana, feriado nacional, Carnaval e Corpus Christi.
+bool ehDiaUtil(DateTime dia) {
+  final d = DateTime.utc(dia.year, dia.month, dia.day);
+  if (d.weekday > 5) return false;
+  if (const {'01-01', '04-21', '05-01', '09-07', '10-12', '11-02', '11-15', '11-20', '12-25'}.contains('${_dois(d.month)}-${_dois(d.day)}')) {
+    return false;
+  }
+  return !const {-48, -47, -2, 60}.contains(d.difference(_pascoa(d.year)).inDays);
+}
+
+DateTime _pascoa(int ano) {
+  final a = ano % 19, b = ano ~/ 100, c = ano % 100;
+  final h = (19 * a + b - b ~/ 4 - (b - (b + 8) ~/ 25 + 1) ~/ 3 + 15) % 30;
+  final l = (32 + 2 * (b % 4) + 2 * (c ~/ 4) - h - c % 4) % 7;
+  final n = h + l - 7 * ((a + 11 * h + 22 * l) ~/ 451) + 114;
+  return DateTime.utc(ano, n ~/ 31, n % 31 + 1);
+}
+
+String _diaUtil(DateTime d, int passo) {
+  while (!ehDiaUtil(d)) {
+    d = d.add(Duration(days: passo));
+  }
+  return '${d.year}-${_dois(d.month)}-${_dois(d.day)}';
+}
+
+/// Dia 15 do mês seguinte; sem expediente, o próximo dia útil.
+String prazoEsocial(int ano, int mes) => _diaUtil(DateTime.utc(ano, mes + 1, 15), 1);
+
+/// Dia 20 do mês seguinte; sem expediente, o dia útil anterior.
+String prazoFgtsEDarf(int ano, int mes) => _diaUtil(DateTime.utc(ano, mes + 1, 20), -1);
+
+/// 20 de dezembro do próprio ano, antecipado.
+String prazoDecimo(int ano, int mes) => _diaUtil(DateTime.utc(ano, 12, 20), -1);
 
 /// Uma agenda (fiscal ou sanitária): prazos do ano, checklist do mês e arquivos do site.
 class Agenda {
@@ -204,13 +257,21 @@ String _chaveConfig(Agenda ag, int ano) => 'checklist_${ag.id}_$ano';
 
 /// Itens marcados no ano, como "MM|id".
 Set<String> checklistFeitos(int ano, {Agenda agenda = agendaFiscalDef}) =>
-    {for (final c in (Db.registro('config', _chaveConfig(agenda, ano))?['feitos'] as List?) ?? const []) '$c'};
+    {for (final c in (Db.registro('config', _chaveConfig(agenda, ano))?['feitos'] as List?) ?? const []) ..._chavesDe('$c')};
+
+/// A folha era um item só: o que foi marcado antes vale para todos os itens dela.
+List<String> _idsDe(String id) => id == grupoFolha ? [for (final i in checklistMensal) if (i.grupo == grupoFolha) i.id] : [id];
+List<String> _chavesDe(String chave) {
+  if (!chave.endsWith('|$grupoFolha')) return [chave];
+  final mes = int.parse(chave.split('|').first);
+  return [for (final i in itensDoMes(checklistMensal, mes)) if (i.grupo == grupoFolha) chaveChecklist(mes, i.id)];
+}
 
 /// Quem marcou cada item ("MM|id" → "Nome · AAAA-MM-DD"): o dono vê o que o
 /// contador ou o veterinário marcaram.
 Map<String, String> checklistPor(int ano, {Agenda agenda = agendaFiscalDef}) {
   final m = Db.registro('config', _chaveConfig(agenda, ano))?['por'];
-  return m is Map ? {for (final e in m.entries) '${e.key}': '${e.value}'} : {};
+  return m is Map ? {for (final e in m.entries) for (final k in _chavesDe('${e.key}')) k: '${e.value}'} : {};
 }
 
 String chaveChecklist(int mes, String id) => '${_dois(mes)}|$id';
@@ -245,11 +306,11 @@ Future<void> marcarVariosChecklist(int ano, int mes, Iterable<String> ids, bool 
 
 /// Itens que o produtor marcou como "não se aplica" (ex.: sem empregados).
 Set<String> checklistIgnorados(int ano, {Agenda agenda = agendaFiscalDef}) =>
-    {for (final c in (Db.registro('config', _chaveConfig(agenda, ano))?['ignorar'] as List?) ?? const []) '$c'};
+    {for (final c in (Db.registro('config', _chaveConfig(agenda, ano))?['ignorar'] as List?) ?? const []) ..._idsDe('$c')};
 
 Future<void> ignorarItemChecklist(int ano, String id, bool ignorar, {Agenda agenda = agendaFiscalDef}) {
   final i = checklistIgnorados(ano, agenda: agenda);
-  ignorar ? i.add(id) : i.remove(id);
+  ignorar ? i.addAll(_idsDe(id)) : i.removeAll(_idsDe(id));
   return _salvarChecklist(ano, agenda, ignorar: i);
 }
 
@@ -275,7 +336,6 @@ Set<String> checklistAutomatico(int ano, int mes, {Agenda agenda = agendaFiscalD
     if (vendas.isNotEmpty && vendas.every((v) => _t(v['nota_fiscal']).trim().isNotEmpty)) r.add('notas_venda');
     final fechado = _t(Db.configFin('contas_ajustes')?['fechado_ate']);
     if (fechado.length == 7 && fechado.compareTo(pref) >= 0) r.add('livro_caixa');
-    if (Db.registros('pagamentos_func').any((p) => doMes(p) && daFazenda(p) && !pagamentoDePrestador(p))) r.add('folha');
   } else {
     final doses = [for (final s in Db.registros('sanidade')) if (doMes(s)) s];
     if (doses.isNotEmpty) r.add('vacinas');
@@ -311,7 +371,7 @@ bool itemFeito(int ano, int mes, String id, {Agenda agenda = agendaFiscalDef, Se
 int faltamNoMes(int ano, int mes, {Agenda agenda = agendaFiscalDef}) {
   final f = checklistFeitos(ano, agenda: agenda), ig = checklistIgnorados(ano, agenda: agenda);
   final auto = checklistAutomatico(ano, mes, agenda: agenda);
-  return agenda.checklist
+  return itensDoMes(agenda.checklist, mes)
       .where((i) => !ig.contains(i.id) && !itemFeito(ano, mes, i.id, agenda: agenda, feitos: f, auto: auto))
       .length;
 }
@@ -368,7 +428,12 @@ String calendarioJson(int ano, {Agenda agenda = agendaFiscalDef}) {
         '${i < l.length - 1 ? ',' : ''}\n');
   }
   b.write('  ],\n  "checklist": [\n');
-  final ck = agenda.checklist;
+  // No site a folha é uma linha só; no app, cada parte tem a sua caixinha.
+  const folha = ItemChecklist(grupoFolha, tituloFolha, 'eSocial até o dia 15; FGTS e DARF até o dia 20 do mês seguinte.', quem: _temEmpregados);
+  final ck = [
+    for (final i in agenda.checklist) if (i.grupo.isEmpty) i,
+    if (agenda.checklist.any((i) => i.grupo == grupoFolha)) folha,
+  ];
   for (var i = 0; i < ck.length; i++) {
     final c = ck[i];
     b.write('    {"id": "${c.id}", "titulo": "${_js(c.titulo)}", "detalhe": "${_js(c.detalhe)}", "quem": "${_js(c.quem)}"}'

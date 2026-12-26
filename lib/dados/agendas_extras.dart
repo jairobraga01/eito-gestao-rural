@@ -8,6 +8,7 @@ import 'db.dart';
 import 'documentos_fazenda.dart';
 import 'estoque.dart' show categoriasMedicamento, saldo, unidadeInsumo;
 import 'fiscal.dart' show funruralPfVigente;
+import 'folha.dart' show folhaDoMes, htmlTabelaFolha;
 import 'funcionarios.dart' show pagamentoDePrestador;
 import 'gestao.dart' show calendarioLigado, pendenciasCalendario;
 import 'sanidade_oficial.dart' show datasDeclaracao, situacaoBrucelose;
@@ -179,8 +180,10 @@ table{border-collapse:collapse;width:100%;font-size:12px}td,th{border:1px solid 
     }
     b.write('</table>');
   }
+  final folha = folhaDoMes(ano, mes);
+  if (folha.linhas.isNotEmpty) b.write('<h2>Folha (${folha.linhas.length})</h2>${htmlTabelaFolha(folha)}');
   b.write('<h2>Checklist do mês</h2><table><tr><th>Item</th><th>Situação</th></tr>');
-  for (final i in checklistMensal) {
+  for (final i in itensDoMes(checklistMensal, mes)) {
     final k = chaveChecklist(mes, i.id);
     final sit = ig.contains(i.id)
         ? '<small>não se aplica</small>'
@@ -189,7 +192,7 @@ table{border-collapse:collapse;width:100%;font-size:12px}td,th{border:1px solid 
             : auto.contains(i.id)
                 ? '<span class="ok">feito</span> <small>(pelos lançamentos)</small>'
                 : '<span class="falta">pendente</span>';
-    b.write('<tr><td>${_esc(i.titulo)}</td><td>$sit</td></tr>');
+    b.write('<tr><td>${_esc(i.titulo)}${i.prazo == null ? '' : ' <small>(até ${_br(i.prazo!(ano, mes))})</small>'}</td><td>$sit</td></tr>');
   }
   b.write('</table><p><small>Gerado pelo Eito em ${_br(DateTime.now().toIso8601String())}. '
       'Os valores vêm dos lançamentos do app; confira com os documentos.</small></p></body></html>');

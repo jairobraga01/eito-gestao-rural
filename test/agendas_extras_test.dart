@@ -60,7 +60,7 @@ void main() {
     await marcarChecklist(2027, 3, 'extrato', true);
     await _espera();
     expect(checklistPor(2027)['03|extrato'], contains('·'));
-    expect(faltamNoMes(2027, 3), checklistMensal.length - 1); // só o extrato, à mão
+    expect(faltamNoMes(2027, 3), itensDoMes(checklistMensal, 3).length - 1); // só o extrato, à mão
   });
 
   test('post pronto, fila do dia e datas do estado', () {

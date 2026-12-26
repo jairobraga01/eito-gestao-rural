@@ -9,6 +9,7 @@ import '../dados/fiscal.dart' show TemaNorma;
 import '../dispositivos/arquivo_stub.dart' if (dart.library.js_interop) '../dispositivos/arquivo_web.dart';
 import '../tema.dart';
 import '../util/util.dart';
+import 'folha.dart' show GrupoFolhaTile;
 import 'agendas_extras.dart' show mostrarPost, imprimirFechamento;
 
 /// Anos com PDF e agenda (.ics) prontos no site (web/marketing e web/).
@@ -359,10 +360,28 @@ class _ChecklistMesViewState extends State<ChecklistMesView> {
     final por = checklistPor(ano, agenda: ag);
     final autoMes = checklistAutomatico(ano, mes, agenda: ag);
     final feitos = {...feitosMao, for (final id in autoMes) chaveChecklist(mes, id)};
-    final itens = ag.checklist.where((i) => !ignorados.contains(i.id)).toList();
+    List<ItemChecklist> doMes(int m) => itensDoMes(ag.checklist, m).where((i) => !ignorados.contains(i.id)).toList();
+    final itens = doMes(mes);
     final prazosAno = ag.prazos(ano);
     final prazosDoMes = prazosAno.where((p) => p.mes == mes).toList();
     final hojeD = DateTime.parse(widget.hoje);
+    final daFolha = itensDoMes(ag.checklist, mes).where((i) => i.grupo == grupoFolha).toList();
+    final podeMarcar = Db.podeGravar('config');
+    Future<void> marcar(String id, bool feito) async {
+      await marcarChecklist(ano, mes, id, feito, agenda: ag);
+      if (mounted) setState(() {});
+    }
+
+    Future<void> ignorarFolha(bool ignorar) async {
+      await ignorarItemChecklist(ano, grupoFolha, ignorar, agenda: ag);
+      if (mounted) setState(() {});
+    }
+
+    String? quemMarcou(String id) {
+      final p = por[chaveChecklist(mes, id)]?.split(' · ');
+      return p == null ? null : 'Marcado por ${p.first} em ${br(p.last)}';
+    }
+
     return ListView(
       padding: const EdgeInsets.only(bottom: 32),
       children: [
@@ -389,10 +408,11 @@ class _ChecklistMesViewState extends State<ChecklistMesView> {
                 Builder(
                   builder: (context) {
                     final autoM = m == mes ? autoMes : checklistAutomatico(ano, m, agenda: ag);
-                    final feitosMes = itens
+                    final itensM = doMes(m);
+                    final feitosMes = itensM
                         .where((i) => feitosMao.contains(chaveChecklist(m, i.id)) || autoM.contains(i.id))
                         .length;
-                    final completo = itens.isNotEmpty && feitosMes == itens.length;
+                    final completo = itensM.isNotEmpty && feitosMes == itensM.length;
                     final futuro = DateTime(ano, m).isAfter(DateTime(hojeD.year, hojeD.month));
                     final sel = m == mes;
                     final temPrazo = mesComPrazoOficial(prazosAno, m);
@@ -419,7 +439,7 @@ class _ChecklistMesViewState extends State<ChecklistMesView> {
                             completo
                                 ? Icon(Icons.check_circle, size: 18, color: sel ? Cores.laranja : Cores.sucesso)
                                 : Text(
-                                    futuro ? '–' : '$feitosMes/${itens.length}',
+                                    futuro ? '–' : '$feitosMes/${itensM.length}',
                                     style: TextStyle(fontSize: 13, color: sel ? Colors.white70 : Colors.black54),
                                   ),
                           ],
@@ -460,63 +480,40 @@ class _ChecklistMesViewState extends State<ChecklistMesView> {
                   ),
                 ),
               ),
-              for (final i in ag.checklist)
-                if (ignorados.contains(i.id))
+              for (final i in itens.where((i) => i.grupo.isEmpty))
+                CheckboxListTile(
+                  value: feitos.contains(chaveChecklist(mes, i.id)),
+                  onChanged: podeMarcar ? (v) => marcar(i.id, v == true) : null,
+                  title: Text(i.titulo, style: const TextStyle(fontWeight: FontWeight.w700)),
+                  subtitle: Text([
+                    i.detalhe,
+                    if (quemMarcou(i.id) case final quem?) quem else if (autoMes.contains(i.id)) 'Feito pelos lançamentos do mês',
+                  ].join('\n')),
+                ),
+              if (daFolha.isNotEmpty)
+                if (daFolha.every((i) => ignorados.contains(i.id)))
                   ListTile(
                     dense: true,
-                    title: Text(
-                      i.titulo,
-                      style: const TextStyle(color: Colors.black38, decoration: TextDecoration.lineThrough),
+                    title: const Text(
+                      tituloFolha,
+                      style: TextStyle(color: Colors.black38, decoration: TextDecoration.lineThrough),
                     ),
                     subtitle: const Text('Não se aplica a esta fazenda'),
                     trailing: TextButton(
-                      onPressed: () async {
-                        await ignorarItemChecklist(ano, i.id, false, agenda: ag);
-                        if (mounted) setState(() {});
-                      },
+                      onPressed: podeMarcar ? () => ignorarFolha(false) : null,
                       child: const Text('VOLTAR'),
                     ),
                   )
                 else
-                  CheckboxListTile(
-                    value: feitos.contains(chaveChecklist(mes, i.id)),
-                    onChanged: !Db.podeGravar('config')
-                        ? null
-                        : (v) async {
-                            await marcarChecklist(ano, mes, i.id, v == true, agenda: ag);
-                            if (mounted) setState(() {});
-                          },
-                    title: Text(i.titulo, style: const TextStyle(fontWeight: FontWeight.w700)),
-                    subtitle: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text([
-                          '${i.detalhe}${i.quem.isEmpty ? '' : ' (só para ${i.quem})'}',
-                          if (por[chaveChecklist(mes, i.id)] != null)
-                            'Marcado por ${por[chaveChecklist(mes, i.id)]!.split(' · ').first} em '
-                                '${br(por[chaveChecklist(mes, i.id)]!.split(' · ').last)}'
-                          else if (autoMes.contains(i.id))
-                            'Feito pelos lançamentos do mês',
-                        ].join('\n')),
-                        if (i.quem.isNotEmpty)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 6),
-                            child: FilledButton(
-                              style: FilledButton.styleFrom(
-                                backgroundColor: Cores.azul,
-                                foregroundColor: Colors.white,
-                                minimumSize: const Size(0, 40),
-                                padding: const EdgeInsets.symmetric(horizontal: 16),
-                              ),
-                              onPressed: () async {
-                                await ignorarItemChecklist(ano, i.id, true, agenda: ag);
-                                if (mounted) setState(() {});
-                              },
-                              child: const Text('NÃO SE APLICA'),
-                            ),
-                          ),
-                      ],
-                    ),
+                  GrupoFolhaTile(
+                    itens: daFolha,
+                    ano: ano,
+                    mes: mes,
+                    hoje: widget.hoje,
+                    feitos: feitos,
+                    por: quemMarcou,
+                    aoMarcar: podeMarcar ? marcar : null,
+                    aoIgnorar: podeMarcar ? () => ignorarFolha(true) : null,
                   ),
             ],
           ),

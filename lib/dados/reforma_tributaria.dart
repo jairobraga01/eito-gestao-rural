@@ -4,8 +4,9 @@
 // fora, dispensado do CNPJ até 31/12/2028 — Ato Conjunto RFB/CGIBS nº 8/2026) e quanto das despesas tem nota fiscal — só o que
 // vem com nota pode gerar crédito. Não calcula o imposto: as alíquotas ainda
 // dependem de regulamentação.
+import 'contas_extras.dart' show textoDeLimpeza;
 import 'db.dart';
-import 'financeiro.dart' show relatorioFinanceiro;
+import 'financeiro.dart' show categoriaCasa, relatorioFinanceiro;
 
 double _n(Object? v) => v is num ? v.toDouble() : 0;
 String _t(Object? v) => v == null ? '' : '$v';
@@ -57,6 +58,7 @@ PainelReforma painelReforma(String hoje) {
     final nota = (m['tipo_doc'] ?? 1) == 1 && _t(m['num_doc']).trim().isNotEmpty;
     // Prestador pessoa física não dá nota; com nota (MEI ou empresa), conta.
     if (!nota && m['categoria'] == 'Prestador de Serviço') continue;
+    if (!nota && m['categoria'] == categoriaCasa && textoDeLimpeza(_t(m['descricao']))) continue;
     if (nota) {
       com += v;
     } else {

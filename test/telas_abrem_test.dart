@@ -58,6 +58,7 @@ import 'package:eito_gestao_rural/telas/imposto_renda.dart' as p51;
 import 'package:eito_gestao_rural/telas/indicacoes.dart' as p52;
 import 'package:eito_gestao_rural/telas/indicadores.dart' as p53;
 import 'package:eito_gestao_rural/telas/lancamento_voz.dart' as p55;
+import 'package:eito_gestao_rural/telas/itr.dart' as itr;
 import 'package:eito_gestao_rural/telas/lancar_documento.dart' as p56;
 import 'package:eito_gestao_rural/telas/lancar_whatsapp.dart' as p57;
 import 'package:eito_gestao_rural/telas/lixeira.dart' as p58;
@@ -114,7 +115,7 @@ import 'rede_falsa.dart';
 final telas = <String, Widget Function()>{
   'CapimPage': () => const n1.CapimPage(),
   'TarefaMensagemPage': () => const n2.TarefaMensagemPage(),
-  'SimuladorItrPage': () => const p1.SimuladorItrPage(),
+  'SimuladorItrPage': () => const itr.SimuladorItrPage(),
   'FunruralFolhaPage': () => const p1.FunruralFolhaPage(),
   'PastaIrPage': () => const p1.PastaIrPage(),
   'AjudaPage': () => const p2.AjudaPage(),

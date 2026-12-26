@@ -39,6 +39,7 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
+    - assets/dados/
     - assets/logo/
     - assets/imagens/
     - assets/imagens/telas/

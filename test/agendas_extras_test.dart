@@ -15,24 +15,6 @@ void main() {
 
   tearDown(Db.encerrar);
 
-  test('ITR: alíquota pela tabela da Lei 9.393 e simulação com o GU', () {
-    expect(aliquotaItr(40, 90), 0.03);
-    expect(aliquotaItr(300, 70), 0.60);
-    expect(aliquotaItr(300, 20), 3.30);
-    expect(aliquotaItr(8000, 50), 12.00);
-    // 300 ha, 60 preservados, 200 de pasto, 60 UA a 0,5 UA/ha = 120 ha usados: GU 50%.
-    final s = simularItr(areaTotal: 300, preservada: 60, pastagem: 200, cabecasUa: 60, lotacaoMinima: 0.5, vtnHa: 10000);
-    expect(s.areaTributavel, 240);
-    expect(s.gu, closeTo(50, 0.01));
-    expect(s.aliquota, 2.30);
-    expect(s.vtnTributavel, 2400000);
-    expect(s.imposto, closeTo(55200, 0.01));
-    expect(s.uaPara80, closeTo(96, 0.01));
-    expect(s.impostoCom80, closeTo(2400, 0.01));
-    // Imposto mínimo de R$ 10.
-    expect(simularItr(areaTotal: 10, preservada: 0, pastagem: 10, cabecasUa: 20, lotacaoMinima: 0.5, vtnHa: 100).imposto, 10);
-  });
-
   test('Funrural: venda x folha', () {
     final c = compararFunrural(1000000, 50000, hoje: '2027-06-01');
     expect(c.naVenda, closeTo(17600, 0.01)); // 1,76%

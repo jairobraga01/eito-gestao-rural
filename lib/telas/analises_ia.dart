@@ -439,7 +439,7 @@ class _SimuladorIatfPageState extends State<SimuladorIatfPage> {
               const Row(children: [
                 Icon(Icons.star, size: 16, color: Color(0xFFE0A800)),
                 SizedBox(width: 4),
-                Text('melhor resultado', style: TextStyle(fontWeight: FontWeight.w700)),
+                Flexible(child: Text('melhor resultado', style: TextStyle(fontWeight: FontWeight.w700))),
               ]),
             const SizedBox(height: 8),
             Text('${l.bezerros.round()} bezerros'),

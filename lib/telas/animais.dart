@@ -124,6 +124,7 @@ class _AnimaisPageState extends State<AnimaisPage> {
                   const SizedBox(width: 12),
                   Expanded(
                     child: DropdownButtonFormField<String>(
+                      isExpanded: true,
                       initialValue: ordem,
                       decoration: const InputDecoration(
                           labelText: 'Ordem', border: InputBorder.none, isDense: true),

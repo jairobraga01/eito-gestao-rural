@@ -101,7 +101,7 @@ class _GradeDiaADia extends StatelessWidget {
           for (final (icone, cor, nome, sub, acao) in itens)
             SizedBox(
               width: w,
-              height: 140,
+              height: MediaQuery.textScalerOf(context).scale(140),
               child: Material(
                 color: cor,
                 elevation: 1.5,

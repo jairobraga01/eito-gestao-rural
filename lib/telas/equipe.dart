@@ -921,6 +921,7 @@ class _TarefaFormPageState extends State<TarefaFormPage> {
         campoTexto(_obs, 'Detalhes', linhas: 3),
         gap,
         DropdownButtonFormField<String?>(
+          isExpanded: true,
           key: ValueKey('resp|$_responsavel|${pessoas.length}'),
           initialValue: _responsavel,
           decoration: const InputDecoration(labelText: 'Quem faz'),
@@ -965,6 +966,7 @@ class _HistoricoPageState extends State<HistoricoPage> {
             Padding(
               padding: const EdgeInsets.all(12),
               child: DropdownButtonFormField<String?>(
+                isExpanded: true,
                 key: ValueKey('quem|$_uid|${pessoas.length}'),
                 initialValue: pessoas.containsKey(_uid) ? _uid : null,
                 decoration: const InputDecoration(labelText: 'Pessoa'),

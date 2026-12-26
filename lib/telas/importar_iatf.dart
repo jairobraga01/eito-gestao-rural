@@ -190,6 +190,7 @@ class _ImportarIatfPageState extends State<ImportarIatfPage> {
         ],
         gap,
         DropdownButtonFormField<String>(
+          isExpanded: true,
           initialValue: protocolo,
           decoration: const InputDecoration(labelText: 'Protocolo (quando a planilha não disser)'),
           items: [for (final k in protocolosIatf.keys) DropdownMenuItem(value: k, child: Text(k))],
@@ -200,6 +201,7 @@ class _ImportarIatfPageState extends State<ImportarIatfPage> {
         ),
         gap,
         DropdownButtonFormField<int>(
+          isExpanded: true,
           initialValue: dgDias,
           decoration: const InputDecoration(labelText: 'Diagnóstico após a IA'),
           items: const [

@@ -79,6 +79,7 @@ class _ExtratoPageState extends State<ExtratoPage> {
                     Padding(
                       padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
                       child: DropdownButtonFormField<int?>(
+                        isExpanded: true,
                         initialValue: banco,
                         decoration: const InputDecoration(labelText: 'Conta do banco deste extrato (LCDPR)'),
                         items: [

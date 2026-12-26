@@ -50,6 +50,7 @@ class _IndicacoesPageState extends State<IndicacoesPage> {
               ),
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(
+                isExpanded: true,
                 initialValue: tipo,
                 decoration: const InputDecoration(labelText: 'Tipo'),
                 items: [

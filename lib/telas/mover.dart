@@ -13,6 +13,7 @@ Widget _destino(String label, int valor, List<Reg> itens, ValueChanged<int> onCh
     {required bool podeManter, required String nenhum}) {
   final opcoes = <int>[if (podeManter) _manter, _nenhum, for (final e in itens) e['id'] as int];
   return DropdownButtonFormField<int>(
+    isExpanded: true,
     key: ValueKey('$label|$valor|${opcoes.join(',')}'),
     initialValue: opcoes.contains(valor) ? valor : _nenhum,
     decoration: InputDecoration(labelText: label),

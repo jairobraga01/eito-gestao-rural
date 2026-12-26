@@ -55,7 +55,7 @@ class ResumoContasPage extends StatelessWidget {
         carregar: () async => resumoContas(hoje),
         builder: (context, r) {
           Widget kpi(String t, double v, IconData i, Color c, VoidCallback? toque) =>
-              Expanded(child: SizedBox(height: 90, child: Kpi(t, moeda(v), icone: i, cor: c, onTap: toque)));
+              Expanded(child: Kpi(t, moeda(v), icone: i, cor: c, onTap: toque));
           Widget titulo(String t) => Padding(
                 padding: const EdgeInsets.fromLTRB(16, 18, 16, 4),
                 child: Text(t, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
@@ -1973,6 +1973,7 @@ class _DadosLcdprPageState extends State<DadosLcdprPage> {
         const Secao('Produtor'),
         for (final (k, rotulo) in _produtor.take(11)) ...[campoTexto(campos[k]!, rotulo), gap],
         DropdownButtonFormField<int>(
+          isExpanded: true,
           initialValue: forma,
           decoration: const InputDecoration(labelText: 'Forma de apuração'),
           items: const [
@@ -1994,6 +1995,7 @@ class _DadosLcdprPageState extends State<DadosLcdprPage> {
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               for (final (k, rotulo) in _imovel) ...[campoTexto(imovel[k]!, rotulo, numero: k == 'lcdpr_participacao'), gap],
               DropdownButtonFormField<int>(
+                isExpanded: true,
                 initialValue: exploracao,
                 decoration: const InputDecoration(labelText: 'Tipo de exploração'),
                 items: [for (final e in _exploracoes.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],

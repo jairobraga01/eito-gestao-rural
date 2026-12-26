@@ -276,7 +276,7 @@ class _RelatoriosPageState extends State<RelatoriosPage> {
           crossAxisCount: MediaQuery.sizeOf(context).width >= 720 ? 4 : 2,
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
-          childAspectRatio: 1.6,
+          childAspectRatio: 1.6 / MediaQuery.textScalerOf(context).scale(1),
           children: [
             Kpi('Nascimentos', '${p.nascimentos}', icone: Icons.child_friendly_outlined),
             Kpi('Vacas inseminadas', '${p.inseminadas}', icone: Icons.favorite_border),

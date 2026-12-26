@@ -1,9 +1,10 @@
 import 'package:eito_gestao_rural/dados/db.dart';
 import 'package:eito_gestao_rural/widgets/barra_sincronia.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+
+import 'rede_falsa.dart';
 
 void main() {
   late int vaca, pesagem, chuva;
@@ -20,13 +21,6 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 60));
   }
 
-  void rede(String estado) {
-    for (final (canal, resposta) in [('connectivity', [estado]), ('connectivity_status', null)]) {
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(MethodChannel('dev.fluttercommunity.plus/$canal'), (_) async => resposta);
-    }
-  }
-
   test('o animal que mudou junto com a pesagem não conta duas vezes', () async {
     await lancar();
     Db.marcarEsperando({'animais': {'$vaca'}, 'pesagens': {'$pesagem'}, 'chuvas': {'$chuva'}});
@@ -37,7 +31,7 @@ void main() {
   });
 
   testWidgets('sem sinal: avisa quantos esperam, mostra quais e some quando saem', (t) async {
-    rede('none');
+    redeFalsa('none');
     await t.runAsync(lancar);
     await t.pumpWidget(MaterialApp(home: Scaffold(body: comBarraSincronia(const SizedBox()))));
     await t.pumpAndSettle();
@@ -60,7 +54,7 @@ void main() {
   });
 
   testWidgets('com rede que não funciona: troca "Enviando" por "esperando" e volta quando algo sai', (t) async {
-    rede('wifi');
+    redeFalsa('wifi');
     await t.runAsync(lancar);
     await t.pumpWidget(MaterialApp(home: Scaffold(body: comBarraSincronia(const SizedBox()))));
     await t.pumpAndSettle();

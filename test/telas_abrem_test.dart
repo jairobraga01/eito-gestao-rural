@@ -106,6 +106,8 @@ import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'rede_falsa.dart';
+
 // Abre cada tela que não pede dados para abrir, vazia e com lançamentos, e
 // confere que ela não quebra. Ficam fora as que precisam do Firebase ligado.
 final telas = <String, Widget Function()>{
@@ -359,6 +361,7 @@ void main() {
 
   for (final MapEntry(key: nome, value: criar) in telas.entries) {
     testWidgets('$nome abre', (t) async {
+      redeFalsa();
       final erros = <String>[];
       final antes = FlutterError.onError;
       FlutterError.onError = (e) {

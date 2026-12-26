@@ -4,11 +4,13 @@ import 'package:flutter/services.dart';
 
 import 'package:url_launcher/url_launcher.dart';
 
+import '../dados/cadastro_participante.dart';
 import '../dados/caixa.dart';
 import '../dados/contas_extras.dart';
 import '../dados/db.dart';
+import '../dados/ficha_conta.dart';
 import '../dados/financeiro.dart';
-import '../dados/funcionarios.dart' show excluirPagamento;
+import '../dados/funcionarios.dart' show excluirPagamento, funcionarios;
 import '../dados/indicadores.dart' show colunasSidago;
 import '../dados/maquinas.dart' show excluirManutencao;
 import '../dispositivos/arquivo_stub.dart' if (dart.library.js_interop) '../dispositivos/arquivo_web.dart';
@@ -16,6 +18,7 @@ import '../dispositivos/barras_stub.dart' if (dart.library.js_interop) '../dispo
 import '../util/util.dart';
 import 'anexos.dart' show DocumentosContaPage;
 import 'base.dart';
+import 'conta_colada.dart' show EscolhaCadastro;
 import 'contas_extras.dart';
 import 'custos.dart' show CustoFormPage;
 import 'entradas.dart' show EntradaFormPage, excluirCompra;
@@ -954,12 +957,19 @@ class _Faixa extends StatelessWidget {
     };
 
 class ContaFormPage extends StatefulWidget {
-  const ContaFormPage({super.key, this.conta, this.receita = false, this.modelo});
+  const ContaFormPage({super.key, this.conta, this.receita = false, this.modelo, this.rascunho, this.textoSalvar = 'Pronto'});
   final Reg? conta;
   final bool receita;
 
   /// Conta usada como modelo (duplicar ou repetir o último lançamento).
   final Reg? modelo;
+
+  /// Despesa lida da foto ou do WhatsApp, ainda não lançada: a ficha abre
+  /// preenchida e devolve a [FichaConta] corrigida, sem gravar.
+  final FichaConta? rascunho;
+
+  /// Botão de baixo quando há [rascunho].
+  final String textoSalvar;
 
   @override
   State<ContaFormPage> createState() => _ContaFormPageState();
@@ -967,41 +977,73 @@ class ContaFormPage extends StatefulWidget {
 
 class _ContaFormPageState extends State<ContaFormPage> {
   late final c = widget.conta;
-  late final Reg? m = c ?? widget.modelo;
+  late final f = widget.rascunho;
+
+  /// O que está sendo corrigido: conta já gravada ou rascunho.
+  late final Reg? e = c ?? f?.dados;
+  late final Reg? m = e ?? widget.modelo;
   late bool receita = m == null ? widget.receita : m!['tipo'] == 'Receita';
   late String? categoria = m?['categoria'] as String?;
-  bool categoriaEscolhida = false;
+  late bool categoriaEscolhida = f != null;
   String? sugerida;
   late final descricao = TextEditingController(text: txt(m?['descricao']));
   late final valor = TextEditingController(text: m?['valor'] is num ? numeroBr((m!['valor'] as num).toDouble(), casas: 2) : '');
   late final participante = TextEditingController(text: txt(m?['participante']));
   late final doc = TextEditingController(text: txt(m?['participante_doc']));
-  late final numDoc = TextEditingController(text: c == null ? '' : txt(c?['num_doc']));
-  late final vezes = TextEditingController(text: '12');
-  late String vencimento = (c?['vencimento'] as String?) ?? hojeIso();
-  late bool pago = c?['pago'] == true;
-  late String? pagoEm = c?['pago_em'] as String?;
+  late final numDoc = TextEditingController(text: txt(e?['num_doc']));
+  late final vezes = TextEditingController(text: '${f == null || f!.repetir == 'uma' ? 12 : f!.vezes}');
+  late String vencimento = (e?['vencimento'] as String?) ?? hojeIso();
+  late bool pago = e?['pago'] == true;
+  late String? pagoEm = e?['pago_em'] as String?;
   late int tipoDoc = (m?['tipo_doc'] as int?) ?? 1;
   late String atividade = txt(m?['atividade']).isEmpty ? 'Geral' : txt(m?['atividade']);
-  late bool pessoal = m?['pessoal'] == true;
+  late bool pessoal = f?.pessoal ?? m?['pessoal'] == true;
   late final etiquetas = <String>{...etiquetasDa(m ?? const {})};
   late String? cartao = m?['cartao'] as String?;
-  late String dataCompra = (c?['data_compra'] as String?) ?? hojeIso();
+  late String dataCompra = (e?['data_compra'] as String?) ?? hojeIso();
   late final Set<int> lotes = {
+    ...?f?.lotes,
     for (final x in Db.registros('custos'))
       if (c != null && x['conta_id'] == c!['id'] && x['lote_id'] is int) x['lote_id'] as int,
   };
   /// Custo de todo o rebanho, sem escolher lote.
-  late bool todoGado = c != null &&
-      Db.registros('custos').any((x) => x['conta_id'] == c!['id'] && x['lote_id'] == null);
-  String repetir = 'uma'; // uma, mes, parcelas
-  bool descontarVale = false;
-  String? boleto;
+  late bool todoGado = f?.todoGado ??
+      (c != null && Db.registros('custos').any((x) => x['conta_id'] == c!['id'] && x['lote_id'] == null));
+  late String repetir = f?.repetir ?? 'uma'; // uma, mes, parcelas
+  late bool descontarVale = f?.descontarVale ?? false;
+  late String? boleto = f?.dados['boleto'] as String?;
   // Banco apagado nos dados do LCDPR volta para dinheiro (senão o LCDPR sai com conta inexistente).
   late int contaBanco = () {
     final b = (m?['conta_banco'] as int?) ?? 0;
     return contasBancarias().any((x) => x['codigo'] == b) ? b : 0;
   }();
+
+  /// O participante no cadastro, ou a inclusão que vai junto (só em conta nova).
+  late Cadastrado? cadastrado = f != null ? f!.cadastrado : acharNoCadastro(participante.text, exato: true);
+  late NovoCadastro? novoCadastro = f != null || c != null || cadastrado != null
+      ? f?.novoCadastro
+      : sugerirCadastro(participante.text, documento: doc.text, receita: receita);
+
+  void _buscarCadastro() {
+    if (c != null) return;
+    cadastrado = acharNoCadastro(participante.text, exato: true);
+    novoCadastro = cadastrado != null ? null : sugerirCadastro(participante.text, documento: doc.text, receita: receita);
+    final d = txt(cadastrado?.documento);
+    if (d.isNotEmpty && doc.text.trim().isEmpty) doc.text = d;
+  }
+
+  /// Muda quando o nome vem dos botões, para o campo mostrar.
+  int _nomeEscolhido = 0;
+
+  /// Funcionários para escolher com um toque, na despesa de mão de obra.
+  List<String> get _funcionariosParaEscolher {
+    final doFuncionario = !receita && const {'Mão de obra', 'Vale / adiantamento'}.contains(categoria);
+    if (!doFuncionario || cadastrado?.tipo == 'Funcionário') return const [];
+    return [for (final f in funcionarios(soAtivos: true)) txt(f['nome'])];
+  }
+
+  bool get _ehFuncionario =>
+      cadastrado?.tipo == 'Funcionário' || (novoCadastro != null && novoCadastro!.incluir && novoCadastro!.funcionario);
 
   bool get travada => contaTravada(c);
 
@@ -1015,8 +1057,11 @@ class _ContaFormPageState extends State<ContaFormPage> {
 
   void _sugerir() {
     if (categoriaEscolhida) return;
-    final s = categoriaSugerida(descricao.text, receita: receita, participante: participante.text);
-    if (s != null && s != categoria) {
+    const maoDeObra = 'Mão de obra';
+    // Pagamento a funcionário é mão de obra, se o texto não disser outra coisa.
+    final s = categoriaSugerida(descricao.text, receita: receita, participante: participante.text) ??
+        (c == null && !receita && _ehFuncionario && categoriasDe(false).contains(maoDeObra) ? maoDeObra : null);
+    if (s != null && s != categoria || s == null && sugerida == maoDeObra) {
       setState(() {
         categoria = s;
         sugerida = s;
@@ -1145,14 +1190,11 @@ class _ContaFormPageState extends State<ContaFormPage> {
       avisar(context, 'Este mês já foi fechado. Reabra em Categorias e fechar o mês.');
       return;
     }
-    var v = lerNumero(valor.text);
+    final v = lerNumero(valor.text);
     if (v == null || v <= 0) {
       avisar(context, 'Informe o valor.');
       return;
     }
-    final vales = descontarVale ? valesAbertos(participante.text) : const <Reg>[];
-    final somaVales = vales.fold<double>(0, (s, x) => s + ((x['valor'] as num?)?.toDouble() ?? 0));
-    if (somaVales > 0) v = (v - somaVales).clamp(0, double.infinity).toDouble();
     final cart = cartoes().where((x) => x['nome'] == cartao).firstOrNull;
     final venc = cart != null ? vencimentoNoCartao(cart, dataCompra) : vencimento;
     if (noMesFechado(pago ? (pagoEm ?? hojeIso()) : venc)) {
@@ -1162,8 +1204,7 @@ class _ContaFormPageState extends State<ContaFormPage> {
     final dados = <String, Object?>{
       'tipo': receita ? 'Receita' : 'Despesa',
       'categoria': categoria ?? categoriasDe(receita).last,
-      'descricao': nulo(descricao.text) ??
-          (somaVales > 0 ? '${categoria ?? 'Pagamento'} (vales de ${moeda(somaVales)} descontados)' : null),
+      'descricao': nulo(descricao.text),
       'valor': v,
       'vencimento': venc,
       'pago': cart != null ? false : pago,
@@ -1183,7 +1224,24 @@ class _ContaFormPageState extends State<ContaFormPage> {
       if (boleto != null) 'boleto': boleto,
       if (c == null && lancamentoPrecisaAprovar) 'aprovar': true,
     };
-    final repetida = c == null ? possivelRepetida(dados) : null;
+    final ficha = FichaConta(
+      dados: dados,
+      lotes: lotes.toList(),
+      todoGado: todoGado,
+      pessoal: pessoal,
+      repetir: repetir,
+      vezes: (int.tryParse(vezes.text.trim()) ?? 1).clamp(1, 120),
+      descontarVale: descontarVale,
+      cadastrado: cadastrado,
+      novoCadastro: novoCadastro?..documento = nulo(doc.text) ?? novoCadastro?.documento,
+    );
+    if (f != null) {
+      Navigator.pop(context, ficha);
+      return;
+    }
+    final repetida = c == null
+        ? possivelRepetida(ficha.comVales(descontarVale ? valesAbertos(participante.text) : const []))
+        : null;
     if (repetida != null && mounted) {
       final seguir = await confirmar(
         context,
@@ -1196,19 +1254,18 @@ class _ContaFormPageState extends State<ContaFormPage> {
       if (!seguir) return;
     }
     final List<int> ids;
-    if (c == null && repetir != 'uma') {
-      final n = (int.tryParse(vezes.text.trim()) ?? 1).clamp(1, 120);
-      ids = await lancarSerie(dados, vezes: n, parcelar: repetir == 'parcelas');
+    if (c == null) {
+      ids = await ficha.gravar();
     } else {
-      ids = [await salvarConta(registrarHistorico(c, dados), id: c?['id'] as int?)];
-    }
-    if (!receita && !pessoal) {
-      for (final id in ids) {
-        final conta = Db.registro('contas', id) ?? {...dados, 'id': id};
-        await ligarCustos(id, conta, lotes.toList(), todoGado: todoGado);
+      final id = c!['id'] as int;
+      // Numa conta já lançada também dá para descontar os vales.
+      final vales = descontarVale ? valesAbertos(participante.text) : const <Reg>[];
+      ids = [await salvarConta(registrarHistorico(c, ficha.comVales(vales)), id: id)];
+      if (!receita && !pessoal) {
+        await ligarCustos(id, Db.registro('contas', id) ?? {...dados, 'id': id}, lotes.toList(), todoGado: todoGado);
       }
+      if (vales.isNotEmpty) await descontarVales(vales, id);
     }
-    if (vales.isNotEmpty) await descontarVales(vales, ids.first);
     if (!mounted) return;
     if (ids.length > 1) avisar(context, '${ids.length} contas lançadas.');
     if (c == null && lancamentoPrecisaAprovar) avisar(context, 'Lançada. Fica esperando o dono aprovar.');
@@ -1281,7 +1338,11 @@ class _ContaFormPageState extends State<ContaFormPage> {
     final cart = cards.where((x) => x['nome'] == cartao).firstOrNull;
     final historico = [for (final h in (c?['historico'] as List?) ?? const []) Map<String, Object?>.from(h as Map)].reversed;
     return AvisoSairSemSalvar(child: Scaffold(
-      appBar: AppBar(title: Text(c == null ? (receita ? 'Nova receita' : 'Nova despesa') : 'Conta'), actions: [
+      appBar: AppBar(title: Text(c != null
+          ? 'Conta'
+          : f != null
+              ? (receita ? 'Conferir receita' : 'Conferir despesa')
+              : (receita ? 'Nova receita' : 'Nova despesa')), actions: [
         if (c != null)
           IconButton(
             tooltip: 'Duplicar',
@@ -1300,7 +1361,7 @@ class _ContaFormPageState extends State<ContaFormPage> {
             ),
           ),
       ]),
-      bottomNavigationBar: travada ? null : BotaoSalvar(onPressed: salvar),
+      bottomNavigationBar: travada ? null : BotaoSalvar(onPressed: salvar, texto: f == null ? 'Salvar' : widget.textoSalvar),
       body: ListView(padding: const EdgeInsets.all(16), children: [
         if (travada)
           const Card(
@@ -1336,6 +1397,7 @@ class _ContaFormPageState extends State<ContaFormPage> {
             categoria = null;
             categoriaEscolhida = false;
             sugerida = null;
+            _buscarCadastro();
           }),
         ),
         gap,
@@ -1379,14 +1441,14 @@ class _ContaFormPageState extends State<ContaFormPage> {
         if (sugerida != null)
           Padding(
             padding: const EdgeInsets.only(top: 6),
-            child: Text('Categoria sugerida pelo que já foi lançado: $sugerida. Toque em outra para trocar.',
+            child: Text('Categoria sugerida: $sugerida. Toque em outra para trocar.',
                 style: const TextStyle(fontSize: 13)),
           ),
         gap,
         TextField(
           key: const Key('conta-valor'),
           controller: valor,
-          autofocus: c == null && widget.modelo == null,
+          autofocus: m == null,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
           decoration: InputDecoration(
@@ -1398,7 +1460,25 @@ class _ContaFormPageState extends State<ContaFormPage> {
           ),
         ),
         gap,
+        if (_funcionariosParaEscolher.isNotEmpty)
+          Wrap(spacing: 8, children: [
+            for (final nome in _funcionariosParaEscolher)
+              ActionChip(
+                avatar: const Icon(Icons.person, size: 18, color: Color(0xFF6A1B9A)),
+                label: Text(nome),
+                onPressed: () {
+                  setState(() {
+                    participante.text = nome;
+                    _nomeEscolhido++;
+                    cadastrado = acharNoCadastro(nome, exato: true);
+                    _buscarCadastro();
+                  });
+                  _completarDoFornecedor(nome);
+                },
+              ),
+          ]),
         Autocomplete<String>(
+          key: ValueKey('quem-$_nomeEscolhido'),
           initialValue: TextEditingValue(text: participante.text),
           optionsBuilder: (t) {
             final q = t.text.trim().toLowerCase();
@@ -1407,6 +1487,7 @@ class _ContaFormPageState extends State<ContaFormPage> {
           },
           onSelected: (p) {
             participante.text = p;
+            setState(_buscarCadastro);
             _completarDoFornecedor(p);
             _sugerir();
           },
@@ -1414,11 +1495,21 @@ class _ContaFormPageState extends State<ContaFormPage> {
             controller: ctl,
             focusNode: foco,
             textCapitalization: TextCapitalization.words,
-            onChanged: (x) => setState(() => participante.text = x),
+            onChanged: (x) {
+              setState(() {
+                participante.text = x;
+                _buscarCadastro();
+              });
+              _sugerir();
+            },
             onEditingComplete: () => _completarDoFornecedor(ctl.text),
             decoration: InputDecoration(labelText: receita ? 'De quem (comprador, pagador)' : 'Para quem (fornecedor, funcionário)'),
           ),
         ),
+        if (c == null) EscolhaCadastro(cadastrado: cadastrado, novo: novoCadastro, onChanged: () {
+            setState(() {});
+            _sugerir();
+          }),
         gap,
         campoTexto(descricao, 'Descrição (histórico)', onChanged: (_) => _sugerir()),
         if (vales.isNotEmpty)

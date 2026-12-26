@@ -2,11 +2,16 @@
 // a linha da lista, a escolha Geral ou Gado e a tela de corrigir.
 import 'package:material_ui/material_ui.dart';
 
+import '../dados/cadastro_participante.dart';
 import '../dados/contas_extras.dart' show categoriasDe;
+import '../dados/db.dart';
+import '../dados/ficha_conta.dart';
+import '../dados/funcionarios.dart' show funcoesTemporarias, vinculoFixo, vinculoTemporario;
 import '../dados/lista_contas.dart';
 import '../tema.dart';
 import '../util/util.dart';
 import 'base.dart' show grupoDespesas, grupoReceitas;
+import 'financeiro.dart' show ContaFormPage;
 
 /// Geral (da fazenda) ou Gado (entra também no custo do rebanho).
 class EscolhaGeralGado extends StatelessWidget {
@@ -29,6 +34,132 @@ class EscolhaGeralGado extends StatelessWidget {
             onSelected: onChanged == null ? null : (_) => onChanged!(g),
           ),
       ]);
+}
+
+/// Diz se o nome já está no cadastro ou deixa escolher como incluir.
+class EscolhaCadastro extends StatelessWidget {
+  const EscolhaCadastro({super.key, required this.cadastrado, required this.novo, required this.onChanged, this.compacta = false});
+
+  /// Uma linha só, com as opções num menu (lista do extrato).
+  final bool compacta;
+  final Cadastrado? cadastrado;
+  final NovoCadastro? novo;
+
+  /// Null: só mostra a escolha.
+  final VoidCallback? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    if (cadastrado case final c?) {
+      return Row(children: [
+        const Icon(Icons.how_to_reg, size: 16, color: Cores.sucesso),
+        const SizedBox(width: 4),
+        Flexible(child: Text('${c.tipo} do cadastro', style: const TextStyle(fontSize: 13, color: Cores.sucesso))),
+      ]);
+    }
+    final n = novo;
+    if (n == null) return const SizedBox.shrink();
+    Widget chip(String nome, bool marcado, Color cor, VoidCallback aoTocar) => ChoiceChip(
+          label: Text(nome),
+          selected: marcado,
+          selectedColor: cor,
+          checkmarkColor: Colors.white,
+          labelStyle: TextStyle(color: marcado ? Colors.white : cor),
+          side: BorderSide(color: cor),
+          onSelected: onChanged == null
+              ? null
+              : (_) {
+                  aoTocar();
+                  onChanged!();
+                },
+        );
+    const verde = Color(0xFF2E7D32), roxo = Color(0xFF6A1B9A), cinza = Color(0xFF616161), laranja = Color(0xFFBF5B00);
+    if (compacta) return _menu(n, !n.incluir ? cinza : (n.funcionario ? roxo : verde));
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const Padding(
+        padding: EdgeInsets.only(top: 4),
+        child: Text('Não está no cadastro. Incluir como:', style: TextStyle(fontSize: 13, color: Colors.black54)),
+      ),
+      Wrap(spacing: 8, children: [
+        chip(n.comprador ? 'Comprador' : 'Fornecedor', n.incluir && !n.funcionario, verde, () => n
+          ..incluir = true
+          ..funcionario = false),
+        if (!n.comprador)
+          chip('Funcionário', n.incluir && n.funcionario, roxo, () => n
+            ..incluir = true
+            ..funcionario = true),
+        chip('Não incluir', !n.incluir, cinza, () => n.incluir = false),
+      ]),
+      if (n.incluir && n.funcionario) ...[
+        Wrap(spacing: 8, children: [
+          chip(vinculoTemporario, !n.fixo, laranja, () => n.fixo = false),
+          chip(vinculoFixo, n.fixo, laranja, () => n.fixo = true),
+        ]),
+        if (!n.fixo)
+          PopupMenuButton<String>(
+            tooltip: 'Trocar a função',
+            enabled: onChanged != null,
+            initialValue: n.funcao,
+            onSelected: (x) {
+              n.funcao = x;
+              onChanged!();
+            },
+            itemBuilder: (_) => [for (final x in funcoesTemporarias) PopupMenuItem(value: x, child: Text(x))],
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                const Icon(Icons.badge_outlined, size: 16, color: laranja),
+                const SizedBox(width: 4),
+                Flexible(child: Text(n.funcao, style: const TextStyle(color: laranja))),
+                const Icon(Icons.arrow_drop_down, size: 18, color: laranja),
+              ]),
+            ),
+          ),
+      ],
+    ]);
+  }
+
+  Widget _menu(NovoCadastro n, Color cor) {
+    final opcoes = <(String, void Function())>[
+      (n.comprador ? 'Comprador' : 'Fornecedor', () => n
+        ..incluir = true
+        ..funcionario = false),
+      if (!n.comprador) ...[
+        ('Funcionário fixo', () => n
+          ..incluir = true
+          ..funcionario = true
+          ..fixo = true),
+        for (final f in funcoesTemporarias)
+          ('Funcionário temporário: $f', () => n
+            ..incluir = true
+            ..funcionario = true
+            ..fixo = false
+            ..funcao = f),
+      ],
+      ('Não incluir', () => n.incluir = false),
+    ];
+    final atual = !n.incluir
+        ? 'Não incluir no cadastro'
+        : 'Incluir no cadastro: ${n.comprador ? 'comprador' : !n.funcionario ? 'fornecedor' : (n.fixo ? 'funcionário fixo' : 'funcionário temporário, ${n.funcao.toLowerCase()}')}';
+    return PopupMenuButton<int>(
+      tooltip: 'Trocar o cadastro',
+      enabled: onChanged != null,
+      onSelected: (i) {
+        opcoes[i].$2();
+        onChanged!();
+      },
+      itemBuilder: (_) => [for (final (i, o) in opcoes.indexed) PopupMenuItem(value: i, child: Text(o.$1))],
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(Icons.person_add_alt, size: 16, color: cor),
+          const SizedBox(width: 4),
+          Flexible(child: Text(atual, style: TextStyle(color: cor))),
+          Icon(Icons.arrow_drop_down, size: 18, color: cor),
+        ]),
+      ),
+    );
+  }
 }
 
 class LinhaContaColada extends StatelessWidget {
@@ -77,12 +208,12 @@ class LinhaContaColada extends StatelessWidget {
       value: feito || marcada,
       onChanged: travada ? null : (v) => aoMarcar(v!),
       title: Text(c.titulo),
-      secondary: travada
+      secondary: ocupado || (feito && c.idLancada == null)
           ? null
           : IconButton(
-              tooltip: 'Corrigir',
+              tooltip: feito ? 'Alterar' : 'Corrigir',
               icon: const Icon(Icons.edit, color: Color(0xFF1565C0)),
-              onPressed: aoCorrigir,
+              onPressed: feito ? () => abrirContaLancada(context, c.idLancada!) : aoCorrigir,
             ),
       subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text('${c.receita ? 'Receita' : 'Despesa'} ${moeda(c.valor)}',
@@ -117,6 +248,8 @@ class LinhaContaColada extends StatelessWidget {
                     aoMudar();
                   },
           ),
+        if (!feito)
+          EscolhaCadastro(cadastrado: c.cadastrado, novo: c.novoCadastro, onChanged: ocupado ? null : aoMudar, compacta: true),
         if (!feito && c.lembrada)
           Row(children: [
             const Icon(Icons.history, size: 16, color: Color(0xFF6A1B9A)),
@@ -132,98 +265,17 @@ class LinhaContaColada extends StatelessWidget {
   }
 }
 
-/// Abre a correção da conta. Null quando a pessoa desiste.
-Future<ContaColada?> corrigirContaColada(BuildContext context, ContaColada conta, String dataTela) =>
-    showModalBottomSheet<ContaColada>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (_) => _CorrigirConta(conta, dataTela),
-    );
-
-/// Corrige valor, data, fornecedor e descrição de uma despesa antes de lançar.
-class _CorrigirConta extends StatefulWidget {
-  const _CorrigirConta(this.conta, this.dataTela);
-  final ContaColada conta;
-  final String dataTela;
-
-  @override
-  State<_CorrigirConta> createState() => _CorrigirContaState();
+/// Abre a ficha completa para corrigir antes de lançar. Null quando a pessoa desiste.
+Future<ContaColada?> corrigirContaColada(BuildContext context, ContaColada conta, String dataTela,
+    {String botao = 'Pronto'}) async {
+  final f = await Navigator.push<FichaConta>(
+      context, MaterialPageRoute(builder: (_) => ContaFormPage(rascunho: conta.paraFicha(dataTela), textoSalvar: botao)));
+  return f == null ? null : conta.comFicha(f);
 }
 
-class _CorrigirContaState extends State<_CorrigirConta> {
-  late final c = widget.conta;
-  late final antes = c.paraConta(widget.dataTela);
-  late final participante = TextEditingController(text: txt(c.participante));
-  late final descricao = TextEditingController(text: c.descricao);
-  late final valor = TextEditingController(text: numeroBr(c.valor, casas: 2));
-  late bool paga = antes['pago'] == true;
-  late String data = txt(antes['pago_em'] ?? antes['vencimento']);
-  String? erro;
-
-  @override
-  void dispose() {
-    participante.dispose();
-    descricao.dispose();
-    valor.dispose();
-    super.dispose();
-  }
-
-  void _salvar() {
-    final v = lerNumero(valor.text);
-    final falta = v == null || v <= 0
-        ? 'Informe o valor.'
-        : descricao.text.trim().isEmpty
-            ? 'Informe a descrição.'
-            : paga && data.compareTo(hojeIso()) > 0
-                ? 'Essa data ainda não chegou. Corrija a data ou desligue o botão "Já foi".'
-                : null;
-    if (falta != null) {
-      setState(() => erro = falta);
-      return;
-    }
-    Navigator.pop(
-      context,
-      c.corrigida(
-        participante: nulo(participante.text),
-        descricao: descricao.text.trim(),
-        valor: v!,
-        data: data,
-        paga: paga,
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) => SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + MediaQuery.viewInsetsOf(context).bottom),
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text(c.receita ? 'Corrigir receita' : 'Corrigir despesa', style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 12),
-          campoTexto(valor, 'Valor (R\$)', numero: true),
-          const SizedBox(height: 12),
-          campoTexto(participante, c.receita ? 'Comprador' : 'Fornecedor'),
-          const SizedBox(height: 12),
-          campoTexto(descricao, 'Descrição'),
-          const SizedBox(height: 12),
-          DateField(
-            label: !paga ? 'Vencimento' : (c.receita ? 'Data do recebimento' : 'Data do pagamento'),
-            value: data,
-            obrigatorio: true,
-            onChanged: (v) => setState(() => data = v!),
-          ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(c.receita ? 'Já foi recebido' : 'Já foi pago'),
-            value: paga,
-            onChanged: (v) => setState(() => paga = v),
-          ),
-          if (erro != null)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Text(erro!, style: const TextStyle(color: Cores.alerta)),
-            ),
-          FilledButton.icon(icon: const Icon(Icons.check), label: const Text('Pronto'), onPressed: _salvar),
-        ]),
-      );
+/// Abre a ficha da conta que já foi lançada, para alterar ou excluir.
+Future<void> abrirContaLancada(BuildContext context, int id) async {
+  final c = Db.registro('contas', id);
+  if (c == null) return avisar(context, 'Este lançamento foi excluído.');
+  await Navigator.push(context, MaterialPageRoute(builder: (_) => ContaFormPage(conta: c)));
 }

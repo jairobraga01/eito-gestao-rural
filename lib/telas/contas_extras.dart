@@ -5,14 +5,17 @@ import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../dados/cadastro_participante.dart';
 import '../dados/caixa.dart' show precisaAssistenteSaldo;
 import '../dados/contas_extras.dart';
 import '../dados/db.dart';
 import '../dados/documentos_fazenda.dart' show guardarDocumentoConta;
 import '../dados/financeiro.dart';
+import '../dados/lista_contas.dart';
 import '../dispositivos/arquivo_stub.dart' if (dart.library.js_interop) '../dispositivos/arquivo_web.dart' show lerNotaDeArquivo;
 import '../util/util.dart';
 import 'base.dart' show Pagina;
+import 'conta_colada.dart';
 import 'financeiro.dart' show ContaFormPage;
 import 'caixa.dart' show AtalhosDoCaixa, AvisosDoCaixa, assistenteSaldoInicial;
 import 'grafico_lucro.dart';
@@ -68,11 +71,39 @@ Future<void> lerComprovantePix(BuildContext context) async {
 // ---------- 88. Lançar várias de uma vez ----------
 
 class _Linha {
-  final descricao = TextEditingController(), valor = TextEditingController();
+  final quem = TextEditingController(), descricao = TextEditingController(), valor = TextEditingController();
   String? categoria;
   String data = hojeIso();
   bool pago = true;
+  Cadastrado? cadastrado;
+  NovoCadastro? novoCadastro;
+
+  /// Preenchida na ficha completa: a linha passa a mostrar o resumo dela.
+  ContaColada? daFicha;
+
+  void buscarCadastro(bool receita) {
+    cadastrado = acharNoCadastro(quem.text, exato: true);
+    novoCadastro = cadastrado != null ? null : sugerirCadastro(quem.text, receita: receita);
+  }
+
+  double get total => daFicha?.valor ?? lerNumero(valor.text) ?? 0;
+
+  ContaColada conta(bool receita) =>
+      daFicha ??
+      (ContaColada(
+        receita: receita,
+        participante: nulo(quem.text),
+        descricao: descricao.text.trim(),
+        valor: total,
+        data: data,
+        emAberto: !pago,
+      )
+        ..categoria = categoria
+        ..cadastrado = cadastrado
+        ..novoCadastro = novoCadastro);
+
   void dispose() {
+    quem.dispose();
     descricao.dispose();
     valor.dispose();
   }
@@ -98,38 +129,41 @@ class _LancarVariasPageState extends State<LancarVariasPage> {
   }
 
   Future<void> _salvar() async {
-    final boas = [for (final l in linhas) if ((lerNumero(l.valor.text) ?? 0) > 0) l];
+    final boas = [for (final l in linhas) if (l.total > 0) l];
     if (boas.isEmpty) {
       avisar(context, 'Preencha o valor de pelo menos uma linha.');
       return;
     }
-    if (boas.any((l) => noMesFechado(l.data))) {
+    final contas = [for (final l in boas) l.conta(receita)];
+    if (contas.any((c) {
+      final v = c.paraConta(hojeIso());
+      return noMesFechado('${v['pago_em'] ?? v['vencimento']}');
+    })) {
       avisar(context, 'Há data num mês já fechado.');
       return;
     }
-    for (final l in boas) {
-      await salvarConta(registrarHistorico(null, {
-        'tipo': receita ? 'Receita' : 'Despesa',
-        'categoria': l.categoria ?? categoriaSugerida(l.descricao.text, receita: receita) ?? categoriasDe(receita).last,
-        'descricao': nulo(l.descricao.text),
-        'valor': lerNumero(l.valor.text),
-        'vencimento': l.data,
-        'pago': l.pago,
-        'pago_em': l.pago ? l.data : null,
-        'tipo_doc': 3,
-        'conta_banco': 0,
-        if (lancamentoPrecisaAprovar) 'aprovar': true,
-      }));
+    try {
+      for (final c in contas) {
+        await lancarContaColada(c, hojeIso());
+      }
+    } on StateError catch (e) {
+      if (mounted) avisar(context, e.message);
+      return;
     }
     if (!mounted) return;
     avisar(context, '${boas.length} conta(s) lançada(s).');
     Navigator.pop(context);
   }
 
+  Future<void> _ficha(_Linha l) async {
+    final c = await corrigirContaColada(context, l.conta(receita), hojeIso());
+    if (c != null && mounted) setState(() => l.daFicha = c);
+  }
+
   @override
   Widget build(BuildContext context) {
     final cats = categoriasDe(receita);
-    final total = linhas.fold<double>(0, (s, l) => s + (lerNumero(l.valor.text) ?? 0));
+    final total = linhas.fold<double>(0, (s, l) => s + l.total);
     return Scaffold(
       appBar: AppBar(title: const Text('Lançar várias')),
       bottomNavigationBar: BotaoSalvar(onPressed: _salvar, texto: 'Salvar ${moeda(total)}'),
@@ -143,69 +177,93 @@ class _LancarVariasPageState extends State<LancarVariasPage> {
           onSelectionChanged: (s) => setState(() {
             receita = s.first;
             for (final l in linhas) {
-              l.categoria = null;
+              l
+                ..categoria = null
+                ..buscarCadastro(receita);
             }
           }),
         ),
         const SizedBox(height: 8),
         const Text('Uma linha por conta. Sem categoria, o Eito sugere pela descrição.', style: TextStyle(fontSize: 13)),
         for (final (i, l) in linhas.indexed)
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(10),
-              child: Column(children: [
-                Row(children: [
-                  Expanded(
-                    flex: 3,
-                    child: TextField(
-                      controller: l.descricao,
-                      textCapitalization: TextCapitalization.sentences,
-                      decoration: InputDecoration(labelText: 'Descrição ${i + 1}', isDense: true),
-                      onChanged: (_) => setState(() {}),
-                    ),
+          if (l.daFicha case final c?)
+            Card(
+              child: LinhaContaColada(
+                conta: c,
+                dataTela: hojeIso(),
+                marcada: true,
+                repetida: false,
+                resultado: null,
+                ocupado: false,
+                aoMarcar: (_) => setState(() => l.daFicha = null), // desmarcar volta aos campos da linha
+                aoMudar: () => setState(() {}),
+                aoCorrigir: () => _ficha(l),
+              ),
+            )
+          else
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(10),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  TextField(
+                    controller: l.quem,
+                    textCapitalization: TextCapitalization.words,
+                    decoration: InputDecoration(labelText: receita ? 'De quem' : 'Para quem', isDense: true),
+                    onChanged: (_) => setState(() => l.buscarCadastro(receita)),
                   ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    flex: 2,
-                    child: TextField(
-                      controller: l.valor,
-                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                      decoration: const InputDecoration(labelText: 'Valor', prefixText: r'R$ ', isDense: true),
-                      onChanged: (_) => setState(() {}),
-                    ),
-                  ),
-                ]),
-                const SizedBox(height: 6),
-                Row(children: [
-                  Expanded(
-                    child: DropdownButtonFormField<String>(
-                      initialValue: l.categoria,
-                      isExpanded: true,
-                      decoration: InputDecoration(
-                        isDense: true,
-                        labelText: 'Categoria',
-                        hintText: categoriaSugerida(l.descricao.text, receita: receita) ?? 'Sugerida',
+                  EscolhaCadastro(
+                      cadastrado: l.cadastrado, novo: l.novoCadastro, onChanged: () => setState(() {}), compacta: true),
+                  const SizedBox(height: 6),
+                  Row(children: [
+                    Expanded(
+                      flex: 3,
+                      child: TextField(
+                        controller: l.descricao,
+                        textCapitalization: TextCapitalization.sentences,
+                        decoration: InputDecoration(labelText: 'Descrição ${i + 1}', isDense: true),
+                        onChanged: (_) => setState(() {}),
                       ),
-                      items: [for (final c in cats) DropdownMenuItem(value: c, child: Text(c, overflow: TextOverflow.ellipsis))],
-                      onChanged: (v) => setState(() => l.categoria = v),
                     ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      flex: 2,
+                      child: TextField(
+                        controller: l.valor,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        decoration: const InputDecoration(labelText: 'Valor', prefixText: r'R$ ', isDense: true),
+                        onChanged: (_) => setState(() {}),
+                      ),
+                    ),
+                  ]),
+                  const SizedBox(height: 6),
+                  DropdownButtonFormField<String>(
+                    initialValue: l.categoria,
+                    isExpanded: true,
+                    decoration: InputDecoration(
+                      isDense: true,
+                      labelText: 'Categoria',
+                      hintText: categoriaSugerida(l.descricao.text, receita: receita, participante: l.quem.text) ?? 'Sugerida',
+                    ),
+                    items: [for (final c in cats) DropdownMenuItem(value: c, child: Text(c, overflow: TextOverflow.ellipsis))],
+                    onChanged: (v) => setState(() => l.categoria = v),
                   ),
-                  const SizedBox(width: 8),
-                  SizedBox(
-                    width: 130,
-                    child: DateField(label: 'Data', value: l.data, obrigatorio: true, onChanged: (x) => setState(() => l.data = x!)),
+                  const SizedBox(height: 10),
+                  DateField(label: 'Data', value: l.data, obrigatorio: true, onChanged: (x) => setState(() => l.data = x!)),
+                  CheckboxListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(receita ? 'Já recebido' : 'Já pago'),
+                    value: l.pago,
+                    onChanged: (v) => setState(() => l.pago = v ?? true),
+                  ),
+                  TextButton.icon(
+                    icon: const Icon(Icons.edit_note),
+                    label: const Text('Abrir a ficha completa'),
+                    onPressed: () => _ficha(l),
                   ),
                 ]),
-                CheckboxListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(receita ? 'Já recebido' : 'Já pago'),
-                  value: l.pago,
-                  onChanged: (v) => setState(() => l.pago = v ?? true),
-                ),
-              ]),
+              ),
             ),
-          ),
         TextButton.icon(
           icon: const Icon(Icons.add),
           label: const Text('Mais uma linha'),

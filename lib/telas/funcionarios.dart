@@ -6,6 +6,7 @@ import '../dados/funcionarios.dart';
 import '../tema.dart';
 import '../util/util.dart';
 import 'base.dart';
+import 'conta_colada.dart' show abrirContaLancada;
 import 'custos.dart' show oferecerApagarContasDoCusto;
 
 String _mesAtual() => hojeIso().substring(0, 7);
@@ -44,8 +45,10 @@ class FuncionariosPage extends StatelessWidget {
                   leading: Icon(Icons.person, color: f['ativo'] == false ? Colors.grey : Cores.olivaEscuro),
                   title: Text(txt(f['nome']), style: const TextStyle(fontWeight: FontWeight.w700)),
                   subtitle: Text([
+                    vinculoDe(f),
                     txt(f['funcao']),
-                    f['forma'] == 'Diária' ? 'diária ${moeda(f['diaria'] as num?)}' : 'salário ${moeda(f['salario'] as num?)}',
+                    if (f['forma'] == 'Diária' && f['diaria'] is num) 'diária ${moeda(f['diaria'] as num)}',
+                    if (f['forma'] != 'Diária' && f['salario'] is num) 'salário ${moeda(f['salario'] as num)}',
                     if (f['ativo'] == false) 'desligado',
                   ].where((t) => t.isNotEmpty).join(' · ')),
                   trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
@@ -75,7 +78,9 @@ class _FuncionarioFormPageState extends State<FuncionarioFormPage> {
   late final f = widget.funcionario;
   late final nome = TextEditingController(text: txt(f?['nome']));
   late final funcao = TextEditingController(text: txt(f?['funcao']));
+  late final documento = TextEditingController(text: txt(f?['documento']));
   late final telefone = TextEditingController(text: txt(f?['telefone']));
+  late String vinculo = f == null ? vinculoFixo : vinculoDe(f!);
   late String forma = formasPagamento.contains(f?['forma']) ? f!['forma'] as String : 'Mensal';
   late final salario = TextEditingController(text: f?['salario'] is num ? numeroBr((f!['salario'] as num).toDouble(), casas: 2) : '');
   late final diaria = TextEditingController(text: f?['diaria'] is num ? numeroBr((f!['diaria'] as num).toDouble(), casas: 2) : '');
@@ -84,7 +89,7 @@ class _FuncionarioFormPageState extends State<FuncionarioFormPage> {
 
   @override
   void dispose() {
-    for (final c in [nome, funcao, telefone, salario, diaria]) {
+    for (final c in [nome, funcao, documento, telefone, salario, diaria]) {
       c.dispose();
     }
     super.dispose();
@@ -98,6 +103,8 @@ class _FuncionarioFormPageState extends State<FuncionarioFormPage> {
     await salvarFuncionario({
       'nome': nome.text.trim(),
       'funcao': nulo(funcao.text),
+      'documento': nulo(documento.text),
+      'vinculo': vinculo,
       'telefone': nulo(telefone.text),
       'forma': forma,
       'salario': lerNumero(salario.text),
@@ -115,7 +122,27 @@ class _FuncionarioFormPageState extends State<FuncionarioFormPage> {
       body: ListView(padding: const EdgeInsets.all(16), children: [
         campoTexto(nome, 'Nome', foco: f == null),
         gap,
+        SegmentedButton<String>(
+          segments: const [
+            ButtonSegment(value: vinculoFixo, label: Text('Fixo (contrato)')),
+            ButtonSegment(value: vinculoTemporario, label: Text(vinculoTemporario)),
+          ],
+          selected: {vinculo},
+          onSelectionChanged: (s) => setState(() {
+            vinculo = s.first;
+            // Quem já tem valor combinado fica como está.
+            if (salario.text.isEmpty && diaria.text.isEmpty) forma = vinculo == vinculoFixo ? 'Mensal' : 'Diária';
+          }),
+        ),
+        gap,
         campoTexto(funcao, 'Função (vaqueiro, tratorista, gerente…)'),
+        if (vinculo == vinculoTemporario)
+          Wrap(spacing: 8, children: [
+            for (final x in funcoesTemporarias)
+              if (x != 'Outro') ActionChip(label: Text(x), onPressed: () => setState(() => funcao.text = x)),
+          ]),
+        gap,
+        campoTexto(documento, 'CPF'),
         gap,
         campoTexto(telefone, 'Telefone'),
         gap,
@@ -220,8 +247,8 @@ class FuncionarioPage extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.all(12),
               child: Row(children: [
-                Expanded(child: Kpi('Devido no mês', moeda(c.devido))),
-                Expanded(child: Kpi('Pago no mês', moeda(c.pago))),
+                Expanded(child: Kpi('Devido (mês)', moeda(c.devido))),
+                Expanded(child: Kpi('Pago (mês)', moeda(c.pago))),
                 Expanded(child: Kpi('Saldo', moeda(c.saldo), cor: c.saldo > 0 ? Cores.alerta : null)),
               ]),
             ),
@@ -237,6 +264,10 @@ class FuncionarioPage extends StatelessWidget {
               ]),
             ),
             const Secao('Lançamentos'),
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 0, 16, 4),
+              child: Text('Junta as despesas pagas em Mão de obra e Vale com este nome.', style: TextStyle(fontSize: 13)),
+            ),
             if (l.isEmpty) const Vazio('Nenhum lançamento.', icone: Icons.receipt_long_outlined),
             for (final p in l)
               ListTile(
@@ -247,15 +278,23 @@ class FuncionarioPage extends StatelessWidget {
                   if (p['valor'] is num) moeda(p['valor'] as num),
                   txt(p['obs']),
                 ].where((t) => t.isNotEmpty).join(' · ')),
-                trailing: IconButton(
-                  icon: const Icon(Icons.delete_outline),
-                  onPressed: () async {
-                    if (await confirmar(context, 'Excluir o lançamento?', 'O custo de mão de obra ligado a ele também sai.', ok: 'Excluir')) {
-                      await excluirPagamento(p);
-                      if (context.mounted) await oferecerApagarContasDoCusto(context, (p['custo_id'] as num?)?.toInt());
-                    }
-                  },
-                ),
+                // Veio de Despesas: altera ou exclui na ficha da despesa.
+                onTap: p['conta_id'] is int ? () => abrirContaLancada(context, p['conta_id'] as int) : null,
+                trailing: p['conta_id'] is int
+                    ? IconButton(
+                        tooltip: 'Alterar a despesa',
+                        icon: const Icon(Icons.edit, color: Color(0xFF1565C0)),
+                        onPressed: () => abrirContaLancada(context, p['conta_id'] as int),
+                      )
+                    : IconButton(
+                        icon: const Icon(Icons.delete_outline),
+                        onPressed: () async {
+                          if (await confirmar(context, 'Excluir o lançamento?', 'O custo de mão de obra ligado a ele também sai.', ok: 'Excluir')) {
+                            await excluirPagamento(p);
+                            if (context.mounted) await oferecerApagarContasDoCusto(context, (p['custo_id'] as num?)?.toInt());
+                          }
+                        },
+                      ),
               ),
           ]),
         );

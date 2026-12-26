@@ -324,14 +324,8 @@ Future<String> executarVoz(ComandoVoz c, {required String data}) async {
   if (c.tipo == TipoVoz.despesa) {
     if (Db.ehCampo) throw StateError('Seu acesso não lança despesas. Peça ao dono ou ao gerente.');
     if (c.valor == null || c.valor! <= 0) throw StateError('Valor da despesa não entendido.');
-    await Db.inserir('custos', {
-      'pagamento': true,
-      'propriedade_id': Db.pid,
-      'categoria': c.categoria,
-      'descricao': c.produto,
-      'valor': c.valor,
-      'data': data,
-    });
+    // Como as outras despesas: entra em Despesas e Pagamentos e no custo do gado.
+    await lancarContaColada(ContaColada(receita: false, descricao: c.produto!, valor: c.valor!, data: data)..gado = true, data);
     return c.descricao;
   }
   if (c.tipo == TipoVoz.estoque) {

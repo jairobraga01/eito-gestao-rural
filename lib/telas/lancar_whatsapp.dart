@@ -81,6 +81,7 @@ class _LancarWhatsAppPageState extends State<LancarWhatsAppPage> {
     final texto = await showDialog<String>(context: context, builder: (_) => _CorrigirTexto(mensagens[i].texto));
     if (texto == null || texto.trim().isEmpty || !mounted) return;
     final nova = mensagens[i].reler(texto, insumos: _insumos);
+    nova.conta?.buscarCadastro();
     _trocar(i, nova);
     if (!nova.entendida) avisar(context, 'Ainda não entendi. Veja os exemplos no fim da tela.');
   }
@@ -108,6 +109,7 @@ class _LancarWhatsAppPageState extends State<LancarWhatsAppPage> {
   void _conferir() {
     setState(() {
       mensagens = lerConversaWhatsApp(conversa.text, insumos: _insumos);
+      buscarCadastros([for (final m in mensagens) if (m.conta != null) m.conta!]);
       resultado.clear();
       // Colou a conversa de novo: o que já foi lançado vem desmarcado.
       final feitas = mensagensJaLancadas();

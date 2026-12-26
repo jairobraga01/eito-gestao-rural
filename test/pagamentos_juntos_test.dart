@@ -226,6 +226,8 @@ void main() {
     expect(find.text('Despesas e Pagamentos'), findsWidgets);
     expect(find.text('1 pagamento(s) para conferir'), findsOneWidget);
     expect(find.text('Adubo'), findsOneWidget);
+    await t.ensureVisible(find.text('Funcionários')); // a fileira rola para o lado
+    await t.pumpAndSettle();
     await t.tap(find.text('Funcionários'));
     await t.pumpAndSettle();
     expect(find.text('Adubo'), findsNothing);

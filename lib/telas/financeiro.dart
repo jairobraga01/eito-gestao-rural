@@ -13,7 +13,7 @@ import '../dados/db.dart';
 import '../dados/documentos_fazenda.dart' show contasComAnexo;
 import '../dados/ficha_conta.dart';
 import '../dados/financeiro.dart';
-import '../dados/funcionarios.dart' show ehPrestador, excluirPagamento, funcionarios, pagamentoDePrestador, pessoasDaFazenda, prestadores, vinculoPrestador;
+import '../dados/funcionarios.dart' show ehPrestador, excluirPagamento, funcionarios, pagamentoDePrestador, pessoasDaFazenda, prestadores, servicoLimpeza, vinculoPrestador;
 import '../dados/indicadores.dart' show colunasSidago;
 import '../dados/maquinas.dart' show excluirManutencao;
 import '../dados/preco_alto.dart';
@@ -598,6 +598,7 @@ class _ContasPageState extends State<ContasPage> {
         'Gado' when podeVer(secEntradas) => Nav.ir(secEntradas),
         'Gado vendido' when podeVer(secVendas) => Nav.ir(secVendas),
         'Arrendamento' when podeVer(secContratos) => Nav.ir(secContratos),
+        'Casa' => _abrir(const ContaFormPage(categoria: categoriaCasa)),
         _ => _abrir(ContaFormPage(receita: receita)),
       };
 
@@ -733,7 +734,7 @@ class _ContasPageState extends State<ContasPage> {
         if (!receita && txt(c['origem']).isEmpty && c['pessoal'] != true) noGado.contains(id) ? 'Gado' : 'Geral',
         if (c['recorrente'] == true) 'todo mês',
         if (c['aprovar'] == true) 'aguardando aprovação',
-        if (c['retirada'] == true) 'retirada' else if (c['pessoal'] == true) 'casa',
+        if (c['retirada'] == true) 'retirada' else if (c['pessoal'] == true) 'pessoal',
         if (c['entre_fazendas'] != null) 'entre fazendas',
         if (c['conferido'] == true) 'conferida',
         for (final e in etiquetasDa(c)) '#$e',
@@ -1016,6 +1017,7 @@ class _DadosContas {
 const _gruposSaida = <(String?, IconData, Color)>[
   (null, Icons.list, Color(0xFF37474F)),
   ('Contas', Icons.receipt_long_outlined, Color(0xFFC62828)),
+  ('Casa', Icons.cottage_outlined, Color(0xFF3949AB)),
   ('Funcionários', Icons.badge_outlined, Color(0xFF1565C0)),
   ('Prestadores', Icons.handyman_outlined, Color(0xFF00838F)),
   ('Máquinas', Icons.agriculture_outlined, Color(0xFFE65100)),
@@ -1200,6 +1202,7 @@ class _Faixa extends StatelessWidget {
       'pasto' => (Icons.grass, const Color(0xFF2E7D32)),
       'frete' => (Icons.local_shipping_outlined, const Color(0xFFAD1457)),
       'casa' => (Icons.home_work_outlined, const Color(0xFF5D4037)),
+      'moradia' => (Icons.cottage_outlined, const Color(0xFF3949AB)),
       'imposto' => (Icons.account_balance, const Color(0xFF455A64)),
       'trator' => (Icons.agriculture, const Color(0xFF558B2F)),
       'vale' => (Icons.payments_outlined, const Color(0xFF6A1B9A)),
@@ -1209,9 +1212,12 @@ class _Faixa extends StatelessWidget {
     };
 
 class ContaFormPage extends StatefulWidget {
-  const ContaFormPage({super.key, this.conta, this.receita = false, this.modelo, this.rascunho, this.textoSalvar = 'Pronto'});
+  const ContaFormPage({super.key, this.conta, this.receita = false, this.categoria, this.modelo, this.rascunho, this.textoSalvar = 'Pronto'});
   final Reg? conta;
   final bool receita;
+
+  /// Já escolhida numa conta nova.
+  final String? categoria;
 
   /// Conta usada como modelo (duplicar ou repetir o último lançamento).
   final Reg? modelo;
@@ -1235,8 +1241,8 @@ class _ContaFormPageState extends State<ContaFormPage> {
   late final Reg? e = c ?? f?.dados;
   late final Reg? m = e ?? widget.modelo;
   late bool receita = m == null ? widget.receita : m!['tipo'] == 'Receita';
-  late String? categoria = m?['categoria'] as String?;
-  late bool categoriaEscolhida = f != null;
+  late String? categoria = m?['categoria'] as String? ?? widget.categoria;
+  late bool categoriaEscolhida = f != null || widget.categoria != null;
   String? sugerida;
   late final descricao = TextEditingController(text: txt(m?['descricao']));
   late final valor = TextEditingController(text: m?['valor'] is num ? numeroBr((m!['valor'] as num).toDouble(), casas: 2) : '');
@@ -1274,7 +1280,10 @@ class _ContaFormPageState extends State<ContaFormPage> {
   late Cadastrado? cadastrado = f != null ? f!.cadastrado : acharNoCadastro(participante.text, exato: true);
   late NovoCadastro? novoCadastro = f != null || c != null || cadastrado != null
       ? f?.novoCadastro
-      : sugerirCadastro(participante.text, documento: doc.text, receita: receita, texto: descricao.text);
+      : sugerirCadastro(participante.text, documento: doc.text, receita: receita, texto: _textoCadastro);
+
+  /// A categoria também diz quem recebe: na conta da casa é a companhia ou a diarista.
+  String get _textoCadastro => categoria == categoriaCasa ? '$categoriaCasa ${descricao.text}' : descricao.text;
 
   /// A pessoa tocou em Fornecedor, Funcionário...: a descrição não troca mais.
   bool cadastroEscolhido = false;
@@ -1282,11 +1291,21 @@ class _ContaFormPageState extends State<ContaFormPage> {
   void _buscarCadastro() {
     if (c != null) return;
     cadastrado = acharNoCadastro(participante.text, exato: true);
-    novoCadastro = cadastrado != null ? null : sugerirCadastro(participante.text, documento: doc.text, receita: receita, texto: descricao.text);
+    novoCadastro = cadastrado != null ? null : sugerirCadastro(participante.text, documento: doc.text, receita: receita, texto: _textoCadastro);
     cadastroEscolhido = false;
     final d = txt(cadastrado?.documento);
     if (d.isNotEmpty && doc.text.trim().isEmpty) doc.text = d;
   }
+
+  /// A categoria mudou: revê a inclusão que a pessoa ainda não escolheu.
+  void _acertarCadastro() {
+    if (novoCadastro != null && f == null && !cadastroEscolhido) _buscarCadastro();
+  }
+
+  void _itemDaCasa(String item) => setState(() {
+        descricao.text = item;
+        _acertarCadastro();
+      });
 
   /// Muda quando o nome vem dos botões, para o campo mostrar.
   int _nomeEscolhido = 0;
@@ -1299,6 +1318,7 @@ class _ContaFormPageState extends State<ContaFormPage> {
       vinculoPrestador => prestadores(soAtivos: true),
       'Frete' => [for (final p in prestadores(soAtivos: true)) if (p['funcao'] == 'Fretista') p],
       'Vale / adiantamento' => pessoasDaFazenda(soAtivos: true),
+      categoriaCasa => [for (final p in prestadores(soAtivos: true)) if (p['funcao'] == servicoLimpeza) p],
       _ => const <Reg>[],
     };
     return [for (final f in pessoas) txt(f['nome'])];
@@ -1324,6 +1344,7 @@ class _ContaFormPageState extends State<ContaFormPage> {
       setState(() {
         categoria = s;
         sugerida = s;
+        _acertarCadastro();
       });
     }
   }
@@ -1678,6 +1699,7 @@ class _ContaFormPageState extends State<ContaFormPage> {
                       categoria = cat;
                       categoriaEscolhida = true;
                       sugerida = null;
+                      _acertarCadastro();
                     }),
                     child: Container(
                       height: 78,
@@ -1720,6 +1742,23 @@ class _ContaFormPageState extends State<ContaFormPage> {
           ),
         ),
         gap,
+        if (categoria == categoriaCasa) ...[
+          Wrap(spacing: 8, children: [
+            for (final item in itensDaCasa)
+              ChoiceChip(
+                label: Text(item),
+                selected: descricao.text == item,
+                showCheckmark: false,
+                selectedColor: const Color(0xFF3949AB),
+                backgroundColor: const Color(0xFF3949AB).withValues(alpha: .10),
+                side: BorderSide.none,
+                labelStyle: TextStyle(
+                    fontWeight: FontWeight.w600, color: descricao.text == item ? Colors.white : const Color(0xFF3949AB)),
+                onSelected: (_) => _itemDaCasa(item),
+              ),
+          ]),
+          gap,
+        ],
         if (_pessoasParaEscolher.isNotEmpty)
           Wrap(spacing: 8, children: [
             for (final nome in _pessoasParaEscolher)
@@ -1877,7 +1916,7 @@ class _ContaFormPageState extends State<ContaFormPage> {
         _CampoEtiquetas(etiquetas, () => setState(() {})),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
-          title: Text(receita ? 'Receita da casa (pessoal)' : 'Despesa da casa (pessoal)'),
+          title: Text(receita ? 'Receita pessoal do produtor' : 'Despesa pessoal do produtor'),
           subtitle: const Text('Fica fora do resultado da fazenda e do LCDPR.'),
           value: pessoal,
           onChanged: (v) => setState(() => pessoal = v),

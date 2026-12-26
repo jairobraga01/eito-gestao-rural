@@ -18,6 +18,19 @@ const _linkVtn = 'https://www.gov.br/receitafederal/pt-br/centrais-de-conteudo/p
 
 String _num(double v, [int casas = 2]) => v.toStringAsFixed(casas).replaceAll('.', ',');
 
+/// Áreas da fazenda: cada uma tem o seu valor da terra nua.
+enum _Area {
+  pastagem('Pastagem', aptidaoPastagem),
+  lavoura('Lavoura', 0),
+  benfeitoria('Casas, currais e estradas', aptidaoPastagem),
+  sobra('Terra sem uso', aptidaoNatural),
+  preservada('APP e reserva legal', aptidaoPreservacao);
+
+  const _Area(this.nome, this.padrao);
+  final String nome;
+  final int padrao;
+}
+
 class SimuladorItrPage extends StatefulWidget {
   const SimuladorItrPage({super.key});
 
@@ -28,7 +41,8 @@ class SimuladorItrPage extends StatefulWidget {
 class _SimuladorItrPageState extends State<SimuladorItrPage> {
   final total = TextEditingController(), preservada = TextEditingController(), benfeitoria = TextEditingController(),
       pastagem = TextEditingController(), lavoura = TextEditingController(), cabecas = TextEditingController(),
-      lotacao = TextEditingController(), vtn = TextEditingController();
+      lotacao = TextEditingController(), construcoes = TextEditingController(), culturas = TextEditingController();
+  final vtn = {for (final a in _Area.values) a: TextEditingController()};
   late final exercicio = exercicioItr(hojeIso());
   late final Reg fazenda = Db.prop.value ?? const {};
 
@@ -37,8 +51,8 @@ class _SimuladorItrPageState extends State<SimuladorItrPage> {
   MunicipioItr? municipio;
   RegiaoItr regiao = RegiaoItr.demais;
 
-  /// Posição em [aptidoesVtn]; null quando o valor foi digitado.
-  int? aptidao = aptidaoPastagem;
+  /// Tipo de terra de cada área, na ordem de [aptidoesVtn]; null quando o valor foi digitado.
+  final Map<_Area, int?> tipo = {for (final a in _Area.values) a: a.padrao};
   bool unicoImovel = false;
 
   @override
@@ -53,9 +67,17 @@ class _SimuladorItrPageState extends State<SimuladorItrPage> {
     // O uso da terra e o gado são os do ano anterior ao da declaração.
     cabecas.text = _num(mediaCabecasAno(exercicio - 1, hojeIso()), 0);
     final s = itrSalvo();
-    aptidao = s.containsKey('aptidao') ? (s['aptidao'] as num?)?.toInt() : aptidaoPastagem;
+    // Simulação salva antes de cada área ter o seu valor: vale para o pasto.
+    final terra = s['terra'] as Map? ?? {if (s.containsKey('aptidao')) 'pastagem': {'tipo': s['aptidao'], 'valor': s['vtn']}};
+    for (final a in _Area.values) {
+      final t = terra[a.name];
+      if (t is! Map) continue;
+      tipo[a] = (t['tipo'] as num?)?.toInt();
+      if (tipo[a] == null) area(vtn[a]!, t['valor']);
+    }
     unicoImovel = s['unico_imovel'] == true;
-    if (s['vtn'] is num && aptidao == null) area(vtn, s['vtn']);
+    area(construcoes, s['construcoes']);
+    area(culturas, s['culturas']);
     _carregar(s['municipio']);
   }
 
@@ -76,7 +98,7 @@ class _SimuladorItrPageState extends State<SimuladorItrPage> {
 
   @override
   void dispose() {
-    for (final c in [total, preservada, benfeitoria, pastagem, lavoura, cabecas, lotacao, vtn]) {
+    for (final c in [total, preservada, benfeitoria, pastagem, lavoura, cabecas, lotacao, construcoes, culturas, ...vtn.values]) {
       c.dispose();
     }
     super.dispose();
@@ -86,8 +108,13 @@ class _SimuladorItrPageState extends State<SimuladorItrPage> {
     municipio = m;
     regiao = m.regiao ?? RegiaoItr.demais;
     lotacao.text = m.lotacao == null ? '' : _num(m.lotacao!);
-    final a = aptidao;
-    if (a != null) vtn.text = m.valor(a) == null ? '' : _num(m.valor(a)!);
+    for (final a in _Area.values) {
+      final t = tipo[a];
+      if (t == null) continue;
+      final com = m.aptidaoComValor(t);
+      if (com != null) tipo[a] = com;
+      vtn[a]!.text = com == null ? '' : _num(m.valor(com)!);
+    }
   }
 
   Future<void> _escolherMunicipio() async {
@@ -102,7 +129,11 @@ class _SimuladorItrPageState extends State<SimuladorItrPage> {
     if (m == null || !mounted) return;
     setState(() {
       // Município novo: o valor digitado para o outro não serve mais.
-      if (m.chave != municipio?.chave && m.temVtn) aptidao ??= aptidaoPastagem;
+      if (m.chave != municipio?.chave && m.temVtn) {
+        for (final a in _Area.values) {
+          tipo[a] ??= a.padrao;
+        }
+      }
       _usar(m);
     });
   }
@@ -110,8 +141,9 @@ class _SimuladorItrPageState extends State<SimuladorItrPage> {
   Future<void> _salvar() async {
     await salvarItr({
       'municipio': municipio?.chave,
-      'aptidao': aptidao,
-      'vtn': _v(vtn),
+      'terra': {for (final a in _Area.values) a.name: {'tipo': tipo[a], 'valor': _v(vtn[a]!)}},
+      'construcoes': _v(construcoes),
+      'culturas': _v(culturas),
       'unico_imovel': unicoImovel,
     });
     if (mounted) avisar(context, 'Simulação salva nesta fazenda.');
@@ -124,13 +156,31 @@ class _SimuladorItrPageState extends State<SimuladorItrPage> {
   bool get dispensado => _v(total) < regiao.limiteLotacao;
   bool get cabeNaGleba => _v(total) > 0 && _v(total) <= regiao.limiteGleba;
   bool get imune => cabeNaGleba && unicoImovel;
+  double get _vtnTotal => _partes.fold(0, (t, p) => t + p.valor);
+  bool get _faltaVtn => _comArea.any((a) => _v(vtn[a]!) <= 0);
   bool get faltaLotacao => !dispensado && _v(lotacao) <= 0;
 
-  String get _origemVtn {
-    final m = municipio, a = aptidao;
-    if (m == null || a == null || m.valor(a) == null) return 'valor digitado';
-    return 'tabela da Receita de ${m.doAnoAnterior(a) ? tabela!.ano - 1 : tabela!.ano}, ${aptidoesVtn[a].toLowerCase()}';
+  /// Hectares de cada área. O que não foi informado é terra sem uso.
+  double _ha(_Area a) => switch (a) {
+        _Area.pastagem => _v(pastagem),
+        _Area.lavoura => _v(lavoura),
+        _Area.benfeitoria => _v(benfeitoria),
+        _Area.preservada => _v(preservada),
+        _Area.sobra => () {
+            final r = _v(total) - _v(preservada) - _v(pastagem) - _v(lavoura) - _v(benfeitoria);
+            return r > 0.01 ? r : 0.0;
+          }(),
+      };
+
+  List<_Area> get _comArea => [for (final a in _Area.values) if (_ha(a) > 0) a];
+
+  String _origem(_Area a) {
+    final m = municipio, t = tipo[a];
+    if (m == null || t == null || m.valor(t) == null) return 'valor digitado';
+    return '${aptidoesVtn[t]}, Receita ${m.doAnoAnterior(t) ? tabela!.ano - 1 : tabela!.ano}';
   }
+
+  List<ParteTerra> get _partes => [for (final a in _comArea) ParteTerra(a.nome, _ha(a), _v(vtn[a]!), _origem(a))];
 
   @override
   Widget build(BuildContext context) {
@@ -142,9 +192,9 @@ class _SimuladorItrPageState extends State<SimuladorItrPage> {
       lavoura: _v(lavoura),
       cabecas: _v(cabecas),
       lotacaoMinima: dispensado ? null : _v(lotacao),
-      vtnHa: _v(vtn),
+      vtnTotal: _vtnTotal,
     );
-    final pronto = _v(total) > 0 && (imune || (_v(vtn) > 0 && !faltaLotacao));
+    final pronto = _v(total) > 0 && (imune || (!_faltaVtn && !faltaLotacao));
     return Scaffold(
       appBar: AppBar(
         automaticallyImplyLeading: false,
@@ -156,11 +206,12 @@ class _SimuladorItrPageState extends State<SimuladorItrPage> {
       body: ListView(padding: const EdgeInsets.fromLTRB(12, 12, 12, 32), children: [
         _resultado(s, pronto),
         _cartaoMunicipio(),
-        _cartaoTerra(),
         _cartaoAreas(),
+        _cartaoTerra(s),
         _cartaoGado(),
         if (cabeNaGleba) _cartaoGleba(),
         if (pronto && !imune) _cartaoConta(s),
+        if (pronto && !imune) _cartaoDeclaracao(s),
         _botoes(s, pronto),
         const Padding(
           padding: EdgeInsets.fromLTRB(4, 12, 4, 0),
@@ -240,10 +291,10 @@ class _SimuladorItrPageState extends State<SimuladorItrPage> {
           Text(
             _v(total) <= 0
                 ? 'Preencha a área total para ver o imposto.'
-                : _v(vtn) <= 0
+                : _faltaVtn
                     ? (municipio == null
                         ? 'Escolha o município para ver o imposto.'
-                        : 'Preencha o valor da terra nua para ver o imposto.')
+                        : 'Preencha o valor da terra de cada área para ver o imposto.')
                     : 'Preencha a lotação mínima para ver o imposto.',
             style: const TextStyle(color: Cores.laranja, fontSize: 20, fontWeight: FontWeight.w900),
           )
@@ -294,44 +345,103 @@ class _SimuladorItrPageState extends State<SimuladorItrPage> {
         ],
       ]);
 
-  Widget _cartaoTerra() {
+  Widget _cartaoTerra(SimulacaoItr s) {
     final m = municipio, ano = tabela?.ano;
+    final areas = _comArea;
+    final anterior = areas.any((a) => tipo[a] != null && m != null && m.doAnoAnterior(tipo[a]!));
     return _cartao('Valor da terra nua (VTN)', Icons.landscape_outlined, [
-      const Text('É o preço só da terra, sem casa, curral, cerca, pasto formado nem lavoura.'),
-      if (m != null && m.temVtn) ...[
-        const SizedBox(height: 6),
-        Text('Tabela da Receita para ${m.nome}. Toque no tipo de terra:',
-            style: const TextStyle(fontWeight: FontWeight.w700)),
-        for (var i = 0; i < aptidoesVtn.length; i++)
-          if (m.valor(i) != null)
-            ListTile(
-              key: Key('itr-aptidao-$i'),
-              contentPadding: EdgeInsets.zero,
-              dense: true,
-              leading: Icon(aptidao == i ? Icons.radio_button_checked : Icons.radio_button_off, color: Cores.oliva),
-              title: Text(aptidoesVtn[i], style: const TextStyle(fontSize: 15)),
-              subtitle: m.doAnoAnterior(i) ? Text('Valor de ${ano! - 1}') : null,
-              trailing: Text('${reais(m.valor(i)!)}/ha', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
-              onTap: () => setState(() {
-                aptidao = i;
-                vtn.text = _num(m.valor(i)!);
-              }),
-            ),
-        if (aptidao != null && m.doAnoAnterior(aptidao!))
-          _aviso('O município não informou este valor para $ano. Vale o de ${ano! - 1}.')
-        else if (aptidao != null && m.valor(aptidao!) == null)
-          _aviso('O município não informou o valor de "${aptidoesVtn[aptidao!].toLowerCase()}". Escolha outro tipo.'),
-      ] else if (m != null)
+      const Text('Cada área entra com o valor do seu tipo de terra. '
+          'É o preço só da terra, sem casa, curral, cerca, pasto formado nem lavoura.'),
+      if (m != null && !m.temVtn)
         _aviso('${m.nome} não mandou o VTN em $ano nem em ${ano! - 1}. Peça o valor na prefeitura ou use um laudo.'),
-      _campo(vtn, 'Valor da terra nua por hectare',
-          key: const Key('itr-vtn'),
-          unidade: r'R$/ha',
-          ajuda: 'Tem laudo ou outro valor? Digite aqui. Declarar abaixo do preço de mercado pode fazer a Receita cobrar a diferença.',
-          mudou: () => aptidao = null),
+      if (areas.isEmpty) _aviso('Preencha as áreas da fazenda acima.', cor: Cores.azul),
+      for (final a in areas) _valorDaArea(a),
+      if (areas.isNotEmpty) ...[
+        const Divider(height: 24),
+        Row(children: [
+          const Expanded(child: Text('Valor da terra nua da fazenda', style: TextStyle(fontWeight: FontWeight.w900))),
+          Text(reais(_vtnTotal),
+              key: const Key('itr-soma'), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
+        ]),
+      ],
+      if (_v(preservada) > 0 && _v(total) > 0)
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Text('APP e reserva legal entram na soma, mas o imposto é só sobre a parte dos '
+              '${_num(s.areaTributavel)} ha que pagam: ${reais(s.vtnTributavel)}.'),
+        ),
+      if (anterior) _aviso('Onde aparece a tabela de ${ano! - 1}, o município não informou o valor de $ano e vale o do ano anterior.'),
       if (ano != null && ano < exercicio && m != null && m.temVtn)
-        Text('A tabela de $exercicio ainda não está no Eito. A conta usa a de $ano.',
-            style: const TextStyle(color: Colors.black54)),
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Text('A tabela de $exercicio ainda não está no Eito. A conta usa a de $ano.',
+              style: const TextStyle(color: Colors.black54)),
+        ),
+      if (areas.any((a) => tipo[a] == null))
+        const Padding(
+          padding: EdgeInsets.only(top: 6),
+          child: Text('Declarar abaixo do preço de mercado pode fazer a Receita cobrar a diferença.',
+              style: TextStyle(color: Colors.black54)),
+        ),
     ]);
+  }
+
+  Widget _valorDaArea(_Area a) {
+    final m = municipio, temTabela = m != null && m.temVtn;
+    const outro = 'Outro valor (laudo ou prefeitura)';
+    final tipos = [for (var i = 0; i < aptidoesVtn.length; i++) if (m?.valor(i) != null) i, -1];
+    String preco(int i) => '${reais(m!.valor(i)!)} por ha · tabela de ${m.doAnoAnterior(i) ? tabela!.ano - 1 : tabela!.ano}';
+    return Padding(
+      padding: const EdgeInsets.only(top: 14),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(
+              child: Text('${a.nome} · ${_num(_ha(a))} ha', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800))),
+          const SizedBox(width: 8),
+          Text(reais(_ha(a) * _v(vtn[a]!)), style: const TextStyle(fontWeight: FontWeight.w800)),
+        ]),
+        const SizedBox(height: 8),
+        if (temTabela)
+          DropdownButtonFormField<int>(
+            key: Key('itr-tipo-${a.name}-${m.chave}-${tipo[a]}'),
+            initialValue: tipo[a] ?? -1,
+            isExpanded: true,
+            decoration: InputDecoration(
+              labelText: 'Tipo de terra',
+              helperText: tipo[a] == null ? null : preco(tipo[a]!),
+              border: const OutlineInputBorder(),
+            ),
+            itemHeight: 60,
+            selectedItemBuilder: (_) => [
+              for (final i in tipos)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(i < 0 ? outro : aptidoesVtn[i], overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14.5)),
+                ),
+            ],
+            items: [
+              for (final i in tipos)
+                DropdownMenuItem(
+                  value: i,
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(i < 0 ? outro : aptidoesVtn[i], overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14.5)),
+                      if (i >= 0) Text(preco(i), style: const TextStyle(fontSize: 13, color: Colors.black54)),
+                    ],
+                  ),
+                ),
+            ],
+            onChanged: (v) => setState(() {
+              tipo[a] = v == null || v < 0 ? null : v;
+              if (tipo[a] != null) vtn[a]!.text = _num(m.valor(tipo[a]!)!);
+            }),
+          ),
+        if (!temTabela || tipo[a] == null)
+          _campo(vtn[a]!, 'Valor por hectare', key: Key('itr-vtn-${a.name}'), unidade: r'R$/ha', mudou: () => tipo[a] = null),
+      ]),
+    );
   }
 
   Widget _cartaoAreas() {
@@ -393,6 +503,16 @@ class _SimuladorItrPageState extends State<SimuladorItrPage> {
           _aviso('Usando mais de 80% da área, o imposto cai para ${reais(s.impostoCom80)}.', cor: Cores.azul),
       ]);
 
+  Widget _cartaoDeclaracao(SimulacaoItr s) => _cartao('Números para a declaração', Icons.description_outlined, [
+        const Text('Não mudam o imposto, mas a declaração pede. Preencha para ver o valor total do imóvel.'),
+        _campo(construcoes, 'Construções e benfeitorias', unidade: r'R$', ajuda: 'Casas, currais, cercas, represas e galpões.'),
+        _campo(culturas, 'Pastos formados e lavouras', unidade: r'R$'),
+        const SizedBox(height: 4),
+        _linha('Valor total do imóvel', reais(_vtnTotal + _v(construcoes) + _v(culturas))),
+        _linha('Valor da terra nua', reais(_vtnTotal)),
+        _linha('Terra nua que paga imposto', reais(s.vtnTributavel)),
+      ]);
+
   Widget _botoes(SimulacaoItr s, bool pronto) {
     Widget b(String t, IconData i, Color cor, VoidCallback? f) => Padding(
           padding: const EdgeInsets.only(top: 10),
@@ -412,12 +532,9 @@ class _SimuladorItrPageState extends State<SimuladorItrPage> {
           exercicio: exercicio,
           municipio: municipio == null ? '' : '${municipio!.nome} (${municipio!.uf})',
           areaTotal: _v(total),
-          preservada: _v(preservada),
-          benfeitoria: _v(benfeitoria),
-          pastagem: _v(pastagem),
-          lavoura: _v(lavoura),
-          vtnHa: _v(vtn),
-          origemVtn: _origemVtn,
+          partes: _partes,
+          construcoes: _v(construcoes),
+          culturas: _v(culturas),
           s: s,
           imune: imune,
           lotacaoMinima: dispensado ? null : _v(lotacao),

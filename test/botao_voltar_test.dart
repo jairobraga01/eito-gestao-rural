@@ -1,6 +1,8 @@
 import 'package:eito_gestao_rural/dados/db.dart';
 import 'package:eito_gestao_rural/telas/base.dart';
+import 'package:eito_gestao_rural/telas/caixa.dart';
 import 'package:eito_gestao_rural/telas/comercial.dart';
+import 'package:eito_gestao_rural/telas/contas_extras.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -46,4 +48,29 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('abrir'), findsOneWidget);
   });
+
+  // Abertas pelo menu ou pelo Painel, não há tela por baixo: o Voltar vem do caminho do menu.
+  for (final (nome, secao, tela) in [
+    ('Saldo em Caixa', secSaldoCaixa, const SaldosPage()),
+    ('Fluxo de Caixa', secFluxoCaixa, const FluxoCaixaMensalPage()),
+  ]) {
+    testWidgets('$nome aberto pelo menu mostra Voltar e volta ao Painel', (t) async {
+      // Largura maior porque a letra dos testes é quadrada, bem mais larga que a do app.
+      t.view.physicalSize = const Size(700, 900);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      Nav.trocar(secao);
+      await t.pumpWidget(MaterialApp(home: tela));
+      await t.pump(const Duration(seconds: 1));
+      expect(t.takeException(), isNull);
+      // Primeira vez na fazenda: fecha a pergunta do saldo inicial.
+      if (find.byType(AlertDialog).evaluate().isNotEmpty) {
+        Navigator.of(t.element(find.byType(AlertDialog))).pop();
+        await t.pump(const Duration(seconds: 1));
+      }
+      await t.tap(find.byKey(const Key('botao-voltar')));
+      await t.pump();
+      expect(Nav.secao.value, secPainel);
+    });
+  }
 }

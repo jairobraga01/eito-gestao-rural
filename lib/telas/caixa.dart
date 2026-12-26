@@ -16,6 +16,7 @@ import '../dados/financeiro.dart';
 import '../dados/nota_compra.dart';
 import '../dispositivos/arquivo_stub.dart' if (dart.library.js_interop) '../dispositivos/arquivo_web.dart';
 import '../util/util.dart';
+import 'base.dart' show Pagina;
 import 'financeiro.dart' show ContaFormPage;
 
 void _abrir(BuildContext context, Widget p) => Navigator.push(context, MaterialPageRoute(builder: (_) => p));
@@ -309,12 +310,13 @@ class _FluxoCaixaMensalPageState extends State<FluxoCaixaMensalPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: Text(simular ? 'Simular o caixa' : 'Fluxo de Caixa')),
-      floatingActionButton: simular
+    return Pagina(
+      titulo: simular ? 'Simular o caixa' : 'Fluxo de Caixa',
+      atalhosTopo: false, // sobra lugar para o nome da tela no celular
+      fab: simular
           ? FloatingActionButton.extended(heroTag: null, onPressed: _addSimulado, icon: const Icon(Icons.add), label: const Text('E se...?'))
           : null,
-      body: AoMudar<List<MesFluxo>>(
+      corpo: AoMudar<List<MesFluxo>>(
         carregar: () async => fluxoDeCaixa(_inicio, hojeIso(), simulados: simular ? simulados : const []),
         builder: (context, meses) {
           final hoje = hojeIso().substring(0, 7);

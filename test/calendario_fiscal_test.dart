@@ -4,8 +4,10 @@ import 'package:eito_gestao_rural/dados/agenda_sanitaria.dart';
 import 'package:eito_gestao_rural/dados/calendario_fiscal.dart';
 import 'package:eito_gestao_rural/dados/db.dart';
 import 'package:eito_gestao_rural/dados/fiscal.dart';
+import 'package:eito_gestao_rural/telas/calendario_fiscal.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
   setUp(() async {
@@ -86,6 +88,23 @@ void main() {
     await marcarChecklist(2027, 1, 'extrato', false);
     await pumpEventQueue();
     expect(faltamNoMes(2027, 1), 1);
+  });
+
+  testWidgets('checklist: botão NÃO SE APLICA no lugar do símbolo de proibido, e VOLTAR desfaz', (t) async {
+    t.view.physicalSize = const Size(500, 1600);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(const MaterialApp(home: Scaffold(body: ChecklistMesView(hoje: '2026-12-26'))));
+    await t.pumpAndSettle();
+    expect(find.byIcon(Icons.block), findsNothing);
+    await t.tap(find.text('NÃO SE APLICA'));
+    await t.pumpAndSettle();
+    expect(find.text('Não se aplica a esta fazenda'), findsOneWidget);
+    expect(find.text('NÃO SE APLICA'), findsNothing);
+    expect(find.byIcon(Icons.block), findsNothing);
+    await t.tap(find.text('VOLTAR'));
+    await t.pumpAndSettle();
+    expect(find.text('NÃO SE APLICA'), findsOneWidget);
   });
 
   test('agenda do app traz o calendário e esconde as datas genéricas do estado se houver as do produtor', () {

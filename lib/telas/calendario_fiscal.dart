@@ -464,7 +464,6 @@ class _ChecklistMesViewState extends State<ChecklistMesView> {
                 if (ignorados.contains(i.id))
                   ListTile(
                     dense: true,
-                    leading: const Icon(Icons.block, color: Colors.black26),
                     title: Text(
                       i.titulo,
                       style: const TextStyle(color: Colors.black38, decoration: TextDecoration.lineThrough),
@@ -488,24 +487,36 @@ class _ChecklistMesViewState extends State<ChecklistMesView> {
                             if (mounted) setState(() {});
                           },
                     title: Text(i.titulo, style: const TextStyle(fontWeight: FontWeight.w700)),
-                    subtitle: Text([
-                      '${i.detalhe}${i.quem.isEmpty ? '' : ' (só para ${i.quem})'}',
-                      if (por[chaveChecklist(mes, i.id)] != null)
-                        'Marcado por ${por[chaveChecklist(mes, i.id)]!.split(' · ').first} em '
-                            '${br(por[chaveChecklist(mes, i.id)]!.split(' · ').last)}'
-                      else if (autoMes.contains(i.id))
-                        'Feito pelos lançamentos do mês',
-                    ].join('\n')),
-                    secondary: i.quem.isEmpty
-                        ? null
-                        : IconButton(
-                            tooltip: 'Não se aplica',
-                            icon: const Icon(Icons.block),
-                            onPressed: () async {
-                              await ignorarItemChecklist(ano, i.id, true, agenda: ag);
-                              if (mounted) setState(() {});
-                            },
+                    subtitle: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text([
+                          '${i.detalhe}${i.quem.isEmpty ? '' : ' (só para ${i.quem})'}',
+                          if (por[chaveChecklist(mes, i.id)] != null)
+                            'Marcado por ${por[chaveChecklist(mes, i.id)]!.split(' · ').first} em '
+                                '${br(por[chaveChecklist(mes, i.id)]!.split(' · ').last)}'
+                          else if (autoMes.contains(i.id))
+                            'Feito pelos lançamentos do mês',
+                        ].join('\n')),
+                        if (i.quem.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 6),
+                            child: FilledButton(
+                              style: FilledButton.styleFrom(
+                                backgroundColor: Cores.azul,
+                                foregroundColor: Colors.white,
+                                minimumSize: const Size(0, 40),
+                                padding: const EdgeInsets.symmetric(horizontal: 16),
+                              ),
+                              onPressed: () async {
+                                await ignorarItemChecklist(ano, i.id, true, agenda: ag);
+                                if (mounted) setState(() {});
+                              },
+                              child: const Text('NÃO SE APLICA'),
+                            ),
                           ),
+                      ],
+                    ),
                   ),
             ],
           ),

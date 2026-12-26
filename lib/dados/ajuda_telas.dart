@@ -54,7 +54,7 @@ const ajudaTelas = <String, String>{
       'Monte cada receita com os ingredientes. O app calcula o custo por quilo.',
   'Dieta do cocho': 'Quanto trato vai em cada cocho por dia.',
   'Volumoso (silagem, feno, cana)': 'Controle da silagem, do feno e da cana: quanto tem e quanto está saindo.',
-  'Despesas e Pagamentos': 'Tudo que sai: contas, funcionários, máquinas, custos e gado comprado.\n'
+  'Despesas e Pagamentos': 'Tudo que sai: contas, funcionários, prestadores, máquinas, custos e gado comprado.\n'
       'Toque no + para lançar. Dá para fotografar o boleto ou o comprovante.',
   'Receitas e Recebimentos': 'Tudo que entra: gado vendido, arrendamento e outros recebimentos.\nToque no + para lançar.',
   'Contas a pagar e receber': 'Resumo do que a fazenda deve e do que tem para receber.',
@@ -64,6 +64,9 @@ const ajudaTelas = <String, String>{
   'Relatório financeiro': 'Resumo do dinheiro da fazenda, mês a mês.',
   'Dívidas e financiamentos': 'Financiamentos, empréstimos e o que está dado em garantia.',
   'Arrendamento e aluguel de pasto': 'Contratos de arrendamento, aluguel de pasto e parceria.',
+  'Funcionários': 'Quem é de carteira assinada, diarista, horista ou tarefeiro. Aqui saem os pagamentos, o recibo e a folha.',
+  'Prestadores de Serviço': 'Fretista, veterinário e outros que trabalham por conta própria. Não entram na folha.\n'
+      'Toque no nome para ver os pagamentos e emitir o recibo.',
   'Patrimônio': 'Os bens da fazenda: terra, máquinas, benfeitorias e gado.',
   'Cotação da arroba': 'O preço da arroba do boi hoje.\nLance o preço da sua região: é ele que vale nas contas.',
   'Vender ou esperar': 'Compara vender o gado agora ou esperar mais um tempo engordando.',

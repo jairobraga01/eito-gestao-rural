@@ -3,6 +3,7 @@
 // contador e para a GTA.
 import 'contas_extras.dart' show noMesFechado;
 import 'db.dart';
+import 'funcionarios.dart' show despesaDePrestador;
 import 'dividas.dart' show dividas, saldoDevedor, parcelasAVencer;
 import 'indicadores.dart' show faixaSidago;
 
@@ -21,6 +22,7 @@ const categoriasDespesa = [
   'Medicamentos e vacinas',
   'Sêmen e reprodução',
   'Mão de obra',
+  'Prestador de Serviço',
   'Combustível e manutenção',
   'Pastagem e adubo',
   'Arrendamento pago',
@@ -155,7 +157,7 @@ List<Reg> _doRebanho(int? ano, {bool todas = false, bool custos = true, Set<Stri
     prop = c['propriedade_id'];
     criar('custo:${c['id']}', {
       'tipo': 'Despesa',
-      'categoria': switch (c['categoria']) {
+      'categoria': c['categoria_conta'] ?? switch (c['categoria']) {
         'Ração e sal' => 'Ração, sal e suplemento',
         'Sanidade' => 'Medicamentos e vacinas',
         'Mão de obra' => 'Mão de obra',
@@ -306,6 +308,8 @@ String grupoDaConta(Reg c) => switch ((c['tipo'] == 'Receita', _t(c['categoria']
       (true, 'Arrendamento recebido') => 'Arrendamento',
       (true, _) => 'Outros',
       (_, 'Compra de gado') => 'Gado',
+      (_, 'Prestador de Serviço') => 'Prestadores',
+      (_, 'Mão de obra' || 'Vale / adiantamento' || 'Frete') when despesaDePrestador(c) => 'Prestadores',
       (_, 'Mão de obra' || 'Vale / adiantamento') => 'Funcionários',
       (_, 'Combustível e manutenção') => 'Máquinas',
       _ => 'Contas',

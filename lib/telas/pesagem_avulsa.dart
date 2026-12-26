@@ -310,6 +310,7 @@ class _PesagemAvulsaState extends State<PesagemAvulsa> {
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(
         content: Text('Peso ${kg(p)} tirado da lista.'),
+        persist: false, // com botão, o padrão é ficar até a pessoa fechar
         action: SnackBarAction(
           label: 'DESFAZER',
           onPressed: () {

@@ -7,6 +7,7 @@
 import 'db.dart';
 import 'dividas.dart' show dividas, saldoDevedor, quitada, proximaParcela;
 import 'financeiro.dart';
+import 'funcionarios.dart' show despesaDePrestador, vinculoPrestador;
 import 'resumo_periodo.dart' show nomesMeses;
 import 'gestao.dart' show categoriasCusto;
 
@@ -64,6 +65,7 @@ const iconesCategoria = <String, String>{
   'Medicamentos e vacinas': 'remedio',
   'Sêmen e reprodução': 'semen',
   'Mão de obra': 'pessoas',
+  'Prestador de Serviço': 'prestador',
   'Combustível e manutenção': 'bomba',
   'Pastagem e adubo': 'pasto',
   'Arrendamento pago': 'casa',
@@ -186,7 +188,7 @@ Future<int?> pagarComAjuste(Reg c, {required double pago, required String data, 
 String categoriaDoCusto(String categoriaConta) => switch (categoriaConta) {
       'Ração, sal e suplemento' => categoriasCusto[0],
       'Medicamentos e vacinas' || 'Sêmen e reprodução' => categoriasCusto[1],
-      'Mão de obra' || 'Vale / adiantamento' => categoriasCusto[2],
+      'Mão de obra' || 'Prestador de Serviço' || 'Vale / adiantamento' => categoriasCusto[2],
       'Pastagem e adubo' || 'Arrendamento pago' => categoriasCusto[3],
       'Combustível e manutenção' => categoriasCusto[4],
       _ => categoriasCusto[5],
@@ -335,6 +337,7 @@ const _palavras = <String, List<String>>{
   'Medicamentos e vacinas': ['vacina', 'vermifugo', 'ivermectina', 'remedio', 'medicamento', 'antibiotico', 'veterin', 'carrapat', 'brucelose', 'aftosa'],
   'Sêmen e reprodução': ['semen', 'iatf', 'implante', 'protocolo', 'inseminacao', 'touro'],
   'Mão de obra': ['salario', 'diaria', 'diarista', 'vaqueiro', 'peao', 'funcionario', 'inss', 'fgts', '13o', 'ferias', 'empreita'],
+  'Prestador de Serviço': ['prestador', 'prestacao de servico'],
   'Combustível e manutenção': ['diesel', 'gasolina', 'combustivel', 'oleo', 'pneu', 'oficina', 'peca', 'mecanico', 'trator', 'conserto'],
   'Pastagem e adubo': ['adubo', 'adudo', 'fertiliz', 'calcario', 'semente', 'capim', 'herbicida', 'roçada', 'rocada', 'gesso', 'npk'],
   'Arrendamento pago': ['arrendamento', 'aluguel de pasto', 'pastoreio'],
@@ -348,6 +351,17 @@ const _palavras = <String, List<String>>{
 /// Categoria provável pelo texto: primeiro o que o produtor já lançou com
 /// essa palavra ou esse fornecedor, depois palavras conhecidas.
 String? categoriaSugerida(String texto, {required bool receita, String participante = ''}) {
+  final c = _categoriaSugerida(texto, receita: receita, participante: participante);
+  return c == null ? null : categoriaDoParticipante(c, participante);
+}
+
+/// O que estava em Mão de obra passa a Prestador de Serviço quando é ele quem recebe.
+String categoriaDoParticipante(String categoria, String participante) =>
+    categoria == 'Mão de obra' && despesaDePrestador({'participante': participante, 'propriedade_id': Db.pid})
+        ? vinculoPrestador
+        : categoria;
+
+String? _categoriaSugerida(String texto, {required bool receita, required String participante}) {
   final cats = categoriasDe(receita);
   final ult = ultimoDo(participante);
   // "Outra" não diz nada: segue procurando.

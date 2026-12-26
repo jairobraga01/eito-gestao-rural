@@ -92,6 +92,7 @@ class Lixeira {
         ..showSnackBar(SnackBar(
           content: Text('Apagado: ${i.titulo}'),
           duration: const Duration(seconds: 8),
+          persist: false, // com botão, o padrão é ficar até a pessoa fechar
           action: SnackBarAction(label: 'Desfazer', onPressed: () => restaurar(i)),
         ));
     });

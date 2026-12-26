@@ -8,6 +8,7 @@ import 'db.dart';
 import 'documentos_fazenda.dart';
 import 'estoque.dart' show categoriasMedicamento, saldo, unidadeInsumo;
 import 'fiscal.dart' show funruralPfVigente;
+import 'funcionarios.dart' show pagamentoDePrestador;
 import 'gestao.dart' show calendarioLigado, pendenciasCalendario;
 import 'sanidade_oficial.dart' show datasDeclaracao, situacaoBrucelose;
 
@@ -119,7 +120,7 @@ ComparaFunrural compararFunrural(double receita, double folha, {double ratPct = 
     if (s['tipo'] == 'Venda' && noPeriodo(s)) receita += s['bruto'] is num ? _n(s['bruto']) : _n(s['valor_total']);
   }
   for (final p in _daFazenda('pagamentos_func')) {
-    if (noPeriodo(p)) folha += _n(p['valor']);
+    if (noPeriodo(p) && !pagamentoDePrestador(p)) folha += _n(p['valor']);
   }
   return (receita, folha);
 }

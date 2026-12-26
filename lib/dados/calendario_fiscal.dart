@@ -9,6 +9,7 @@
 // test/calendario_fiscal_test.dart com ATUALIZAR_CALENDARIO=1 para regravar
 // o .json e o .ics.
 import 'db.dart';
+import 'funcionarios.dart' show pagamentoDePrestador;
 import 'fiscal.dart' show TemaNorma;
 import 'negocio.dart' show funruralPfNovo, funruralPfNovoDesde;
 
@@ -274,7 +275,7 @@ Set<String> checklistAutomatico(int ano, int mes, {Agenda agenda = agendaFiscalD
     if (vendas.isNotEmpty && vendas.every((v) => _t(v['nota_fiscal']).trim().isNotEmpty)) r.add('notas_venda');
     final fechado = _t(Db.configFin('contas_ajustes')?['fechado_ate']);
     if (fechado.length == 7 && fechado.compareTo(pref) >= 0) r.add('livro_caixa');
-    if (Db.registros('pagamentos_func').any((p) => doMes(p) && daFazenda(p))) r.add('folha');
+    if (Db.registros('pagamentos_func').any((p) => doMes(p) && daFazenda(p) && !pagamentoDePrestador(p))) r.add('folha');
   } else {
     final doses = [for (final s in Db.registros('sanidade')) if (doMes(s)) s];
     if (doses.isNotEmpty) r.add('vacinas');

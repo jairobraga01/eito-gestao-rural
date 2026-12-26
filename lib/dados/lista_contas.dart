@@ -75,8 +75,6 @@ class ContaColada {
   Cadastrado? cadastrado;
   NovoCadastro? novoCadastro;
 
-  bool get ehFuncionario => cadastrado?.tipo == 'Funcionário' || (novoCadastro?.funcionario ?? false);
-
   /// Procura o participante no cadastro e passa a usar o nome de lá. Se não
   /// achar, sugere a inclusão.
   void buscarCadastro({String? documento, bool? empresa, bool exato = false}) {
@@ -84,7 +82,7 @@ class ContaColada {
     this.documento = documento ?? this.documento;
     cadastrado = p == null ? null : acharNoCadastro(p, documento: documento, exato: exato);
     if (cadastrado case final c?) participante = c.nome;
-    novoCadastro = p == null || cadastrado != null ? null : sugerirCadastro(p, documento: documento, empresa: empresa, receita: receita);
+    novoCadastro = p == null || cadastrado != null ? null : sugerirCadastro(p, documento: documento, empresa: empresa, receita: receita, texto: descricao);
   }
 
   /// Escolhida na conferência; sem ela vale a sugerida.
@@ -95,7 +93,8 @@ class ContaColada {
   String get categoriaFinal =>
       categoria ??
       categoriaSugerida(descricao, receita: receita, participante: participante ?? '') ??
-      (!receita && ehFuncionario && categoriasDe(false).contains('Mão de obra') ? 'Mão de obra' : categoriasDe(receita).last);
+      (receita ? null : categoriaDeQuemRecebe(cadastrado, novoCadastro)) ??
+      categoriasDe(receita).last;
 
   /// Preenchida quando a pessoa abre a ficha completa e corrige.
   FichaConta? ficha;

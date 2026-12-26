@@ -72,9 +72,8 @@ class _LancarDocumentoPageState extends State<LancarDocumentoPage> {
   String get categoriaFinal =>
       categoria ??
       categoriaSugerida('${descricao.text} $textoCategoria', receita: receita, participante: fornecedor.text) ??
-      (!receita && _ehFuncionario && categoriasDe(false).contains('Mão de obra') ? 'Mão de obra' : categoriasDe(receita).last);
-
-  bool get _ehFuncionario => cadastrado?.tipo == 'Funcionário' || (novoCadastro?.funcionario ?? false);
+      (receita ? null : categoriaDeQuemRecebe(cadastrado, novoCadastro)) ??
+      categoriasDe(receita).last;
 
   bool get gadoFinal => !receita && (gado ?? ultimaFoiDoGado(fornecedor.text) ?? false);
 
@@ -155,7 +154,7 @@ class _LancarDocumentoPageState extends State<LancarDocumentoPage> {
     // O documento é de quem está no comprovante: não vale se trocarem o nome.
     final p = _pixDoNome;
     cadastrado = acharNoCadastro(nome, documento: p?.documento, exato: digitado);
-    novoCadastro = cadastrado != null ? null : sugerirCadastro(nome, documento: p?.documento, empresa: p?.empresa, receita: receita);
+    novoCadastro = cadastrado != null ? null : sugerirCadastro(nome, documento: p?.documento, empresa: p?.empresa, receita: receita, texto: '${descricao.text} $textoCategoria');
   }
 
   /// Mostra para conferir o que foi entendido do texto lido.

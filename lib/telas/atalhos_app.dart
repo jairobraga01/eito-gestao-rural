@@ -371,6 +371,7 @@ Future<void> lancarComDesfazer(BuildContext context, String nome, Widget tela) a
         ..hideCurrentSnackBar()
         ..showSnackBar(SnackBar(
           content: Text('Salvo em $nome.'),
+          persist: false, // com botão, o padrão é ficar até a pessoa fechar
           duration: const Duration(seconds: 4),
           showCloseIcon: true,
           action: SnackBarAction(

@@ -1,40 +1,59 @@
 // Liga o nome lido num comprovante, extrato ou recibo ao cadastro da fazenda:
 // acha o fornecedor ou o funcionário que já existe ou prepara a inclusão, com
-// empresa entrando como fornecedor e pessoa como funcionário. Quem paga uma
+// empresa entrando como fornecedor e pessoa como funcionário ou prestador de
+// serviço. Quem paga uma
 // receita entra como comprador.
 import '../util/util.dart' show semAcento;
 import 'contatos.dart' show contatos;
 import 'db.dart';
 import 'funcionarios.dart';
 
+const cadFornecedor = 'Fornecedor', cadComprador = 'Comprador', cadFuncionario = 'Funcionário', cadPrestador = vinculoPrestador;
+const tiposCadastro = [cadFornecedor, cadComprador, cadFuncionario, cadPrestador];
+
+/// Categoria da despesa quando o texto não diz outra coisa.
+String? _categoriaDe(String tipo, String? funcao) => switch (tipo) {
+      cadFuncionario => 'Mão de obra',
+      cadPrestador => funcao == 'Fretista' ? 'Frete' : vinculoPrestador,
+      _ => null,
+    };
+
+/// A categoria de quem recebe: a do cadastro ou a da inclusão escolhida.
+String? categoriaDeQuemRecebe(Cadastrado? cadastrado, NovoCadastro? novo) =>
+    cadastrado?.categoria ?? (novo != null && novo.incluir ? _categoriaDe(novo.tipo, novo.funcao) : null);
+
 class Cadastrado {
-  const Cadastrado(this.nome, this.tipo, [this.documento]);
+  const Cadastrado(this.nome, this.tipo, [this.documento, this.funcao]);
 
   /// Como está escrito no cadastro.
   final String nome;
 
-  /// 'Fornecedor', 'Comprador' ou 'Funcionário'.
+  /// Um dos [tiposCadastro].
   final String tipo;
 
   /// CPF ou CNPJ do cadastro.
   final String? documento;
+
+  /// Serviço do prestador (fretista...).
+  final String? funcao;
+
+  String? get categoria => _categoriaDe(tipo, funcao);
 }
 
 /// Quem ainda não está no cadastro e entra junto com o lançamento.
 class NovoCadastro {
-  NovoCadastro({this.funcionario = false, this.comprador = false, this.documento});
+  NovoCadastro({this.tipo = cadFornecedor, this.documento});
 
   bool incluir = true;
 
-  /// Participante de uma receita.
-  final bool comprador;
-  bool funcionario;
+  /// Um dos [tiposCadastro]. Comprador é o participante de uma receita.
+  String tipo;
 
-  /// Funcionário com contrato permanente; senão, é temporário.
-  bool fixo = false;
+  /// Vale para o funcionário.
+  String vinculo = vinculoDiarista;
 
-  /// Vale para o temporário.
-  String funcao = funcoesTemporarias.first;
+  /// O serviço do prestador, se a pessoa disser.
+  String? funcao;
 
   /// CPF ou CNPJ completo, quando o comprovante mostra.
   String? documento;
@@ -50,9 +69,10 @@ String _digitos(Object? s) => '${s ?? ''}'.replaceAll(RegExp(r'\D'), '');
 Cadastrado? acharNoCadastro(String nome, {String? documento, bool exato = false}) {
   final todos = <(Reg, String)>[
     for (final c in contatos()) (c, c['tipo'] == 'Comprador' ? 'Comprador' : 'Fornecedor'),
-    for (final f in funcionarios()) (f, 'Funcionário'),
+    for (final f in pessoasDaFazenda()) (f, ehPrestador(f) ? cadPrestador : cadFuncionario),
   ];
-  Cadastrado feito((Reg, String) x) => Cadastrado('${x.$1['nome'] ?? ''}'.trim(), x.$2, x.$1['documento'] as String?);
+  Cadastrado feito((Reg, String) x) => Cadastrado('${x.$1['nome'] ?? ''}'.trim(), x.$2, x.$1['documento'] as String?,
+      x.$2 == cadPrestador ? x.$1['funcao'] as String? : null);
   final doc = _digitos(documento), k = _chave(nome);
   if (doc.length >= 11) {
     for (final x in todos) {
@@ -84,29 +104,43 @@ bool pareceEmpresa(String nome, {String? documento}) => switch (_digitos(documen
       _ => _empresa.hasMatch(semAcento(nome).trim()),
     };
 
+/// O serviço que o texto indica; '' é prestador sem dizer de quê, null não diz nada.
+String? _servicoNoTexto(String texto) {
+  final t = semAcento(texto);
+  if (RegExp(r'\b(?:fretes?|fretista|freteiro|carreto)\b').hasMatch(t)) return 'Fretista';
+  if (RegExp(r'\bveterinari').hasMatch(t)) return 'Veterinário';
+  return RegExp(r'\bprestador|prestacao de servico').hasMatch(t) ? '' : null;
+}
+
 /// A inclusão sugerida, ou null quando o acesso não permite cadastrar.
 /// [empresa]: o comprovante diz se é CNPJ ou CPF, mesmo sem o número inteiro.
-NovoCadastro? sugerirCadastro(String nome, {String? documento, bool? empresa, bool receita = false}) {
+/// [texto]: a descrição, que pode dizer que é um prestador ("frete do sal").
+NovoCadastro? sugerirCadastro(String nome, {String? documento, bool? empresa, bool receita = false, String texto = ''}) {
   if (_chave(nome).isEmpty || !Db.podeGravar('contatos') || !Db.podeGravar('funcionarios')) return null;
-  if (receita) return NovoCadastro(comprador: true, documento: documento);
-  return NovoCadastro(funcionario: !(empresa ?? pareceEmpresa(nome, documento: documento)), documento: documento);
+  if (receita) return NovoCadastro(tipo: cadComprador, documento: documento);
+  final juridica = empresa ?? pareceEmpresa(nome, documento: documento);
+  if (juridica) return NovoCadastro(documento: documento);
+  final servico = _servicoNoTexto(texto);
+  return NovoCadastro(tipo: servico == null ? cadFuncionario : cadPrestador, documento: documento)
+    ..funcao = servico == '' ? null : servico;
 }
 
 /// Inclui quem ainda não está no cadastro. O mesmo nome duas vezes no extrato entra uma só.
 Future<void> incluirNoCadastro(String nome, NovoCadastro n) async {
   if (!n.incluir || acharNoCadastro(nome, documento: n.documento, exato: true) != null) return;
-  if (n.funcionario) {
+  if (n.tipo == cadFuncionario || n.tipo == cadPrestador) {
+    final prestador = n.tipo == cadPrestador;
     await salvarFuncionario({
       'nome': nome.trim(),
       'documento': n.documento,
-      'vinculo': n.fixo ? vinculoFixo : vinculoTemporario,
-      'funcao': n.fixo ? null : n.funcao,
-      'forma': n.fixo ? 'Mensal' : 'Diária',
+      'vinculo': prestador ? vinculoPrestador : n.vinculo,
+      'funcao': prestador ? n.funcao : null,
+      'forma': !prestador && n.vinculo == vinculoCarteira ? 'Mensal' : 'Diária',
     });
   } else {
     await Db.inserir('contatos', {
       'nome': nome.trim(),
-      'tipo': n.comprador ? 'Comprador' : 'Fornecedor',
+      'tipo': n.tipo,
       'documento': n.documento,
       'propriedade_id': Db.pid,
     });

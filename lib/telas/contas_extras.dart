@@ -83,7 +83,7 @@ class _Linha {
 
   void buscarCadastro(bool receita) {
     cadastrado = acharNoCadastro(quem.text, exato: true);
-    novoCadastro = cadastrado != null ? null : sugerirCadastro(quem.text, receita: receita);
+    novoCadastro = cadastrado != null ? null : sugerirCadastro(quem.text, receita: receita, texto: descricao.text);
   }
 
   double get total => daFicha?.valor ?? lerNumero(valor.text) ?? 0;

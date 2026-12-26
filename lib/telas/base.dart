@@ -154,6 +154,7 @@ const itensMenu = <(String, IconData)>[
   ('Agenda Sanitária', Icons.health_and_safety_outlined),
   ('Saldo em Caixa', Icons.account_balance_wallet),
   ('Fluxo de Caixa', Icons.waterfall_chart),
+  ('Prestadores de Serviço', Icons.handyman_outlined),
 ];
 
 // Índices usados pelos atalhos.
@@ -168,7 +169,8 @@ const secPainel = 0, secPropriedades = 1, secLotes = 2, secRebanho = 3, secRepro
     secCadastroInsumos = 44, secRecuperacaoPastagem = 45, secCorrecaoPastagem = 46, secConfinamento = 47,
     secPesagemAvulsa = 48, secContagem = 49, secMaquinas = 50, secFuncionarios = 51, secRomaneio = 52, secPnib = 53, secSanidadeOficial = 54, secVolumoso = 55, secContratos = 56, secExtrato = 57,
     secMovInsumos = 58, secMovMedicamentos = 59, secFiscal = 60, secIndicadores = 61, secComercial = 62, secLucro = 63,
-    secDespesas = 64, secReceitas = 65, secNormas = 66, secAgendaSanitaria = 67, secSaldoCaixa = 68, secFluxoCaixa = 69;
+    secDespesas = 64, secReceitas = 65, secNormas = 66, secAgendaSanitaria = 67, secSaldoCaixa = 68, secFluxoCaixa = 69,
+    secPrestadores = 70;
 
 /// Rebanho dividido em partes, cada uma com um título pequeno no menu.
 const subgruposRebanho = <(String, List<int>)>[
@@ -204,7 +206,7 @@ const gruposMenu = <(String, IconData, List<int>)>[
   ('Saldo em Caixa', Icons.account_balance_wallet, [secSaldoCaixa]),
   ('Financeiro', Icons.attach_money, [
     secContas, secFluxoCaixa, secLucro, secRelatorioFinanceiro, secPatrimonio, secCustos, secExtrato, secContatos, secDividas, secContratos,
-    secFuncionarios,
+    secFuncionarios, secPrestadores,
   ]),
   ('Agenda Fiscal', Icons.request_quote_outlined, [secFiscal]),
   ('Agenda Sanitária', Icons.health_and_safety_outlined, [secAgendaSanitaria]),
@@ -247,6 +249,8 @@ const palavrasMenu = <int, String>{
   secSaldoCaixa: 'saldo caixa dinheiro banco conta corrente extrato transferencia quanto tenho',
   secFluxoCaixa: 'fluxo caixa previsao previsto simular safra negativo mes a mes',
   secCustos: 'custos custo margem',
+  secFuncionarios: 'folha salario diarista horista tarefeiro peao vaqueiro mao de obra recibo',
+  secPrestadores: 'prestador servico fretista frete veterinario autonomo recibo',
   secLucro: 'lucro prejuizo resultado dre margem rentabilidade equilibrio arroba produzida caixa previsto safra',
   secCotacao: 'mercado analise previsoes arroba b3 preco boi',
   secVender: 'arroba preco',
@@ -347,7 +351,7 @@ const secoesContador = {
   secPainel, secRelatorioFinanceiro, secCustos, secContas, secContatos, secDividas, secPatrimonio, secCotacao,
   secFornecedoresMedicamentos, secFornecedoresInsumos, secFornecedores, secCompradores,
   secEntradas, secVendas, secRelatorios, secExportacoes, secAjuda, secGuia, secFuncionarios, secRomaneio, secContratos, secExtrato, secFiscal, secIndicadores, secComercial, secLucro,
-  secDespesas, secReceitas, secNormas, secSaldoCaixa, secFluxoCaixa,
+  secDespesas, secReceitas, secNormas, secSaldoCaixa, secFluxoCaixa, secPrestadores,
 };
 
 /// Seções só do dono (nem o gerente vê).

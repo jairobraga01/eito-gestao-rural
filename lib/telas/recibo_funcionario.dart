@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../dados/cotacao_compra.dart' show telefoneWhats;
 import '../dados/db.dart';
 import '../dados/financeiro.dart' show dadosLcdpr;
+import '../dados/funcionarios.dart' show ehPrestador, vinculoPrestador;
 import '../dados/recibo_funcionario.dart';
 import '../dispositivos/arquivo_stub.dart' if (dart.library.js_interop) '../dispositivos/arquivo_web.dart';
 import '../util/util.dart';
@@ -17,7 +18,7 @@ import '../widgets/tela_escura.dart';
 import 'financeiro.dart' show DadosLcdprPage;
 import 'recibo_venda.dart' show assinaturasGuardadas;
 
-/// Recibo de um pagamento do funcionário: ele assina com o dedo e o recibo vai
+/// Recibo de um pagamento do funcionário ou do prestador: ele assina com o dedo e o recibo vai
 /// como foto pelo WhatsApp, ou em PDF.
 class ReciboFuncionarioPage extends StatefulWidget {
   const ReciboFuncionarioPage({super.key, required this.funcionario, required this.pagamento});
@@ -42,6 +43,8 @@ class _ReciboFuncionarioPageState extends State<ReciboFuncionarioPage> {
         pagador: txt(l['nome']), documentoPagador: txt(l['cpf']), fazenda: txt(Db.registro('propriedades', Db.pid)?['nome']));
   }
 
+  late final _quem = ehPrestador(widget.funcionario) ? vinculoPrestador : 'Funcionário';
+
   int? get _id => (widget.pagamento['id'] ?? widget.pagamento['conta_id']) as int?;
 
   @override
@@ -49,7 +52,8 @@ class _ReciboFuncionarioPageState extends State<ReciboFuncionarioPage> {
     super.initState();
     if (_id case final id?) {
       Db.foto(id).then((g) {
-        final a = assinaturasGuardadas(g)['Funcionário'];
+        // O prestador já foi cadastrado como funcionário: vale a assinatura daquela época.
+        final g2 = assinaturasGuardadas(g), a = g2[_quem] ?? g2['Funcionário'] ?? g2[vinculoPrestador];
         if (mounted && a != null) setState(() => assinatura = a);
       });
     }
@@ -57,9 +61,9 @@ class _ReciboFuncionarioPageState extends State<ReciboFuncionarioPage> {
 
   Future<void> _assinar() async {
     final r = await Navigator.push<Map<String, String>>(
-        context, MaterialPageRoute(builder: (_) => const AssinaturaPage(quem: ['Funcionário'], titulo: 'Assinar o recibo')));
+        context, MaterialPageRoute(builder: (_) => AssinaturaPage(quem: [_quem], titulo: 'Assinar o recibo')));
     if (r == null || !mounted) return;
-    setState(() => assinatura = r['Funcionário']);
+    setState(() => assinatura = r[_quem]);
     // Junto do pagamento, fora das tabelas, como a assinatura da venda.
     if (_id case final id?) await Db.salvarFoto(id, jsonEncode(r));
   }

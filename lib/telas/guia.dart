@@ -141,7 +141,7 @@ const _assuntos = <_Assunto>[
     'Menu › Financeiro › Quanto custa cada cabeça para ver custo por lote, por arroba e margem.',
     'Em Contas a pagar e receber, lance vencimentos e marque o que foi pago.',
     'Em Extrato do banco (OFX), importe o extrato e confira com as contas.',
-    'Em Funcionários, lance diárias, salários e adiantamentos. Em Contratos, guarde pastoreio, arrendamento e parceria.',
+    'Em Funcionários, lance diárias, salários e adiantamentos. Fretista e outros autônomos ficam em Prestadores de Serviço. Em Contratos, guarde pastoreio, arrendamento e parceria.',
     'Em Patrimônio, cadastre os bens da fazenda. Em Dívidas e financiamentos, os financiamentos e garantias.',
     'Em Relatório financeiro (só o dono), veja o resultado do ano e compare anos; use o botão de PDF para imprimir.',
   ]),

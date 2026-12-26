@@ -35,6 +35,8 @@ const aptidoesVtn = [
   'Preservação da fauna e da flora',
 ];
 const aptidaoPastagem = 3;
+const aptidaoNatural = 4;
+const aptidaoPreservacao = 5;
 
 class MunicipioItr {
   const MunicipioItr(this.uf, this.nome, this.regiao, this.lotacao, this.vtn, this.vtnAnterior);
@@ -52,6 +54,15 @@ class MunicipioItr {
 
   /// Valor da aptidão. Sem valor no ano, vale o do ano anterior.
   double? valor(int aptidao) => vtn[aptidao] ?? vtnAnterior[aptidao];
+
+  /// A aptidão preferida ou, sem valor dela, a mais parecida que tem valor.
+  int? aptidaoComValor(int preferida) {
+    if (valor(preferida) != null) return preferida;
+    final r = [for (var i = 0; i < aptidoesVtn.length; i++) if (valor(i) != null) i]
+      ..sort((a, b) => (a - preferida).abs().compareTo((b - preferida).abs()));
+    return r.isEmpty ? null : r.first;
+  }
+
   bool doAnoAnterior(int aptidao) => vtn[aptidao] == null && vtnAnterior[aptidao] != null;
 }
 
@@ -157,8 +168,22 @@ class SimulacaoItr {
   final double impostoCom80;
 }
 
+/// Um pedaço da fazenda com o seu valor da terra nua.
+class ParteTerra {
+  const ParteTerra(this.nome, this.ha, this.vtnHa, this.origem);
+  final String nome;
+  final double ha, vtnHa;
+
+  /// De onde veio o valor, para o texto do contador.
+  final String origem;
+  double get valor => ha * vtnHa;
+}
+
 /// Simula o ITR do ano.
 ///
+/// [vtnTotal]: soma do valor da terra nua de todas as áreas, APP e reserva legal
+/// inclusive, cada uma com o preço do seu tipo de terra. Paga imposto a parte da
+/// área tributável no total (IN SRF 256/2002, art. 33), como no programa do ITR.
 /// [preservada]: APP, reserva legal e outras áreas não tributáveis.
 /// [benfeitoria]: casas, currais e estradas, que saem da área aproveitável.
 /// [lotacaoMinima]: cabeças por hectare exigidas no município; null quando o
@@ -167,7 +192,7 @@ SimulacaoItr simularItr({
   required double areaTotal,
   required double preservada,
   required double pastagem,
-  required double vtnHa,
+  required double vtnTotal,
   double benfeitoria = 0,
   double lavoura = 0,
   double cabecas = 0,
@@ -180,9 +205,11 @@ SimulacaoItr simularItr({
   final usada = (pasto + lavoura).clamp(0, aproveitavel).toDouble();
   // Sem área aproveitável vale a alíquota de quem usa mais de 80%.
   final gu = aproveitavel <= 0 ? 100.0 : usada / aproveitavel * 100;
-  final vtnTrib = vtnHa * trib;
+  // O programa da Receita arredonda esta divisão em 4 casas.
+  final parte = areaTotal <= 0 ? 0.0 : (trib / areaTotal * 10000).round() / 10000;
+  final vtnTributavel = vtnTotal * parte;
   double imposto(double g) {
-    final v = vtnTrib * aliquotaItr(areaTotal, g) / 100;
+    final v = vtnTributavel * aliquotaItr(areaTotal, g) / 100;
     return v < 10 ? 10 : v;
   }
 
@@ -193,7 +220,7 @@ SimulacaoItr simularItr({
     areaUtilizada: usada,
     gu: gu,
     aliquota: aliquotaItr(areaTotal, gu),
-    vtnTributavel: vtnTrib,
+    vtnTributavel: vtnTributavel,
     imposto: imposto(gu),
     cabecasPara80: resolve ? ((aproveitavel * 0.8 - lavoura) * lotacaoMinima + 1e-9).floor() + 1 : null,
     impostoCom80: imposto(100),
@@ -228,29 +255,30 @@ String textoItr({
   required int exercicio,
   required String municipio,
   required double areaTotal,
-  required double preservada,
-  required double benfeitoria,
-  required double pastagem,
-  required double lavoura,
-  required double vtnHa,
-  required String origemVtn,
+  required List<ParteTerra> partes,
   required SimulacaoItr s,
   required bool imune,
+  double construcoes = 0,
+  double culturas = 0,
   double? lotacaoMinima,
   double cabecas = 0,
-}) =>
-    [
+}) {
+  final vtnTotal = partes.fold(0.0, (t, p) => t + p.valor);
+  return [
       '*Simulação do ITR $exercicio*',
       [if (fazenda.isNotEmpty) fazenda, if (municipio.isNotEmpty) municipio].join(' · '),
       '',
       'Área total: ${_ha(areaTotal)}',
-      'APP e reserva legal: ${_ha(preservada)}',
-      'Benfeitorias: ${_ha(benfeitoria)}',
-      'Pastagem: ${_ha(pastagem)}',
-      'Lavoura: ${_ha(lavoura)}',
+      for (final p in partes) '${p.nome}: ${_ha(p.ha)} × ${reais(p.vtnHa)} = ${reais(p.valor)} (${p.origem})',
       if (lotacaoMinima != null)
         'Média do rebanho: ${cabecas.round()} cabeças (mínimo ${lotacaoMinima.toStringAsFixed(2).replaceAll('.', ',')} por ha)',
-      'Terra nua: ${reais(vtnHa)} por ha ($origemVtn)',
+      '',
+      'Valor da terra nua: ${reais(vtnTotal)}',
+      if (construcoes + culturas > 0) ...[
+        'Construções e benfeitorias: ${reais(construcoes)}',
+        'Pastos formados e lavouras: ${reais(culturas)}',
+        'Valor total do imóvel: ${reais(vtnTotal + construcoes + culturas)}',
+      ],
       '',
       'Área tributável: ${_ha(s.areaTributavel)}',
       'Grau de utilização: ${pctBr(s.gu)}%',
@@ -259,4 +287,5 @@ String textoItr({
       imune ? '*Pequena gleba imune: não paga ITR*' : '*ITR estimado: ${reais(s.imposto)}*',
       '',
       'Feito no Eito Gestão Rural. É uma estimativa: confira antes de declarar.',
-    ].join('\n');
+  ].join('\n');
+}

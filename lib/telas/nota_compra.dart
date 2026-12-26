@@ -3,9 +3,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../dados/estoque.dart';
 import '../dados/nota_compra.dart';
+import '../dados/preco_alto.dart';
 import '../dispositivos/arquivo_stub.dart' if (dart.library.js_interop) '../dispositivos/arquivo_web.dart';
 import '../tema.dart';
 import '../util/util.dart';
+import 'aviso_preco.dart';
 
 String _q(double v) => numeroBr(v, casas: v % 1 == 0 ? 0 : 2);
 
@@ -178,7 +180,8 @@ class _NotaCompraPageState extends State<NotaCompraPage> {
                 onChanged: (v) => setState(() => i.usar = v ?? true),
                 controlAffinity: ListTileControlAffinity.leading,
                 title: Text(i.descricao),
-                subtitle: Text([
+                subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text([
                   '${_q(i.qtd)} ${i.unidadeNota} × ${moeda(i.valorUnit)} = ${moeda(i.total)}',
                   if (i.embalagem <= 0)
                     'Toque em Corrigir e informe quanto tem cada ${i.unidadeNota.isEmpty ? 'embalagem' : i.unidadeNota}'
@@ -189,6 +192,8 @@ class _NotaCompraPageState extends State<NotaCompraPage> {
                     final x => 'Soma no insumo "${x['nome']}"',
                   },
                 ].join('\n')),
+                  AvisoPrecoTexto(precoDoItem(i.descricao, i.unidade, i.valorUnit, i.embalagem, data)),
+                ]),
                 isThreeLine: true,
                 secondary: IconButton(
                   tooltip: 'Corrigir',

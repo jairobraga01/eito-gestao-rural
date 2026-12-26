@@ -12,15 +12,19 @@ import 'base.dart';
 import 'dia_a_dia.dart' show PontoPage;
 import 'fila_do_dia.dart';
 import 'lancamento_voz.dart';
+import 'lancar_documento.dart';
 import 'mover.dart' show MudarPastoPage;
 
 /// Atalhos do ícone, na ordem do web/manifest.json (parâmetro ?atalho= da abertura).
 const atalhosDoIcone = ['curral', 'voz', 'pesagem', 'fila'];
 
+/// Aberto pelo "Compartilhar" do celular (share_target do manifest e web/sw.js).
+const atalhoCompartilhado = 'compartilhado';
+
 /// O atalho pedido no endereço de abertura do app (null se não veio por um atalho).
 String? atalhoDaUrl(Uri url) {
   final a = url.queryParameters['atalho'];
-  return atalhosDoIcone.contains(a) ? a : null;
+  return a == atalhoCompartilhado || atalhosDoIcone.contains(a) ? a : null;
 }
 
 bool _abriuAtalho = false;
@@ -34,6 +38,8 @@ void abrirAtalhoDoIcone(BuildContext context, Uri url) {
   switch (a) {
     case 'curral' when podeLancar:
       abrirModoCurral(context);
+    case atalhoCompartilhado when podeLancar:
+      abrir(const LancarDocumentoPage(compartilhado: true));
     case 'voz' when podeLancar:
       abrir(const LancamentoVozPage());
     case 'pesagem' when podeVer(secPesagem):

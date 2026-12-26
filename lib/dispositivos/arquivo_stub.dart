@@ -21,7 +21,20 @@ Future<String?> lerNotaDeArquivo({void Function(String)? aviso,
     null;
 
 /// Fora do navegador não há como colar imagem.
-Future<String?> lerNotaColada({void Function(String)? aviso}) async => null;
+Future<String?> lerNotaColada({void Function(String)? aviso,
+        void Function(String nome, String tipo, Uint8List bytes)? arquivo}) async =>
+    null;
+
+/// Fora do navegador nada chega pelo "Compartilhar".
+Future<String?> lerNotaCompartilhada({void Function(String)? aviso,
+        void Function(String nome, String tipo, Uint8List bytes)? arquivo}) async =>
+    null;
+
+/// Fora do navegador a foto fica como está.
+Future<Uint8List> reduzirFoto(Uint8List bytes, String tipo) async => bytes;
+
+/// Fora do navegador não há o "Compartilhar" do celular.
+Future<bool> compartilharBytes(String nome, Uint8List bytes, String tipo) async => false;
 
 bool baixarBytes(String nome, Uint8List bytes, String tipo) => false;
 

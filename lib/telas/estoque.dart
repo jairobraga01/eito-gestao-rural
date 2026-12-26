@@ -4,9 +4,11 @@ import '../dados/contatos.dart' show fornecedoresDe;
 import '../dados/cotacao_compra.dart' show tipoInsumos, tipoMedicamentos;
 import '../dados/db.dart';
 import '../dados/estoque.dart';
+import '../dados/preco_alto.dart';
 import '../dados/proteinado.dart' show apagarPrecoInsumo, historicoPrecos, insumos, lancarPrecoInsumo, precoKgInsumo, variacaoPct;
 import '../tema.dart';
 import '../util/util.dart';
+import 'aviso_preco.dart';
 import 'base.dart';
 import 'batidas.dart';
 import 'cotacao_compra.dart';
@@ -559,9 +561,10 @@ class _InsumoFormPageState extends State<InsumoFormPage> {
           content: Column(mainAxisSize: MainAxisSize.min, children: [
             DateField(label: 'Data', value: data, obrigatorio: true, onChanged: (v) => set(() => data = v!)),
             gap,
-            campoTexto(p, 'Preço da embalagem (R\$)', numero: true, foco: true),
+            campoTexto(p, 'Preço da embalagem (R\$)', numero: true, foco: true, onChanged: (_) => set(() {})),
             gap,
-            campoTexto(e, 'Embalagem tem', numero: true, sufixo: unidade),
+            campoTexto(e, 'Embalagem tem', numero: true, sufixo: unidade, onChanged: (_) => set(() {})),
+            if ((lerNumero(e.text) ?? 0) > 0) AvisoPrecoTexto(precoDoInsumo(i, (lerNumero(p.text) ?? 0) / lerNumero(e.text)!, data)),
           ]),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),

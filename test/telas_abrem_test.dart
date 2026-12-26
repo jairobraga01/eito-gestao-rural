@@ -38,6 +38,8 @@ import 'package:eito_gestao_rural/telas/entradas.dart' as p34;
 import 'package:eito_gestao_rural/telas/equipe.dart' as p35;
 import 'package:eito_gestao_rural/telas/escolher_vacas.dart' as p36;
 import 'package:eito_gestao_rural/telas/estacao_monta.dart' as p37;
+import 'package:eito_gestao_rural/telas/capim.dart' as n1;
+import 'package:eito_gestao_rural/telas/tarefa_mensagem.dart' as n2;
 import 'package:eito_gestao_rural/telas/estoque.dart' as p38;
 import 'package:eito_gestao_rural/telas/extrato.dart' as p39;
 import 'package:eito_gestao_rural/telas/fila_do_dia.dart' as p40;
@@ -107,6 +109,8 @@ import 'package:material_ui/material_ui.dart';
 // Abre cada tela que não pede dados para abrir, vazia e com lançamentos, e
 // confere que ela não quebra. Ficam fora as que precisam do Firebase ligado.
 final telas = <String, Widget Function()>{
+  'CapimPage': () => const n1.CapimPage(),
+  'TarefaMensagemPage': () => const n2.TarefaMensagemPage(),
   'SimuladorItrPage': () => const p1.SimuladorItrPage(),
   'FunruralFolhaPage': () => const p1.FunruralFolhaPage(),
   'PastaIrPage': () => const p1.PastaIrPage(),

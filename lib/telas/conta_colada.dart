@@ -36,6 +36,46 @@ class EscolhaGeralGado extends StatelessWidget {
       ]);
 }
 
+/// O pagamento quitou uma conta em aberto: dar baixa nela ou lançar outra.
+class EscolhaBaixa extends StatelessWidget {
+  const EscolhaBaixa({super.key, required this.conta, required this.onChanged});
+  final ContaColada conta;
+
+  /// Null: só mostra a escolha.
+  final VoidCallback? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    const roxo = Color(0xFF6A1B9A), cinza = Color(0xFF616161);
+    final a = conta.aberta!;
+    final nome = [txt(a['participante']), txt(a['descricao'])].where((x) => x.isNotEmpty).join(' · ');
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Padding(
+        padding: const EdgeInsets.only(top: 4),
+        child: Text('Conta em aberto: ${nome.isEmpty ? txt(a['categoria']) : nome}, vence ${br(a['vencimento'])}',
+            style: const TextStyle(color: roxo, fontWeight: FontWeight.w600)),
+      ),
+      Wrap(spacing: 8, children: [
+        for (final (baixa, nome, cor) in const [(true, 'Dar baixa nela', roxo), (false, 'Lançar como nova', cinza)])
+          ChoiceChip(
+            label: Text(nome),
+            selected: conta.darBaixa == baixa,
+            selectedColor: cor,
+            checkmarkColor: Colors.white,
+            labelStyle: TextStyle(color: conta.darBaixa == baixa ? Colors.white : cor),
+            side: BorderSide(color: cor),
+            onSelected: onChanged == null
+                ? null
+                : (_) {
+                    conta.darBaixa = baixa;
+                    onChanged!();
+                  },
+          ),
+      ]),
+    ]);
+  }
+}
+
 /// Diz se o nome já está no cadastro ou deixa escolher como incluir.
 class EscolhaCadastro extends StatelessWidget {
   const EscolhaCadastro({super.key, required this.cadastrado, required this.novo, required this.onChanged, this.compacta = false});
@@ -194,13 +234,17 @@ class LinhaContaColada extends StatelessWidget {
     final c = conta, r = resultado;
     final feito = r != null && r.startsWith('ok');
     final travada = feito || ocupado;
+    // Baixa: a conta já existe, então não tem o que escolher aqui.
+    final baixa = c.darBaixa;
     final v = c.paraConta(dataTela);
     final quando = v['pago'] == true
         ? '${c.receita ? 'Recebido' : 'Pago'} em ${br(v['pago_em'])}'
         : '${c.receita ? 'A receber' : 'Em aberto'}, vence ${br(v['vencimento'])}';
     final (texto, cor) = switch (r) {
+      null when baixa => (quando, null),
       null when repetida => ('$quando · parece já lançada', Cores.alerta),
       null => (quando, null),
+      _ when feito && baixa => ('Baixa dada na conta', Cores.sucesso),
       _ when feito => ('Lançado em ${c.receita ? grupoReceitas : grupoDespesas}', Cores.sucesso),
       _ => (r, Cores.alerta),
     };
@@ -208,7 +252,7 @@ class LinhaContaColada extends StatelessWidget {
       value: feito || marcada,
       onChanged: travada ? null : (v) => aoMarcar(v!),
       title: Text(c.titulo),
-      secondary: ocupado || (feito && c.idLancada == null)
+      secondary: ocupado || (feito ? c.idLancada == null : baixa)
           ? null
           : IconButton(
               tooltip: feito ? 'Alterar' : 'Corrigir',
@@ -219,7 +263,8 @@ class LinhaContaColada extends StatelessWidget {
         Text('${c.receita ? 'Receita' : 'Despesa'} ${moeda(c.valor)}',
             style: TextStyle(fontWeight: FontWeight.w600, color: c.receita ? Cores.sucesso : null)),
         Text(texto, style: TextStyle(color: cor)),
-        PopupMenuButton<String>(
+        if (!feito && c.aberta != null) EscolhaBaixa(conta: c, onChanged: ocupado ? null : aoMudar),
+        if (!baixa) PopupMenuButton<String>(
           tooltip: 'Trocar a categoria',
           enabled: !travada,
           initialValue: c.categoriaFinal,
@@ -238,7 +283,7 @@ class LinhaContaColada extends StatelessWidget {
             ]),
           ),
         ),
-        if (!c.receita)
+        if (!c.receita && !baixa)
           EscolhaGeralGado(
             gado: c.gado,
             onChanged: travada
@@ -248,9 +293,9 @@ class LinhaContaColada extends StatelessWidget {
                     aoMudar();
                   },
           ),
-        if (!feito)
+        if (!feito && !baixa)
           EscolhaCadastro(cadastrado: c.cadastrado, novo: c.novoCadastro, onChanged: ocupado ? null : aoMudar, compacta: true),
-        if (!feito && c.lembrada)
+        if (!feito && !baixa && c.lembrada)
           Row(children: [
             const Icon(Icons.history, size: 16, color: Color(0xFF6A1B9A)),
             const SizedBox(width: 4),

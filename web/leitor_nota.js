@@ -84,4 +84,33 @@
     if (nome.endsWith('.pdf') || arquivo.type === 'application/pdf') return await lerPdf(arquivo, aviso);
     return await ocr(arquivo, aviso);
   };
+
+  // Foto da câmera em JPEG com no máximo 1800 px, para guardar no lançamento.
+  window.eitoReduzirFoto = async function (arquivo) {
+    var img = await createImageBitmap(arquivo);
+    var escala = Math.min(1, 1800 / Math.max(img.width, img.height));
+    var cv = document.createElement('canvas');
+    cv.width = Math.round(img.width * escala);
+    cv.height = Math.round(img.height * escala);
+    var c = cv.getContext('2d');
+    c.fillStyle = '#fff'; // PNG transparente não fica preto
+    c.fillRect(0, 0, cv.width, cv.height);
+    c.drawImage(img, 0, 0, cv.width, cv.height);
+    var blob = await new Promise(function (ok) { cv.toBlob(ok, 'image/jpeg', 0.8); });
+    return await blob.arrayBuffer();
+  };
+
+  // O que chegou pelo "Compartilhar" do celular, uma vez só: { arquivo } ou { texto }.
+  window.eitoCompartilhado = async function () {
+    if (!('caches' in window)) return null;
+    var c = await caches.open('eito-compartilhado');
+    var a = await c.match('/compartilhado/arquivo'), t = await c.match('/compartilhado/texto');
+    await caches.delete('eito-compartilhado');
+    if (a) {
+      var nome = decodeURIComponent(a.headers.get('x-nome') || 'comprovante');
+      var b = await a.blob();
+      return { arquivo: new File([b], nome, { type: a.headers.get('content-type') || b.type }) };
+    }
+    return t ? { texto: await t.text() } : null;
+  };
 })();

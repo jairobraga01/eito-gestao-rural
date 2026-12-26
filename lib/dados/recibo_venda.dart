@@ -4,7 +4,7 @@
 import 'db.dart';
 
 String _t(Object? v) => v == null ? '' : '$v';
-String _esc(Object? v) =>
+String escaparHtml(Object? v) =>
     _t(v).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 
 String _reais(num v) {
@@ -63,14 +63,14 @@ String htmlRecibo(Reg s, {String produtor = '', String cpf = '', String fazenda 
     return '<div style="border-top:none;padding-top:0">$img<div style="border-top:1px solid #333;padding-top:6px">$quem</div></div>';
   }
 
-  final linhas = [for (final (r, v) in linhasRecibo(s)) '<tr><th>${_esc(r)}</th><td>${_esc(v)}</td></tr>'].join();
+  final linhas = [for (final (r, v) in linhasRecibo(s)) '<tr><th>${escaparHtml(r)}</th><td>${escaparHtml(v)}</td></tr>'].join();
   final valor = s['valor_total'] is num ? _reais(s['valor_total'] as num) : '';
   return '''<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>Recibo de venda</title>
 <style>body{font-family:Arial,sans-serif;max-width:720px;margin:24px auto;color:#222}h1{font-size:22px;color:#2e5d34}
 table{width:100%;border-collapse:collapse;margin:16px 0}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid #ddd}
 th{width:38%;color:#555;font-weight:600}.ass{margin-top:64px;display:flex;gap:40px}.ass>div{flex:1;text-align:center;font-size:13px}</style>
 </head><body><h1>Recibo de venda de gado</h1>
-<p>${_esc(produtor.isEmpty ? 'O vendedor' : produtor)}${cpf.isEmpty ? '' : ', CPF ${_esc(cpf)}'}${fazenda.isEmpty ? '' : ', da ${_esc(fazenda)}'}, recebeu${valor.isEmpty ? '' : ' $valor'} de ${_esc(_t(s['destino']).isEmpty ? 'o comprador' : s['destino'])} pela venda dos animais abaixo.</p>
+<p>${escaparHtml(produtor.isEmpty ? 'O vendedor' : produtor)}${cpf.isEmpty ? '' : ', CPF ${escaparHtml(cpf)}'}${fazenda.isEmpty ? '' : ', da ${escaparHtml(fazenda)}'}, recebeu${valor.isEmpty ? '' : ' $valor'} de ${escaparHtml(_t(s['destino']).isEmpty ? 'o comprador' : s['destino'])} pela venda dos animais abaixo.</p>
 <table>$linhas</table>
 <div class="ass">${ass('Vendedor')}${ass('Comprador')}</div>
 <p style="font-size:11px;color:#888;margin-top:32px">Gerado pelo Eito Gestão Rural</p>

@@ -3,8 +3,10 @@ import 'package:material_ui/material_ui.dart';
 import '../dados/db.dart';
 import '../dados/financeiro.dart' show sincronizarGadoNasContas;
 import '../dados/maquinas.dart';
+import '../dados/preco_alto.dart';
 import '../tema.dart';
 import '../util/util.dart';
+import 'aviso_preco.dart';
 import 'base.dart';
 import 'custos.dart' show oferecerApagarContasDoCusto;
 
@@ -142,9 +144,11 @@ class MaquinaPage extends StatelessWidget {
                 DateField(label: 'Data', value: data, onChanged: (v) => set(() => data = v ?? data)),
                 gap,
                 campoTexto(hor, txt(m['unidade']) == 'km' ? 'Odômetro (km)' : 'Horímetro (h)', numero: true),
-                if (tipo == 'Abastecimento') ...[gap, campoTexto(litros, 'Litros', numero: true, sufixo: 'L')],
+                if (tipo == 'Abastecimento') ...[gap, campoTexto(litros, 'Litros', numero: true, sufixo: 'L', onChanged: (_) => set(() {}))],
                 gap,
-                campoTexto(valor, 'Valor', numero: true, sufixo: 'R\$'),
+                campoTexto(valor, 'Valor', numero: true, sufixo: 'R\$', onChanged: (_) => set(() {})),
+                if (tipo == 'Abastecimento')
+                  AvisoPrecoTexto(precoDoAbastecimento(lerNumero(litros.text), lerNumero(valor.text), data)),
                 if (!Db.podeGravar('custos'))
                   const Padding(
                     padding: EdgeInsets.only(top: 4),

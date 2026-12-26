@@ -103,6 +103,12 @@ class ContaColada {
   /// CPF ou CNPJ lido no comprovante.
   String? documento;
 
+  /// Conta em aberto que este pagamento quitou (só no extrato e no comprovante).
+  Reg? aberta;
+
+  /// Dar baixa em [aberta], em vez de lançar outra conta.
+  bool darBaixa = false;
+
   /// Id em Despesas e Receitas, depois de lançada.
   int? idLancada;
 
@@ -124,6 +130,7 @@ class ContaColada {
       ..documento = d['participante_doc'] as String?
       ..cadastrado = f.cadastrado
       ..novoCadastro = f.novoCadastro
+      ..aberta = aberta // corrigida na ficha: vai como conta nova
       ..ficha = f;
     return nova;
   }
@@ -309,6 +316,16 @@ Future<void> lancarContaColada(ContaColada c, String dataTela) async {
   final ficha = c.paraFicha(dataTela), v = ficha.dados;
   if (noMesFechado('${v['pago_em'] ?? v['vencimento']}')) {
     throw StateError('A data cai num mês já fechado. Reabra o mês para lançar.');
+  }
+  if (c.darBaixa) {
+    // Pode ter sido paga ou excluída depois que a tela abriu.
+    final aberta = Db.registro('contas', (c.aberta?['id'] as num?)?.toInt());
+    if (aberta == null || aberta['pago'] == true) {
+      throw StateError('Esta conta não está mais em aberto. Escolha "Lançar como nova".');
+    }
+    await pagarVarias([aberta], '${v['pago_em'] ?? v['vencimento']}');
+    c.idLancada = aberta['id'] as int;
+    return;
   }
   c.idLancada = (await ficha.gravar()).first;
 }

@@ -1,12 +1,14 @@
 // Piquetes (divisões de pasto) e manejos de pastagem.
 import 'package:material_ui/material_ui.dart';
 
+import '../dados/capim.dart';
 import '../dados/db.dart';
 import '../dados/mapa.dart';
 import '../dados/pastejo.dart' show ocupacoes;
 import '../util/util.dart';
 import 'animais.dart';
 import 'base.dart';
+import 'capim.dart';
 import 'importar_kml.dart';
 import 'mapa.dart';
 import 'mover.dart' show MudarPastoPage;
@@ -82,6 +84,11 @@ class PiquetesPage extends StatelessWidget {
           tooltip: 'Importar pastos do Google Earth (KML)',
           icon: const Icon(Icons.upload_file),
           onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ImportarKmlPage())),
+        ),
+        IconButton(
+          tooltip: 'Capim por satélite',
+          icon: const Icon(Icons.satellite_alt_outlined),
+          onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CapimPage())),
         ),
         IconButton(
           tooltip: 'Mudar todos de pasto',
@@ -311,6 +318,8 @@ class PiqueteDetalhePage extends StatelessWidget {
                           '${num1(lot!.uaHa!)} UA/ha (${num1(lot.ua)} UA)${lot.acima ? ' – acima da capacidade' : ''}'
                           '${lot.estimados > 0 ? ' · ${lot.estimados} sem pesagem, pela categoria' : ''}'),
                     if (rod != null) Info('Rodízio', rod.texto),
+                    if (capimDe(p) case final c?)
+                      Info('Capim (${br(c.atual.data)})', [c.nivel.nome, if (c.anterior != null) c.tendencia].join(', ')),
                     Info('Anotações', txt(p['obs'])),
                   ]),
                 ),

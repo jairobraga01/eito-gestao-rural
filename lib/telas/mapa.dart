@@ -7,12 +7,14 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../dados/capim.dart';
 import '../dados/contagem_gado.dart';
 import '../dados/db.dart';
 import '../dados/mapa.dart';
 import '../dispositivos/gps.dart';
 import '../util/util.dart';
 import 'base.dart';
+import 'capim.dart';
 import 'contagem_gado.dart';
 import 'importar_kml.dart';
 import 'piquetes.dart' show PiqueteDetalhePage;
@@ -63,6 +65,15 @@ class _MapaPageState extends State<MapaPage> {
 
   /// Pinta cada pasto pela lotação (verde folgado, amarelo no limite, vermelho cheio).
   bool calor = false;
+
+  /// Pinta cada pasto pelo verde visto do satélite.
+  bool capim = false;
+
+  Color _corDo(Reg q, Lotacao? l, SituacaoPasto? s) => capim
+      ? capimDe(q)?.nivel.cor ?? Colors.grey
+      : calor
+          ? corLotacao(l)
+          : corRodizio(s);
   _Modo modo = _Modo.ver;
   Reg? desenhando;
   final contornoNovo = <Ponto>[];
@@ -177,6 +188,7 @@ class _MapaPageState extends State<MapaPage> {
               Info('Lotação', l.uaHa == null ? '' : '${num1(l.uaHa!)} UA/ha${l.acima ? ' (acima da capacidade)' : ''}'),
             ],
             if (r != null) Info('Rodízio', r.texto),
+            if (capimDe(q) case final c?) Info('Capim (${br(c.atual.data)})', [c.nivel.nome, if (c.anterior != null) c.tendencia].join(', ')),
             const SizedBox(height: 8),
             FilledButton.icon(
               icon: const Icon(Icons.open_in_new),
@@ -259,9 +271,8 @@ class _MapaPageState extends State<MapaPage> {
                     if (contorno(q).length >= 3 && q['id'] != desenhando?['id'])
                       Polygon(
                         points: contorno(q).map(_ll).toList(),
-                        color: (calor ? corLotacao(lot[q['id']]) : corRodizio(situacao[q['id']]))
-                            .withValues(alpha: calor ? 0.45 : 0.25),
-                        borderColor: calor ? corLotacao(lot[q['id']]) : corRodizio(situacao[q['id']]),
+                        color: _corDo(q, lot[q['id']], situacao[q['id']]).withValues(alpha: calor || capim ? 0.45 : 0.25),
+                        borderColor: _corDo(q, lot[q['id']], situacao[q['id']]),
                         borderStrokeWidth: 2,
                       ),
                 ]),
@@ -287,8 +298,14 @@ class _MapaPageState extends State<MapaPage> {
                                 style: const TextStyle(
                                     color: Colors.white, fontWeight: FontWeight.w800, shadows: [Shadow(blurRadius: 3)])),
                             Text(
-                              '${lot[q['id']]?.cabecas ?? 0} cab.'
-                              '${lot[q['id']]?.uaHa == null ? '' : ' · ${num1(lot[q['id']]!.uaHa!)} UA/ha'}',
+                              capim
+                                  ? switch (capimDe(q)) {
+                                      null => 'sem imagem',
+                                      final c when c.anterior == null => c.nivel.nome,
+                                      final c => c.tendencia,
+                                    }
+                                  : '${lot[q['id']]?.cabecas ?? 0} cab.'
+                                      '${lot[q['id']]?.uaHa == null ? '' : ' · ${num1(lot[q['id']]!.uaHa!)} UA/ha'}',
                               style: const TextStyle(color: Colors.white, fontSize: 13, shadows: [Shadow(blurRadius: 3)]),
                             ),
                           ]),
@@ -365,8 +382,23 @@ class _MapaPageState extends State<MapaPage> {
                   tooltip: calor ? 'Cores do rodízio' : 'Cores pela lotação (mapa de calor)',
                   backgroundColor: calor ? const Color(0xFFC62828) : null,
                   foregroundColor: calor ? Colors.white : null,
-                  onPressed: () => setState(() => calor = !calor),
+                  onPressed: () => setState(() {
+                    calor = !calor;
+                    capim = false;
+                  }),
                   child: const Icon(Icons.thermostat),
+                ),
+                FloatingActionButton.small(
+                  key: const Key('mapa-capim'),
+                  heroTag: null,
+                  tooltip: capim ? 'Cores do rodízio' : 'Capim visto por satélite',
+                  backgroundColor: capim ? const Color(0xFF1B5E20) : null,
+                  foregroundColor: capim ? Colors.white : null,
+                  onPressed: () => setState(() {
+                    capim = !capim;
+                    calor = false;
+                  }),
+                  child: const Icon(Icons.grass),
                 ),
                 FloatingActionButton.small(
                   heroTag: null,
@@ -386,6 +418,26 @@ class _MapaPageState extends State<MapaPage> {
                     padding: EdgeInsets.all(10),
                     child: Text('Desenhe os piquetes: toque em "Desenhar" e marque os cantos no mapa, '
                         'ou ande pela cerca tocando no botão de posição em cada canto.'),
+                  ),
+                ),
+              ),
+            if (capim)
+              Positioned(
+                top: 8,
+                left: 8,
+                child: Card(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                      const Text('Capim por satélite', style: TextStyle(fontWeight: FontWeight.w800)),
+                      for (final n in NivelCapim.values) _Legenda(n.cor, n.nome),
+                      const _Legenda(Colors.grey, 'Sem imagem'),
+                      const SizedBox(height: 6),
+                      FilledButton.tonal(
+                        onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CapimPage())),
+                        child: const Text('Ver e atualizar'),
+                      ),
+                    ]),
                   ),
                 ),
               ),

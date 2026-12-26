@@ -5,6 +5,7 @@ import '../dados/db.dart';
 import '../dispositivos/leitor_teclado.dart';
 import '../tema.dart';
 import '../util/util.dart';
+import '../widgets/barra_sincronia.dart';
 import '../widgets/teclado_grande.dart';
 import 'animais.dart' show FichaAnimalPage;
 
@@ -435,7 +436,7 @@ class _AparteCurralPageState extends State<AparteCurralPage> {
           },
         ),
       ]),
-      body: AoMudar<(Map<int, int>, Map<int, List<Reg>>)>(
+      body: comBarraSincronia(AoMudar<(Map<int, int>, Map<int, List<Reg>>)>(
         carregar: () async => (apartadosHoje(hoje), previaAparte(regras, hoje)),
         builder: (context, dados) {
           final (feitos, previa) = dados;
@@ -552,7 +553,7 @@ class _AparteCurralPageState extends State<AparteCurralPage> {
               ),
           ]);
         },
-      ),
+      )),
     );
   }
 }

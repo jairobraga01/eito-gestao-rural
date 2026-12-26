@@ -11,6 +11,7 @@ import '../dados/indicadores.dart';
 import '../dispositivos/leitor_teclado.dart';
 import '../tema.dart';
 import '../util/util.dart';
+import '../widgets/barra_sincronia.dart';
 import '../widgets/teclado_grande.dart';
 import 'animais.dart';
 import 'mover.dart';
@@ -235,7 +236,7 @@ class _FichaCurralState extends State<FichaCurral> {
               ),
             ],
           ),
-          body: ListView(padding: const EdgeInsets.all(16), children: [
+          body: comBarraSincronia(ListView(padding: const EdgeInsets.all(16), children: [
             _Cabecalho(animal: a, ultimaPesagem: f.pesagens.isEmpty ? null : f.pesagens.first),
             const SizedBox(height: 16),
             for (final c in emCarencia([id], hojeIso()))
@@ -271,7 +272,7 @@ class _FichaCurralState extends State<FichaCurral> {
             const Text('Últimos lançamentos', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
             const SizedBox(height: 8),
             ..._historico(f),
-          ]),
+          ])),
         );
       },
     );

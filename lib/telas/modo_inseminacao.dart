@@ -16,6 +16,7 @@ import '../dispositivos/leitor_teclado.dart';
 import '../dispositivos/voz_stub.dart' if (dart.library.js_interop) '../dispositivos/voz_web.dart';
 import '../tema.dart';
 import '../util/util.dart';
+import '../widgets/barra_sincronia.dart';
 import '../widgets/teclado_grande.dart';
 import 'analises_ia.dart';
 import 'colocar_implante.dart';
@@ -834,7 +835,7 @@ class _ModoInseminacaoState extends State<ModoInseminacao> {
           ),
         ],
       ),
-      body: SafeArea(
+      body: comBarraSincronia(SafeArea(
         child: !_trabalhando
             ? ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 32), children: [
                 // No curral primeiro: Inseminar, Diagnóstico e o lote do momento.
@@ -876,7 +877,7 @@ class _ModoInseminacaoState extends State<ModoInseminacao> {
                 _painelEspera(),
               if (lote != null) ...[const SizedBox(height: 12), _cartaoLote(lote, lotes)],
             ]),
-      ),
+      )),
     );
   }
 

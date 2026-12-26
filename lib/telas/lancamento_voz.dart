@@ -5,6 +5,7 @@ import '../dados/voz.dart';
 import '../dispositivos/voz_stub.dart' if (dart.library.js_interop) '../dispositivos/voz_web.dart';
 import '../tema.dart';
 import '../util/util.dart';
+import '../widgets/barra_sincronia.dart';
 import 'atalhos_app.dart' show pedidoDeAbrir, abrirPedido;
 
 /// Fala o serviço e o app lança: peso, vacina, diagnóstico, inseminação, parto,
@@ -90,7 +91,7 @@ class _LancamentoVozPageState extends State<LancamentoVozPage> {
     final tema = Theme.of(context).textTheme;
     return Scaffold(
       appBar: AppBar(title: const Text('Lançar por voz')),
-      body: ListView(padding: const EdgeInsets.all(16), children: [
+      body: comBarraSincronia(ListView(padding: const EdgeInsets.all(16), children: [
         DateField(label: 'Data do serviço', value: data, obrigatorio: true, permitirFuturo: false, onChanged: (v) => setState(() => data = v!)),
         const SizedBox(height: 16),
         Center(
@@ -151,7 +152,7 @@ class _LancamentoVozPageState extends State<LancamentoVozPage> {
         const SizedBox(height: 16),
         Text('Exemplos', style: tema.titleSmall),
         const Text(exemplosVoz),
-      ]),
+      ])),
     );
   }
 }

@@ -49,7 +49,8 @@ lançar rápido o serviço do curral — **grava nos mesmos módulos** acima:
 ## Offline e sincronização
 
 - Tudo é gravado no aparelho na hora; a faixa no topo mostra
-  "Sem sinal — N lançamentos guardados" e envia sozinha quando houver internet.
+  "N lançamentos esperando para sair" (toque para ver quais) e envia sozinha
+  quando houver internet.
 - O que é lançado no iPhone aparece no computador (e vice-versa) em segundos.
 - O app em si fica guardado no aparelho (`web/sw.js`), então abre sem sinal.
 

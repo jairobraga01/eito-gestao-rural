@@ -12,6 +12,7 @@ import '../dispositivos/voz_stub.dart' if (dart.library.js_interop) '../disposit
 import '../tema.dart';
 import '../util/planilha.dart';
 import '../util/util.dart';
+import '../widgets/barra_sincronia.dart';
 import '../widgets/teclado_grande.dart';
 import 'base.dart';
 
@@ -48,7 +49,7 @@ class PesagemAvulsaTela extends StatelessWidget {
                         body: const PesagensAvulsasSalvas()))),
           ),
         ]),
-        body: PesagemAvulsa(registroId: registroId),
+        body: comBarraSincronia(PesagemAvulsa(registroId: registroId)),
       );
 }
 

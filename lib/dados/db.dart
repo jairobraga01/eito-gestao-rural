@@ -447,13 +447,40 @@ class Db {
   }
   static final List<StreamSubscription<QuerySnapshot<Map<String, dynamic>>>> _subs = [];
   static final Map<String, Map<String, Reg>> _dados = {};
-  static final Map<String, int> _pendentesPorTabela = {};
+  static final Map<String, Set<String>> _pendentesPorTabela = {};
 
   /// Incrementado a cada mudança; as telas escutam para se atualizar.
   static final changes = ValueNotifier<int>(0);
 
-  /// Quantos registros foram gravados no aparelho e ainda não chegaram à nuvem.
+  /// Quantos lançamentos foram gravados no aparelho e ainda não chegaram à nuvem.
   static final pendentes = ValueNotifier<int>(0);
+
+  /// Os lançamentos que esperam a internet: tabela e registro. O animal que
+  /// mudou junto com o próprio lançamento (a pesagem dele, por exemplo) não
+  /// conta de novo: para quem lançou, foi um só.
+  static List<(String, Reg)> esperando() {
+    final todos = [
+      for (final MapEntry(key: t, value: ids) in _pendentesPorTabela.entries)
+        for (final id in ids) (t, _dados[t]?[id] ?? <String, Object?>{'id': id}),
+    ];
+    final comLancamento = {
+      for (final (t, r) in todos)
+        if (t != 'animais') ...[r['animal_id'], r['femea_id']],
+    }..remove(null);
+    return [
+      for (final (t, r) in todos)
+        if (t != 'animais' || !comLancamento.contains(r['id'])) (t, r),
+    ];
+  }
+
+  /// O Firestore falso dos testes não tem fila de envio: diz aqui o que espera.
+  @visibleForTesting
+  static void marcarEsperando(Map<String, Set<String>> porTabela) {
+    _pendentesPorTabela
+      ..clear()
+      ..addAll(porTabela);
+    pendentes.value = esperando().length;
+  }
 
   /// Propriedade (fazenda) selecionada. Todas as telas mostram só os dados dela.
   static final prop = ValueNotifier<Reg?>(null);
@@ -591,8 +618,8 @@ class Db {
         }
       }
     }
-    _pendentesPorTabela[t] = s.docs.where((d) => d.metadata.hasPendingWrites).length;
-    final total = _pendentesPorTabela.values.fold(0, (a, b) => a + b);
+    _pendentesPorTabela[t] = {for (final d in s.docs) if (d.metadata.hasPendingWrites) d.id};
+    final total = esperando().length;
     if (pendentes.value != total) pendentes.value = total;
     if (mudou) {
       if (t == 'propriedades') _atualizarProp();

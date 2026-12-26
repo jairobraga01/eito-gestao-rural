@@ -3,6 +3,7 @@ import 'package:eito_gestao_rural/dados/iatf.dart';
 import 'package:eito_gestao_rural/telas/colocar_implante.dart';
 import 'package:eito_gestao_rural/telas/modo_inseminacao.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -11,6 +12,14 @@ const etapas = [
   {'dia': 8, 'nome': 'Retirada do implante + PGF + eCG + cipionato'},
   {'dia': 10, 'nome': 'IATF'},
 ];
+
+/// A faixa de sincronia consulta o sinal de internet, que não existe no teste.
+void _comRede() {
+  for (final (canal, resposta) in [('connectivity', ['wifi']), ('connectivity_status', null)]) {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(MethodChannel('dev.fluttercommunity.plus/$canal'), (_) async => resposta);
+  }
+}
 
 void main() {
   late int p;
@@ -64,6 +73,7 @@ void main() {
   });
 
   testWidgets('tela do D0: tocar no brinco, ECC e lançar', (t) async {
+    _comRede();
     t.view.physicalSize = const Size(800, 2400);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
@@ -83,6 +93,7 @@ void main() {
   });
 
   testWidgets('Modo Inseminação: atalhos de todas as fases e o D0 abre a tela do implante', (t) async {
+    _comRede();
     t.view.physicalSize = const Size(800, 2400);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
@@ -121,6 +132,7 @@ void main() {
   });
 
   testWidgets('tela do ultrassom: tocar no brinco e lançar prenha', (t) async {
+    _comRede();
     t.view.physicalSize = const Size(800, 2400);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);

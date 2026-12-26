@@ -9,6 +9,7 @@ import '../dados/modo_ia.dart' show animalPorBrinco;
 import '../dispositivos/leitor_teclado.dart';
 import '../tema.dart';
 import '../util/util.dart';
+import '../widgets/barra_sincronia.dart';
 import '../widgets/teclado_grande.dart';
 
 /// Cor de cada situação do implante na retirada.
@@ -115,7 +116,7 @@ class _RetiradaImplantePageState extends State<RetiradaImplantePage> {
           ),
         ],
       ),
-      body: AoMudar<int>(
+      body: comBarraSincronia(AoMudar<int>(
         carregar: () async => retiradasDo(_lote).length,
         builder: (context, _) => ListView(padding: const EdgeInsets.all(16), children: [
           Text('Lote ${txt(lote['nome'])} · D0 ${br(lote['inicio'])}${dia == null ? '' : ' · retirada ${br(dia)}'}',
@@ -241,7 +242,7 @@ class _RetiradaImplantePageState extends State<RetiradaImplantePage> {
               ),
           ],
         ]),
-      ),
+      )),
     );
   }
 }

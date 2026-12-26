@@ -166,7 +166,7 @@ const _assuntos = <_Assunto>[
   (Icons.backup_outlined, 'Backup e segurança', 'Seus dados protegidos.', [
     'Menu › Backup: toque em "Copiar backup" e cole no WhatsApp ou no e-mail para guardar todo o rebanho e os lançamentos.',
     'Em Minha conta, troque senha e e-mail e ative a verificação em duas etapas com um aplicativo autenticador.',
-    'O app funciona sem sinal e envia sozinho quando a internet volta. A faixa no topo mostra o que ainda espera.',
+    'O app funciona sem sinal e envia sozinho quando a internet volta. A faixa no topo mostra quantos lançamentos esperam: toque nela para ver quais.',
     'Quando sai versão nova, o app se atualiza sozinho.',
   ]),
 ];

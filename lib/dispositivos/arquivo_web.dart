@@ -31,11 +31,14 @@ bool baixarArquivo(String nome, String conteudo, {String tipo = 'text/plain'}) {
 
 /// Abre o "Compartilhar" do celular com o arquivo (lá aparece o Google Drive,
 /// o WhatsApp, o e-mail...). Retorna false se o navegador não deixar.
-Future<bool> compartilharArquivo(String nome, String conteudo, {String tipo = 'application/json'}) async {
+Future<bool> compartilharArquivo(String nome, String conteudo, {String tipo = 'application/json'}) =>
+    compartilharBytes(nome, Uint8List.fromList(utf8.encode(conteudo)), tipo);
+
+/// Abre o "Compartilhar" do celular com o arquivo. Retorna false se não der.
+Future<bool> compartilharBytes(String nome, Uint8List bytes, String tipo) async {
   try {
     final nav = globalContext['navigator'] as JSObject;
     if (!nav.has('canShare') || !nav.has('share')) return false;
-    final bytes = Uint8List.fromList(utf8.encode(conteudo));
     final opcoes = JSObject()..['type'] = tipo.toJS;
     final arquivo =
         (globalContext['File'] as JSFunction).callAsConstructor<JSObject>([bytes.toJS].toJS, nome.toJS, opcoes);
@@ -241,13 +244,7 @@ Future<String?> lerNotaDeArquivo({void Function(String)? aviso,
         final f = files?.callMethod<JSObject?>('item'.toJS, 0.toJS);
         if (f == null) return;
         lendo = true;
-        if (arquivo != null) {
-          try {
-            final buf = await f.callMethod<JSPromise<JSArrayBuffer>>('arrayBuffer'.toJS).toDart;
-            arquivo('${(f['name'] as JSString?)?.toDart ?? 'romaneio'}', '${(f['type'] as JSString?)?.toDart ?? ''}',
-                buf.toDart.asUint8List());
-          } catch (_) {}
-        }
+        await _entregar(f, 'romaneio', arquivo);
         final r = await _lerNota(f, aviso);
         if (!c.isCompleted) c.complete(r);
       } catch (e) {
@@ -278,6 +275,47 @@ Future<String?> lerNotaDeArquivo({void Function(String)? aviso,
   return c.future;
 }
 
+/// Entrega os bytes de [f] (File ou Blob) para quem quer guardar o arquivo.
+Future<void> _entregar(JSObject f, String nome, void Function(String nome, String tipo, Uint8List bytes)? arquivo) async {
+  if (arquivo == null) return;
+  try {
+    final buf = await f.callMethod<JSPromise<JSArrayBuffer>>('arrayBuffer'.toJS).toDart;
+    arquivo((f['name'] as JSString?)?.toDart ?? nome, (f['type'] as JSString?)?.toDart ?? '', buf.toDart.asUint8List());
+  } catch (_) {}
+}
+
+/// Foto grande da câmera vira um JPEG menor, que ainda dá para ler. Se não der
+/// para reduzir, volta a mesma.
+Future<Uint8List> reduzirFoto(Uint8List bytes, String tipo) async {
+  if (!tipo.startsWith('image/') || bytes.length < 400000) return bytes;
+  try {
+    final opcoes = JSObject()..['type'] = tipo.toJS;
+    final blob = (globalContext['Blob'] as JSFunction).callAsConstructor<JSObject>([bytes.toJS].toJS, opcoes);
+    final menor = await globalContext.callMethod<JSPromise<JSArrayBuffer>>('eitoReduzirFoto'.toJS, blob).toDart;
+    final r = menor.toDart.asUint8List();
+    return r.isEmpty || r.length >= bytes.length ? bytes : r;
+  } catch (_) {
+    return bytes;
+  }
+}
+
+/// Lê a foto, o PDF ou o texto que chegou pelo "Compartilhar" do celular
+/// (guardado pelo web/sw.js). Null quando não chegou nada.
+Future<String?> lerNotaCompartilhada({void Function(String)? aviso,
+    void Function(String nome, String tipo, Uint8List bytes)? arquivo}) async {
+  final r = await globalContext.callMethod<JSPromise<JSObject?>>('eitoCompartilhado'.toJS).toDart;
+  if (r == null) return null;
+  final f = r['arquivo'] as JSObject?;
+  if (f == null) return (r['texto'] as JSString?)?.toDart;
+  aviso?.call('Lendo…');
+  await _entregar(f, 'comprovante', arquivo);
+  try {
+    return await _lerNota(f, aviso);
+  } catch (_) {
+    throw 'Não consegui ler o arquivo. Confira a internet e compartilhe de novo.';
+  }
+}
+
 /// Lê o texto de [arquivo] (File ou Blob) no próprio aparelho, avisando o andamento.
 Future<String> _lerNota(JSObject arquivo, void Function(String)? aviso) async {
   final progresso = ((JSString status, JSNumber fracao) {
@@ -290,7 +328,8 @@ Future<String> _lerNota(JSObject arquivo, void Function(String)? aviso) async {
 
 /// Lê a foto ou o print que a pessoa copiou (área de transferência) e devolve o texto.
 /// Lança um erro com a mensagem para a pessoa se não houver imagem ou a leitura falhar.
-Future<String?> lerNotaColada({void Function(String)? aviso}) async {
+Future<String?> lerNotaColada({void Function(String)? aviso,
+    void Function(String nome, String tipo, Uint8List bytes)? arquivo}) async {
   final nav = globalContext['navigator'] as JSObject;
   final area = nav['clipboard'] as JSObject?;
   if (area == null || !area.has('read')) {
@@ -317,6 +356,7 @@ Future<String?> lerNotaColada({void Function(String)? aviso}) async {
     throw 'Não achei foto copiada. Abra a foto ou o print, toque em Compartilhar e em Copiar, e volte aqui para colar.';
   }
   aviso?.call('Lendo a nota…');
+  await _entregar(imagem, 'foto colada', arquivo);
   try {
     return await _lerNota(imagem, aviso);
   } catch (_) {

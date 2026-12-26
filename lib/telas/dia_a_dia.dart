@@ -10,11 +10,11 @@ import 'package:url_launcher/url_launcher.dart';
 import '../dados/db.dart';
 import '../dados/dia_a_dia.dart';
 import '../dados/mercado.dart' show buscarCotacaoB3;
-import '../dispositivos/voz_stub.dart' if (dart.library.js_interop) '../dispositivos/voz_web.dart';
 import '../tema.dart';
 import '../util/util.dart';
 import 'animais.dart' show FichaAnimalPage;
 import 'mapa.dart' show tirarFoto;
+import '../widgets/microfone.dart';
 import '../widgets/tela_escura.dart';
 
 String _quemSou() => Db.autor?.nome ?? 'Dono';
@@ -160,26 +160,6 @@ class _FotoGuardada extends StatelessWidget {
       );
 }
 
-/// Microfone ao lado de um campo de texto: escreve o que a pessoa falou.
-Widget _microfone(BuildContext context, TextEditingController c) => IconButton(
-      tooltip: 'Falar em vez de digitar',
-      icon: const Icon(Icons.mic_none),
-      onPressed: () async {
-        if (!vozDisponivel) {
-          avisar(context, 'Este navegador não ouve voz. No celular, use o microfone do teclado.');
-          return;
-        }
-        avisar(context, 'Pode falar.');
-        final (frase, erro) = await ouvirFrase();
-        if (frase != null && frase.trim().isNotEmpty) {
-          final f = frase.trim();
-          c.text = c.text.trim().isEmpty ? '${f[0].toUpperCase()}${f.substring(1)}' : '${c.text.trim()} $f';
-        } else if (erro != null && context.mounted) {
-          avisar(context, erro);
-        }
-      },
-    );
-
 // ---------- 16. Caderno da fazenda ----------
 
 class CadernoPage extends StatelessWidget {
@@ -298,7 +278,7 @@ class _NotaPageState extends State<_NotaPage> {
             decoration: InputDecoration(
               labelText: recado ? 'Recado' : 'O que aconteceu',
               hintText: recado ? 'Ex.: amanhã cedo vacinar o lote da recria' : 'Ex.: choveu 20 mm, a cerca do pasto 3 caiu',
-              suffixIcon: _microfone(context, texto),
+              suffixIcon: BotaoMicrofone(texto),
             ),
           ),
           if (recado)
@@ -698,7 +678,7 @@ class _ManutencaoFormState extends State<_ManutencaoForm> {
             minLines: 2,
             maxLines: 5,
             textCapitalization: TextCapitalization.sentences,
-            decoration: InputDecoration(labelText: 'O que precisa fazer', suffixIcon: _microfone(context, descricao)),
+            decoration: InputDecoration(labelText: 'O que precisa fazer', suffixIcon: BotaoMicrofone(descricao)),
           ),
           gap,
           DateField(label: 'Visto em', value: data, onChanged: (v) => setState(() => data = v), obrigatorio: true),

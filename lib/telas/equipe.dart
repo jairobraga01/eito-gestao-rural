@@ -18,6 +18,7 @@ import '../util/util.dart';
 import 'base.dart';
 import 'conta.dart' show mensagemConta;
 import 'pagar_pix.dart';
+import 'tarefa_mensagem.dart';
 
 String _uidAtual() => FirebaseAuth.instance.currentUser?.uid ?? '';
 
@@ -806,6 +807,20 @@ class _TarefasPageState extends State<TarefasPage> {
             onSelectionChanged: (s) => setState(() => _feitas = s.first),
           ),
         ),
+        if (!peao && !_feitas)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+            child: SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                style: FilledButton.styleFrom(backgroundColor: const Color(0xFF1B8A4B), foregroundColor: Colors.white),
+                icon: const Icon(Icons.chat_outlined),
+                label: const Text('Escrever como no WhatsApp'),
+                onPressed: () => Navigator.push(context,
+                    MaterialPageRoute(builder: (_) => TarefaMensagemPage(equipe: Equipe.nomes(Equipe.atual?.dono ?? _uidAtual())))),
+              ),
+            ),
+          ),
         Expanded(
           child: AoMudar<List<Reg>>(
             carregar: () async => tarefas(feitas: _feitas, paraUid: peao ? _uidAtual() : null),
@@ -864,6 +879,9 @@ class _TarefaFormPageState extends State<TarefaFormPage> {
   late String? _responsavel = widget.tarefa?['responsavel'] as String?;
   Map<String, String> _pessoas = {};
 
+  /// Tarefa de funcionário que não usa o app: só tem o nome dele.
+  late bool _semAcesso = _responsavel == null && txt(widget.tarefa?['responsavel_nome']).isNotEmpty;
+
   @override
   void initState() {
     super.initState();
@@ -891,7 +909,7 @@ class _TarefaFormPageState extends State<TarefaFormPage> {
       'obs': nulo(_obs.text),
       'prazo': _prazo,
       'responsavel': _responsavel,
-      'responsavel_nome': _responsavel == null ? null : (_pessoas[_responsavel] ?? widget.tarefa?['responsavel_nome']),
+      'responsavel_nome': _responsavel == null ? (_semAcesso ? widget.tarefa!['responsavel_nome'] : null) : (_pessoas[_responsavel] ?? widget.tarefa?['responsavel_nome']),
     }, id: widget.tarefa?['id'] as int?);
     if (mounted) Navigator.pop(context);
   }
@@ -926,10 +944,15 @@ class _TarefaFormPageState extends State<TarefaFormPage> {
           initialValue: _responsavel,
           decoration: const InputDecoration(labelText: 'Quem faz'),
           items: [
-            const DropdownMenuItem<String?>(value: null, child: Text('Qualquer um da equipe')),
+            DropdownMenuItem<String?>(
+                value: null, child: Text(_semAcesso ? txt(widget.tarefa!['responsavel_nome']) : 'Qualquer um da equipe')),
+            if (_semAcesso) const DropdownMenuItem<String?>(value: '', child: Text('Qualquer um da equipe')),
             for (final p in pessoas.entries) DropdownMenuItem<String?>(value: p.key, child: Text(p.value)),
           ],
-          onChanged: (v) => setState(() => _responsavel = v),
+          onChanged: (v) => setState(() {
+            if (v == '') _semAcesso = false;
+            _responsavel = v == '' ? null : v;
+          }),
         ),
         gap,
         DateField(label: 'Prazo', value: _prazo, onChanged: (v) => setState(() => _prazo = v)),

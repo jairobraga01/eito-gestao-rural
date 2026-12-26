@@ -24,6 +24,28 @@ const EXTERNOS = [
   'https://storage.googleapis.com',
 ];
 
+// Foto, PDF ou texto que chegou pelo "Compartilhar" do celular, até o app ler.
+const COMPARTILHADO = 'eito-compartilhado';
+
+async function receberCompartilhado(req) {
+  try {
+    const dados = await req.formData();
+    const arquivo = dados.getAll('arquivo').find((f) => f && f.size > 0);
+    const texto = ['titulo', 'texto', 'endereco'].map((k) => dados.get(k)).filter((t) => typeof t === 'string' && t.trim());
+    await caches.delete(COMPARTILHADO);
+    const c = await caches.open(COMPARTILHADO);
+    if (arquivo) {
+      const cab = { 'content-type': arquivo.type || 'application/octet-stream', 'x-nome': encodeURIComponent(arquivo.name || 'comprovante') };
+      await c.put('/compartilhado/arquivo', new Response(arquivo, { headers: cab }));
+    } else if (texto.length) {
+      await c.put('/compartilhado/texto', new Response(texto.join('\n')));
+    }
+  } catch (_) {
+    // Sem espaço ou arquivo estragado: a tela abre e a pessoa escolhe o arquivo.
+  }
+  return Response.redirect('./?atalho=compartilhado', 303);
+}
+
 // Instala a versão nova inteira antes de trocar: se o aparelho ficar sem
 // sinal logo depois da atualização, o app ainda abre.
 self.addEventListener('install', (e) => {
@@ -50,7 +72,7 @@ self.addEventListener('activate', (e) => {
     (async () => {
       const nova = await caches.open(CACHE);
       for (const k of await caches.keys()) {
-        if (k === CACHE) continue;
+        if (k === CACHE || k === COMPARTILHADO) continue;
         const velha = await caches.open(k);
         for (const req of await velha.keys()) {
           const u = new URL(req.url);
@@ -70,8 +92,12 @@ self.addEventListener('activate', (e) => {
 
 self.addEventListener('fetch', (e) => {
   const req = e.request;
-  if (req.method !== 'GET') return;
   const url = new URL(req.url);
+  if (req.method === 'POST' && url.origin === self.location.origin && url.pathname.endsWith('/compartilhar')) {
+    e.respondWith(receberCompartilhado(req));
+    return;
+  }
+  if (req.method !== 'GET') return;
 
   if (url.origin !== self.location.origin) {
     if (!EXTERNOS.includes(url.origin)) return; // Firestore e login: nunca do cache

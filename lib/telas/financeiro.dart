@@ -13,10 +13,12 @@ import '../dados/financeiro.dart';
 import '../dados/funcionarios.dart' show excluirPagamento, funcionarios;
 import '../dados/indicadores.dart' show colunasSidago;
 import '../dados/maquinas.dart' show excluirManutencao;
+import '../dados/preco_alto.dart';
 import '../dispositivos/arquivo_stub.dart' if (dart.library.js_interop) '../dispositivos/arquivo_web.dart';
 import '../dispositivos/barras_stub.dart' if (dart.library.js_interop) '../dispositivos/barras_web.dart';
 import '../util/util.dart';
 import 'anexos.dart' show DocumentosContaPage;
+import 'aviso_preco.dart';
 import 'base.dart';
 import 'conta_colada.dart' show EscolhaCadastro;
 import 'contas_extras.dart';
@@ -1449,6 +1451,7 @@ class _ContaFormPageState extends State<ContaFormPage> {
           key: const Key('conta-valor'),
           controller: valor,
           autofocus: m == null,
+          onChanged: receita ? null : (_) => setState(() {}),
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
           decoration: InputDecoration(
@@ -1511,7 +1514,11 @@ class _ContaFormPageState extends State<ContaFormPage> {
             _sugerir();
           }),
         gap,
-        campoTexto(descricao, 'Descrição (histórico)', onChanged: (_) => _sugerir()),
+        campoTexto(descricao, 'Descrição (histórico)', onChanged: (_) {
+          _sugerir();
+          setState(() {}); // o aviso de preço lê a descrição
+        }),
+        if (!receita) AvisoPrecoTexto(precoDaDespesa(descricao.text, lerNumero(valor.text), cart != null ? dataCompra : vencimento, ignorarId: c?['id'] as int?)),
         if (vales.isNotEmpty)
           SwitchListTile(
             contentPadding: EdgeInsets.zero,

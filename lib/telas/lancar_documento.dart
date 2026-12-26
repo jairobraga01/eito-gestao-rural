@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:typed_data';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../dados/db.dart';
@@ -5,6 +8,7 @@ import '../dados/cadastro_participante.dart';
 import '../dados/caixa.dart' show possivelRepetida;
 import '../dados/comprovante_pix.dart';
 import '../dados/contas_extras.dart' show categoriaSugerida, categoriasDe, lancamentoPrecisaAprovar, ultimaFoiDoGado;
+import '../dados/documentos_fazenda.dart' show SemSinalAnexo, guardarDocumentoConta;
 import '../dados/extrato_banco.dart';
 import '../dados/lista_contas.dart';
 import '../dados/nota_compra.dart';
@@ -15,14 +19,24 @@ import '../util/util.dart';
 import 'conta_colada.dart';
 import 'nota_compra.dart';
 
+/// O arquivo que foi lido, para guardar no lançamento.
+typedef ArquivoLido = ({String nome, String tipo, Uint8List bytes});
+
+/// De onde vem a foto ou o PDF.
+enum _Origem { arquivo, colar, compartilhado }
+
 /// Lê uma foto ou PDF (nota de compra, recibo, anotação do caderno) e oferece
 /// o lançamento que cabe: produtos no estoque, despesa no financeiro ou as
 /// linhas que o app entende ("brinco 45 peso 450").
 class LancarDocumentoPage extends StatefulWidget {
-  const LancarDocumentoPage({super.key, this.textoInicial});
+  const LancarDocumentoPage({super.key, this.textoInicial, this.arquivoInicial, this.compartilhado = false});
 
   /// Texto já lido, para abrir direto na conferência.
   final String? textoInicial;
+  final ArquivoLido? arquivoInicial;
+
+  /// Aberta pelo "Compartilhar" do celular: lê o que chegou.
+  final bool compartilhado;
 
   @override
   State<LancarDocumentoPage> createState() => _LancarDocumentoPageState();
@@ -76,19 +90,41 @@ class _LancarDocumentoPageState extends State<LancarDocumentoPage> {
     super.dispose();
   }
 
-  /// [colar]: usa a foto ou o print copiado, em vez de abrir a escolha de arquivo.
-  Future<void> _ler({bool colar = false}) async {
+  ArquivoLido? arquivo;
+
+  /// Como ficou o arquivo depois de lançar ("Comprovante guardado…").
+  String? anexo;
+
+  /// Conta em aberto que o comprovante quitou.
+  ContaColada? baixa;
+
+  Future<void> _ler([_Origem origem = _Origem.arquivo]) async {
     setState(() {
       lendo = true;
-      status = colar ? 'Se o celular perguntar, toque em "Colar"…' : 'Escolha a foto ou o PDF…';
+      status = switch (origem) {
+        _Origem.arquivo => 'Escolha a foto ou o PDF…',
+        _Origem.colar => 'Se o celular perguntar, toque em "Colar"…',
+        _Origem.compartilhado => 'Lendo o que você compartilhou…',
+      };
     });
     try {
       void aviso(String s) {
         if (mounted) setState(() => status = s);
       }
 
-      final t = await (colar ? lerNotaColada(aviso: aviso) : lerNotaDeArquivo(aviso: aviso));
-      if (t == null || !mounted) return;
+      ArquivoLido? lido;
+      void guardar(String nome, String tipo, Uint8List bytes) => lido = (nome: nome, tipo: tipo, bytes: bytes);
+      final t = await switch (origem) {
+        _Origem.arquivo => lerNotaDeArquivo(aviso: aviso, arquivo: guardar),
+        _Origem.colar => lerNotaColada(aviso: aviso, arquivo: guardar),
+        _Origem.compartilhado => lerNotaCompartilhada(aviso: aviso, arquivo: guardar),
+      };
+      if (!mounted) return;
+      if (t == null) {
+        if (origem == _Origem.compartilhado) avisar(context, 'Não chegou nenhum arquivo. Escolha a foto ou o PDF aqui.');
+        return;
+      }
+      arquivo = lido;
       _mostrar(t);
     } catch (e) {
       if (mounted) avisar(context, '$e');
@@ -101,7 +137,10 @@ class _LancarDocumentoPageState extends State<LancarDocumentoPage> {
   void initState() {
     super.initState();
     if (widget.textoInicial case final t?) {
+      arquivo = widget.arquivoInicial;
       WidgetsBinding.instance.addPostFrameCallback((_) => _mostrar(t));
+    } else if (widget.compartilhado) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _ler(_Origem.compartilhado));
     }
   }
 
@@ -132,6 +171,7 @@ class _LancarDocumentoPageState extends State<LancarDocumentoPage> {
             ? [for (final c in e.contas) MensagemWhatsApp(c.titulo, c.data, null, null, conta: c)]
             : lerConversaWhatsApp(t, insumos: nomes).where((m) => m.entendida).toList();
     buscarCadastros([for (final m in ls) if (m.conta != null) m.conta!]);
+    if (e != null) acharContasAbertas(e.contas, p?.data ?? n.data ?? data);
     final total = e != null ? null : p?.valor ?? totalDoDocumento(t, nota: n);
     final itens = n.itens.map((i) => i.descricao).join(' ');
     setState(() {
@@ -152,6 +192,10 @@ class _LancarDocumentoPageState extends State<LancarDocumentoPage> {
       categoria = null;
       gado = null;
       despesaLancada = false;
+      anexo = null;
+      final doPix = p == null ? null : _doQuadro(p.valor ?? 0);
+      if (doPix != null) acharContasAbertas([doPix], data);
+      baixa = doPix?.aberta == null ? null : doPix;
       linhas = ls;
       resultado.clear();
       marcadas
@@ -160,7 +204,7 @@ class _LancarDocumentoPageState extends State<LancarDocumentoPage> {
         ..addAll([
             for (final (i, m) in ls.indexed)
               // Uma conta só, num recibo com total, é a mesma despesa do quadro de cima.
-              if (e != null ? !pagamentoJaLancado(m.conta!, data) : n.itens.isEmpty && (m.conta == null || total == null || ls.where((x) => x.conta != null).length > 1)) i,
+              if (e != null ? m.conta!.darBaixa || !pagamentoJaLancado(m.conta!, data) : n.itens.isEmpty && (m.conta == null || total == null || ls.where((x) => x.conta != null).length > 1)) i,
           ]);
     });
     if (n.itens.isEmpty && total == null && ls.isEmpty && e == null && mounted) {
@@ -205,8 +249,32 @@ class _LancarDocumentoPageState extends State<LancarDocumentoPage> {
     await _gravar(_doQuadro(v));
   }
 
+  /// Guarda a foto ou o PDF lido junto da conta. Não segura a tela.
+  Future<void> _guardarArquivo(int contaId) async {
+    final a = arquivo;
+    if (a == null || a.bytes.isEmpty) return;
+    final pixLido = pix != null;
+    setState(() => anexo = 'Guardando ${pixLido ? 'o comprovante' : 'o arquivo'}…');
+    var r = '${pixLido ? 'Comprovante guardado' : 'Arquivo guardado'} neste lançamento.';
+    try {
+      final bytes = await reduzirFoto(a.bytes, a.tipo);
+      final reduzida = !identical(bytes, a.bytes);
+      await guardarDocumentoConta(contaId, pixLido ? 'comprovante' : 'recibo',
+          nome: reduzida ? '${a.nome.replaceFirst(RegExp(r'\.[^.]*$'), '')}.jpg' : a.nome,
+          tipo: reduzida ? 'image/jpeg' : a.tipo,
+          bytes: bytes);
+    } on SemSinalAnexo {
+      r = 'Sem sinal: o arquivo está no aparelho e sobe quando a internet voltar.';
+    } on FormatException catch (e) {
+      r = e.message;
+    } catch (_) {
+      r = 'Não consegui guardar o arquivo. Anexe em "Alterar o lançamento".';
+    }
+    if (mounted) setState(() => anexo = r);
+  }
+
   Future<void> _gravar(ContaColada conta) async {
-    final repetida = pix != null ? pagamentoJaLancado(conta, data) : possivelRepetida(conta.paraConta(data)) != null;
+    final repetida = conta.darBaixa ? false : pix != null ? pagamentoJaLancado(conta, data) : possivelRepetida(conta.paraConta(data)) != null;
     if (repetida &&
         !await confirmar(context, 'Parece repetida', 'Já existe um lançamento parecido, com o mesmo valor. Lançar mesmo assim?',
             ok: 'Lançar mesmo assim')) {
@@ -221,7 +289,8 @@ class _LancarDocumentoPageState extends State<LancarDocumentoPage> {
         despesaLancada = true;
         idLancada = conta.idLancada;
       });
-      avisar(context, '${conta.receita ? 'Receita' : 'Despesa'} de ${moeda(conta.valor)} lançada em ${conta.categoriaFinal}.${lancamentoPrecisaAprovar ? ' Espera o dono aprovar.' : ''}');
+      unawaited(_guardarArquivo(conta.idLancada!));
+      avisar(context, conta.darBaixa ? 'Baixa dada na conta de ${moeda(conta.valor)}.' : '${conta.receita ? 'Receita' : 'Despesa'} de ${moeda(conta.valor)} lançada em ${conta.categoriaFinal}.${lancamentoPrecisaAprovar ? ' Espera o dono aprovar.' : ''}');
     } on StateError catch (e) {
       if (mounted) avisar(context, e.message);
     } finally {
@@ -263,7 +332,7 @@ class _LancarDocumentoPageState extends State<LancarDocumentoPage> {
       appBar: AppBar(title: const Text('Lançar por foto ou PDF')),
       body: ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 32), children: [
         const Text('Tire uma foto, cole um print ou escolha o PDF da nota de compra, do recibo ou da anotação do caderno. '
-            'O Eito lê no seu aparelho e mostra o que dá para lançar. Você confere antes.'),
+            'O Eito lê no seu aparelho e mostra o que dá para lançar. Você confere antes, e o arquivo fica guardado no lançamento.'),
         gap,
         FilledButton.icon(
           icon: const Icon(Icons.document_scanner_outlined),
@@ -275,7 +344,7 @@ class _LancarDocumentoPageState extends State<LancarDocumentoPage> {
           style: FilledButton.styleFrom(backgroundColor: const Color(0xFF1565C0), foregroundColor: Colors.white),
           icon: const Icon(Icons.content_paste),
           label: const Text('Colar foto ou print'),
-          onPressed: lendo || lancando ? null : () => _ler(colar: true),
+          onPressed: lendo || lancando ? null : () => _ler(_Origem.colar),
         ),
         if (lendo) ...[
           gap,
@@ -301,7 +370,27 @@ class _LancarDocumentoPageState extends State<LancarDocumentoPage> {
                     MaterialPageRoute(builder: (_) => NotaCompraPage(inicial: NotaCompra(itens: n.itens, fornecedor: n.fornecedor, data: data)))),
           ),
         ],
-        if (texto != null && extrato == null && !Db.ehCampo) ...[
+        if (baixa case final b? when !Db.ehCampo && (!despesaLancada || b.idLancada != null)) ...[
+          const Secao('Conta em aberto'),
+          Text(() {
+            final a = b.aberta!;
+            final nome = [txt(a['participante']), txt(a['descricao'])].where((x) => x.isNotEmpty).join(' · ');
+            return '${nome.isEmpty ? txt(a['categoria']) : nome}\n${moeda(a['valor'] as num?)}, vence ${br(a['vencimento'])}';
+          }()),
+          const SizedBox(height: 8),
+          FilledButton.icon(
+            style: FilledButton.styleFrom(backgroundColor: const Color(0xFF6A1B9A), foregroundColor: Colors.white),
+            icon: const Icon(Icons.check_circle_outline),
+            label: Text(b.idLancada != null ? 'Baixa dada' : 'Dar baixa nesta conta'),
+            onPressed: lancando || despesaLancada ? null : () => _gravar(b),
+          ),
+          if (anexo != null && b.idLancada != null) _anexo(),
+          if (!despesaLancada) const Padding(
+            padding: EdgeInsets.only(top: 8),
+            child: Text('Se não for esta conta, lance como nova aqui embaixo.', style: TextStyle(color: Colors.black54)),
+          ),
+        ],
+        if (texto != null && extrato == null && !Db.ehCampo && baixa?.idLancada == null) ...[
           Secao(receita ? 'Receita no financeiro' : 'Despesa no financeiro'),
           if (n != null && n.itens.isNotEmpty)
             const Text('Ração, sal e remédios que entram no estoque já viram custo quando forem usados. '
@@ -349,6 +438,7 @@ class _LancarDocumentoPageState extends State<LancarDocumentoPage> {
                     ? (idLancada == null ? null : () => abrirContaLancada(context, idLancada!))
                     : _fichaCompleta,
           ),
+          if (anexo != null) _anexo(),
         ],
         if (extrato case final e?) ...[
           Secao('Extrato do banco (${e.contas.length})'),
@@ -365,7 +455,7 @@ class _LancarDocumentoPageState extends State<LancarDocumentoPage> {
           const SizedBox(height: 8),
           FilledButton(
             onPressed: lancando || marcadas.isEmpty ? null : _lancarLinhas,
-            child: Text('Lançar ${marcadas.length} ${extrato == null ? 'anotação(ões)' : 'movimento(s)'}'),
+            child: Text('Lançar ${marcadas.length} ${extrato == null ? 'anotação(ões)' : 'movimento(s)'}${_baixas == 0 ? '' : ' ($_baixas com baixa)'}'),
           ),
         ],
         if (texto != null) ...[
@@ -379,6 +469,17 @@ class _LancarDocumentoPageState extends State<LancarDocumentoPage> {
       ]),
     );
   }
+
+  int get _baixas => [for (final i in marcadas) if (linhas[i].conta?.darBaixa ?? false) i].length;
+
+  Widget _anexo() => Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Row(children: [
+          const Icon(Icons.attach_file, size: 18, color: Color(0xFF6A1B9A)),
+          const SizedBox(width: 4),
+          Expanded(child: Text(anexo!, style: const TextStyle(color: Color(0xFF6A1B9A)))),
+        ]),
+      );
 
   Future<void> _corrigir(int i) async {
     final nova = await corrigirContaColada(context, linhas[i].conta!, data);

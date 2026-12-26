@@ -123,17 +123,53 @@ ExtratoBanco? lerExtratoBanco(String texto, {String? hoje}) {
 /// dias de diferença e nome parecido (o banco corta e completa os nomes:
 /// "Loja Modelo" e "Loja Modelo Produtos Agr"). A descrição "Pix" não serve
 /// para comparar, porque é igual em todos.
-bool pagamentoJaLancado(ContaColada c, String dataTela) {
+bool pagamentoJaLancado(ContaColada c, String dataTela) => _parecidas(c, dataTela, 3).isNotEmpty;
+
+/// A conta em aberto que este pagamento quitou, para dar baixa em vez de lançar
+/// de novo. Com o mesmo nome vale até um mês de diferença do vencimento (conta
+/// paga atrasada ou adiantada); sem nome para comparar, 3 dias. [usadas]: contas
+/// já escolhidas por outro movimento do mesmo extrato.
+Reg? contaAbertaDoPagamento(ContaColada c, String dataTela, {Set<Object?> usadas = const {}}) {
+  if (c.paraConta(dataTela)['pago'] != true) return null;
+  final perto = _parecidas(c, dataTela, 3);
+  // Este pagamento já está lançado como pago.
+  if (perto.any((p) => p.conta['pago'] == true)) return null;
+  final abertas = [
+    for (final p in _parecidas(c, dataTela, 31))
+      if (p.conta['pago'] != true &&
+          '${p.conta['cartao'] ?? ''}'.isEmpty &&
+          !usadas.contains(p.conta['id']) &&
+          (p.mesmoNome || p.dias <= 3))
+        p,
+  ]..sort((a, b) => a.mesmoNome != b.mesmoNome ? (a.mesmoNome ? -1 : 1) : a.dias.compareTo(b.dias));
+  return abertas.firstOrNull?.conta;
+}
+
+/// Deixa pronta a baixa de cada conta em aberto que os movimentos quitaram.
+void acharContasAbertas(Iterable<ContaColada> movimentos, String dataTela) {
+  final usadas = <Object?>{};
+  for (final c in movimentos) {
+    c.aberta = contaAbertaDoPagamento(c, dataTela, usadas: usadas);
+    c.darBaixa = c.aberta != null;
+    if (c.aberta case final a?) usadas.add(a['id']);
+  }
+}
+
+/// Contas de mesmo tipo e valor, com nome que não contradiz, até [ate] dias de diferença.
+List<({Reg conta, int dias, bool mesmoNome})> _parecidas(ContaColada c, String dataTela, int ate) {
   final nova = c.paraConta(dataTela);
   final dia = DateTime.tryParse('${nova['pago_em'] ?? nova['vencimento']}');
-  if (dia == null) return false;
+  if (dia == null) return const [];
   String primeira(Object? nome) => RegExp('[a-z0-9]{3,}').firstMatch(semAcento('${nome ?? ''}'))?[0] ?? '';
   final quem = primeira(c.participante);
-  return contas().any((Reg x) {
-    if (x['tipo'] != nova['tipo'] || (((x['valor'] as num?) ?? 0) - c.valor).abs() > 0.004) return false;
+  final r = <({Reg conta, int dias, bool mesmoNome})>[];
+  for (final x in contas()) {
+    if (x['tipo'] != nova['tipo'] || (((x['valor'] as num?) ?? 0) - c.valor).abs() > 0.004) continue;
     final outro = primeira(x['participante']);
-    if (quem.isNotEmpty && outro.isNotEmpty && quem != outro) return false;
+    if (quem.isNotEmpty && outro.isNotEmpty && quem != outro) continue;
     final d = DateTime.tryParse('${(x['pago'] == true ? x['pago_em'] : null) ?? x['vencimento'] ?? ''}');
-    return d != null && d.difference(dia).inDays.abs() <= 3;
-  });
+    final dias = d?.difference(dia).inDays.abs();
+    if (dias != null && dias <= ate) r.add((conta: x, dias: dias, mesmoNome: quem.isNotEmpty && quem == outro));
+  }
+  return r;
 }

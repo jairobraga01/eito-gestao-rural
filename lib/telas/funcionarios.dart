@@ -8,6 +8,7 @@ import '../util/util.dart';
 import 'base.dart';
 import 'conta_colada.dart' show abrirContaLancada;
 import 'custos.dart' show oferecerApagarContasDoCusto;
+import 'recibo_funcionario.dart';
 
 String _mesAtual() => hojeIso().substring(0, 7);
 
@@ -280,7 +281,15 @@ class FuncionarioPage extends StatelessWidget {
                 ].where((t) => t.isNotEmpty).join(' · ')),
                 // Veio de Despesas: altera ou exclui na ficha da despesa.
                 onTap: p['conta_id'] is int ? () => abrirContaLancada(context, p['conta_id'] as int) : null,
-                trailing: p['conta_id'] is int
+                trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                  if (p['tipo'] != diariasTrabalhadas && p['valor'] is num)
+                    IconButton(
+                      tooltip: 'Recibo para assinar',
+                      icon: const Icon(Icons.draw_outlined, color: Color(0xFF283593)),
+                      onPressed: () => Navigator.push(context,
+                          MaterialPageRoute(builder: (_) => ReciboFuncionarioPage(funcionario: f, pagamento: p))),
+                    ),
+                  p['conta_id'] is int
                     ? IconButton(
                         tooltip: 'Alterar a despesa',
                         icon: const Icon(Icons.edit, color: Color(0xFF1565C0)),
@@ -295,6 +304,7 @@ class FuncionarioPage extends StatelessWidget {
                           }
                         },
                       ),
+                ]),
               ),
           ]),
         );

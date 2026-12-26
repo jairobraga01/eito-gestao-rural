@@ -44,6 +44,23 @@ String? _saidaDoAnimal(Reg a) {
   return null;
 }
 
+/// Média de cabeças do ano na fazenda aberta, do jeito do ITR: soma do gado no
+/// fim de cada mês dividida por 12, de qualquer idade (IN SRF 256/2002, art. 25).
+/// Nos meses que ainda não chegaram vale o rebanho de [hoje].
+double mediaCabecasAno(int ano, String hoje) {
+  final fins = [
+    for (var m = 1; m <= 12; m++) DateTime(ano, m + 1, 0).toIso8601String().substring(0, 10),
+  ].map((d) => d.compareTo(hoje) > 0 ? hoje : d).toList();
+  var soma = 0;
+  for (final a in Db.registros('animais')) {
+    if (_int(a['propriedade_id']) != Db.pid) continue;
+    final ent = entradaDoAnimal(a), saida = _saidaDoAnimal(a);
+    if (a['status'] != 'Ativo' && saida == null) continue;
+    soma += fins.where((d) => (ent == null || ent.compareTo(d) <= 0) && (saida == null || saida.compareTo(d) > 0)).length;
+  }
+  return soma / 12;
+}
+
 BalancoRebanho balancoRebanho(String de, String ate) {
   final b = BalancoRebanho(de, ate);
   for (final a in Db.registros('animais')) {

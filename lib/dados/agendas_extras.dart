@@ -1,5 +1,5 @@
 // Melhorias das Agendas Fiscal e Sanitária (pedido do Jairo, 24/12/2026):
-// simulador do ITR, Funrural na venda ou na folha, PDF de fechamento para o
+// Funrural na venda ou na folha, PDF de fechamento para o
 // contador, pasta do Imposto de Renda, vencimento dos documentos da fazenda,
 // datas do estado, post pronto por prazo, fila do dia e estoque antes do manejo.
 import 'agenda_sanitaria.dart' show calendarioSanitario;
@@ -31,70 +31,6 @@ int _dias(String de, String ate) => DateTime.parse(ate).difference(DateTime.pars
 
 Iterable<Reg> _daFazenda(String tabela) =>
     Db.registros(tabela).where((r) => r['propriedade_id'] == null || _int(r['propriedade_id']) == Db.pid);
-
-// ---------- 1. Simulador do ITR (Lei 9.393/1996) ----------
-
-/// Alíquota do ITR (%) pela área total (ha) e o grau de utilização (GU, %): anexo da Lei 9.393.
-double aliquotaItr(double areaTotal, double gu) {
-  const tabela = [
-    (50.0, [0.03, 0.20, 0.40, 0.70, 1.00]),
-    (200.0, [0.07, 0.40, 0.80, 1.40, 2.00]),
-    (500.0, [0.10, 0.60, 1.30, 2.30, 3.30]),
-    (1000.0, [0.15, 0.85, 1.90, 3.30, 4.70]),
-    (5000.0, [0.30, 1.60, 3.40, 6.00, 8.60]),
-    (double.infinity, [0.45, 3.00, 6.40, 12.00, 20.00]),
-  ];
-  final linha = tabela.firstWhere((l) => areaTotal <= l.$1).$2;
-  final col = gu > 80 ? 0 : (gu > 65 ? 1 : (gu > 50 ? 2 : (gu > 30 ? 3 : 4)));
-  return linha[col];
-}
-
-class SimulacaoItr {
-  SimulacaoItr(this.areaTributavel, this.areaUtilizada, this.gu, this.aliquota, this.vtnTributavel, this.imposto,
-      this.uaPara80, this.impostoCom80);
-  final double areaTributavel, areaUtilizada, gu, aliquota, vtnTributavel, imposto;
-
-  /// Cabeças (UA) que levam o GU acima de 80% e o imposto com elas.
-  final double uaPara80, impostoCom80;
-}
-
-/// Simula o ITR do ano. [preservada]: APP, reserva legal e outras áreas não
-/// tributáveis; [lotacaoMinima]: índice de rendimento mínimo da região (UA/ha).
-SimulacaoItr simularItr({
-  required double areaTotal,
-  required double preservada,
-  required double pastagem,
-  required double cabecasUa,
-  required double lotacaoMinima,
-  required double vtnHa,
-}) {
-  final trib = (areaTotal - preservada).clamp(0, areaTotal).toDouble();
-  double utilizada(double ua) => lotacaoMinima <= 0 ? pastagem : (ua / lotacaoMinima).clamp(0, pastagem).toDouble();
-  double gu(double ua) => trib <= 0 ? 100 : utilizada(ua) / trib * 100;
-  final vtnTrib = areaTotal <= 0 ? 0.0 : vtnHa * areaTotal * trib / areaTotal;
-  double imposto(double g) {
-    final v = vtnTrib * aliquotaItr(areaTotal, g) / 100;
-    return v < 10 ? 10 : v;
-  }
-
-  final g = gu(cabecasUa);
-  final ua80 = trib * 0.8 * lotacaoMinima;
-  final pode80 = pastagem >= trib * 0.8;
-  return SimulacaoItr(trib, utilizada(cabecasUa), g, aliquotaItr(areaTotal, g), vtnTrib, imposto(g),
-      pode80 ? ua80 : 0, pode80 ? imposto(81) : imposto(g));
-}
-
-/// Cabeças ativas da fazenda aberta (1 cabeça adulta ≈ 1 UA; bezerro ≈ 0,4).
-double uaDaFazenda() {
-  var ua = 0.0;
-  for (final a in _daFazenda('animais')) {
-    if ((a['status'] ?? 'Ativo') != 'Ativo') continue;
-    final nasc = _dia(a['nascimento']);
-    final meses = nasc.length == 10 ? DateTime.now().difference(DateTime.parse(nasc)).inDays / 30.4 : 24;
-    ua += meses < 12 ? 0.4 : (meses < 24 ? 0.75 : 1);
-  }
-  return ua;
-}
 
 // ---------- 2. Funrural: sobre a venda ou sobre a folha ----------
 

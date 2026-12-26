@@ -1,4 +1,4 @@
-// Telas das melhorias das Agendas: simulador do ITR, Funrural na venda ou na
+// Telas das melhorias das Agendas: Funrural na venda ou na
 // folha, pasta do Imposto de Renda, cartões de documentos, datas do estado e
 // estoque antes do manejo, post pronto por prazo e atestado da brucelose.
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
@@ -11,13 +11,13 @@ import '../dados/cotacao_compra.dart' show tipoMedicamentos;
 import '../dados/db.dart';
 import '../dados/documentos_fazenda.dart' show guardarDocumento;
 import '../dados/gestao.dart' show ligarCalendario;
-import '../dados/patrimonio.dart' show areaPropriedade;
 import '../dados/sanidade_oficial.dart' show Semestre, marcarComprovado, salvarConfigSanidadeOficial, configSanidadeOficial;
 import '../dispositivos/arquivo_stub.dart' if (dart.library.js_interop) '../dispositivos/arquivo_web.dart';
 import '../tema.dart';
 import '../util/util.dart';
 import 'cotacao_compra.dart' show NovaCotacaoPage;
 import 'imposto_renda.dart' show ImpostoRendaPage;
+import 'itr.dart' show SimuladorItrPage;
 import 'reforma_2027.dart' show Reforma2027Page, editarDecisao;
 
 String _num(double v, [int casas = 0]) => v.toStringAsFixed(casas).replaceAll('.', ',');
@@ -39,92 +39,6 @@ Widget _linha(String a, String b, {bool forte = false, Color? cor}) => Padding(
         Text(b, style: TextStyle(fontWeight: forte ? FontWeight.w900 : FontWeight.w600, color: cor, fontSize: forte ? 17 : 14.5)),
       ]),
     );
-
-// ---------- 1. Simulador do ITR ----------
-
-class SimuladorItrPage extends StatefulWidget {
-  const SimuladorItrPage({super.key});
-
-  @override
-  State<SimuladorItrPage> createState() => _SimuladorItrPageState();
-}
-
-class _SimuladorItrPageState extends State<SimuladorItrPage> {
-  late final total = TextEditingController(), preservada = TextEditingController(), pastagem = TextEditingController(),
-      ua = TextEditingController(), lotacao = TextEditingController(text: '0,25'), vtn = TextEditingController();
-
-  @override
-  void initState() {
-    super.initState();
-    final p = Db.prop.value ?? const {};
-    double n(Object? v) => v is num ? v.toDouble() : 0;
-    final area = areaPropriedade(p);
-    if (area > 0) total.text = _num(area, 2);
-    if (n(p['area_app']) > 0) preservada.text = _num(n(p['area_app']), 2);
-    if (n(p['area_pastagem']) > 0) pastagem.text = _num(n(p['area_pastagem']), 2);
-    ua.text = _num(uaDaFazenda());
-  }
-
-  double _v(TextEditingController c) => lerNumero(c.text) ?? 0;
-
-  @override
-  Widget build(BuildContext context) {
-    final pronto = _v(total) > 0 && _v(vtn) > 0;
-    final s = pronto
-        ? simularItr(
-            areaTotal: _v(total),
-            preservada: _v(preservada),
-            pastagem: _v(pastagem),
-            cabecasUa: _v(ua),
-            lotacaoMinima: _v(lotacao),
-            vtnHa: _v(vtn),
-          )
-        : null;
-    void m() => setState(() {});
-    return Scaffold(
-      appBar: AppBar(title: const Text('Simulador do ITR')),
-      body: ListView(padding: const EdgeInsets.only(bottom: 32), children: [
-        const Padding(
-          padding: EdgeInsets.all(16),
-          child: Text('Quanto mais a área é usada (grau de utilização, GU), menor a alíquota. Os números vêm do cadastro '
-              'da fazenda e do rebanho; ajuste e confira com o contador antes de entregar a declaração.'),
-        ),
-        _campo(total, 'Área total (ha)', mudou: m),
-        _campo(preservada, 'APP, reserva legal e outras áreas não tributáveis (ha)', mudou: m),
-        _campo(pastagem, 'Pastagem (ha)', mudou: m),
-        _campo(ua, 'Rebanho médio do ano (UA)', ajuda: 'Do app: vaca/boi = 1, garrote = 0,75, bezerro = 0,4', mudou: m),
-        _campo(lotacao, 'Lotação mínima da região (UA/ha)',
-            ajuda: 'Índice de rendimento mínimo da Receita para o seu município (veja no programa do ITR)', mudou: m),
-        _campo(vtn, 'Valor da terra nua por hectare (R\$)', ajuda: 'VTN da prefeitura ou o seu levantamento', mudou: m),
-        if (s != null)
-          Card(
-            margin: const EdgeInsets.fromLTRB(12, 10, 12, 0),
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                _linha('Área tributável', '${_num(s.areaTributavel, 1)} ha'),
-                _linha('Área utilizada pelo gado', '${_num(s.areaUtilizada, 1)} ha'),
-                _linha('Grau de utilização (GU)', '${_num(s.gu, 1)}%', cor: s.gu > 80 ? Cores.sucesso : Cores.alerta),
-                _linha('Alíquota', '${pctBr(s.aliquota)}%'),
-                _linha('Valor da terra nua tributável', reais(s.vtnTributavel)),
-                const Divider(),
-                _linha('ITR estimado', reais(s.imposto), forte: true),
-                if (s.gu <= 80 && s.uaPara80 > 0)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Text(
-                      'Com ${_num(s.uaPara80)} UA na média do ano o GU passa de 80% e o imposto cai para '
-                      '${reais(s.impostoCom80)}.',
-                      style: const TextStyle(color: Cores.sucesso, fontWeight: FontWeight.w700),
-                    ),
-                  ),
-              ]),
-            ),
-          ),
-      ]),
-    );
-  }
-}
 
 // ---------- 2. Funrural: venda ou folha ----------
 

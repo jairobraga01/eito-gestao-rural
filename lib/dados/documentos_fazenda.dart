@@ -228,6 +228,12 @@ const camposDocumentoConta = {
 
 Future<List<DocumentoFazenda>> documentosDaConta(int contaId) => _anexosDe('conta_id', contaId);
 
+/// Contas que têm algum anexo, ao vivo. Lê só o registro de cada anexo, não o arquivo.
+Stream<Set<int>> contasComAnexo() => _col
+    .where('conta_id', isGreaterThan: 0)
+    .snapshots()
+    .map((q) => {for (final d in q.docs) if (d.data()['conta_id'] case final num id) id.toInt()});
+
 /// Anexa a foto ou o PDF do recibo, do boleto ou do comprovante à conta.
 Future<String> guardarDocumentoConta(int contaId, String campo,
         {required String nome, required String tipo, required Uint8List bytes}) =>

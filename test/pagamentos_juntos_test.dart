@@ -134,7 +134,7 @@ void main() {
   });
 
   testWidgets('a tela já mostra as pagas; tocar abre para alterar no lugar certo', (t) async {
-    t.view.physicalSize = const Size(400, 1000);
+    t.view.physicalSize = const Size(400, 1400);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
     await t.runAsync(() async {
@@ -237,5 +237,36 @@ void main() {
     await t.tap(find.text('Antigo'));
     await t.pumpAndSettle();
     expect(find.text('Já lançados: 1 desmarcado(s)'), findsOneWidget);
+  });
+
+  testWidgets('despesas por mês: o mais novo aberto, os outros abrem com um toque e a busca abre todos', (t) async {
+    t.view.physicalSize = const Size(700, 2000);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.runAsync(() async {
+      for (final (oQue, valor, dia) in [('Adubo', 10, '2026-12-22'), ('Sal', 30, '2026-12-05'), ('Arame', 20, '2026-10-03')]) {
+        await salvarConta({'tipo': 'Despesa', 'categoria': 'Outra despesa', 'descricao': oQue, 'valor': valor, 'vencimento': dia, 'pago': true, 'pago_em': dia});
+      }
+      await salvarConta({'tipo': 'Despesa', 'categoria': 'Outra despesa', 'descricao': 'Trator', 'valor': 5, 'vencimento': '2026-01-10'});
+      await espera();
+    });
+    expect([for (final m in contasPorMes(contas(pagas: true).reversed.toList())) (m.nome, m.total)],
+        [('Dezembro de 2026', 40.0), ('Outubro de 2026', 20.0)]);
+    await t.pumpWidget(const MaterialApp(home: ContasPage()));
+    await t.pumpAndSettle();
+    expect(find.text('Trator'), findsOneWidget); // atrasada: sempre à vista
+    expect(find.text('Adubo'), findsOneWidget);
+    expect(find.text('Arame'), findsNothing);
+    await t.tap(find.text('Outubro de 2026'));
+    await t.pumpAndSettle();
+    expect(find.text('Arame'), findsOneWidget);
+    await t.tap(find.text('Outubro de 2026'));
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Procurar e filtrar'));
+    await t.pumpAndSettle();
+    await t.enterText(find.byType(TextField), 'arame');
+    await t.pumpAndSettle();
+    expect(find.text('Arame'), findsOneWidget);
+    expect(find.text('Adubo'), findsNothing);
   });
 }

@@ -667,38 +667,54 @@ class _SaldosPageState extends State<SaldosPage> {
   }
 }
 
-/// Cartão de um mês: nome, o que entrou, saiu e o saldo no fim; aberto, mostra os lançamentos.
+/// Cartão de um mês: nome e resumo; aberto, mostra os lançamentos. A [chave] guarda o aberto e fechado.
+class CartaoDoMes extends StatelessWidget {
+  CartaoDoMes(String chave, {required this.nome, required this.resumo, required this.aberto, required this.itens})
+      : super(key: PageStorageKey('$chave-${Db.pid}'));
+  final String nome;
+  final Widget resumo;
+  final bool aberto;
+  final List<Widget> itens;
+
+  static const forte = TextStyle(fontSize: 13, fontWeight: FontWeight.w700);
+  static const azul = Color(0xFF0D47A1);
+
+  @override
+  Widget build(BuildContext context) => Card(
+        clipBehavior: Clip.antiAlias,
+        child: ExpansionTile(
+          initiallyExpanded: aberto,
+          backgroundColor: const Color(0xFFE3F2FD),
+          collapsedBackgroundColor: const Color(0xFFE3F2FD),
+          shape: const Border(),
+          title: Text(nome, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: azul)),
+          subtitle: resumo,
+          children: [for (final x in itens) Material(color: Theme.of(context).cardColor, child: x)],
+        ),
+      );
+}
+
+/// Um mês do Saldo em Caixa: o que entrou, saiu e o saldo no fim.
 class _MesDoCaixa extends StatelessWidget {
-  _MesDoCaixa(this.m, {required this.aberto}) : super(key: PageStorageKey('caixa-${Db.pid}-${m.mes}'));
+  const _MesDoCaixa(this.m, {required this.aberto});
   final MesDoCaixa m;
   final bool aberto;
 
   @override
-  Widget build(BuildContext context) {
-    const forte = TextStyle(fontSize: 13, fontWeight: FontWeight.w700);
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: ExpansionTile(
-        initiallyExpanded: aberto,
-        backgroundColor: const Color(0xFFE3F2FD),
-        collapsedBackgroundColor: const Color(0xFFE3F2FD),
-        shape: const Border(),
-        title: Text(m.nome, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: Color(0xFF0D47A1))),
-        subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+  Widget build(BuildContext context) => CartaoDoMes(
+        'caixa-${m.mes}',
+        nome: m.nome,
+        aberto: aberto,
+        resumo: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Wrap(spacing: 12, children: [
-            Text('Entrou ${moeda(m.entrou)}', style: forte.copyWith(color: Colors.green[800])),
-            Text('Saiu ${moeda(m.saiu)}', style: forte.copyWith(color: Colors.red[800])),
+            Text('Entrou ${moeda(m.entrou)}', style: CartaoDoMes.forte.copyWith(color: Colors.green[800])),
+            Text('Saiu ${moeda(m.saiu)}', style: CartaoDoMes.forte.copyWith(color: Colors.red[800])),
           ]),
           Text('Saldo no fim do mês ${moeda(m.saldoFim)}',
-              style: forte.copyWith(color: m.saldoFim < 0 ? GraficoLucro.vermelho : const Color(0xFF0D47A1))),
+              style: CartaoDoMes.forte.copyWith(color: m.saldoFim < 0 ? GraficoLucro.vermelho : CartaoDoMes.azul)),
         ]),
-        children: [
-          for (final (c, depois) in m.lancamentos)
-            Material(color: Theme.of(context).cardColor, child: _LancamentoDoCaixa(c, depois)),
-        ],
-      ),
-    );
-  }
+        itens: [for (final (c, depois) in m.lancamentos) _LancamentoDoCaixa(c, depois)],
+      );
 }
 
 /// Um lançamento: em destaque, o fornecedor, funcionário, prestador ou comprador; embaixo, o que foi.

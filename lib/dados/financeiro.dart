@@ -16,6 +16,10 @@ String _so(Object? v) => _t(v).replaceAll(RegExp(r'\D'), '');
 // ---------- Contas a pagar e a receber ----------
 
 const categoriasReceita = ['Venda de gado', 'Venda de leite', 'Venda de produtos', 'Arrendamento recebido', 'Outra receita'];
+
+/// Contas da casa da fazenda (energia, internet, diarista de limpeza). É
+/// despesa da fazenda; a do produtor é marcada como pessoal.
+const categoriaCasa = 'Contas Casa';
 const categoriasDespesa = [
   'Compra de gado',
   'Ração, sal e suplemento',
@@ -27,6 +31,7 @@ const categoriasDespesa = [
   'Pastagem e adubo',
   'Arrendamento pago',
   'Frete',
+  categoriaCasa,
   'Impostos e taxas',
   'Investimento (máquinas, cercas, benfeitorias)',
   'Vale / adiantamento',
@@ -308,6 +313,7 @@ String grupoDaConta(Reg c) => switch ((c['tipo'] == 'Receita', _t(c['categoria']
       (true, 'Arrendamento recebido') => 'Arrendamento',
       (true, _) => 'Outros',
       (_, 'Compra de gado') => 'Gado',
+      (_, categoriaCasa) => 'Casa',
       (_, 'Prestador de Serviço') => 'Prestadores',
       (_, 'Mão de obra' || 'Vale / adiantamento' || 'Frete') when despesaDePrestador(c) => 'Prestadores',
       (_, 'Mão de obra' || 'Vale / adiantamento') => 'Funcionários',

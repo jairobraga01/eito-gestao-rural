@@ -5,7 +5,9 @@
 // receita entra como comprador.
 import '../util/util.dart' show semAcento;
 import 'contatos.dart' show contatos;
+import 'contas_extras.dart' show textoDeCasa, textoDeLimpeza;
 import 'db.dart';
+import 'financeiro.dart' show categoriaCasa;
 import 'funcionarios.dart';
 
 const cadFornecedor = 'Fornecedor', cadComprador = 'Comprador', cadFuncionario = 'Funcionário', cadPrestador = vinculoPrestador;
@@ -14,7 +16,11 @@ const tiposCadastro = [cadFornecedor, cadComprador, cadFuncionario, cadPrestador
 /// Categoria da despesa quando o texto não diz outra coisa.
 String? _categoriaDe(String tipo, String? funcao) => switch (tipo) {
       cadFuncionario => 'Mão de obra',
-      cadPrestador => funcao == 'Fretista' ? 'Frete' : vinculoPrestador,
+      cadPrestador => switch (funcao) {
+          'Fretista' => 'Frete',
+          servicoLimpeza => categoriaCasa,
+          _ => vinculoPrestador,
+        },
       _ => null,
     };
 
@@ -108,6 +114,7 @@ bool pareceEmpresa(String nome, {String? documento}) => switch (_digitos(documen
 String? _servicoNoTexto(String texto) {
   final t = semAcento(texto);
   if (RegExp(r'\b(?:fretes?|fretista|freteiro|carreto)\b').hasMatch(t)) return 'Fretista';
+  if (textoDeLimpeza(texto)) return servicoLimpeza;
   if (RegExp(r'\bveterinari').hasMatch(t)) return 'Veterinário';
   return RegExp(r'\bprestador|prestacao de servico').hasMatch(t) ? '' : null;
 }
@@ -121,6 +128,8 @@ NovoCadastro? sugerirCadastro(String nome, {String? documento, bool? empresa, bo
   final juridica = empresa ?? pareceEmpresa(nome, documento: documento);
   if (juridica) return NovoCadastro(documento: documento);
   final servico = _servicoNoTexto(texto);
+  // Energia, internet...: quem recebe é a companhia, mesmo com nome curto.
+  if (servico == null && textoDeCasa(texto)) return NovoCadastro(documento: documento);
   return NovoCadastro(tipo: servico == null ? cadFuncionario : cadPrestador, documento: documento)
     ..funcao = servico == '' ? null : servico;
 }

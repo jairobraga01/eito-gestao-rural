@@ -27,7 +27,10 @@ const vinculosFuncionario = [vinculoCarteira, vinculoDiarista, vinculoHorista, v
 /// Quem presta serviço por conta própria não é funcionário: fica fora da
 /// lista, da contagem e da folha. É também a categoria da despesa dele.
 const vinculoPrestador = 'Prestador de Serviço';
-const servicosPrestador = ['Fretista', 'Veterinário', 'Inseminador', 'Tratorista', 'Mecânico', 'Eletricista', 'Pedreiro', 'Cerqueiro'];
+
+/// Diarista que limpa a casa da fazenda. O que ela recebe sai em Contas Casa.
+const servicoLimpeza = 'Diarista de limpeza';
+const servicosPrestador = ['Fretista', 'Veterinário', 'Inseminador', 'Tratorista', 'Mecânico', 'Eletricista', 'Pedreiro', 'Cerqueiro', servicoLimpeza];
 
 /// O cadastro antigo guardava 'Fixo' ou 'Temporário', e o prestador era uma
 /// função do temporário. Ele é entendido aqui, sem regravar nada.

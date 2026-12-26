@@ -8,7 +8,7 @@ import 'cadastro_participante.dart' show acharNoCadastro;
 import 'db.dart';
 import 'dividas.dart' show dividas, saldoDevedor, quitada, proximaParcela;
 import 'financeiro.dart';
-import 'funcionarios.dart' show despesaDePrestador, vinculoPrestador;
+import 'funcionarios.dart' show despesaDePrestador, servicoLimpeza, vinculoPrestador;
 import 'resumo_periodo.dart' show nomesMeses;
 import 'gestao.dart' show categoriasCusto;
 
@@ -71,6 +71,7 @@ const iconesCategoria = <String, String>{
   'Pastagem e adubo': 'pasto',
   'Arrendamento pago': 'casa',
   'Frete': 'frete',
+  categoriaCasa: 'moradia',
   'Impostos e taxas': 'imposto',
   'Investimento (máquinas, cercas, benfeitorias)': 'trator',
   'Vale / adiantamento': 'vale',
@@ -349,6 +350,24 @@ const _palavras = <String, List<String>>{
   'Arrendamento recebido': ['arrendamento'],
 };
 
+/// O que se paga na casa da fazenda: um toque preenche a descrição.
+const itensDaCasa = ['Energia', 'Internet', 'Água', 'Gás de cozinha', 'Telefone', servicoLimpeza, 'Conserto da casa'];
+
+final _casa = RegExp(r'\b(?:contas? (?:da )?casa|energia|luz|internet|wi-?fi|telefone|conta de agua|gas|botijao|'
+    r'(?:conserto|reforma|material de limpeza) (?:da|na|para a) casa)\b');
+final _limpeza = RegExp(r'\bfaxin|\blimpeza (?:da|de|na) casa\b|\bdiarista (?:da casa|de limpeza)\b(?! d)|\bempregada domestica\b');
+// Energia da cerca, do curral ou do poço é da lida, não da casa.
+final _daLida = RegExp(r'\b(?:cercas?|curral|poco|pivo|bomba|irrigacao|ordenha|cocho|galpao|fretes?)\b');
+
+/// A descrição fala da limpeza da casa.
+bool textoDeLimpeza(String texto) => _limpeza.hasMatch(_sem(texto));
+
+/// A descrição é de uma conta da casa da fazenda.
+bool textoDeCasa(String texto) {
+  final t = _sem(texto).trim();
+  return _limpeza.hasMatch(t) || t == 'agua' || _casa.hasMatch(t) && !_daLida.hasMatch(t);
+}
+
 /// Categoria provável pelo texto: primeiro o que o produtor já lançou com
 /// essa palavra ou esse fornecedor, depois palavras conhecidas.
 String? categoriaSugerida(String texto, {required bool receita, String participante = ''}) {
@@ -378,6 +397,7 @@ String? _categoriaSugerida(String texto, {required bool receita, required String
     if (palavras.any((w) => d.contains(w))) conta[_t(c['categoria'])] = (conta[_t(c['categoria'])] ?? 0) + 1;
   }
   if (conta.isNotEmpty) return (conta.entries.toList()..sort((a, b) => b.value.compareTo(a.value))).first.key;
+  if (!receita && textoDeCasa(texto)) return categoriaCasa;
   for (final MapEntry(key: cat, value: ps) in _palavras.entries) {
     if (cats.contains(cat) && ps.any((p) => t.contains(p))) return cat;
   }

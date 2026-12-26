@@ -611,7 +611,7 @@ Future<void> concluirAssistenteSaldo(Map<int, double> saldos) async {
 
 // ---------- 18. Custo fixo × variável ----------
 
-const categoriasFixas = {'Mão de obra', 'Arrendamento pago', 'Impostos e taxas', 'Vale / adiantamento'};
+const categoriasFixas = {'Mão de obra', 'Arrendamento pago', 'Impostos e taxas', 'Vale / adiantamento', categoriaCasa};
 
 bool ehFixa(String categoria) =>
     categoriasFixas.contains(categoria) || (((ajustesContas()['fixas_categorias'] as List?) ?? const []).contains(categoria));

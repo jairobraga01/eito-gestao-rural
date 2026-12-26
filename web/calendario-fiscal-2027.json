@@ -23,7 +23,7 @@
     {"id": "livro_caixa", "titulo": "Livro caixa / LCDPR em dia", "detalhe": "Receitas e despesas da atividade rural fechadas no mês.", "quem": ""},
     {"id": "rebanho", "titulo": "Rebanho batendo", "detalhe": "Nascimentos, mortes, compras e vendas lançados; contagem igual ao app.", "quem": ""},
     {"id": "gta", "titulo": "GTAs e documentos guardados", "detalhe": "GTA, romaneio e nota de cada saída e entrada anexados.", "quem": ""},
-    {"id": "folha", "titulo": "Folha, eSocial e DCTFWeb", "detalhe": "eSocial até o dia 15 e DARF até o dia 20 do mês seguinte.", "quem": "quem tem empregados"}
+    {"id": "folha", "titulo": "Folha, eSocial e DCTFWeb", "detalhe": "eSocial até o dia 15; FGTS e DARF até o dia 20 do mês seguinte.", "quem": "quem tem empregados"}
   ],
   "funrural_pf_novo": 1.76
 }

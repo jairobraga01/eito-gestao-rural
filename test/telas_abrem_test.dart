@@ -46,6 +46,7 @@ import 'package:eito_gestao_rural/telas/fila_do_dia.dart' as p40;
 import 'package:eito_gestao_rural/telas/financeiro.dart' as p41;
 import 'package:eito_gestao_rural/telas/fiscal.dart' as p42;
 import 'package:eito_gestao_rural/telas/forragem.dart' as p43;
+import 'package:eito_gestao_rural/telas/folha.dart' as p44b;
 import 'package:eito_gestao_rural/telas/funcionarios.dart' as p44;
 import 'package:eito_gestao_rural/telas/genetica.dart' as p45;
 import 'package:eito_gestao_rural/telas/guia.dart' as p46;
@@ -237,6 +238,7 @@ final telas = <String, Widget Function()>{
   'NormasPage': () => const p42.NormasPage(),
   'ForragemPage': () => const p43.ForragemPage(),
   'FuncionariosPage': () => const p44.FuncionariosPage(),
+  'FolhaMesPage': () => const p44b.FolhaMesPage(),
   'PrestadoresPage': () => const p44.PrestadoresPage(),
   'FuncionarioFormPage': () => const p44.FuncionarioFormPage(),
   'GeneticaPage': () => const p45.GeneticaPage(),

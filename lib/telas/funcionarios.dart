@@ -2,12 +2,14 @@ import 'package:material_ui/material_ui.dart';
 
 import '../dados/db.dart';
 import '../dados/financeiro.dart' show sincronizarGadoNasContas;
+import '../dados/folha.dart';
 import '../dados/funcionarios.dart';
 import '../tema.dart';
 import '../util/util.dart';
 import 'base.dart';
 import 'conta_colada.dart' show abrirContaLancada;
 import 'custos.dart' show oferecerApagarContasDoCusto;
+import 'folha.dart';
 import 'recibo_funcionario.dart';
 
 String _mesAtual() => hojeIso().substring(0, 7);
@@ -66,6 +68,16 @@ class _ListaPessoas extends StatelessWidget {
                   Expanded(child: Kpi('Ativos', '${l.where((f) => f['ativo'] != false).length}', icone: icone)),
                 ]),
               ),
+            if (!prestador && l.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: FilledButton.icon(
+                  style: FilledButton.styleFrom(backgroundColor: const Color(0xFF1B8A4B), foregroundColor: Colors.white),
+                  icon: const Icon(Icons.send),
+                  label: const Text('Folha para o contador'),
+                  onPressed: () => _abrir(context, const FolhaMesPage()),
+                ),
+              ),
             if (outros > 0)
               Padding(
                 padding: EdgeInsets.fromLTRB(16, l.isEmpty ? 12 : 0, 16, 8),
@@ -103,6 +115,7 @@ class _ListaPessoas extends StatelessWidget {
                     vinculoEFuncao(f),
                     if (f['forma'] == 'Diária' && f['diaria'] is num) '${_nomeDoValor(vinculoDe(f)).toLowerCase()} ${moeda(f['diaria'] as num)}',
                     if (f['forma'] != 'Diária' && f['salario'] is num) 'salário ${moeda(f['salario'] as num)}',
+                    if (diasDoContratoCurto(f, hojeIso()) != null && f['ativo'] != false) 'contrato curto até ${br(limiteContratoCurto(f))}',
                     if (f['ativo'] == false) 'desligado',
                   ].join(' · ')),
                   trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
@@ -151,10 +164,12 @@ class _FuncionarioFormPageState extends State<FuncionarioFormPage> {
   late final diaria = TextEditingController(text: f?['diaria'] is num ? numeroBr((f!['diaria'] as num).toDouble(), casas: 2) : '');
   late String? admissao = f?['admissao'] as String?;
   late bool ativo = f?['ativo'] != false;
+  late bool contratoCurto = f?['contrato_curto'] == true;
+  late final diasAntes = TextEditingController(text: txt(f?['curto_dias_antes']));
 
   @override
   void dispose() {
-    for (final c in [nome, funcao, documento, telefone, salario, diaria]) {
+    for (final c in [nome, funcao, documento, telefone, salario, diaria, diasAntes]) {
       c.dispose();
     }
     super.dispose();
@@ -163,6 +178,10 @@ class _FuncionarioFormPageState extends State<FuncionarioFormPage> {
   Future<void> _salvar() async {
     if (nome.text.trim().isEmpty) {
       avisar(context, 'Informe o nome.');
+      return;
+    }
+    if (contratoCurto && !prestador && admissao == null) {
+      avisar(context, 'Informe a admissão para o Eito contar os 2 meses do contrato curto.');
       return;
     }
     await salvarFuncionario({
@@ -175,6 +194,8 @@ class _FuncionarioFormPageState extends State<FuncionarioFormPage> {
       'salario': lerNumero(salario.text),
       'diaria': lerNumero(diaria.text),
       'admissao': admissao,
+      'contrato_curto': contratoCurto && !prestador ? true : null,
+      'curto_dias_antes': contratoCurto && !prestador ? int.tryParse(diasAntes.text.trim()) : null,
       'ativo': ativo,
     }, id: f?['id'] as int?);
     if (mounted) Navigator.pop(context);
@@ -226,6 +247,14 @@ class _FuncionarioFormPageState extends State<FuncionarioFormPage> {
         gap,
         if (!prestador) ...[
           DateField(label: 'Admissão', value: admissao, onChanged: (v) => setState(() => admissao = v), permitirFuturo: false),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            value: contratoCurto,
+            onChanged: (v) => setState(() => contratoCurto = v),
+            title: const Text('Contrato curto'),
+            subtitle: const Text('Trabalho temporário de até 2 meses em 1 ano. O Eito conta os dias e avisa antes do limite.'),
+          ),
+          if (contratoCurto) campoTexto(diasAntes, 'Dias já trabalhados antes, em 1 ano', numero: true),
           gap,
         ],
         // Os outros recebem pelo que fizeram; o cadastro antigo com salário continua.
@@ -346,6 +375,7 @@ class FuncionarioPage extends StatelessWidget {
                 Expanded(child: Kpi('Saldo', moeda(c.saldo), cor: c.saldo > 0 ? Cores.alerta : null)),
               ]),
             ),
+            if (f['contrato_curto'] == true && f['ativo'] != false) AvisoContratoCurto(f),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Wrap(spacing: 8, runSpacing: 8, children: [
@@ -357,6 +387,8 @@ class FuncionarioPage extends StatelessWidget {
                 FilledButton.icon(onPressed: () => _lancar(context, f), icon: const Icon(Icons.payments_outlined), label: const Text('Pagamento')),
               ]),
             ),
+            if (vinculoDe(f) == vinculoCarteira && f['forma'] != 'Diária' && f['ativo'] != false && ((f['salario'] as num?) ?? 0) > 0)
+              CustoRealCard((f['salario'] as num).toDouble()),
             const Secao('Lançamentos por mês'),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),

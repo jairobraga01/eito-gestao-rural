@@ -292,27 +292,38 @@ class SaidasPage extends StatelessWidget {
     );
     if (excluir != true || !context.mounted) return;
     if (!Db.podeGravar('saidas') || !Db.podeGravar('animais')) return;
-    if (await confirmar(context, 'Excluir saída?',
-        'O registro será apagado e os animais voltarão a ficar ativos no rebanho.',
-        ok: 'Excluir', lixeira: true)) {
-      try {
-        await Db.excluirSaida(s['id'] as int);
-      } on RegistroDuplicado catch (e) {
-        if (context.mounted) avisar(context, '${e.mensagem} Troque o brinco antes de excluir esta saída.');
-        return;
-      }
-      apagarDocumentosDaVenda(s['id'] as int).ignore();
-      await apagarParcelasAbertas('saida:${s['id']}');
-      final pagas = contasPagasDe('saida:${s['id']}');
-      if (pagas.isNotEmpty &&
-          context.mounted &&
-          await confirmar(context, 'Apagar também ${pagas.length} conta(s) já recebida(s)?',
-              'Elas vieram desta venda e continuam no livro caixa, no LCDPR e no Imposto de Renda.',
-              ok: 'Apagar')) {
-        await apagarContasPagas('saida:${s['id']}');
-      }
-    }
+    await excluirVenda(context, s);
   }
+}
+
+/// Apaga a saída depois de confirmar; os animais voltam ao rebanho. Com
+/// [comContas], as contas já recebidas dela saem junto, sem outra pergunta.
+/// Devolve se apagou.
+Future<bool> excluirVenda(BuildContext context, Reg s, {bool comContas = false}) async {
+  if (!await confirmar(context, 'Excluir saída?',
+      'O registro será apagado e os animais voltarão a ficar ativos no rebanho.'
+      '${comContas ? ' As contas desta venda também saem do caixa.' : ''}',
+      ok: 'Excluir', lixeira: true)) {
+    return false;
+  }
+  try {
+    await Db.excluirSaida(s['id'] as int);
+  } on RegistroDuplicado catch (e) {
+    if (context.mounted) avisar(context, '${e.mensagem} Troque o brinco antes de excluir esta saída.');
+    return false;
+  }
+  apagarDocumentosDaVenda(s['id'] as int).ignore();
+  await apagarParcelasAbertas('saida:${s['id']}');
+  final pagas = contasPagasDe('saida:${s['id']}');
+  if (pagas.isNotEmpty &&
+      (comContas ||
+          context.mounted &&
+              await confirmar(context, 'Apagar também ${pagas.length} conta(s) já recebida(s)?',
+                  'Elas vieram desta venda e continuam no livro caixa, no LCDPR e no Imposto de Renda.',
+                  ok: 'Apagar'))) {
+    await apagarContasPagas('saida:${s['id']}');
+  }
+  return true;
 }
 
 String _textoCotacao(double dif, Reg c) =>

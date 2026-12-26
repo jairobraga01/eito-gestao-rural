@@ -8,15 +8,22 @@ import '../dados/caixa.dart';
 import '../dados/contas_extras.dart';
 import '../dados/db.dart';
 import '../dados/financeiro.dart';
+import '../dados/funcionarios.dart' show excluirPagamento;
 import '../dados/indicadores.dart' show colunasSidago;
+import '../dados/maquinas.dart' show excluirManutencao;
 import '../dispositivos/arquivo_stub.dart' if (dart.library.js_interop) '../dispositivos/arquivo_web.dart';
 import '../dispositivos/barras_stub.dart' if (dart.library.js_interop) '../dispositivos/barras_web.dart';
 import '../util/util.dart';
 import 'anexos.dart' show DocumentosContaPage;
 import 'base.dart';
 import 'contas_extras.dart';
+import 'custos.dart' show CustoFormPage;
+import 'entradas.dart' show EntradaFormPage, excluirCompra;
+import 'funcionarios.dart' show FuncionarioPage;
 import 'imposto_renda.dart';
+import 'maquinas.dart' show MaquinaPage;
 import 'pagamentos_conferir.dart';
+import 'vendas.dart' show SaidaFormPage, excluirVenda;
 
 /// Baixa o arquivo; se o navegador não deixar, copia o texto.
 Future<void> entregarArquivo(BuildContext context, String nome, String conteudo, {String tipo = 'text/csv'}) async {
@@ -145,7 +152,8 @@ class ContasPage extends StatefulWidget {
 
 class _ContasPageState extends State<ContasPage> {
   final double? _arroba = arrobaDeReferencia();
-  String filtro = 'aberto'; // aberto, pagas
+  String filtro = 'todas'; // todas, aberto, pagas
+  bool procurando = false; // busca, período e categoria à mostra
   bool get receita => widget.tipo == 'Receita';
   final busca = TextEditingController();
   String? categoria;
@@ -210,6 +218,8 @@ class _ContasPageState extends State<ContasPage> {
   @override
   Widget build(BuildContext context) {
     final hoje = hojeIso();
+    final largo = MediaQuery.sizeOf(context).width >= 1000;
+    final cor = receita ? const Color(0xFF2E7D32) : const Color(0xFFC62828);
     return Pagina(
       titulo: receita ? grupoReceitas : grupoDespesas,
       acoes: [
@@ -247,12 +257,13 @@ class _ContasPageState extends State<ContasPage> {
           ],
         ),
       ],
-      fab: selecionadas.isNotEmpty
+      // No celular o botão fica no alto, para não tampar a lista.
+      fab: selecionadas.isNotEmpty || !largo
           ? null
           : FloatingActionButton.extended(
               heroTag: null,
               tooltip: receita ? 'Lançar recebimento' : 'Lançar pagamento',
-              backgroundColor: receita ? const Color(0xFF2E7D32) : const Color(0xFFC62828),
+              backgroundColor: cor,
               foregroundColor: Colors.white,
               onPressed: _lancar,
               icon: const Icon(Icons.add),
@@ -260,8 +271,10 @@ class _ContasPageState extends State<ContasPage> {
             ),
       corpo: AoMudar<_DadosContas>(
         carregar: () async {
-          final base =
-              filtro == 'aberto' ? contas(receita: receita, pagas: false) : contas(receita: receita, pagas: true).reversed.toList();
+          final base = [
+            if (filtro != 'pagas') ...contas(receita: receita, pagas: false),
+            if (filtro != 'aberto') ...contas(receita: receita, pagas: true).reversed,
+          ];
           final (de, ate) = _datas(hoje);
           double soma(Iterable<Reg> l) => l.fold(0.0, (s, c) => s + ((c['valor'] as num?)?.toDouble() ?? 0));
           final mes = hoje.substring(0, 7);
@@ -287,22 +300,52 @@ class _ContasPageState extends State<ContasPage> {
         },
         builder: (context, d) {
           final lista = d.lista;
+          final abertas = [for (final c in lista) if (c['pago'] != true) c];
+          final pagas = [for (final c in lista) if (c['pago'] == true) c];
           final cats = categoriasDe(receita);
           final totalLista = lista.fold<double>(0, (s, c) => s + ((c['valor'] as num?)?.toDouble() ?? 0));
           return Column(children: [
-            Expanded(
-              child: ListView(padding: const EdgeInsets.only(bottom: 88), children: [
-                // No celular, a barra de cima não tem espaço para o nome da tela.
-                if (MediaQuery.sizeOf(context).width < 1000)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 12, 14, 0),
-                    child: Text(receita ? grupoReceitas : grupoDespesas,
-                        style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: corDoGrupo(receita ? grupoReceitas : grupoDespesas))),
+            // No celular, a barra de cima não tem espaço para o nome da tela.
+            if (!largo)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 8, 12, 0),
+                child: Row(children: [
+                  Expanded(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(receita ? grupoReceitas : grupoDespesas,
+                          style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: cor)),
+                    ),
                   ),
+                  const SizedBox(width: 8),
+                  Tooltip(
+                    message: receita ? 'Lançar recebimento' : 'Lançar pagamento',
+                    child: Material(
+                      color: cor,
+                      borderRadius: BorderRadius.circular(14),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(14),
+                        onTap: _lancar,
+                        child: const Padding(
+                          padding: EdgeInsets.fromLTRB(10, 11, 16, 11),
+                          child: Row(mainAxisSize: MainAxisSize.min, children: [
+                            Icon(Icons.add, color: Colors.white),
+                            SizedBox(width: 4),
+                            Text('Lançar', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w800)),
+                          ]),
+                        ),
+                      ),
+                    ),
+                  ),
+                ]),
+              ),
+            Expanded(
+              child: ListView(padding: EdgeInsets.only(bottom: largo ? 88 : 24), children: [
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
                   child: Row(children: [
-                    Expanded(child: _Quadro(receita ? 'A receber' : 'A pagar', d.aberto, receita ? const Color(0xFF2E7D32) : const Color(0xFFC62828))),
+                    Expanded(child: _Quadro(receita ? 'A receber' : 'A pagar', d.aberto, cor)),
                     const SizedBox(width: 10),
                     Expanded(child: _Quadro(receita ? 'Recebido no mês' : 'Pago no mês', d.noMes, const Color(0xFF455A64))),
                   ]),
@@ -336,9 +379,12 @@ class _ContasPageState extends State<ContasPage> {
                   _Faixa(Icons.pie_chart_outline, const Color(0xFFE65100),
                       '${o.categoria}: ${moeda(o.gasto)} de ${moeda(o.limite)} no mês', () => _abrir(const OrcamentoPage())),
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
-                  child: SegmentedButton<String>(
+                  padding: const EdgeInsets.fromLTRB(12, 10, 6, 2),
+                  child: Row(children: [
+                    Expanded(child: SegmentedButton<String>(
+                    showSelectedIcon: false,
                     segments: [
+                      const ButtonSegment(value: 'todas', label: Text('Todas')),
                       ButtonSegment(value: 'aberto', label: Text(receita ? 'A receber' : 'A pagar')),
                       ButtonSegment(value: 'pagas', label: Text(receita ? 'Recebidas' : 'Pagas')),
                     ],
@@ -347,11 +393,26 @@ class _ContasPageState extends State<ContasPage> {
                       filtro = s.first;
                       selecionadas.clear();
                     }),
-                  ),
+                    )),
+                    IconButton(
+                      tooltip: procurando ? 'Fechar a busca' : 'Procurar e filtrar',
+                      color: cor,
+                      icon: Icon(procurando ? Icons.search_off : Icons.search),
+                      onPressed: () => setState(() {
+                        procurando = !procurando;
+                        if (procurando) return;
+                        // Fechada, a busca não pode continuar escondendo contas.
+                        busca.clear();
+                        categoria = null;
+                        periodo = 'tudo';
+                      }),
+                    ),
+                  ]),
                 ),
-                Padding(
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
                   padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
-                  child: Wrap(spacing: 7, runSpacing: 7, children: [
+                  child: Row(spacing: 6, children: [
                     for (final (nome, icone, cor) in receita ? _gruposEntrada : _gruposSaida)
                       _BotaoGrupo(nome ?? 'Tudo', icone, cor, aceso: grupo == null || grupo == nome, marcado: grupo == nome,
                           onTap: () => setState(() {
@@ -360,7 +421,7 @@ class _ContasPageState extends State<ContasPage> {
                               })),
                   ]),
                 ),
-                Padding(
+                if (procurando) Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                   child: TextField(
                     controller: busca,
@@ -378,7 +439,7 @@ class _ContasPageState extends State<ContasPage> {
                     ),
                   ),
                 ),
-                SingleChildScrollView(
+                if (procurando) SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   padding: const EdgeInsets.symmetric(horizontal: 12),
                   child: Row(children: [
@@ -413,12 +474,15 @@ class _ContasPageState extends State<ContasPage> {
                       icone: Icons.receipt_long_outlined,
                       botao: receita ? 'Lançar recebimento' : 'Lançar pagamento',
                       onBotao: _lancar),
-                if (lista.isNotEmpty && filtro != 'pagas' && selecionadas.isEmpty)
+                if (abertas.isNotEmpty) _TituloLista(receita ? 'A receber' : 'A pagar', abertas.length, cor),
+                if (abertas.length > 1 && selecionadas.isEmpty)
                   const Padding(
-                    padding: EdgeInsets.fromLTRB(16, 6, 16, 0),
+                    padding: EdgeInsets.fromLTRB(16, 0, 16, 0),
                     child: Text('Segure numa conta para marcar várias e dar baixa juntas.', style: TextStyle(fontSize: 13)),
                   ),
-                for (final c in lista) _itemConta(c, hoje, d.noGado),
+                for (final c in abertas) _itemConta(c, hoje, d.noGado),
+                if (pagas.isNotEmpty) _TituloLista(receita ? 'Recebidas' : 'Pagas', pagas.length, const Color(0xFF455A64)),
+                for (final c in pagas) _itemConta(c, hoje, d.noGado),
               ]),
             ),
             if (selecionadas.isNotEmpty)
@@ -455,6 +519,45 @@ class _ContasPageState extends State<ContasPage> {
         _ => _abrir(ContaFormPage(receita: receita)),
       };
 
+  /// Abre o lançamento para alterar. O que nasceu em outra tela é corrigido
+  /// lá: aqui, o valor e a data voltariam ao que está na venda ou na compra.
+  Future<void> _alterar(Reg c) async {
+    final fonte = c['auto'] == true ? _fonteDaConta(c) : null;
+    if (fonte == null) return _abrir(ContaFormPage(conta: c));
+    final (nome, icone, tela) = fonte;
+    final r = await showModalBottomSheet<Widget>(
+      context: context,
+      showDragHandle: true,
+      builder: (d) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(
+            leading: Icon(icone, color: const Color(0xFF1565C0)),
+            title: Text('Alterar em $nome'),
+            subtitle: const Text('Valor e data'),
+            onTap: () => Navigator.pop(d, tela),
+          ),
+          ListTile(
+            leading: const Icon(Icons.receipt_long_outlined, color: Color(0xFF6A1B9A)),
+            title: const Text('Abrir a conta'),
+            subtitle: const Text('Banco, nota, categoria e comprovante'),
+            onTap: () => Navigator.pop(d, ContaFormPage(conta: c)),
+          ),
+          ListTile(
+            leading: const Icon(Icons.delete_outline, color: Color(0xFFC62828)),
+            title: const Text('Excluir lançamento', style: TextStyle(color: Color(0xFFC62828))),
+            subtitle: const Text('Lançado errado? Tire daqui e do caixa'),
+            onTap: () {
+              Navigator.pop(d);
+              excluirLancamento(context, c);
+            },
+          ),
+          const SizedBox(height: 8),
+        ]),
+      ),
+    );
+    if (r != null && mounted) _abrir(r);
+  }
+
   Widget _itemConta(Reg c, String hoje, Set<int> noGado) {
     final id = c['id'] as int;
     final receita = c['tipo'] == 'Receita';
@@ -481,7 +584,9 @@ class _ContasPageState extends State<ContasPage> {
       ].join(' · ')),
       trailing: Row(mainAxisSize: MainAxisSize.min, children: [
         Text(moeda(c['valor'] as num?), style: const TextStyle(fontWeight: FontWeight.w700)),
-        Checkbox(
+        if (c['pago'] == true && !marcando)
+          const Icon(Icons.chevron_right, color: Colors.grey)
+        else Checkbox(
           value: marcando ? selecionadas.contains(id) : c['pago'] == true,
           onChanged: contaTravada(c)
               ? null
@@ -498,9 +603,145 @@ class _ContasPageState extends State<ContasPage> {
       onLongPress: c['pago'] == true || contaTravada(c) ? null : () => setState(() => selecionadas.add(id)),
       onTap: marcando
           ? () => setState(() => selecionadas.contains(id) ? selecionadas.remove(id) : selecionadas.add(id))
-          : () => _abrir(ContaFormPage(conta: c)),
+          : () => _alterar(c),
     );
   }
+}
+
+/// A tela em que a conta automática foi lançada: nome, ícone e o que abrir.
+/// Null se o lançamento não existe mais ou a pessoa não vê aquela tela.
+(String, IconData, Widget)? _fonteDaConta(Reg c) {
+  final partes = txt(c['origem']).split(':');
+  final id = partes.length < 2 ? null : int.tryParse(partes[1]);
+  if (id == null) return null;
+  if (partes[0] == 'saida') {
+    final s = Db.registro('saidas', id);
+    return s == null || !podeVer(secVendas) ? null : ('Gado vendido', Icons.pets, SaidaFormPage(editar: s));
+  }
+  if (partes[0] == 'entrada') {
+    final e = Db.registro('entradas', id);
+    return e == null || !podeVer(secEntradas) ? null : ('Gado comprado', Icons.pets, EntradaFormPage(editar: e));
+  }
+  final custo = custoDaConta(c);
+  if (custo == null) return null;
+  bool doCusto(Reg x) => x['custo_id'] == custo['id'];
+  final f = Db.registros('pagamentos_func').where(doCusto).firstOrNull?['funcionario_id'];
+  if (f is int) {
+    return !podeVer(secFuncionarios) ? null : ('Funcionários', Icons.badge_outlined, FuncionarioPage(id: f));
+  }
+  final m = Db.registros('manutencoes').where(doCusto).firstOrNull?['maquina_id'];
+  if (m is int) return !podeVer(secMaquinas) ? null : ('Máquinas', Icons.agriculture_outlined, MaquinaPage(id: m));
+  return ('Custos', Icons.attach_money, CustoFormPage(custo: custo));
+}
+
+/// Apaga a despesa ou receita [c], perguntando antes. O que nasceu em outra
+/// tela é apagado também lá; senão o lançamento voltaria sozinho para o caixa.
+/// Devolve se apagou.
+Future<bool> excluirLancamento(BuildContext context, Reg c) async {
+  if (contaTravada(c)) {
+    avisar(context, 'Este mês já foi fechado.');
+    return false;
+  }
+  final partes = txt(c['origem']).split(':');
+  final fonte = partes.length < 2 ? null : int.tryParse(partes[1]);
+  if (fonte != null && (partes[0] == 'saida' || partes[0] == 'entrada')) {
+    final venda = partes[0] == 'saida';
+    final tabela = venda ? 'saidas' : 'entradas';
+    final gado = Db.registro(tabela, fonte);
+    // Uma parcela pode sair sozinha, enquanto sobrar outra da mesma venda.
+    final volta = c['auto'] == true || !Db.registros('contas').any((x) => x['id'] != c['id'] && x['origem'] == c['origem']);
+    if (gado != null && volta) {
+      if (gado[venda ? 'interna_para' : 'interna_de'] != null) {
+        avisar(context, 'É gado passado entre as suas fazendas: não dá para excluir por aqui.');
+        return false;
+      }
+      if (!Db.podeGravar(tabela) || !Db.podeGravar('animais')) {
+        avisar(context, 'Vem de ${venda ? 'Gado vendido' : 'Gado comprado'}: só quem mexe no gado pode excluir.');
+        return false;
+      }
+      return venda ? excluirVenda(context, gado, comContas: true) : excluirCompra(context, gado, comContas: true);
+    }
+  }
+
+  final id = c['id'] as int;
+  final custo = custoDaConta(c);
+  if (custo != null && Db.podeGravar('custos')) {
+    bool doCusto(Reg x) => x['custo_id'] == custo['id'];
+    final pagamento = Db.registros('pagamentos_func').where(doCusto).firstOrNull;
+    final manutencao = Db.registros('manutencoes').where(doCusto).firstOrNull;
+    final onde = pagamento != null ? 'Funcionários' : manutencao != null ? 'Máquinas' : 'Custos';
+    final r = await showDialog<String>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: const Text('Excluir lançamento?'),
+        content: Text('Ele também está em $onde.\n\n'
+            '"Excluir dos dois" serve para o que foi lançado errado.\n\n'
+            '"Só do caixa" serve para o que está repetido: continua em $onde.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d), child: const Text('Cancelar')),
+          TextButton(onPressed: () => Navigator.pop(d, 'caixa'), child: const Text('Só do caixa')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: const Color(0xFFC62828), foregroundColor: Colors.white),
+            onPressed: () => Navigator.pop(d, 'tudo'),
+            child: const Text('Excluir dos dois'),
+          ),
+        ],
+      ),
+    );
+    if (r == null) return false;
+    // Primeiro a origem: assim a conta não é criada de novo no meio do caminho.
+    if (r == 'caixa') {
+      await deixarForaDoCaixa([c]);
+    } else if (pagamento != null) {
+      await excluirPagamento(pagamento);
+    } else if (manutencao != null) {
+      await excluirManutencao(manutencao);
+    } else {
+      await Db.excluir('custos', custo['id'] as int);
+    }
+    await Db.excluir('contas', id);
+    return true;
+  }
+
+  final resto = restoDaSerie(c);
+  var todas = false;
+  if (resto.isNotEmpty) {
+    final r = await showDialog<int>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: const Text('Excluir conta?'),
+        content: Text('Ela faz parte de uma série com mais ${resto.length} conta(s) em aberto depois desta.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d), child: const Text('Cancelar')),
+          TextButton(onPressed: () => Navigator.pop(d, 1), child: const Text('Só esta')),
+          FilledButton(onPressed: () => Navigator.pop(d, 2), child: const Text('Esta e as próximas')),
+        ],
+      ),
+    );
+    if (r == null) return false;
+    todas = r == 2;
+  } else if (!await confirmar(context, 'Excluir conta?', 'Ela sai também do livro caixa.', ok: 'Excluir', lixeira: true)) {
+    return false;
+  }
+  for (final x in [c, if (todas) ...resto]) {
+    await ligarCustos(x['id'] as int, {...x, 'tipo': 'Receita'}, const []); // apaga os custos ligados
+    await deixarForaDoCaixa([x]); // sem poder mexer nos custos, ao menos não volta sozinha
+    await Db.excluir('contas', x['id'] as int);
+  }
+  return true;
+}
+
+class _TituloLista extends StatelessWidget {
+  const _TituloLista(this.nome, this.quantas, this.cor);
+  final String nome;
+  final int quantas;
+  final Color cor;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+        child: Text('$nome ($quantas)', style: TextStyle(color: cor, fontWeight: FontWeight.w800, fontSize: 16)),
+      );
 }
 
 class _DadosContas {
@@ -975,37 +1216,7 @@ class _ContaFormPageState extends State<ContaFormPage> {
   }
 
   Future<void> _excluir() async {
-    if (travada) {
-      avisar(context, 'Este mês já foi fechado.');
-      return;
-    }
-    final resto = restoDaSerie(c!);
-    var todas = false;
-    if (resto.isNotEmpty) {
-      final r = await showDialog<int>(
-        context: context,
-        builder: (d) => AlertDialog(
-          title: const Text('Excluir conta?'),
-          content: Text('Ela faz parte de uma série com mais ${resto.length} conta(s) em aberto depois desta.'),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(d), child: const Text('Cancelar')),
-            TextButton(onPressed: () => Navigator.pop(d, 1), child: const Text('Só esta')),
-            FilledButton(onPressed: () => Navigator.pop(d, 2), child: const Text('Esta e as próximas')),
-          ],
-        ),
-      );
-      if (r == null) return;
-      todas = r == 2;
-    } else if (!await confirmar(context, 'Excluir conta?', 'Ela sai também do livro caixa.', ok: 'Excluir', lixeira: true)) {
-      return;
-    }
-    for (final x in [c!, if (todas) ...resto]) {
-      final id = x['id'] as int;
-      await ligarCustos(id, {...x, 'tipo': 'Receita'}, const []); // apaga os custos ligados
-      await deixarForaDoCaixa([x]); // veio de Funcionários, Máquinas ou Custos: não volta sozinha
-      await Db.excluir('contas', id);
-    }
-    if (mounted) Navigator.pop(context);
+    if (await excluirLancamento(context, c!) && mounted) Navigator.pop(context);
   }
 
   Future<void> _ratearFazendas() async {
@@ -1078,7 +1289,16 @@ class _ContaFormPageState extends State<ContaFormPage> {
             onPressed: () => Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => ContaFormPage(modelo: c))),
           ),
         if (c != null)
-          IconButton(tooltip: 'Excluir', icon: const Icon(Icons.delete_outline), onPressed: _excluir),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(0, 8, 8, 8),
+            child: FilledButton.icon(
+              style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFFC62828), foregroundColor: Colors.white, minimumSize: Size.zero),
+              icon: const Icon(Icons.delete_outline),
+              label: const Text('Excluir'),
+              onPressed: _excluir,
+            ),
+          ),
       ]),
       bottomNavigationBar: travada ? null : BotaoSalvar(onPressed: salvar),
       body: ListView(padding: const EdgeInsets.all(16), children: [

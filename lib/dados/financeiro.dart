@@ -270,10 +270,10 @@ Reg? contaParecida(Reg v) {
   return null;
 }
 
-/// Custos já lançados (de todas as fazendas) que ainda não saíram do caixa, do
+/// Custos já lançados na fazenda aberta que ainda não saíram do caixa, do
 /// mais novo para o mais antigo. Não inclui o consumo do estoque.
 List<Reg> pagamentosParaConferir() => [
-      for (final v in _doRebanho(null, todas: true))
+      for (final v in _doRebanho(null))
         if (custoDaConta(v) != null) v,
     ]..sort((a, b) => _dia(b['pago_em']).compareTo(_dia(a['pago_em'])));
 
@@ -705,10 +705,12 @@ ArquivoLcdpr gerarLcdpr(int ano, {Set<int>? fazendas}) {
     ]);
   }
   if (lanc.isEmpty) avisos.add('Nenhuma conta paga no ano.');
-  final faltam = _doRebanho(ano, todas: true).where((x) => naEscolha(x['propriedade_id'])).length;
+  final semConta = _doRebanho(ano, todas: true).where((x) => naEscolha(x['propriedade_id'])).toList();
+  final faltam = semConta.length;
+  final onde = {for (final x in semConta) _prop(x['propriedade_id'])}..remove('');
   if (faltam > 0) {
     avisos.add('$faltam lançamento(s) do rebanho (vendas, compras, custos) ainda não estão nas contas: '
-        'em Despesas e Pagamentos, abra "Pagamentos para conferir" antes de gerar o LCDPR.');
+        '${onde.isEmpty ? '' : 'na fazenda ${onde.join(', ')}, '}em Despesas e Pagamentos, abra "Pagamentos para conferir" antes de gerar o LCDPR.');
   }
   if (extratoSemBanco > 0) {
     avisos.add('$extratoSemBanco lançamento(s) vindos do extrato do banco estão sem a conta bancária: saíram como dinheiro (000).');

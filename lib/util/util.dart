@@ -616,19 +616,22 @@ class Kpi extends StatelessWidget {
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.all(12),
+          // Sem Spacer: o cartão também vai dentro de listas, sem altura fixa.
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              if (icone != null) Icon(icone, color: cor ?? cs.primary, size: 22),
-              const Spacer(),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
-                child: Text(valor,
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
-              ),
-              Text(titulo, maxLines: 1, overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: cs.onSurfaceVariant)),
+              if (icone != null) Icon(icone, color: cor ?? cs.primary, size: 22) else const SizedBox.shrink(),
+              Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(valor,
+                      style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
+                ),
+                Text(titulo, maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: cs.onSurfaceVariant)),
+              ]),
             ],
           ),
         ),

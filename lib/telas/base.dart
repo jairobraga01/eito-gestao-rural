@@ -28,6 +28,7 @@ import 'dispositivos.dart';
 import 'lixeira.dart';
 import '../dispositivos/instalar_stub.dart' if (dart.library.js_interop) '../dispositivos/instalar_web.dart' show atualizarApp;
 import 'equipe.dart';
+import 'financeiro.dart' show ContaFormPage;
 import 'indicacoes.dart';
 import 'criador.dart';
 import 'lancamento_voz.dart';
@@ -1550,6 +1551,8 @@ class AcoesFab extends StatelessWidget {
         ['pesagens']),
     ('Lançar por foto ou PDF', Icons.document_scanner_outlined, const Color(0xFF5D4037),
         () => const LancarDocumentoPage(), ['estoque']),
+    ('Receita', Icons.trending_up, Cores.sucesso, () => const ContaFormPage(receita: true), ['contas']),
+    ('Despesa', Icons.trending_down, Cores.alerta, () => const ContaFormPage(), ['contas']),
     ('Propriedade', Icons.home_work_outlined, const Color(0xFF558B2F), () => const PropriedadeFormPage(),
         ['propriedades']),
     ('Lote', Icons.workspaces_outline, Cores.olivaEscuro, () => const LoteFormPage(), ['lotes']),
@@ -1583,6 +1586,7 @@ class AcoesFab extends StatelessWidget {
             child: Material(
               type: MaterialType.transparency,
               child: SingleChildScrollView(
+                reverse: true, // em tela baixa, começa pelo fim, com o X à vista
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.end,
@@ -1590,7 +1594,7 @@ class AcoesFab extends StatelessWidget {
                     for (final (texto, icone, cor, tela, _) in _itens
                         .where((it) => it.$5.every(Db.podeGravar) && !(versaoSimples && _soCompleta.contains(it.$1))))
                       Padding(
-                        padding: const EdgeInsets.only(bottom: 12, right: 4),
+                        padding: const EdgeInsets.only(bottom: 4, right: 4),
                         child: InkWell(
                           onTap: () {
                             Navigator.pop(c);
@@ -1615,7 +1619,7 @@ class AcoesFab extends StatelessWidget {
                               ),
                               const SizedBox(width: 12),
                               CircleAvatar(
-                                radius: 22,
+                                radius: 20,
                                 backgroundColor: cor,
                                 child: Icon(icone, color: Colors.white),
                               ),

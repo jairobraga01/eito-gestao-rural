@@ -6,9 +6,11 @@
 //
 // O cabeçalho dá o tipo e a data das linhas de baixo; cada linha vira uma
 // conta em Despesas e Receitas, com fornecedor, descrição e categoria.
+import 'cadastro_participante.dart';
+import 'caixa.dart' show categoriaRetirada;
 import 'contas_extras.dart';
 import 'db.dart';
-import 'financeiro.dart';
+import 'ficha_conta.dart';
 
 /// "Lançamentos de Despesa em 22/12:": vale para as linhas seguintes.
 class CabecalhoLista {
@@ -32,7 +34,7 @@ class ContaColada {
   });
 
   final bool receita;
-  final String? participante;
+  String? participante;
   final String descricao;
   final double valor;
 
@@ -55,7 +57,10 @@ class ContaColada {
   /// Despesa do gado: entra também no custo do rebanho. Senão, é geral da
   /// fazenda. Sem escolha, vale a da última despesa com o mesmo fornecedor.
   bool get gado => !receita && (gadoEscolhido ?? ultimaFoiDoGado(participante ?? '') ?? false);
-  set gado(bool v) => gadoEscolhido = v;
+  set gado(bool v) {
+    gadoEscolhido = v;
+    ficha?.lotes = const []; // trocou na lista: vale para todo o gado ou para nenhum
+  }
 
   /// O fornecedor já tem lançamento e a pessoa ainda não mudou a sugestão.
   bool get lembrada {
@@ -63,6 +68,23 @@ class ContaColada {
     if (!receita) return ultimaFoiDoGado(participante!) != null;
     final ultimo = ultimoDo(participante!);
     return ultimo != null && ultimo['tipo'] == 'Receita';
+  }
+
+  /// Quem é no cadastro, ou a inclusão que vai junto com o lançamento.
+  /// Os dois ficam null enquanto [buscarCadastro] não é chamado.
+  Cadastrado? cadastrado;
+  NovoCadastro? novoCadastro;
+
+  bool get ehFuncionario => cadastrado?.tipo == 'Funcionário' || (novoCadastro?.funcionario ?? false);
+
+  /// Procura o participante no cadastro e passa a usar o nome de lá. Se não
+  /// achar, sugere a inclusão.
+  void buscarCadastro({String? documento, bool? empresa, bool exato = false}) {
+    final p = participante;
+    this.documento = documento ?? this.documento;
+    cadastrado = p == null ? null : acharNoCadastro(p, documento: documento, exato: exato);
+    if (cadastrado case final c?) participante = c.nome;
+    novoCadastro = p == null || cadastrado != null ? null : sugerirCadastro(p, documento: documento, empresa: empresa, receita: receita);
   }
 
   /// Escolhida na conferência; sem ela vale a sugerida.
@@ -73,43 +95,85 @@ class ContaColada {
   String get categoriaFinal =>
       categoria ??
       categoriaSugerida(descricao, receita: receita, participante: participante ?? '') ??
-      categoriasDe(receita).last;
+      (!receita && ehFuncionario && categoriasDe(false).contains('Mão de obra') ? 'Mão de obra' : categoriasDe(receita).last);
 
-  /// A mesma conta com os dados corrigidos na conferência.
-  ContaColada corrigida({
-    required String? participante,
-    required String descricao,
-    required double valor,
-    required String data,
-    required bool paga,
-  }) =>
-      ContaColada(
-        receita: receita,
-        participante: participante,
-        descricao: descricao,
-        valor: valor,
-        data: data,
-        emAberto: !paga,
-      )
-        ..categoria = categoria
-        ..gadoEscolhido = gadoEscolhido;
+  /// Preenchida quando a pessoa abre a ficha completa e corrige.
+  FichaConta? ficha;
+
+  /// CPF ou CNPJ lido no comprovante.
+  String? documento;
+
+  /// Id em Despesas e Receitas, depois de lançada.
+  int? idLancada;
+
+  /// Esta conta com o que foi corrigido na ficha.
+  ContaColada comFicha(FichaConta f) {
+    final d = f.dados;
+    final quem = d['participante'] as String?;
+    final nova = ContaColada(
+      receita: d['tipo'] == 'Receita',
+      participante: quem,
+      descricao: '${d['descricao'] ?? d['categoria']}',
+      valor: (d['valor'] as num).toDouble(),
+      data: d['vencimento'] as String,
+      emAberto: d['pago'] != true,
+      tipoDoc: d['tipo_doc'] as int,
+    )
+      ..categoria = d['categoria'] as String?
+      ..gadoEscolhido = f.todoGado || f.lotes.isNotEmpty
+      ..documento = d['participante_doc'] as String?
+      ..cadastrado = f.cadastrado
+      ..novoCadastro = f.novoCadastro
+      ..ficha = f;
+    return nova;
+  }
+
+  /// A ficha completa, com o que já se sabe preenchido.
+  FichaConta paraFicha(String dataTela) {
+    final f = ficha;
+    final emLotes = gado && f != null && f.lotes.isNotEmpty;
+    return FichaConta(
+      dados: paraConta(dataTela),
+      lotes: emLotes ? f.lotes : const [],
+      todoGado: gado && !emLotes,
+      pessoal: f?.pessoal ?? false,
+      repetir: f?.repetir ?? 'uma',
+      vezes: f?.vezes ?? 1,
+      descontarVale: f?.descontarVale ?? false,
+      cadastrado: cadastrado,
+      novoCadastro: novoCadastro,
+    );
+  }
 
   /// Como fica em Despesas e Receitas. [dataTela] vale quando a lista não traz a data.
   Reg paraConta(String dataTela, {String? hoje}) {
     final dia = data ?? dataTela;
     final pagoEm = emAberto ? null : (dataObs ?? dia);
     final pago = pagoEm != null && pagoEm.compareTo(hoje ?? _iso(DateTime.now())) <= 0;
+    // Retirada do produtor é sempre "da casa", como na ficha.
+    final retirada = categoriaFinal == categoriaRetirada;
+    final casa = {
+      'pessoal': retirada || (ficha?.pessoal ?? false) ? true : null,
+      'retirada': retirada ? true : null,
+    };
+    if (ficha case final f?) return {...f.dados, 'participante': participante, 'categoria': categoriaFinal, ...casa};
+    // O que a ficha completa sozinha pelo fornecedor: CPF ou CNPJ e atividade.
+    final ultimo = ultimoDo(participante ?? '');
+    final doc = documento ?? cadastrado?.documento ?? ultimo?['participante_doc'];
     return {
       'tipo': receita ? 'Receita' : 'Despesa',
       'categoria': categoriaFinal,
-      'descricao': descricao,
+      'descricao': descricao.trim().isEmpty ? null : descricao,
       'participante': participante,
+      if ('${doc ?? ''}'.isNotEmpty) 'participante_doc': doc,
+      if (ultimo?['atividade'] != null) 'atividade': ultimo!['atividade'],
       'valor': valor,
       'vencimento': emAberto ? (dataObs ?? dia) : dia,
       'pago': pago,
       'pago_em': pago ? pagoEm : null,
       'tipo_doc': tipoDoc,
       'conta_banco': 0,
+      if (retirada) ...casa,
       if (lancamentoPrecisaAprovar) 'aprovar': true,
     };
   }
@@ -226,15 +290,25 @@ ContaColada? lerItemSolto(String linha, {String? data, required String ref}) {
   return lerItemLista(texto, CabecalhoLista(receita: _entrouDinheiro.hasMatch(texto), data: data), ref: ref);
 }
 
+/// Busca todas no cadastro. A mesma pessoa em duas linhas é uma inclusão só.
+void buscarCadastros(Iterable<ContaColada> contas) {
+  final novos = <String, NovoCadastro>{};
+  for (final c in contas) {
+    c.buscarCadastro();
+    if (c.novoCadastro case final novo?) {
+      c.novoCadastro = novos.putIfAbsent('${c.receita}|${c.participante!.toLowerCase()}', () => novo);
+    }
+  }
+}
+
 /// Grava em Despesas e Receitas. Lança [StateError] com o motivo quando não pode.
 Future<void> lancarContaColada(ContaColada c, String dataTela) async {
   if (!Db.podeGravar('contas')) {
     throw StateError('Seu acesso não lança despesas. Peça ao dono ou ao gerente.');
   }
-  final v = c.paraConta(dataTela);
+  final ficha = c.paraFicha(dataTela), v = ficha.dados;
   if (noMesFechado('${v['pago_em'] ?? v['vencimento']}')) {
     throw StateError('A data cai num mês já fechado. Reabra o mês para lançar.');
   }
-  final id = await salvarConta(registrarHistorico(null, v));
-  if (c.gado && !c.receita) await ligarCustos(id, v, const [], todoGado: true);
+  c.idLancada = (await ficha.gravar()).first;
 }

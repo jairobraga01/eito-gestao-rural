@@ -147,8 +147,9 @@ void main() {
     expect(find.text('2 de 2 mensagem(ns) entendida(s)'), findsOneWidget);
     await t.tap(find.byTooltip('Corrigir').first);
     await t.pumpAndSettle();
-    await t.enterText(find.widgetWithText(TextField, '90'), '95,50');
-    await t.tap(find.text('Pronto'));
+    expect(find.text('Conferir despesa'), findsOneWidget);
+    await t.enterText(find.byKey(const Key('conta-valor')), '95,50');
+    await t.tap(find.textContaining('PRONTO'));
     await t.pumpAndSettle();
     await t.tap(find.textContaining('LANÇAR 2'));
     await t.pumpAndSettle();

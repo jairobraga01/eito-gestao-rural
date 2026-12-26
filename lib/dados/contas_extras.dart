@@ -288,6 +288,10 @@ List<String> participantesConhecidos() {
     final p = _t(c['nome']).trim();
     if (p.isNotEmpty) vistos.putIfAbsent(_sem(p), () => p);
   }
+  for (final f in Db.registros('funcionarios')) {
+    final p = _t(f['nome']).trim();
+    if (p.isNotEmpty && f['ativo'] != false) vistos.putIfAbsent(_sem(p), () => p);
+  }
   return vistos.values.toList()..sort();
 }
 

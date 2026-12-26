@@ -9,14 +9,18 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../dados/caixa.dart';
+import '../dados/comprovante_pix.dart';
 import '../dados/contas_extras.dart';
 import '../dados/db.dart';
 import '../dados/documentos_fazenda.dart' show documentosDaConta, guardarDocumentoConta;
+import '../dados/extrato_banco.dart' show pagamentoJaLancado;
 import '../dados/financeiro.dart';
+import '../dados/lista_contas.dart';
 import '../dados/nota_compra.dart';
 import '../dispositivos/arquivo_stub.dart' if (dart.library.js_interop) '../dispositivos/arquivo_web.dart';
 import '../util/util.dart';
 import 'base.dart' show Pagina;
+import 'conta_colada.dart' show LinhaContaColada, corrigirContaColada;
 import 'financeiro.dart' show ContaFormPage;
 
 void _abrir(BuildContext context, Widget p) => Navigator.push(context, MaterialPageRoute(builder: (_) => p));
@@ -1123,12 +1127,8 @@ class EtiquetasPage extends StatelessWidget {
 // ---------- 23. Lançar notas em lote ----------
 
 class _Rascunho {
-  _Rascunho(this.descricao, this.valor, this.data, this.categoria, this.arquivo);
-  String descricao;
-  double? valor;
-  String data;
-  String categoria;
-  bool pago = true;
+  _Rascunho(this.conta, this.arquivo);
+  ContaColada conta;
   final ({String nome, String tipo, Uint8List bytes})? arquivo;
 }
 
@@ -1152,12 +1152,19 @@ class _NotasEmLotePageState extends State<NotasEmLotePage> {
           aviso: (s) => mounted ? setState(() => status = s) : null, arquivo: (n, tp, b) => arq = (nome: n, tipo: tp, bytes: b));
       if (t == null || !mounted) return;
       final n = lerNotaXml(t) ?? lerNotaTexto(t);
-      final total = totalDoDocumento(t, nota: n);
-      final desc = n.fornecedor.isNotEmpty ? n.fornecedor : (n.itens.firstOrNull?.descricao ?? 'Nota');
-      final cat = categoriaSugerida('$desc ${n.itens.map((i) => i.descricao).join(' ')}', receita: false, participante: n.fornecedor) ??
-          categoriasDe(false).last;
-      setState(() => rascunhos.add(_Rascunho(desc, total, n.data ?? hojeIso(), cat, arq)));
-      if (total == null && mounted) avisar(context, 'Não achei o valor nesta nota: digite na lista.');
+      final pix = n.itens.isEmpty ? lerComprovantePix(t) : null;
+      final total = pix?.valor ?? totalDoDocumento(t, nota: n);
+      final conta = ContaColada(
+        receita: pix?.recebido ?? false,
+        participante: nulo(pix?.participante ?? n.fornecedor),
+        descricao: pix?.descricao ?? n.itens.firstOrNull?.descricao ?? 'Nota de compra',
+        valor: total ?? 0,
+        data: pix?.data ?? n.data ?? hojeIso(),
+        tipoDoc: pix != null ? 3 : 1,
+      )..buscarCadastro(documento: pix?.documento, empresa: pix?.empresa ?? (n.fornecedor.isNotEmpty ? true : null));
+      if (!conta.receita) conta.categoria = categoriaSugerida(n.itens.map((i) => i.descricao).join(' '), receita: false, participante: conta.participante ?? '');
+      setState(() => rascunhos.add(_Rascunho(conta, arq)));
+      if (total == null && mounted) avisar(context, 'Não achei o valor nesta nota: toque no lápis para pôr.');
     } catch (e) {
       if (mounted) avisar(context, '$e');
     } finally {
@@ -1171,22 +1178,18 @@ class _NotasEmLotePageState extends State<NotasEmLotePage> {
   }
 
   Future<void> _lancar() async {
-    final prontos = rascunhos.where((r) => (r.valor ?? 0) > 0).toList();
+    final prontos = rascunhos.where((r) => r.conta.valor > 0).toList();
     if (prontos.isEmpty) return avisar(context, 'Nenhuma nota com valor.');
     setState(() => lancando = true);
     for (final r in prontos) {
-      final id = await salvarConta({
-        'tipo': 'Despesa',
-        'categoria': r.categoria,
-        'descricao': r.descricao,
-        'participante': r.descricao,
-        'valor': r.valor,
-        'vencimento': r.data,
-        'pago': r.pago,
-        'pago_em': r.pago ? r.data : null,
-        'tipo_doc': 1,
-        if (lancamentoPrecisaAprovar) 'aprovar': true,
-      });
+      try {
+        await lancarContaColada(r.conta, hojeIso());
+      } on StateError catch (e) {
+        if (!mounted) return;
+        setState(() => lancando = false);
+        return avisar(context, e.message);
+      }
+      final id = r.conta.idLancada!;
       if (r.arquivo != null) {
         try {
           await guardarDocumentoConta(id, 'nota', nome: r.arquivo!.nome, tipo: r.arquivo!.tipo, bytes: r.arquivo!.bytes);
@@ -1196,12 +1199,22 @@ class _NotasEmLotePageState extends State<NotasEmLotePage> {
     }
     if (!mounted) return;
     setState(() => lancando = false);
-    avisar(context, '${prontos.length} despesa(s) lançada(s) com a nota anexada.');
+    avisar(context, '${prontos.length} lançamento(s) com a nota anexada.');
+  }
+
+  Future<void> _corrigir(_Rascunho r) async {
+    final c = await corrigirContaColada(context, r.conta, hojeIso());
+    if (c != null && mounted) setState(() => r.conta = c);
+  }
+
+  Future<void> _tirar(int i) async {
+    if (await confirmar(context, 'Tirar esta nota da lista?', 'Ela não será lançada.', ok: 'Tirar') && mounted) {
+      setState(() => rascunhos.removeAt(i));
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final cats = categoriasDe(false);
     return Scaffold(
       appBar: AppBar(title: const Text('Lançar notas em lote')),
       body: ListView(padding: const EdgeInsets.all(12), children: [
@@ -1215,54 +1228,31 @@ class _NotasEmLotePageState extends State<NotasEmLotePage> {
         ),
         for (final (i, r) in rascunhos.indexed)
           Card(
-            child: Padding(
-              padding: const EdgeInsets.all(10),
-              child: Column(children: [
-                Row(children: [
-                  Expanded(
-                    child: TextFormField(
-                      initialValue: r.descricao,
-                      decoration: InputDecoration(labelText: 'Nota ${i + 1}'),
-                      onChanged: (v) => r.descricao = v,
-                    ),
-                  ),
-                  IconButton(icon: const Icon(Icons.delete_outline), onPressed: () => setState(() => rascunhos.removeAt(i))),
-                ]),
-                Row(children: [
-                  Expanded(
-                    child: TextFormField(
-                      initialValue: r.valor == null ? '' : numeroBr(r.valor!, casas: 2),
-                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                      decoration: const InputDecoration(labelText: 'Valor', prefixText: r'R$ '),
-                      onChanged: (v) => r.valor = lerNumero(v),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(child: DateField(label: 'Data', value: r.data, obrigatorio: true, onChanged: (x) => setState(() => r.data = x!))),
-                ]),
-                DropdownButtonFormField<String>(
-                  initialValue: cats.contains(r.categoria) ? r.categoria : cats.last,
-                  isExpanded: true,
-                  decoration: const InputDecoration(labelText: 'Categoria'),
-                  items: [for (final c in cats) DropdownMenuItem(value: c, child: Text(c))],
-                  onChanged: (v) => setState(() => r.categoria = v ?? r.categoria),
+            child: Column(children: [
+              LinhaContaColada(
+                conta: r.conta,
+                dataTela: hojeIso(),
+                marcada: true,
+                repetida: pagamentoJaLancado(r.conta, hojeIso()),
+                resultado: null,
+                ocupado: lancando,
+                aoMarcar: (_) => _tirar(i),
+                aoMudar: () => setState(() {}),
+                aoCorrigir: () => _corrigir(r),
+              ),
+              if (r.conta.valor <= 0)
+                const Padding(
+                  padding: EdgeInsets.only(bottom: 10),
+                  child: Text('Falta o valor: toque no lápis.', style: TextStyle(color: Color(0xFFB3261E))),
                 ),
-                CheckboxListTile(
-                  contentPadding: EdgeInsets.zero,
-                  dense: true,
-                  value: r.pago,
-                  title: const Text('Já paga'),
-                  onChanged: (v) => setState(() => r.pago = v ?? true),
-                ),
-              ]),
-            ),
+            ]),
           ),
         if (rascunhos.isNotEmpty)
           FilledButton.icon(
             style: FilledButton.styleFrom(backgroundColor: _verde),
             onPressed: lancando ? null : _lancar,
             icon: const Icon(Icons.done_all),
-            label: Text('Lançar ${rascunhos.length} despesa(s)'),
+            label: Text('Lançar ${rascunhos.length} nota(s)'),
           ),
       ]),
     );

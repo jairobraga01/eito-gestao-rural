@@ -6,7 +6,7 @@ import '../dados/financeiro.dart';
 import '../util/util.dart';
 
 /// Pagamentos lançados em Funcionários, Máquinas e Custos que ainda não estão
-/// em Despesas e Pagamentos. Os que parecem repetidos vêm desmarcados.
+/// em Despesas e Pagamentos, só da fazenda aberta. Os que parecem repetidos vêm desmarcados.
 class ConferirPagamentosPage extends StatefulWidget {
   const ConferirPagamentosPage({super.key});
 
@@ -45,12 +45,16 @@ class _ConferirPagamentosPageState extends State<ConferirPagamentosPage> {
           final sim = [for (final x in lista) if (marcado(x)) x.$1];
           final nao = [for (final x in lista) if (!x.$3 && !marcado(x)) x.$1];
           final total = sim.fold<double>(0, (s, c) => s + (c['valor'] as num).toDouble());
-          final variasFazendas = Db.registros('propriedades').length > 1;
           return Column(children: [
             Expanded(
               child: ListView(padding: const EdgeInsets.only(bottom: 12), children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+                  child: Text(txt(Db.registro('propriedades', Db.pid)?['nome']),
+                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: Color(0xFF2E7D32))),
+                ),
                 const Padding(
-                  padding: EdgeInsets.fromLTRB(16, 14, 16, 6),
+                  padding: EdgeInsets.fromLTRB(16, 4, 16, 6),
                   child: Text('Estes pagamentos ainda não saíram do Saldo em Caixa. Deixe marcado o que falta entrar. '
                       'O que parece repetido já vem desmarcado.'),
                 ),
@@ -63,7 +67,6 @@ class _ConferirPagamentosPageState extends State<ConferirPagamentosPage> {
                     subtitle: Text([
                       br(x.$1['pago_em']),
                       txt(x.$1['categoria']),
-                      if (variasFazendas) txt(Db.registro('propriedades', x.$1['propriedade_id'])?['nome']),
                       if (x.$3) 'mês fechado: reabra para levar',
                       if (x.$2 case final r?)
                         'parece com ${txt(r['descricao']).isEmpty ? txt(r['categoria']) : txt(r['descricao'])}'

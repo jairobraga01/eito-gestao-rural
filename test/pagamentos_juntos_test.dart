@@ -8,6 +8,7 @@ import 'package:eito_gestao_rural/telas/financeiro.dart';
 import 'package:eito_gestao_rural/telas/menu_extras.dart';
 import 'package:eito_gestao_rural/telas/pagamentos_conferir.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -15,6 +16,12 @@ void main() {
   late int pid;
 
   setUp(() async {
+    // O aviso de sem sinal da tela consulta a rede, que não existe no teste.
+    final canais = TestWidgetsFlutterBinding.ensureInitialized().defaultBinaryMessenger;
+    canais.setMockMethodCallHandler(
+        const MethodChannel('dev.fluttercommunity.plus/connectivity'), (_) async => ['wifi']);
+    canais.setMockMethodCallHandler(
+        const MethodChannel('dev.fluttercommunity.plus/connectivity_status'), (_) async => null);
     Db.bancoTeste = FakeFirebaseFirestore();
     await Db.iniciar('teste');
     pid = Db.pid;
@@ -105,6 +112,98 @@ void main() {
     await espera();
     expect(Db.registros('custos').length, 1);
     expect(categoriasCusto, contains(Db.registros('custos').single['categoria']));
+  });
+
+  test('cada fazenda confere só os seus e o automático cai na fazenda do lançamento', () async {
+    final outra = await Db.inserir('propriedades', {'nome': 'Gado Guaraí'});
+    await Db.inserir('custos', {'propriedade_id': outra, 'categoria': 'Pastagem e arrendamento', 'descricao': 'Aluguel', 'valor': 13680, 'data': '2026-08-15'});
+    await custoAntigo(300, '2026-03-01');
+    await Db.inserir('custos', {'propriedade_id': outra, 'categoria': 'Mão de obra', 'valor': 50, 'data': '2026-08-15', 'pagamento': true});
+    await espera();
+    expect(pagamentosParaConferir().map((x) => x['valor']), [300]);
+    expect(await sincronizarGadoNasContas(), 1); // com a outra fazenda fechada
+    await espera();
+    expect(contas(), isEmpty);
+    expect(contas(todasPropriedades: true).single['propriedade_id'], outra);
+    expect(saldoEmCaixa(), 0);
+    await levarPagamentos(pagamentosParaConferir());
+    await espera();
+    expect(contas().single['valor'], 300);
+    final avisos = gerarLcdpr(2026).avisos.join(' ');
+    expect(avisos, contains('na fazenda Gado Guaraí'));
+  });
+
+  testWidgets('a tela já mostra as pagas; tocar abre para alterar no lugar certo', (t) async {
+    t.view.physicalSize = const Size(400, 1000);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.runAsync(() async {
+      await salvarConta({'tipo': 'Despesa', 'categoria': 'Pastagem e adubo', 'descricao': 'Adubo', 'valor': 10, 'vencimento': '2026-12-22', 'pago': true, 'pago_em': '2026-12-22'});
+      await lancarPagamento(await funcionario(), {'tipo': 'Salário', 'data': '2026-12-21', 'valor': 100});
+      await espera();
+      await sincronizarGadoNasContas();
+      await espera();
+    });
+    await t.pumpWidget(const MaterialApp(home: ContasPage()));
+    await t.pumpAndSettle();
+    expect(find.text('Pagas (2)'), findsOneWidget);
+    expect(find.byType(FloatingActionButton), findsNothing); // nada tampa a lista
+    await t.tap(find.text('Salário · José Modelo'));
+    await t.pumpAndSettle();
+    expect(find.text('Alterar em Funcionários'), findsOneWidget);
+    expect(find.text('Abrir a conta'), findsOneWidget);
+    await t.tapAt(const Offset(10, 10));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Adubo'));
+    await t.pumpAndSettle();
+    expect(find.byType(ContaFormPage), findsOneWidget);
+  });
+
+  testWidgets('excluir tira da tela e da origem, e não volta sozinho', (t) async {
+    t.view.physicalSize = const Size(400, 1000);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.runAsync(() async {
+      await salvarConta({'tipo': 'Despesa', 'categoria': 'Pastagem e adubo', 'descricao': 'Adubo', 'valor': 10, 'vencimento': '2026-12-22', 'pago': true, 'pago_em': '2026-12-22'});
+      await lancarPagamento(await funcionario(), {'tipo': 'Salário', 'data': '2026-12-21', 'valor': 100});
+      await Db.inserir('saidas', {'propriedade_id': Db.pid, 'tipo': 'Venda', 'data': '2026-12-20', 'destino': 'Modelo', 'valor_total': 500});
+      await espera();
+      await sincronizarGadoNasContas();
+      await espera();
+    });
+    expect(contas(), hasLength(3));
+    Future<void> toca(String texto) async {
+      await t.tap(find.text(texto).last);
+      await t.runAsync(espera);
+      await t.pumpAndSettle();
+    }
+
+    await t.pumpWidget(const MaterialApp(home: ContasPage()));
+    await t.pumpAndSettle();
+    // Lançada à mão: abre a conta e o Excluir está à vista.
+    await toca('Adubo');
+    await toca('Excluir');
+    await toca('Apagar');
+    expect(find.text('Pagas (1)'), findsOneWidget);
+    // Funcionário: sai do caixa e do funcionário.
+    await toca('Salário · José Modelo');
+    await toca('Excluir lançamento');
+    await toca('Excluir dos dois');
+    expect(contas(receita: false), isEmpty);
+    expect(Db.registros('pagamentos_func'), isEmpty);
+    expect(Db.registros('custos'), isEmpty);
+    // Venda de gado: sai a venda junto.
+    await t.pumpWidget(MaterialApp(key: UniqueKey(), home: const ContasPage(tipo: 'Receita')));
+    await t.pumpAndSettle();
+    await toca('${contas(receita: true).single['descricao']}');
+    await toca('Excluir lançamento');
+    await toca('Apagar');
+    expect(Db.registros('saidas'), isEmpty);
+    await t.runAsync(() async {
+      await sincronizarGadoNasContas();
+      await espera();
+    });
+    expect(contas(), isEmpty);
   });
 
   test('ordem do menu guardada com o nome antigo continua valendo', () {

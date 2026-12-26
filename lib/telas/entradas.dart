@@ -251,31 +251,41 @@ class EntradasPage extends StatelessWidget {
     );
     if (excluir != true || !context.mounted) return;
     if (!Db.podeGravar('entradas') || !Db.podeGravar('animais')) return;
-    final op = await showDialog<String>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: const Text('Excluir entrada?'),
-        content: Text('E os $qtd animais que chegaram nela?'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancelar')),
-          TextButton(onPressed: () => Navigator.pop(c, 'manter'), child: const Text('Manter no rebanho')),
-          FilledButton(onPressed: () => Navigator.pop(c, 'apagar'), child: const Text('Apagar os animais')),
-        ],
-      ),
-    );
-    if (op == null) return;
-    await Db.excluirEntrada(e['id'] as int, apagarAnimais: op == 'apagar');
-    apagarDocumentosDaCompra(e['id'] as int).ignore();
-    await apagarParcelasAbertas('entrada:${e['id']}');
-    final pagas = contasPagasDe('entrada:${e['id']}');
-    if (pagas.isNotEmpty &&
-        context.mounted &&
-        await confirmar(context, 'Apagar também ${pagas.length} conta(s) já paga(s)?',
-            'Elas vieram desta compra e continuam no livro caixa, no LCDPR e no Imposto de Renda.',
-            ok: 'Apagar')) {
-      await apagarContasPagas('entrada:${e['id']}');
-    }
+    await excluirCompra(context, e);
   }
+}
+
+/// Apaga a compra depois de perguntar o que fazer com os animais. Com
+/// [comContas], as contas já pagas dela saem junto, sem outra pergunta.
+/// Devolve se apagou.
+Future<bool> excluirCompra(BuildContext context, Reg e, {bool comContas = false}) async {
+  final op = await showDialog<String>(
+    context: context,
+    builder: (c) => AlertDialog(
+      title: const Text('Excluir entrada?'),
+      content: Text('${comContas ? 'As contas desta compra também saem do caixa. ' : ''}'
+          'E os ${(e['quantidade'] as int?) ?? 0} animais que chegaram nela?'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancelar')),
+        TextButton(onPressed: () => Navigator.pop(c, 'manter'), child: const Text('Manter no rebanho')),
+        FilledButton(onPressed: () => Navigator.pop(c, 'apagar'), child: const Text('Apagar os animais')),
+      ],
+    ),
+  );
+  if (op == null) return false;
+  await Db.excluirEntrada(e['id'] as int, apagarAnimais: op == 'apagar');
+  apagarDocumentosDaCompra(e['id'] as int).ignore();
+  await apagarParcelasAbertas('entrada:${e['id']}');
+  final pagas = contasPagasDe('entrada:${e['id']}');
+  if (pagas.isNotEmpty &&
+      (comContas ||
+          context.mounted &&
+              await confirmar(context, 'Apagar também ${pagas.length} conta(s) já paga(s)?',
+                  'Elas vieram desta compra e continuam no livro caixa, no LCDPR e no Imposto de Renda.',
+                  ok: 'Apagar'))) {
+    await apagarContasPagas('entrada:${e['id']}');
+  }
+  return true;
 }
 
 /// Separa os brincos digitados (um por linha, ou por vírgula, ponto e vírgula ou espaço).

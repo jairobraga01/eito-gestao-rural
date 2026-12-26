@@ -1,4 +1,6 @@
 // Contas a pagar e a receber e exportações (contador, LCDPR e GTA).
+import 'dart:async' show StreamSubscription;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
@@ -8,6 +10,7 @@ import '../dados/cadastro_participante.dart';
 import '../dados/caixa.dart';
 import '../dados/contas_extras.dart';
 import '../dados/db.dart';
+import '../dados/documentos_fazenda.dart' show contasComAnexo;
 import '../dados/ficha_conta.dart';
 import '../dados/financeiro.dart';
 import '../dados/funcionarios.dart' show ehPrestador, excluirPagamento, funcionarios, pagamentoDePrestador, pessoasDaFazenda, prestadores, vinculoPrestador;
@@ -20,6 +23,7 @@ import '../util/util.dart';
 import 'anexos.dart' show DocumentosContaPage;
 import 'aviso_preco.dart';
 import 'base.dart';
+import 'caixa.dart' show ContasFixasPage, DespesasSemNotaPage, QuemMeDevePage;
 import 'conta_colada.dart' show EscolhaCadastro;
 import 'contas_extras.dart';
 import 'custos.dart' show CustoFormPage;
@@ -165,6 +169,9 @@ class _ContasPageState extends State<ContasPage> {
   String? grupo; // null = tudo; ver [grupoDaConta]
   String periodo = 'tudo'; // tudo, mes, mes_passado, ano
   final selecionadas = <int>{};
+  final _mesesNaTela = {true: 6, false: 6}; // pagas e em aberto
+  Set<int> _comAnexo = const {};
+  StreamSubscription<Set<int>>? _anexos;
 
   @override
   void initState() {
@@ -173,10 +180,15 @@ class _ContasPageState extends State<ContasPage> {
     sincronizarGadoNasContas().then((n) {
       if (n > 0 && mounted) setState(() {});
     }).ignore();
+    // Quem não pode ver os anexos fica sem o clipe, sem erro na tela.
+    _anexos = contasComAnexo().listen((x) {
+      if (mounted) setState(() => _comAnexo = x);
+    }, onError: (Object _) {});
   }
 
   @override
   void dispose() {
+    _anexos?.cancel();
     busca.dispose();
     super.dispose();
   }
@@ -204,8 +216,19 @@ class _ContasPageState extends State<ContasPage> {
     _abrir(ContaFormPage(modelo: todas.first));
   }
 
-  Future<void> _pagarSelecionadas(List<Reg> lista) async {
-    final escolhidas = lista.where((c) => selecionadas.contains(c['id'])).toList();
+  /// Avisa o que foi feito, com o botão de voltar atrás por alguns segundos.
+  void _avisarComVolta(String msg, ComoEstava antes) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text(msg),
+        duration: const Duration(seconds: 8),
+        persist: false,
+        action: SnackBarAction(label: 'DESFAZER', textColor: const Color(0xFFFFD600), onPressed: () => voltarComoEstava(antes)),
+      ));
+  }
+
+  Future<void> _pagarSelecionadas(List<Reg> escolhidas) async {
     if (escolhidas.any(contaTravada)) {
       avisar(context, 'Há conta de mês fechado na seleção. Reabra o mês em Ajustes das contas.');
       return;
@@ -215,9 +238,25 @@ class _ContasPageState extends State<ContasPage> {
         ok: 'Dar baixa')) {
       return;
     }
-    await pagarVarias(escolhidas, hojeIso());
+    final antes = await darBaixaComVolta(escolhidas, hojeIso());
+    if (!mounted) return;
     setState(selecionadas.clear);
-    if (mounted) avisar(context, '${escolhidas.length} conta(s) baixada(s).');
+    _avisarComVolta('${escolhidas.length} conta(s) baixada(s).', antes);
+  }
+
+  Future<void> _arrumarSelecionadas(List<Reg> escolhidas) async {
+    final r = await showDialog<(String?, String?)>(
+        context: context, builder: (_) => _ArrumarVarias(quantas: escolhidas.length, receita: receita));
+    if (r == null || !mounted) return;
+    final f = await arrumarContas(escolhidas, nome: r.$1, categoria: r.$2);
+    if (!mounted) return;
+    setState(selecionadas.clear);
+    final msg = [
+      f.mudou == 0 ? 'Nada mudou.' : '${f.mudou} lançamento(s) arrumado(s).',
+      if (f.fechadas > 0) '${f.fechadas} de mês fechado ficou como estava.',
+      if (f.nomeDeOutraTela > 0) 'O nome de ${f.nomeDeOutraTela} vem de outra tela: troque por lá.',
+    ].join(' ');
+    f.mudou == 0 ? avisar(context, msg) : _avisarComVolta(msg, f.antes);
   }
 
   @override
@@ -360,6 +399,17 @@ class _ContasPageState extends State<ContasPage> {
                   return _Faixa(Icons.account_balance_wallet, caixa < 0 ? const Color(0xFFC62828) : const Color(0xFF1565C0),
                       'Saldo em Caixa: ${moeda(caixa)}', () => _abrir(const SaldosPage()));
                 }(),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                  child: Row(spacing: 10, children: [
+                    if (receita)
+                      Expanded(child: _Atalho('Quem me deve', Icons.call_received, const Color(0xFF00695C), () => _abrir(const QuemMeDevePage())))
+                    else ...[
+                      Expanded(child: _Atalho('Contas fixas do mês', Icons.event_repeat, const Color(0xFF5D4037), () => _abrir(const ContasFixasPage()))),
+                      Expanded(child: _Atalho('Despesas sem nota', Icons.receipt_outlined, const Color(0xFFAD1457), () => _abrir(const DespesasSemNotaPage()))),
+                    ],
+                  ]),
+                ),
                 if (d.venc.total > 0)
                   _Faixa(
                     Icons.alarm,
@@ -479,36 +529,62 @@ class _ContasPageState extends State<ContasPage> {
                       icone: Icons.receipt_long_outlined,
                       botao: receita ? 'Lançar recebimento' : 'Lançar pagamento',
                       onBotao: _lancar),
-                if (abertas.isNotEmpty) _TituloLista(receita ? 'A receber' : 'A pagar', abertas.length, cor),
-                if (abertas.length > 1 && selecionadas.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.fromLTRB(16, 0, 16, 0),
-                    child: Text('Segure numa conta para marcar várias e dar baixa juntas.', style: TextStyle(fontSize: 13)),
+                if (lista.length > 1 && selecionadas.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+                    child: Text('Segure num lançamento para marcar vários e ${abertas.length > 1 ? 'dar baixa ou ' : ''}trocar o nome e a categoria.',
+                        style: const TextStyle(fontSize: 13)),
                   ),
-                for (final c in abertas) _itemConta(c, hoje, d.noGado),
+                if (abertas.isNotEmpty) _TituloLista(receita ? 'A receber' : 'A pagar', abertas.length, cor),
+                ..._meses(abertas, hoje, d.noGado),
                 if (pagas.isNotEmpty) _TituloLista(receita ? 'Recebidas' : 'Pagas', pagas.length, const Color(0xFF455A64)),
-                for (final c in pagas) _itemConta(c, hoje, d.noGado),
+                ..._meses(pagas, hoje, d.noGado),
               ]),
             ),
-            if (selecionadas.isNotEmpty)
-              SafeArea(
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Row(children: [
-                    TextButton(onPressed: () => setState(selecionadas.clear), child: const Text('Cancelar')),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: FilledButton.icon(
-                        icon: const Icon(Icons.done_all),
-                        label: Text('Dar baixa em ${selecionadas.length} · ${moeda(lista.where((c) => selecionadas.contains(c['id'])).fold<double>(0, (s, c) => s + ((c['valor'] as num?)?.toDouble() ?? 0)))}'),
-                        onPressed: () => _pagarSelecionadas(lista),
-                      ),
-                    ),
-                  ]),
-                ),
-              ),
+            if (selecionadas.isNotEmpty) _barraDaSelecao(lista),
           ]);
         },
+      ),
+    );
+  }
+
+  Widget _barraDaSelecao(List<Reg> lista) {
+    double soma(List<Reg> l) => l.fold(0, (s, c) => s + ((c['valor'] as num?)?.toDouble() ?? 0));
+    final marcadas = [for (final c in lista) if (selecionadas.contains(c['id'])) c];
+    final aPagar = [for (final c in marcadas) if (c['pago'] != true) c];
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Row(children: [
+            Expanded(
+              child: Text('${marcadas.length} marcado(s) · ${moeda(soma(marcadas))}', style: const TextStyle(fontWeight: FontWeight.w700)),
+            ),
+            if (marcadas.length < lista.length)
+              TextButton(
+                  onPressed: () => setState(() => selecionadas.addAll(lista.map((c) => c['id'] as int))), child: const Text('Todos')),
+            TextButton(onPressed: () => setState(selecionadas.clear), child: const Text('Cancelar')),
+          ]),
+          Row(spacing: 8, children: [
+            Expanded(
+              child: FilledButton.icon(
+                style: FilledButton.styleFrom(backgroundColor: const Color(0xFF6A1B9A), foregroundColor: Colors.white),
+                icon: const Icon(Icons.edit_outlined),
+                label: const FittedBox(child: Text('Nome e categoria')),
+                onPressed: marcadas.isEmpty ? null : () => _arrumarSelecionadas(marcadas),
+              ),
+            ),
+            if (aPagar.isNotEmpty)
+              Expanded(
+                child: FilledButton.icon(
+                  style: FilledButton.styleFrom(backgroundColor: const Color(0xFF2E7D32), foregroundColor: Colors.white),
+                  icon: const Icon(Icons.done_all),
+                  label: FittedBox(child: Text('Dar baixa em ${aPagar.length}')),
+                  onPressed: () => _pagarSelecionadas(aPagar),
+                ),
+              ),
+          ]),
+        ]),
       ),
     );
   }
@@ -564,6 +640,81 @@ class _ContasPageState extends State<ContasPage> {
     if (r != null && mounted) _abrir(r);
   }
 
+  /// Um cartão por mês, como no Saldo em Caixa. Pagas: o mais novo vem aberto.
+  /// Em aberto: vêm abertos o primeiro e os que já venceram ou vencem neste mês.
+  /// Na busca vêm todos abertos, para o que foi achado ficar à vista.
+  List<Widget> _meses(List<Reg> lista, String hoje, Set<int> noGado) {
+    if (lista.isEmpty) return const [];
+    final pagas = lista.first['pago'] == true;
+    final buscando = busca.text.isNotEmpty || categoria != null || periodo != 'tudo';
+    final meses = contasPorMes(lista);
+    final limite = buscando ? meses.length : _mesesNaTela[pagas]!;
+    return [
+      for (final (i, m) in meses.take(limite).indexed)
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: CartaoDoMes(
+            '${widget.tipo}-${pagas ? 'pagas' : 'aberto'}-${m.mes}${buscando ? '-busca' : ''}',
+            nome: m.nome,
+            aberto: buscando || i == 0 || (!pagas && m.mes.compareTo(hoje.substring(0, 7)) <= 0),
+            resumo: Text(
+                '${pagas ? (receita ? 'Recebido' : 'Pago') : (receita ? 'A receber' : 'A pagar')} ${moeda(m.total)}'
+                ' · ${m.contas.length} ${m.contas.length == 1 ? 'lançamento' : 'lançamentos'}',
+                style: CartaoDoMes.forte.copyWith(color: receita ? Colors.green[800] : Colors.red[800])),
+            itens: [
+              // Com filtro, o resumo não seria o do mês inteiro.
+              if (pagas && !buscando && grupo == null) _resumoDoMes(m, meses, hoje),
+              for (final c in m.contas) _itemConta(c, hoje, noGado),
+            ],
+          ),
+        ),
+      if (meses.length > limite)
+        TextButton.icon(
+          icon: const Icon(Icons.expand_more),
+          label: Text(pagas ? 'Ver meses mais antigos' : 'Ver os próximos meses'),
+          onPressed: () => setState(() => _mesesNaTela[pagas] = limite + 12),
+        ),
+    ];
+  }
+
+  /// As maiores categorias, a diferença para o mês anterior e o envio pelo WhatsApp.
+  Widget _resumoDoMes(MesDeContas m, List<MesDeContas> meses, String hoje) {
+    final anterior = m.mes.isEmpty ? null : meses.where((x) => x.mes == mesMais(m.mes, -1)).firstOrNull;
+    final cats = m.categorias;
+    final frase = m.mes.isEmpty ? null : comparadoComAnterior(m, anterior, hoje);
+    final outras = cats.skip(3).fold<double>(0, (s, x) => s + x.$2);
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+      decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFFCFD8DC)))),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 4, children: [
+        for (final (nome, valor) in [...cats.take(3), if (outras > 0) ('Outras categorias', outras)])
+          Row(spacing: 8, children: [
+            Expanded(child: Text(nome, maxLines: 1, overflow: TextOverflow.ellipsis)),
+            Text(moeda(valor), style: const TextStyle(fontWeight: FontWeight.w700)),
+          ]),
+        Row(spacing: 8, children: [
+          Expanded(child: frase == null ? const SizedBox.shrink() : Text(frase, style: CartaoDoMes.forte.copyWith(color: CartaoDoMes.azul))),
+          if (m.mes.isNotEmpty)
+            FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFF128C7E),
+                foregroundColor: Colors.white,
+                minimumSize: const Size(0, 40),
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+              ),
+              icon: const Icon(Icons.chat_outlined, size: 18),
+              label: const Text('WhatsApp'),
+              onPressed: () => launchUrl(
+                  Uri.parse('https://wa.me/?text=${Uri.encodeComponent(textoDoMes(m, receita: receita, fazenda: nomeFazenda(), hoje: hoje, anterior: anterior))}'),
+                  mode: LaunchMode.externalApplication),
+            ),
+        ]),
+      ]),
+    );
+  }
+
   Widget _itemConta(Reg c, String hoje, Set<int> noGado) {
     final id = c['id'] as int;
     final receita = c['tipo'] == 'Receita';
@@ -589,6 +740,11 @@ class _ContasPageState extends State<ContasPage> {
         if (emArrobas(c['valor'] as num?, arroba: _arroba) case final a? when a >= 0.1) '≈ ${num1(a)} @',
       ].join(' · ')),
       trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+        if (_comAnexo.contains(id))
+          const Padding(
+            padding: EdgeInsets.only(right: 4),
+            child: Icon(Icons.attach_file, size: 18, color: Color(0xFF1565C0), semanticLabel: 'Tem nota ou comprovante'),
+          ),
         Text(moeda(c['valor'] as num?), style: const TextStyle(fontWeight: FontWeight.w700)),
         if (c['pago'] == true && !marcando)
           const Icon(Icons.chevron_right, color: Colors.grey)
@@ -596,17 +752,17 @@ class _ContasPageState extends State<ContasPage> {
           value: marcando ? selecionadas.contains(id) : c['pago'] == true,
           onChanged: contaTravada(c)
               ? null
-              : (v) {
+              : (v) async {
                   if (marcando) {
                     setState(() => v == true ? selecionadas.add(id) : selecionadas.remove(id));
-                  } else {
-                    Db.atualizar('contas', id,
-                        registrarHistorico(c, {'pago': v ?? false, 'pago_em': (v ?? false) ? hoje : null}, acao: v == true ? 'Pago' : 'Voltou a aberto'));
+                    return;
                   }
+                  final antes = await darBaixaComVolta([c], hoje);
+                  if (mounted) _avisarComVolta('${receita ? 'Recebido' : 'Pago'} hoje: ${moeda(c['valor'] as num?)}.', antes);
                 },
         ),
       ]),
-      onLongPress: c['pago'] == true || contaTravada(c) ? null : () => setState(() => selecionadas.add(id)),
+      onLongPress: contaTravada(c) ? null : () => setState(() => selecionadas.add(id)),
       onTap: marcando
           ? () => setState(() => selecionadas.contains(id) ? selecionadas.remove(id) : selecionadas.add(id))
           : () => _alterar(c),
@@ -739,6 +895,93 @@ Future<bool> excluirLancamento(BuildContext context, Reg c) async {
     await Db.excluir('contas', x['id'] as int);
   }
   return true;
+}
+
+/// Nome e categoria para pôr em vários lançamentos. Devolve null no Cancelar;
+/// o campo que ficou vazio não muda.
+class _ArrumarVarias extends StatefulWidget {
+  const _ArrumarVarias({required this.quantas, required this.receita});
+  final int quantas;
+  final bool receita;
+
+  @override
+  State<_ArrumarVarias> createState() => _ArrumarVariasState();
+}
+
+class _ArrumarVariasState extends State<_ArrumarVarias> {
+  String nome = '';
+  String? categoria;
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        scrollable: true,
+        title: Text('Arrumar ${widget.quantas} lançamento(s)'),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, spacing: 10, children: [
+          const Text('O que ficar vazio não muda.'),
+          Autocomplete<String>(
+            optionsBuilder: (t) {
+              final q = t.text.trim().toLowerCase();
+              return q.length < 2 ? const <String>[] : participantesConhecidos().where((p) => p.toLowerCase().contains(q)).take(6);
+            },
+            onSelected: (p) => setState(() => nome = p),
+            fieldViewBuilder: (context, ctl, foco, _) => TextField(
+              controller: ctl,
+              focusNode: foco,
+              textCapitalization: TextCapitalization.words,
+              onChanged: (x) => setState(() => nome = x),
+              decoration: InputDecoration(labelText: widget.receita ? 'De quem' : 'Para quem'),
+            ),
+          ),
+          DropdownButtonFormField<String?>(
+            initialValue: categoria,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'Categoria'),
+            items: [
+              const DropdownMenuItem(value: null, child: Text('Não mudar')),
+              for (final c in categoriasDe(widget.receita)) DropdownMenuItem(value: c, child: Text(c, overflow: TextOverflow.ellipsis)),
+            ],
+            onChanged: (v) => setState(() => categoria = v),
+          ),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancelar')),
+          FilledButton(
+            onPressed: nome.trim().isEmpty && categoria == null ? null : () => Navigator.pop(context, (nulo(nome), categoria)),
+            child: const Text('Trocar'),
+          ),
+        ],
+      );
+}
+
+/// Botão colorido para uma tela que ajuda nesta lista.
+class _Atalho extends StatelessWidget {
+  const _Atalho(this.nome, this.icone, this.cor, this.onTap);
+  final String nome;
+  final IconData icone;
+  final Color cor;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+        color: cor,
+        borderRadius: BorderRadius.circular(12),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 11),
+            child: Row(mainAxisAlignment: MainAxisAlignment.center, spacing: 6, children: [
+              Icon(icone, color: Colors.white, size: 20),
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(nome, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+                ),
+              ),
+            ]),
+          ),
+        ),
+      );
 }
 
 class _TituloLista extends StatelessWidget {

@@ -4,6 +4,7 @@
 // lembrado, categoria sugerida, vencimentos, filtros, boleto, comprovante
 // do Pix, orçamento, vales, cartão de crédito, transferências e saldos,
 // aprovação do dono, histórico, fechamento do mês, cobrança e calendário.
+import 'cadastro_participante.dart' show acharNoCadastro;
 import 'db.dart';
 import 'dividas.dart' show dividas, saldoDevedor, quitada, proximaParcela;
 import 'financeiro.dart';
@@ -618,6 +619,64 @@ Future<void> pagarVarias(Iterable<Reg> lista, String data) async {
   }
 }
 
+/// Como cada registro estava antes de uma mudança em várias contas.
+typedef ComoEstava = List<(String tabela, int id, Reg valores)>;
+
+/// Dá baixa em [lista] na [data] e devolve como estava, para o "Desfazer".
+Future<ComoEstava> darBaixaComVolta(Iterable<Reg> lista, String data) async {
+  final antes = <(String, int, Reg)>[
+    for (final c in lista) ('contas', _int(c['id'])!, {for (final k in const ['pago', 'pago_em', 'historico']) k: c[k]}),
+  ];
+  await pagarVarias(lista, data);
+  return antes;
+}
+
+Future<void> voltarComoEstava(ComoEstava antes) async {
+  for (final (tabela, id, valores) in antes) {
+    await Db.atualizar(tabela, id, valores);
+  }
+}
+
+/// Troca o [nome] e a [categoria] (null = não mexe) de várias contas. Mês
+/// fechado fica de fora. O nome do que veio de outra tela (gado, funcionário,
+/// máquina) é trocado lá: aqui muda só a categoria.
+Future<({int mudou, int fechadas, int nomeDeOutraTela, ComoEstava antes})> arrumarContas(Iterable<Reg> lista,
+    {String? nome, String? categoria}) async {
+  final cadastrado = nome == null ? null : acharNoCadastro(nome, exato: true);
+  final novoNome = cadastrado?.nome ?? nome?.trim();
+  final doc = cadastrado?.documento ?? (novoNome == null ? null : ultimoDo(novoNome)?['participante_doc']);
+  var fechadas = 0, outraTela = 0, mudou = 0;
+  final antes = <(String, int, Reg)>[];
+  for (final c in lista.toList()) {
+    if (contaTravada(c)) {
+      fechadas++;
+      continue;
+    }
+    final trocaNome = novoNome != null && novoNome != _t(c['participante']);
+    if (trocaNome && c['auto'] == true) outraTela++;
+    final v = <String, Object?>{
+      if (trocaNome && c['auto'] != true) ...{'participante': novoNome, 'participante_doc': doc},
+      if (categoria != null && categoria != c['categoria']) 'categoria': categoria,
+    };
+    if (v.isEmpty) continue;
+    final id = _int(c['id'])!;
+    antes.add(('contas', id, {for (final k in [...v.keys, 'historico']) k: c[k]}));
+    await Db.atualizar('contas', id, registrarHistorico(c, v, acao: 'Alterada: ${[
+      if (v.containsKey('participante')) 'nome',
+      if (v.containsKey('categoria')) 'categoria',
+    ].join(' e ')}'));
+    if (v.containsKey('categoria')) {
+      // O custo do gado ligado à conta acompanha a categoria.
+      for (final x in [...Db.registros('custos').where((x) => _int(x['conta_id']) == id)]) {
+        antes.add(('custos', _int(x['id'])!, {'categoria': x['categoria']}));
+        await Db.atualizar('custos', _int(x['id'])!, {'categoria': categoriaDoCusto(categoria!)});
+      }
+    }
+    mudou++;
+  }
+  return (mudou: mudou, fechadas: fechadas, nomeDeOutraTela: outraTela, antes: antes);
+}
+
 // ---------- 83 e 84. Transferências e saldos ----------
 
 List<Reg> _todasTransferencias() =>
@@ -717,7 +776,64 @@ class MesDoCaixa {
   List<(Reg, double)> lancamentos = [];
 
   /// "Dezembro de 2026".
-  String get nome => mes.length < 7 ? 'Sem data' : '${nomesMeses[int.parse(mes.substring(5, 7)) - 1]} de ${mes.substring(0, 4)}';
+  String get nome => _nomeDoMes(mes);
+}
+
+String _nomeDoMes(String mes) =>
+    mes.length < 7 ? 'Sem data' : '${nomesMeses[int.parse(mes.substring(5, 7)) - 1]} de ${mes.substring(0, 4)}';
+
+/// As contas de um mês nas listas de Despesas e de Receitas.
+class MesDeContas {
+  MesDeContas(this.mes);
+
+  /// aaaa-mm; vazio quando falta a data.
+  final String mes;
+  final List<Reg> contas = [];
+  String get nome => _nomeDoMes(mes);
+  double get total => contas.fold(0.0, (s, c) => s + _n(c['valor']));
+
+  /// Total de cada categoria, da maior para a menor.
+  List<(String, double)> get categorias {
+    final r = <String, double>{};
+    for (final c in contas) {
+      final k = _t(c['categoria']).isEmpty ? 'Sem categoria' : _t(c['categoria']);
+      r[k] = _arred((r[k] ?? 0) + _n(c['valor']));
+    }
+    return [for (final e in r.entries) (e.key, e.value)]..sort((a, b) => b.$2.compareTo(a.$2));
+  }
+}
+
+/// O mês contra o [anterior], numa frase. Null sem mês anterior com valor. No
+/// mês de [hoje], que ainda não acabou, mostra só quanto deu o anterior.
+String? comparadoComAnterior(MesDeContas m, MesDeContas? anterior, String hoje) {
+  if (anterior == null || anterior.total <= 0) return null;
+  final nome = anterior.nome.split(' ').first.toLowerCase();
+  if (hoje.startsWith(m.mes)) return 'Em $nome inteiro: ${_reais(anterior.total)}';
+  final dif = _arred(m.total - anterior.total);
+  if (dif == 0) return 'Igual a $nome';
+  return '${_reais(dif.abs())} a ${dif > 0 ? 'mais' : 'menos'} que em $nome (${_reais(anterior.total)})';
+}
+
+/// Resumo do mês para mandar no WhatsApp: total, categorias e a comparação.
+String textoDoMes(MesDeContas m, {required bool receita, required String fazenda, required String hoje, MesDeContas? anterior}) => [
+      '*${receita ? 'Receitas' : 'Despesas'} de ${m.nome}${hoje.startsWith(m.mes) ? ' (até hoje)' : ''}*',
+      if (fazenda.isNotEmpty) fazenda,
+      '',
+      '*${receita ? 'Recebido' : 'Pago'}: ${_reais(m.total)}*',
+      for (final (nome, valor) in m.categorias) '• $nome: ${_reais(valor)}',
+      if (comparadoComAnterior(m, anterior, hoje) case final x?) ...['', x],
+    ].join('\n');
+
+/// [lista] separada por mês, na ordem em que veio: as pagas pelo dia do
+/// pagamento, as em aberto pelo vencimento.
+List<MesDeContas> contasPorMes(List<Reg> lista) {
+  final r = <String, MesDeContas>{};
+  for (final c in lista) {
+    final dia = _dia(c['pago'] == true ? c['pago_em'] : c['vencimento']);
+    final mes = dia.length < 7 ? '' : dia.substring(0, 7);
+    (r[mes] ??= MesDeContas(mes)).contas.add(c);
+  }
+  return r.values.toList();
 }
 
 /// Contas pagas e recebidas separadas por mês, do mais novo para o mais antigo.

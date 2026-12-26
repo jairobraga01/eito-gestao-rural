@@ -1,8 +1,10 @@
-// Funcionários: cadastro, diárias trabalhadas, salários, adiantamentos e
+// Funcionários e prestadores de serviço: cadastro, diárias trabalhadas, salários, adiantamentos e
 // outros pagamentos. Cada pagamento vai para "Quanto custa cada cabeça" (Mão de obra).
 // O peão, o veterinário e o zootecnista não veem esta parte (é financeiro).
 //
-// funcionarios: {nome, funcao, documento, vinculo ('Temporário'|'Fixo'), telefone, admissao, forma ('Mensal'|'Diária'), salario, diaria, ativo}
+// funcionarios: {nome, funcao, documento, vinculo ([vinculosFuncionario] ou [vinculoPrestador]), telefone, admissao, forma ('Mensal'|'Diária'), salario, diaria, ativo}
+// Os dois ficam na mesma tabela, com telas e totais separados: assim quem muda
+// de um para o outro não perde pagamento nem recibo.
 // pagamentos_func: {funcionario_id, data, tipo, dias, valor, obs, custo_id}
 //
 // A despesa paga em "Mão de obra" ou "Vale / adiantamento" com o nome do
@@ -10,6 +12,7 @@
 // então alterar ou excluir a despesa já acerta a ficha dele.
 import '../util/util.dart' show semAcento;
 import 'db.dart';
+import 'resumo_periodo.dart' show nomesMeses;
 
 int? _int(Object? v) => v is num ? v.toInt() : int.tryParse('${v ?? ''}');
 double? _num(Object? v) => v is num ? v.toDouble() : null;
@@ -18,25 +21,79 @@ String _dia(Object? v) => _t(v).length >= 10 ? _t(v).substring(0, 10) : _t(v);
 
 const formasPagamento = ['Mensal', 'Diária'];
 
-/// Temporário: diarista, prestador de serviço... Fixo: contrato permanente.
-const vinculoTemporario = 'Temporário', vinculoFixo = 'Fixo';
-const funcoesTemporarias = ['Prestador de serviço', 'Diarista', 'Peão', 'Veterinário', 'Tratorista', 'Outro'];
+const vinculoCarteira = 'Carteira assinada', vinculoDiarista = 'Diarista', vinculoHorista = 'Horista', vinculoTarefeiro = 'Tarefeiro';
+const vinculosFuncionario = [vinculoCarteira, vinculoDiarista, vinculoHorista, vinculoTarefeiro];
 
-/// Cadastro antigo não tem o vínculo: diarista é temporário.
-String vinculoDe(Reg f) => switch (f['vinculo']) {
-      vinculoTemporario => vinculoTemporario,
-      vinculoFixo => vinculoFixo,
-      _ => f['forma'] == 'Diária' ? vinculoTemporario : vinculoFixo,
-    };
+/// Quem presta serviço por conta própria não é funcionário: fica fora da
+/// lista, da contagem e da folha. É também a categoria da despesa dele.
+const vinculoPrestador = 'Prestador de Serviço';
+const servicosPrestador = ['Fretista', 'Veterinário', 'Inseminador', 'Tratorista', 'Mecânico', 'Eletricista', 'Pedreiro', 'Cerqueiro'];
+
+/// O cadastro antigo guardava 'Fixo' ou 'Temporário', e o prestador era uma
+/// função do temporário. Ele é entendido aqui, sem regravar nada.
+String vinculoDe(Reg f) {
+  final v = f['vinculo'];
+  if (v == vinculoPrestador || vinculosFuncionario.contains(v)) return v as String;
+  if (v == 'Fixo' || v != 'Temporário' && f['forma'] != 'Diária') return vinculoCarteira;
+  final funcao = semAcento(_t(f['funcao'])).trim();
+  if (RegExp('prestador|fretista|freteiro|veterinari').hasMatch(funcao)) return vinculoPrestador;
+  if (funcao.contains('horista')) return vinculoHorista;
+  return funcao.contains('tarefeiro') ? vinculoTarefeiro : vinculoDiarista;
+}
+
+bool ehPrestador(Reg f) => vinculoDe(f) == vinculoPrestador;
+
+/// "Diarista · Peão"; o que já está no vínculo não repete.
+String vinculoEFuncao(Reg f) {
+  final v = vinculoDe(f), funcao = _t(f['funcao']).trim();
+  return funcao.isEmpty || semAcento(funcao) == semAcento(v) ? v : '$v · $funcao';
+}
 
 /// Tipos de lançamento. "Diárias trabalhadas" registra o que se deve; os demais são pagamentos.
 const tiposPagamento = ['Salário', 'Diárias pagas', 'Adiantamento', '13º salário', 'Férias', 'Bônus', 'Outro'];
+const tiposPagamentoPrestador = ['Serviço', 'Adiantamento', 'Outro'];
 const diariasTrabalhadas = 'Diárias trabalhadas';
 
-List<Reg> funcionarios({bool soAtivos = false}) => [
+/// Como o que foi feito aparece na tela; no banco é sempre [diariasTrabalhadas].
+String trabalhoDe(Reg f) => switch (vinculoDe(f)) {
+      vinculoHorista => 'Horas trabalhadas',
+      vinculoTarefeiro => 'Tarefas feitas',
+      vinculoPrestador => 'Serviço feito',
+      _ => diariasTrabalhadas,
+    };
+
+/// Funcionários e prestadores juntos, para achar alguém pelo nome.
+List<Reg> pessoasDaFazenda({bool soAtivos = false}) => [
       for (final f in Db.registros('funcionarios'))
         if (_int(f['propriedade_id']) == Db.pid && (!soAtivos || f['ativo'] != false)) f,
     ]..sort((a, b) => _t(a['nome']).toLowerCase().compareTo(_t(b['nome']).toLowerCase()));
+
+/// Carteira assinada, diarista, horista e tarefeiro.
+List<Reg> funcionarios({bool soAtivos = false}) => [
+      for (final f in pessoasDaFazenda(soAtivos: soAtivos))
+        if (!ehPrestador(f)) f,
+    ];
+
+List<Reg> prestadores({bool soAtivos = false}) => [
+      for (final f in pessoasDaFazenda(soAtivos: soAtivos))
+        if (ehPrestador(f)) f,
+    ];
+
+/// O lançamento de pagamentos_func é de um prestador, então não é folha.
+bool pagamentoDePrestador(Reg p) {
+  final f = Db.registro('funcionarios', _int(p['funcionario_id']));
+  return f != null && ehPrestador(f);
+}
+
+/// A despesa é de um prestador do cadastro, mesmo lançada antes em Mão de obra.
+bool despesaDePrestador(Reg conta) {
+  final nome = _nome(conta['participante']), doc = _digitos(conta['participante_doc']);
+  if (nome.isEmpty && doc.isEmpty) return false;
+  return Db.registros('funcionarios').any((f) =>
+      (conta['propriedade_id'] == null || _int(f['propriedade_id']) == _int(conta['propriedade_id'])) &&
+      (_nomesDe(f).contains(nome) || doc.length >= 11 && _digitos(f['documento']) == doc) &&
+      ehPrestador(f));
+}
 
 /// Diárias e pagamentos do funcionário. Os que vêm de Despesas têm 'conta_id' no lugar do 'id'.
 List<Reg> lancamentosDe(int funcionarioId) {
@@ -49,20 +106,50 @@ List<Reg> lancamentosDe(int funcionarioId) {
     ..sort((a, b) => _dia(b['data']).compareTo(_dia(a['data'])));
 }
 
-const _categoriasDoFuncionario = {'Mão de obra', 'Vale / adiantamento'};
+/// Os lançamentos de um mês (yyyy-mm; vazio quando falta a data).
+class MesLancamentos {
+  MesLancamentos(this.mes, this.itens);
+  final String mes;
+  final List<Reg> itens;
+
+  String get nome => mes.isEmpty ? 'Sem data' : '${nomesMeses[int.parse(mes.substring(5, 7)) - 1]} de ${mes.substring(0, 4)}';
+  double get pago => _soma(false);
+
+  /// Diárias, horas, tarefas ou serviço anotados: o que se deve.
+  double get trabalhado => _soma(true);
+
+  double _soma(bool trabalho) => itens
+      .where((p) => (p['tipo'] == diariasTrabalhadas) == trabalho)
+      .fold(0, (s, p) => s + (_num(p['valor']) ?? 0));
+}
+
+/// [lancamentos] (de [lancamentosDe]) por mês, do mais novo para o mais antigo.
+List<MesLancamentos> porMes(List<Reg> lancamentos) {
+  final m = <String, List<Reg>>{};
+  for (final p in lancamentos) {
+    final d = _dia(p['data']);
+    (m[DateTime.tryParse(d) == null ? '' : d.substring(0, 7)] ??= []).add(p);
+  }
+  return [for (final k in m.keys.toList()..sort((a, b) => b.compareTo(a))) MesLancamentos(k, m[k]!)];
+}
+
+const _categoriasDoFuncionario = {'Mão de obra', 'Vale / adiantamento', vinculoPrestador};
 String _nome(Object? v) => semAcento(_t(v)).trim().replaceAll(RegExp(r'\s+'), ' ');
 String _digitos(Object? v) => _t(v).replaceAll(RegExp(r'\D'), '');
 
+Set<String> _nomesDe(Reg f) => {_nome(f['nome']), for (final n in (f['nomes_antigos'] as List?) ?? const []) _nome(n)}..remove('');
+
 List<Reg> _pagosEmDespesas(Reg f, List<Reg> proprios) {
-  final nomes = {_nome(f['nome']), for (final n in (f['nomes_antigos'] as List?) ?? const []) _nome(n)}..remove('');
+  final nomes = _nomesDe(f), prestador = ehPrestador(f);
   final cpf = _digitos(f['documento']);
   final contas = [
     for (final c in Db.registros('contas'))
       if (c['tipo'] != 'Receita' &&
           c['pago'] == true &&
-          _categoriasDoFuncionario.contains(c['categoria']) &&
+          // Do prestador vale toda despesa: a do fretista pode estar em Frete.
+          (prestador || _categoriasDoFuncionario.contains(c['categoria'])) &&
           _int(c['propriedade_id']) == _int(f['propriedade_id']) &&
-          (nomes.contains(_nome(c['participante'])) || cpf.length == 11 && _digitos(c['participante_doc']) == cpf))
+          (nomes.contains(_nome(c['participante'])) || (cpf.length == 11 || prestador && cpf.length == 14) && _digitos(c['participante_doc']) == cpf))
         c,
   ];
   // O pagamento lançado na ficha dele já gera a própria despesa: conta uma vez só.
@@ -85,7 +172,11 @@ List<Reg> _pagosEmDespesas(Reg f, List<Reg> proprios) {
         'funcionario_id': f['id'],
         'propriedade_id': c['propriedade_id'],
         'data': _pagoEm(c),
-        'tipo': c['categoria'] == 'Mão de obra' ? 'Mão de obra' : 'Adiantamento',
+        'tipo': switch (c['categoria']) {
+          'Vale / adiantamento' => 'Adiantamento',
+          'Mão de obra' || vinculoPrestador => prestador ? 'Serviço' : 'Mão de obra',
+          final outra => outra,
+        },
         'valor': c['valor'],
         'obs': c['descricao'],
       },
@@ -138,14 +229,21 @@ MesFuncionario contaDoMes(Reg f, String mes) {
   return c;
 }
 
-/// Total pago a todos no ano (folha da propriedade).
+/// Total pago aos prestadores no ano.
+double pagoPrestadoresNoAno(int ano) => prestadores().fold(0, (s, f) => s + pagoNoAno(f, ano));
+
+double pagoNoAno(Reg f, int ano) => lancamentosDe(_int(f['id'])!)
+    .where((p) => p['tipo'] != diariasTrabalhadas && _dia(p['data']).startsWith('$ano-'))
+    .fold(0, (s, p) => s + (_num(p['valor']) ?? 0));
+
+/// Total pago aos funcionários no ano (folha da propriedade).
 double folhaDoAno(int ano) {
   var t = 0.0;
   final ids = {for (final f in funcionarios()) _int(f['id'])};
   final lancados = [
     for (final id in ids) ...lancamentosDe(id!),
     for (final p in Db.registros('pagamentos_func'))
-      if (_int(p['propriedade_id']) == Db.pid && !ids.contains(_int(p['funcionario_id']))) p,
+      if (_int(p['propriedade_id']) == Db.pid && !ids.contains(_int(p['funcionario_id'])) && !pagamentoDePrestador(p)) p,
   ];
   for (final p in lancados) {
     if (p['tipo'] != diariasTrabalhadas && _dia(p['data']).startsWith('$ano-')) t += _num(p['valor']) ?? 0;
@@ -165,7 +263,8 @@ Future<int> salvarFuncionario(Reg v, {int? id}) async {
   return id;
 }
 
-/// Lança diária trabalhada (só o que se deve) ou pagamento (vira custo de mão de obra).
+/// Lança diária trabalhada (só o que se deve) ou pagamento (vira custo de mão de obra;
+/// a despesa do prestador sai na categoria dele).
 Future<void> lancarPagamento(Reg f, Reg v) async {
   int? custo;
   final valor = _num(v['valor']);
@@ -174,6 +273,7 @@ Future<void> lancarPagamento(Reg f, Reg v) async {
       'pagamento': true,
       'propriedade_id': Db.pid,
       'categoria': 'Mão de obra',
+      if (ehPrestador(f)) 'categoria_conta': vinculoPrestador,
       'participante': f['nome'],
       'descricao': '${v['tipo']} · ${f['nome']}',
       'valor': valor,

@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../dados/db.dart';
 import '../dados/dia_a_dia.dart';
+import '../dados/funcionarios.dart' show ehPrestador;
 import '../dados/mercado.dart' show buscarCotacaoB3;
 import '../tema.dart';
 import '../util/util.dart';
@@ -434,7 +435,7 @@ class _PontoPageState extends State<PontoPage> {
         _quemSou(),
         if (!Db.ehCampo)
           for (final f in Db.registros('funcionarios'))
-            if ((f['propriedade_id'] as num?)?.toInt() == Db.pid && txt(f['nome']).isNotEmpty) txt(f['nome']),
+            if ((f['propriedade_id'] as num?)?.toInt() == Db.pid && txt(f['nome']).isNotEmpty && !ehPrestador(f)) txt(f['nome']),
         for (final r in doDiario('ponto')) txt(r['pessoa']),
       }.where((x) => x.isNotEmpty).toList();
 

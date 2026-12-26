@@ -55,6 +55,8 @@ PainelReforma painelReforma(String hoje) {
     if (m['categoria'] == 'Mão de obra') continue;
     // Só com o número da nota: custo trazido do rebanho e descontos da venda não têm nota.
     final nota = (m['tipo_doc'] ?? 1) == 1 && _t(m['num_doc']).trim().isNotEmpty;
+    // Prestador pessoa física não dá nota; com nota (MEI ou empresa), conta.
+    if (!nota && m['categoria'] == 'Prestador de Serviço') continue;
     if (nota) {
       com += v;
     } else {

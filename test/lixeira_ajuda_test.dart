@@ -35,6 +35,18 @@ void main() {
     expect(Lixeira.itens.value, isEmpty);
   });
 
+  testWidgets('o aviso "Apagado… Desfazer" some sozinho', (t) async {
+    await t.pumpWidget(MaterialApp(scaffoldMessengerKey: mensageiro, home: const Scaffold()));
+    final id = await Db.inserir('chuvas', {'propriedade_id': Db.pid, 'data': '2026-12-01', 'mm': 10});
+    await Db.excluir('chuvas', id);
+    await t.pump(const Duration(milliseconds: 500));
+    await t.pump(const Duration(seconds: 1));
+    expect(find.text('Desfazer'), findsOneWidget);
+    await t.pump(const Duration(seconds: 9));
+    await t.pumpAndSettle();
+    expect(find.text('Desfazer'), findsNothing);
+  });
+
   test('Desfazer não enche a lixeira', () async {
     final id = await Db.inserir('chuvas', {'propriedade_id': Db.pid, 'data': '2026-12-01', 'mm': 10});
     await Db.excluir('chuvas', id, lixeira: false);

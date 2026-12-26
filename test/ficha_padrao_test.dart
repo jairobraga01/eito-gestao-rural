@@ -89,17 +89,17 @@ void main() {
   testWidgets('digitada: pessoa nova vai para funcionários', (t) async {
     await abrir(t, const ContaFormPage());
     await t.enterText(find.byKey(const Key('conta-valor')), '150');
-    await t.enterText(find.widgetWithText(TextField, 'Para quem (fornecedor, funcionário)'), 'Maria Exemplo');
+    await t.enterText(find.widgetWithText(TextField, 'Para quem (fornecedor, funcionário, prestador)'), 'Maria Exemplo');
     await t.pumpAndSettle();
-    await tocar(t, find.text('Fixo'));
+    await tocar(t, find.text('Carteira assinada'));
     await tocar(t, find.text('SALVAR'));
     expect(Db.registros('contas').single['participante'], 'Maria Exemplo');
-    expect((funcionarios().single['nome'], funcionarios().single['vinculo']), ('Maria Exemplo', 'Fixo'));
+    expect((funcionarios().single['nome'], funcionarios().single['vinculo']), ('Maria Exemplo', 'Carteira assinada'));
   });
 
   testWidgets('digitada: pagamento a funcionário entra em Mão de obra', (t) async {
     await abrir(t, const ContaFormPage());
-    final quem = find.widgetWithText(TextField, 'Para quem (fornecedor, funcionário)');
+    final quem = find.widgetWithText(TextField, 'Para quem (fornecedor, funcionário, prestador)');
     await t.enterText(find.byKey(const Key('conta-valor')), '150');
     await t.enterText(quem, 'Maria Exemplo');
     await t.pumpAndSettle();

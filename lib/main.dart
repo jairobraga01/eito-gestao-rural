@@ -360,6 +360,7 @@ class _InicioState extends State<Inicio> {
         secContagem => const ContagemPage(doMenu: true),
         secMaquinas => const MaquinasPage(),
         secFuncionarios => const FuncionariosPage(),
+        secPrestadores => const PrestadoresPage(),
         secRomaneio => const RomaneioPage(),
         secComercial => const ComercialPage(),
         secLucro => const ResultadoPage(),

@@ -234,6 +234,7 @@ final telas = <String, Widget Function()>{
   'NormasPage': () => const p42.NormasPage(),
   'ForragemPage': () => const p43.ForragemPage(),
   'FuncionariosPage': () => const p44.FuncionariosPage(),
+  'PrestadoresPage': () => const p44.PrestadoresPage(),
   'FuncionarioFormPage': () => const p44.FuncionarioFormPage(),
   'GeneticaPage': () => const p45.GeneticaPage(),
   'GuiaPage': () => const p46.GuiaPage(),

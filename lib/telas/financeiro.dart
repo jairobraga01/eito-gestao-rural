@@ -10,7 +10,7 @@ import '../dados/contas_extras.dart';
 import '../dados/db.dart';
 import '../dados/ficha_conta.dart';
 import '../dados/financeiro.dart';
-import '../dados/funcionarios.dart' show excluirPagamento, funcionarios;
+import '../dados/funcionarios.dart' show ehPrestador, excluirPagamento, funcionarios, pagamentoDePrestador, pessoasDaFazenda, prestadores, vinculoPrestador;
 import '../dados/indicadores.dart' show colunasSidago;
 import '../dados/maquinas.dart' show excluirManutencao;
 import '../dados/preco_alto.dart';
@@ -517,6 +517,7 @@ class _ContasPageState extends State<ContasPage> {
   /// cada um; o resto abre o lançamento comum.
   void _lancar() => switch (grupo) {
         'Funcionários' when podeVer(secFuncionarios) => Nav.ir(secFuncionarios),
+        'Prestadores' when podeVer(secPrestadores) => Nav.ir(secPrestadores),
         'Máquinas' when podeVer(secMaquinas) => Nav.ir(secMaquinas),
         'Gado' when podeVer(secEntradas) => Nav.ir(secEntradas),
         'Gado vendido' when podeVer(secVendas) => Nav.ir(secVendas),
@@ -632,7 +633,11 @@ class _ContasPageState extends State<ContasPage> {
   bool doCusto(Reg x) => x['custo_id'] == custo['id'];
   final f = Db.registros('pagamentos_func').where(doCusto).firstOrNull?['funcionario_id'];
   if (f is int) {
-    return !podeVer(secFuncionarios) ? null : ('Funcionários', Icons.badge_outlined, FuncionarioPage(id: f));
+    if (!podeVer(secFuncionarios)) return null;
+    final ficha = Db.registro('funcionarios', f);
+    return ficha != null && ehPrestador(ficha)
+        ? ('Prestadores', Icons.handyman_outlined, FuncionarioPage(id: f))
+        : ('Funcionários', Icons.badge_outlined, FuncionarioPage(id: f));
   }
   final m = Db.registros('manutencoes').where(doCusto).firstOrNull?['maquina_id'];
   if (m is int) return !podeVer(secMaquinas) ? null : ('Máquinas', Icons.agriculture_outlined, MaquinaPage(id: m));
@@ -674,7 +679,7 @@ Future<bool> excluirLancamento(BuildContext context, Reg c) async {
     bool doCusto(Reg x) => x['custo_id'] == custo['id'];
     final pagamento = Db.registros('pagamentos_func').where(doCusto).firstOrNull;
     final manutencao = Db.registros('manutencoes').where(doCusto).firstOrNull;
-    final onde = pagamento != null ? 'Funcionários' : manutencao != null ? 'Máquinas' : 'Custos';
+    final onde = pagamento != null ? (pagamentoDePrestador(pagamento) ? 'Prestadores de Serviço' : 'Funcionários') : manutencao != null ? 'Máquinas' : 'Custos';
     final r = await showDialog<String>(
       context: context,
       builder: (d) => AlertDialog(
@@ -769,6 +774,7 @@ const _gruposSaida = <(String?, IconData, Color)>[
   (null, Icons.list, Color(0xFF37474F)),
   ('Contas', Icons.receipt_long_outlined, Color(0xFFC62828)),
   ('Funcionários', Icons.badge_outlined, Color(0xFF1565C0)),
+  ('Prestadores', Icons.handyman_outlined, Color(0xFF00838F)),
   ('Máquinas', Icons.agriculture_outlined, Color(0xFFE65100)),
   ('Gado', Icons.pets, Color(0xFF6D4C41)),
 ];
@@ -946,6 +952,7 @@ class _Faixa extends StatelessWidget {
       'remedio' => (Icons.vaccines, const Color(0xFF00838F)),
       'semen' => (Icons.science_outlined, const Color(0xFFAD1457)),
       'pessoas' => (Icons.groups, const Color(0xFF1565C0)),
+      'prestador' => (Icons.handyman_outlined, const Color(0xFF00838F)),
       'bomba' => (Icons.local_gas_station, const Color(0xFFE65100)),
       'pasto' => (Icons.grass, const Color(0xFF2E7D32)),
       'frete' => (Icons.local_shipping_outlined, const Color(0xFFAD1457)),
@@ -1024,12 +1031,16 @@ class _ContaFormPageState extends State<ContaFormPage> {
   late Cadastrado? cadastrado = f != null ? f!.cadastrado : acharNoCadastro(participante.text, exato: true);
   late NovoCadastro? novoCadastro = f != null || c != null || cadastrado != null
       ? f?.novoCadastro
-      : sugerirCadastro(participante.text, documento: doc.text, receita: receita);
+      : sugerirCadastro(participante.text, documento: doc.text, receita: receita, texto: descricao.text);
+
+  /// A pessoa tocou em Fornecedor, Funcionário...: a descrição não troca mais.
+  bool cadastroEscolhido = false;
 
   void _buscarCadastro() {
     if (c != null) return;
     cadastrado = acharNoCadastro(participante.text, exato: true);
-    novoCadastro = cadastrado != null ? null : sugerirCadastro(participante.text, documento: doc.text, receita: receita);
+    novoCadastro = cadastrado != null ? null : sugerirCadastro(participante.text, documento: doc.text, receita: receita, texto: descricao.text);
+    cadastroEscolhido = false;
     final d = txt(cadastrado?.documento);
     if (d.isNotEmpty && doc.text.trim().isEmpty) doc.text = d;
   }
@@ -1037,15 +1048,18 @@ class _ContaFormPageState extends State<ContaFormPage> {
   /// Muda quando o nome vem dos botões, para o campo mostrar.
   int _nomeEscolhido = 0;
 
-  /// Funcionários para escolher com um toque, na despesa de mão de obra.
-  List<String> get _funcionariosParaEscolher {
-    final doFuncionario = !receita && const {'Mão de obra', 'Vale / adiantamento'}.contains(categoria);
-    if (!doFuncionario || cadastrado?.tipo == 'Funcionário') return const [];
-    return [for (final f in funcionarios(soAtivos: true)) txt(f['nome'])];
+  /// Funcionários ou prestadores para escolher com um toque, conforme a categoria.
+  List<String> get _pessoasParaEscolher {
+    if (receita || const {cadFuncionario, cadPrestador}.contains(cadastrado?.tipo)) return const [];
+    final pessoas = switch (categoria) {
+      'Mão de obra' => funcionarios(soAtivos: true),
+      vinculoPrestador => prestadores(soAtivos: true),
+      'Frete' => [for (final p in prestadores(soAtivos: true)) if (p['funcao'] == 'Fretista') p],
+      'Vale / adiantamento' => pessoasDaFazenda(soAtivos: true),
+      _ => const <Reg>[],
+    };
+    return [for (final f in pessoas) txt(f['nome'])];
   }
-
-  bool get _ehFuncionario =>
-      cadastrado?.tipo == 'Funcionário' || (novoCadastro != null && novoCadastro!.incluir && novoCadastro!.funcionario);
 
   bool get travada => contaTravada(c);
 
@@ -1059,11 +1073,11 @@ class _ContaFormPageState extends State<ContaFormPage> {
 
   void _sugerir() {
     if (categoriaEscolhida) return;
-    const maoDeObra = 'Mão de obra';
-    // Pagamento a funcionário é mão de obra, se o texto não disser outra coisa.
+    // Pagamento a funcionário é mão de obra, e a prestador é Prestador de
+    // Serviço, se o texto não disser outra coisa.
     final s = categoriaSugerida(descricao.text, receita: receita, participante: participante.text) ??
-        (c == null && !receita && _ehFuncionario && categoriasDe(false).contains(maoDeObra) ? maoDeObra : null);
-    if (s != null && s != categoria || s == null && sugerida == maoDeObra) {
+        (c == null && !receita ? categoriaDeQuemRecebe(cadastrado, novoCadastro) : null);
+    if (s != null && s != categoria || s == null && const {'Mão de obra', vinculoPrestador, 'Frete'}.contains(sugerida)) {
       setState(() {
         categoria = s;
         sugerida = s;
@@ -1077,7 +1091,7 @@ class _ContaFormPageState extends State<ContaFormPage> {
     setState(() {
       if (doc.text.trim().isEmpty && txt(u['participante_doc']).isNotEmpty) doc.text = txt(u['participante_doc']);
       if (!categoriaEscolhida && categoriasDe(receita).contains(u['categoria'])) {
-        categoria = u['categoria'] as String;
+        categoria = categoriaDoParticipante(u['categoria'] as String, nome);
         sugerida = categoria;
       }
       if (valor.text.trim().isEmpty && u['valor'] is num) valor.text = numeroBr((u['valor'] as num).toDouble(), casas: 2);
@@ -1334,7 +1348,7 @@ class _ContaFormPageState extends State<ContaFormPage> {
     final cats = categoriasDe(receita);
     final bancos = contasBancarias();
     final cards = cartoes();
-    final vales = !receita && categoria == 'Mão de obra' ? valesAbertos(participante.text) : const <Reg>[];
+    final vales = !receita && const {'Mão de obra', vinculoPrestador, 'Frete'}.contains(categoria) ? valesAbertos(participante.text) : const <Reg>[];
     final somaVales = vales.fold<double>(0, (s, x) => s + ((x['valor'] as num?)?.toDouble() ?? 0));
     final lotesAtivos = [for (final l in Db.registros('lotes')) if (l['propriedade_id'] == Db.pid && l['ativo'] != false) l];
     final cart = cards.where((x) => x['nome'] == cartao).firstOrNull;
@@ -1463,9 +1477,9 @@ class _ContaFormPageState extends State<ContaFormPage> {
           ),
         ),
         gap,
-        if (_funcionariosParaEscolher.isNotEmpty)
+        if (_pessoasParaEscolher.isNotEmpty)
           Wrap(spacing: 8, children: [
-            for (final nome in _funcionariosParaEscolher)
+            for (final nome in _pessoasParaEscolher)
               ActionChip(
                 avatar: const Icon(Icons.person, size: 18, color: Color(0xFF6A1B9A)),
                 label: Text(nome),
@@ -1506,15 +1520,16 @@ class _ContaFormPageState extends State<ContaFormPage> {
               _sugerir();
             },
             onEditingComplete: () => _completarDoFornecedor(ctl.text),
-            decoration: InputDecoration(labelText: receita ? 'De quem (comprador, pagador)' : 'Para quem (fornecedor, funcionário)'),
+            decoration: InputDecoration(labelText: receita ? 'De quem (comprador, pagador)' : 'Para quem (fornecedor, funcionário, prestador)'),
           ),
         ),
         if (c == null) EscolhaCadastro(cadastrado: cadastrado, novo: novoCadastro, onChanged: () {
-            setState(() {});
+            setState(() => cadastroEscolhido = true);
             _sugerir();
           }),
         gap,
         campoTexto(descricao, 'Descrição (histórico)', onChanged: (_) {
+          if (novoCadastro != null && c == null && f == null && !cadastroEscolhido) _buscarCadastro();
           _sugerir();
           setState(() {}); // o aviso de preço lê a descrição
         }),

@@ -25,7 +25,7 @@ class TarefaMensagemPage extends StatefulWidget {
 class _TarefaMensagemPageState extends State<TarefaMensagemPage> {
   final texto = TextEditingController();
   Map<String, String> equipe = {};
-  late final List<Reg> pessoal = funcionarios(soAtivos: true);
+  late final List<Reg> pessoal = pessoasDaFazenda(soAtivos: true);
   bool salvando = false;
 
   /// Trocados à mão; valem até o texto mudar.

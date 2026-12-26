@@ -60,27 +60,25 @@ void main() {
     expect(find.text('Cerealista Modelo'), findsOneWidget);
   });
 
-  testWidgets('pessoa nova entra como funcionário temporário, com a função', (t) async {
+  testWidgets('pessoa nova entra como funcionário, com o vínculo', (t) async {
     await abrir(t, _pix('Maria Exemplo', 'CPF ***.111.222-**'));
     expect(find.text('Mão de obra'), findsOneWidget);
-    await t.tap(find.text('Prestador de serviço'));
-    await t.pumpAndSettle();
-    await t.tap(find.text('Diarista').last);
+    await t.tap(find.text('Tarefeiro'));
     await t.pumpAndSettle();
     await t.tap(find.text('Lançar como despesa'));
     await t.pumpAndSettle();
     final f = funcionarios().single;
-    expect((f['nome'], f['vinculo'], f['funcao'], f['documento']), ('Maria Exemplo', 'Temporário', 'Diarista', null));
+    expect((f['nome'], f['vinculo'], f['funcao'], f['documento']), ('Maria Exemplo', 'Tarefeiro', null, null));
     expect(Db.registros('contas').single['categoria'], 'Mão de obra');
   });
 
-  testWidgets('pode ser fixo, ou não incluir', (t) async {
+  testWidgets('pode ser de carteira assinada, ou não incluir', (t) async {
     await abrir(t, _pix('Maria Exemplo', 'CPF ***.111.222-**'));
-    await t.tap(find.text('Fixo'));
+    await t.tap(find.text('Carteira assinada'));
     await t.pumpAndSettle();
     await t.tap(find.text('Lançar como despesa'));
     await t.pumpAndSettle();
-    expect((funcionarios().single['vinculo'], funcionarios().single['forma']), ('Fixo', 'Mensal'));
+    expect((funcionarios().single['vinculo'], funcionarios().single['forma']), ('Carteira assinada', 'Mensal'));
     await abrir(t, _pix('Pedro Teste', 'CPF ***.333.444-**'));
     await t.tap(find.text('Não incluir'));
     await t.pumpAndSettle();
@@ -93,31 +91,34 @@ void main() {
   testWidgets('extrato: a mesma pessoa duas vezes entra uma só', (t) async {
     await abrir(t, 'Extrato\nPix - Enviado -R\$ 500,00\n10/12 16:35 Maria Exemplo\nPix - Enviado -R\$ 90,00\n11/12 16:35 Maria Exemplo\n'
         'Pix - Enviado -R\$ 70,00\n11/12 17:00 Posto Modelo');
-    await t.tap(find.text('Incluir no cadastro: funcionário temporário, prestador de serviço').first);
+    await t.tap(find.text('Incluir no cadastro: funcionário, diarista').first);
     await t.pumpAndSettle();
-    await t.tap(find.text('Funcionário temporário: Peão'));
+    await t.tap(find.text('Prestador de Serviço: Fretista'));
     await t.pumpAndSettle();
-    expect(find.text('Incluir no cadastro: funcionário temporário, peão'), findsNWidgets(2));
+    expect(find.text('Incluir no cadastro: prestador de serviço, fretista'), findsNWidgets(2));
     await t.tap(find.text('Lançar 3 movimento(s)'));
     await t.pumpAndSettle();
-    expect((funcionarios().single['nome'], funcionarios().single['funcao']), ('Maria Exemplo', 'Peão'));
+    expect((prestadores().single['nome'], prestadores().single['funcao']), ('Maria Exemplo', 'Fretista'));
+    expect(funcionarios(), isEmpty);
     expect(Db.registros('contatos').single['nome'], 'Posto Modelo');
     expect(Db.registros('contas'), hasLength(3));
   });
 
-  testWidgets('cadastro de funcionário: temporário ou fixo', (t) async {
+  testWidgets('cadastro de funcionário ou de prestador', (t) async {
     t.view.physicalSize = const Size(900, 3000);
     t.view.devicePixelRatio = 2;
     addTearDown(t.view.reset);
     await t.pumpWidget(const MaterialApp(home: FuncionarioFormPage()));
     await t.enterText(find.widgetWithText(TextField, 'Nome'), 'Ana Teste');
-    await t.tap(find.text('Temporário'));
+    await t.tap(find.text('Prestador de Serviço'));
     await t.pumpAndSettle();
+    expect(find.text('Novo prestador'), findsOneWidget);
+    expect(find.text('Diarista'), findsNothing);
     await t.tap(find.text('Veterinário'));
     await t.pumpAndSettle();
     await t.tap(find.byType(BotaoSalvar));
     await t.pumpAndSettle();
-    final f = funcionarios().single;
-    expect((f['nome'], f['vinculo'], f['funcao'], f['forma']), ('Ana Teste', 'Temporário', 'Veterinário', 'Diária'));
+    final f = prestadores().single;
+    expect((f['nome'], f['vinculo'], f['funcao'], f['forma']), ('Ana Teste', 'Prestador de Serviço', 'Veterinário', 'Diária'));
   });
 }

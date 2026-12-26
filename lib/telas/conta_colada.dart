@@ -6,7 +6,7 @@ import '../dados/cadastro_participante.dart';
 import '../dados/contas_extras.dart' show categoriasDe;
 import '../dados/db.dart';
 import '../dados/ficha_conta.dart';
-import '../dados/funcionarios.dart' show funcoesTemporarias, vinculoFixo, vinculoTemporario;
+import '../dados/funcionarios.dart' show servicosPrestador, vinculosFuncionario;
 import '../dados/lista_contas.dart';
 import '../tema.dart';
 import '../util/util.dart';
@@ -113,74 +113,75 @@ class EscolhaCadastro extends StatelessWidget {
                   onChanged!();
                 },
         );
-    const verde = Color(0xFF2E7D32), roxo = Color(0xFF6A1B9A), cinza = Color(0xFF616161), laranja = Color(0xFFBF5B00);
-    if (compacta) return _menu(n, !n.incluir ? cinza : (n.funcionario ? roxo : verde));
+    const verde = Color(0xFF2E7D32), roxo = Color(0xFF6A1B9A), ciano = Color(0xFF00838F), cinza = Color(0xFF616161), laranja = Color(0xFFBF5B00);
+    final cor = switch (n.tipo) { cadFuncionario => roxo, cadPrestador => ciano, _ => verde };
+    if (compacta) return _menu(n, n.incluir ? cor : cinza);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       const Padding(
         padding: EdgeInsets.only(top: 4),
         child: Text('Não está no cadastro. Incluir como:', style: TextStyle(fontSize: 13, color: Colors.black54)),
       ),
       Wrap(spacing: 8, children: [
-        chip(n.comprador ? 'Comprador' : 'Fornecedor', n.incluir && !n.funcionario, verde, () => n
-          ..incluir = true
-          ..funcionario = false),
-        if (!n.comprador)
-          chip('Funcionário', n.incluir && n.funcionario, roxo, () => n
+        for (final (tipo, corTipo) in n.tipo == cadComprador
+            ? const [(cadComprador, verde)]
+            : const [(cadFornecedor, verde), (cadFuncionario, roxo), (cadPrestador, ciano)])
+          chip(tipo, n.incluir && n.tipo == tipo, corTipo, () => n
             ..incluir = true
-            ..funcionario = true),
+            ..tipo = tipo),
         chip('Não incluir', !n.incluir, cinza, () => n.incluir = false),
       ]),
-      if (n.incluir && n.funcionario) ...[
+      if (n.incluir && n.tipo == cadFuncionario)
         Wrap(spacing: 8, children: [
-          chip(vinculoTemporario, !n.fixo, laranja, () => n.fixo = false),
-          chip(vinculoFixo, n.fixo, laranja, () => n.fixo = true),
+          for (final v in vinculosFuncionario) chip(v, n.vinculo == v, laranja, () => n.vinculo = v),
         ]),
-        if (!n.fixo)
-          PopupMenuButton<String>(
-            tooltip: 'Trocar a função',
-            enabled: onChanged != null,
-            initialValue: n.funcao,
-            onSelected: (x) {
-              n.funcao = x;
-              onChanged!();
-            },
-            itemBuilder: (_) => [for (final x in funcoesTemporarias) PopupMenuItem(value: x, child: Text(x))],
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 6),
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                const Icon(Icons.badge_outlined, size: 16, color: laranja),
-                const SizedBox(width: 4),
-                Flexible(child: Text(n.funcao, style: const TextStyle(color: laranja))),
-                const Icon(Icons.arrow_drop_down, size: 18, color: laranja),
-              ]),
-            ),
+      if (n.incluir && n.tipo == cadPrestador)
+        PopupMenuButton<String>(
+          tooltip: 'Trocar o serviço',
+          enabled: onChanged != null,
+          initialValue: n.funcao ?? '',
+          onSelected: (x) {
+            n.funcao = x.isEmpty ? null : x;
+            onChanged!();
+          },
+          itemBuilder: (_) => [
+            for (final x in servicosPrestador) PopupMenuItem(value: x, child: Text(x)),
+            const PopupMenuItem(value: '', child: Text('Outro serviço')),
+          ],
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              const Icon(Icons.handyman_outlined, size: 16, color: laranja),
+              const SizedBox(width: 4),
+              Flexible(child: Text(n.funcao ?? 'Qual serviço?', style: const TextStyle(color: laranja))),
+              const Icon(Icons.arrow_drop_down, size: 18, color: laranja),
+            ]),
           ),
-      ],
+        ),
     ]);
   }
 
   Widget _menu(NovoCadastro n, Color cor) {
     final opcoes = <(String, void Function())>[
-      (n.comprador ? 'Comprador' : 'Fornecedor', () => n
+      (n.tipo == cadComprador ? cadComprador : cadFornecedor, () => n
         ..incluir = true
-        ..funcionario = false),
-      if (!n.comprador) ...[
-        ('Funcionário fixo', () => n
-          ..incluir = true
-          ..funcionario = true
-          ..fixo = true),
-        for (final f in funcoesTemporarias)
-          ('Funcionário temporário: $f', () => n
+        ..tipo = n.tipo == cadComprador ? cadComprador : cadFornecedor),
+      if (n.tipo != cadComprador) ...[
+        for (final v in vinculosFuncionario)
+          ('Funcionário: $v', () => n
             ..incluir = true
-            ..funcionario = true
-            ..fixo = false
-            ..funcao = f),
+            ..tipo = cadFuncionario
+            ..vinculo = v),
+        for (final s in [...servicosPrestador, null])
+          ('$cadPrestador: ${s ?? 'outro serviço'}', () => n
+            ..incluir = true
+            ..tipo = cadPrestador
+            ..funcao = s),
       ],
       ('Não incluir', () => n.incluir = false),
     ];
     final atual = !n.incluir
         ? 'Não incluir no cadastro'
-        : 'Incluir no cadastro: ${n.comprador ? 'comprador' : !n.funcionario ? 'fornecedor' : (n.fixo ? 'funcionário fixo' : 'funcionário temporário, ${n.funcao.toLowerCase()}')}';
+        : 'Incluir no cadastro: ${[n.tipo, if (n.tipo == cadFuncionario) n.vinculo, if (n.tipo == cadPrestador) ?n.funcao].join(', ').toLowerCase()}';
     return PopupMenuButton<int>(
       tooltip: 'Trocar o cadastro',
       enabled: onChanged != null,

@@ -3,8 +3,9 @@ import 'package:eito_gestao_rural/dados/contatos.dart';
 import 'package:eito_gestao_rural/dados/db.dart';
 import 'package:eito_gestao_rural/dados/financeiro.dart';
 import 'package:eito_gestao_rural/dados/funcionarios.dart';
-import 'package:eito_gestao_rural/telas/financeiro.dart' show ContaFormPage;
+import 'package:eito_gestao_rural/telas/financeiro.dart' show ContaFormPage, ContasPage;
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -79,5 +80,37 @@ void main() {
     await abrir(t);
     await tocar(t, find.byKey(const Key('cat-Contas Casa')));
     expect(find.widgetWithText(ActionChip, 'Maria Exemplo'), findsOneWidget);
+  });
+
+  testWidgets('o resumo do mês mostra cada categoria, e a casa mesmo zerada', (t) async {
+    t.view.physicalSize = const Size(800, 2600);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    for (final (canal, resposta) in [('connectivity', ['wifi']), ('connectivity_status', null)]) {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(MethodChannel('dev.fluttercommunity.plus/$canal'), (_) async => resposta);
+    }
+    await t.runAsync(() async {
+      for (final (cat, v) in [('Pastagem e adubo', 500), ('Investimento (máquinas, cercas, benfeitorias)', 400), ('Mão de obra', 300), ('Frete', 200), ('Impostos e taxas', 100)]) {
+        await salvarConta({'tipo': 'Despesa', 'categoria': cat, 'descricao': 'Teste', 'valor': v, 'vencimento': '2026-12-10', 'pago': true, 'pago_em': '2026-12-10'});
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+    });
+    await t.pumpWidget(const MaterialApp(home: ContasPage()));
+    await t.pumpAndSettle();
+    for (final nome in ['Pastagem e adubo', 'Investimento', 'Mão de obra', 'Frete', 'Impostos e taxas', 'Contas Casa']) {
+      expect(find.text(nome), findsOneWidget, reason: nome);
+    }
+    expect(find.text('Outras categorias'), findsNothing);
+  });
+
+  testWidgets('Atividade: Contas Casa e Funcionários podem ser escolhidas', (t) async {
+    await abrir(t);
+    await tocar(t, find.byKey(const Key('atividade')));
+    expect(find.text('Funcionários'), findsOneWidget);
+    await t.tap(find.text('Contas Casa').last);
+    await t.pumpAndSettle();
+    await tocar(t, find.text('SALVAR'));
+    expect(Db.registros('contas').single['atividade'], 'Contas Casa');
   });
 }

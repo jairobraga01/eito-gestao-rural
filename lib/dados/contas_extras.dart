@@ -83,7 +83,8 @@ const iconesCategoria = <String, String>{
 
 // ---------- 78. Atividade ----------
 
-const atividades = ['Geral', 'Cria', 'Recria', 'Engorda', 'Leite'];
+/// As do gado e os setores da fazenda que não são de uma fase só.
+const atividades = ['Geral', 'Cria', 'Recria', 'Engorda', 'Leite', categoriaCasa, 'Funcionários', 'Máquinas', 'Pastagem', 'Administração'];
 
 /// Receitas e despesas pagas do ano em cada atividade (só da fazenda).
 Map<String, ({double receitas, double despesas})> resultadoPorAtividade(int ano) {

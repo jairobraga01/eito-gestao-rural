@@ -678,20 +678,23 @@ class _ContasPageState extends State<ContasPage> {
     ];
   }
 
-  /// As maiores categorias, a diferença para o mês anterior e o envio pelo WhatsApp.
+  /// Cada categoria do mês, a diferença para o mês anterior e o envio pelo WhatsApp.
   Widget _resumoDoMes(MesDeContas m, List<MesDeContas> meses, String hoje) {
     final anterior = m.mes.isEmpty ? null : meses.where((x) => x.mes == mesMais(m.mes, -1)).firstOrNull;
     final cats = m.categorias;
     final frase = m.mes.isEmpty ? null : comparadoComAnterior(m, anterior, hoje);
-    final outras = cats.skip(3).fold<double>(0, (s, x) => s + x.$2);
+    // A casa da fazenda aparece mesmo zerada, para a pessoa saber que a categoria existe.
+    final casaZerada = !receita && grupo == null && busca.text.trim().isEmpty && m.contas.any((c) => c['pago'] == true) &&
+        cats.every((x) => x.$1 != categoriaCasa);
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
       decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFFCFD8DC)))),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 4, children: [
-        for (final (nome, valor) in [...cats.take(3), if (outras > 0) ('Outras categorias', outras)])
+        for (final (nome, valor) in [...cats, if (casaZerada) (categoriaCasa, 0.0)])
           Row(spacing: 8, children: [
-            Expanded(child: Text(nome, maxLines: 1, overflow: TextOverflow.ellipsis)),
+            Icon(visualCategoria(nome).$1, size: 20, color: visualCategoria(nome).$2),
+            Expanded(child: Text(nome.split(' (').first, maxLines: 1, overflow: TextOverflow.ellipsis)),
             Text(moeda(valor), style: const TextStyle(fontWeight: FontWeight.w700)),
           ]),
         Row(spacing: 8, children: [
@@ -1907,6 +1910,7 @@ class _ContaFormPageState extends State<ContaFormPage> {
         ],
         const Secao('Onde entra'),
         DropdownButtonFormField<String>(
+          key: const Key('atividade'),
           initialValue: atividade,
           isExpanded: true,
           decoration: const InputDecoration(labelText: 'Atividade'),

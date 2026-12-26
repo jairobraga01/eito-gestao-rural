@@ -6,6 +6,8 @@ import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'rede_falsa.dart';
+
 const etapas = [
   {'dia': 0, 'nome': 'Implante + benzoato de estradiol'},
   {'dia': 8, 'nome': 'Retirada do implante + PGF + eCG + cipionato'},
@@ -64,6 +66,7 @@ void main() {
   });
 
   testWidgets('tela do D0: tocar no brinco, ECC e lançar', (t) async {
+    redeFalsa();
     t.view.physicalSize = const Size(800, 2400);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
@@ -83,6 +86,7 @@ void main() {
   });
 
   testWidgets('Modo Inseminação: atalhos de todas as fases e o D0 abre a tela do implante', (t) async {
+    redeFalsa();
     t.view.physicalSize = const Size(800, 2400);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
@@ -121,6 +125,7 @@ void main() {
   });
 
   testWidgets('tela do ultrassom: tocar no brinco e lançar prenha', (t) async {
+    redeFalsa();
     t.view.physicalSize = const Size(800, 2400);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);

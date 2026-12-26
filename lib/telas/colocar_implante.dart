@@ -11,6 +11,7 @@ import '../dados/modo_ia.dart' show animalPorBrinco;
 import '../dispositivos/leitor_teclado.dart';
 import '../tema.dart';
 import '../util/util.dart';
+import '../widgets/barra_sincronia.dart';
 import '../widgets/teclado_grande.dart';
 
 /// Cor de cada situação do D0.
@@ -121,7 +122,7 @@ class _ColocarImplantePageState extends State<ColocarImplantePage> {
             ),
         ],
       ),
-      body: AoMudar<int>(
+      body: comBarraSincronia(AoMudar<int>(
         carregar: () async => implantesDo(_lote).length + ultrassonsDo(_lote).length,
         builder: (context, _) {
           final lote = _lote;
@@ -391,7 +392,7 @@ class _ColocarImplantePageState extends State<ColocarImplantePage> {
             ],
           );
         },
-      ),
+      )),
     );
   }
 }

@@ -49,6 +49,8 @@ const nomesTabela = {
   'exames_androl': 'Exame andrológico',
   'diario': 'Caderno, recado ou ponto',
   'seguros': 'Seguro',
+  'config': 'Ajuste',
+  'config_fin': 'Ajuste do financeiro',
 };
 
 class Lancamento {
@@ -60,6 +62,21 @@ class Lancamento {
     required this.quemUid,
     required this.alterou,
   });
+
+  /// Lê do próprio registro quem lançou (ou alterou) e quando.
+  factory Lancamento.de(String tabela, Reg r) {
+    final alterou = r['alterado_em'] != null;
+    final p = alterou ? 'alterado' : 'criado';
+    return Lancamento(
+      tabela: tabela,
+      registro: r,
+      quando: '${r['${p}_em'] ?? ''}',
+      quem: '${r['${p}_nome'] ?? ''}',
+      quemUid: '${r['${p}_por'] ?? ''}',
+      alterou: alterou,
+    );
+  }
+
   final String tabela;
   final Reg registro;
   final String quando;
@@ -108,19 +125,9 @@ List<Lancamento> lancamentos({String? uid, int limite = 300}) {
         // Pastagens só guardam o piquete: a fazenda vem dele.
         if (Db.registro('piquetes', r['piquete_id'])?['propriedade_id'] != pid) continue;
       }
-      final alterou = r['alterado_em'] != null;
-      final quando = '${r[alterou ? 'alterado_em' : 'criado_em'] ?? ''}';
-      if (quando.isEmpty) continue;
-      final quemUid = '${r[alterou ? 'alterado_por' : 'criado_por'] ?? ''}';
-      if (uid != null && quemUid != uid) continue;
-      lista.add(Lancamento(
-        tabela: t,
-        registro: r,
-        quando: quando,
-        quem: '${r[alterou ? 'alterado_nome' : 'criado_nome'] ?? ''}',
-        quemUid: quemUid,
-        alterou: alterou,
-      ));
+      final l = Lancamento.de(t, r);
+      if (l.quando.isEmpty || (uid != null && l.quemUid != uid)) continue;
+      lista.add(l);
     }
   }
   lista.sort((a, b) => b.quando.compareTo(a.quando));

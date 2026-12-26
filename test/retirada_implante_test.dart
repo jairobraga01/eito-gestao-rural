@@ -5,6 +5,8 @@ import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'rede_falsa.dart';
+
 const etapas = [
   {'dia': 0, 'nome': 'Implante + benzoato de estradiol'},
   {'dia': 8, 'nome': 'Retirada do implante + PGF + eCG + cipionato'},
@@ -67,6 +69,7 @@ void main() {
   });
 
   testWidgets('tela da retirada: tocar no brinco e lançar', (t) async {
+    redeFalsa();
     t.view.physicalSize = const Size(800, 2400);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);

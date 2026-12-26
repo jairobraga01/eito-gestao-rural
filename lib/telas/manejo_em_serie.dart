@@ -4,6 +4,7 @@ import '../dados/db.dart';
 import '../dispositivos/leitor_teclado.dart';
 import '../tema.dart';
 import '../util/util.dart';
+import '../widgets/barra_sincronia.dart';
 import '../widgets/teclado_grande.dart';
 import 'animais.dart' show AnimalFormPage;
 import 'ficha_animal.dart' show ItemSanidade, pedirItemSanidade;
@@ -185,7 +186,7 @@ class _ManejoEmSerieState extends State<ManejoEmSerie> {
           ),
         ],
       ),
-      body: SafeArea(
+      body: comBarraSincronia(SafeArea(
         child: ListView(padding: const EdgeInsets.all(16), children: [
           if (!_pesagem)
             Card(
@@ -218,7 +219,7 @@ class _ManejoEmSerieState extends State<ManejoEmSerie> {
           const SizedBox(height: 8),
           if (_pesagem && _atual != null) ..._painelPeso(_atual!) else _painelEspera(),
         ]),
-      ),
+      )),
     );
   }
 

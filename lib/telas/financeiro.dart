@@ -678,20 +678,23 @@ class _ContasPageState extends State<ContasPage> {
     ];
   }
 
-  /// As maiores categorias, a diferença para o mês anterior e o envio pelo WhatsApp.
+  /// Cada categoria do mês, a diferença para o mês anterior e o envio pelo WhatsApp.
   Widget _resumoDoMes(MesDeContas m, List<MesDeContas> meses, String hoje) {
     final anterior = m.mes.isEmpty ? null : meses.where((x) => x.mes == mesMais(m.mes, -1)).firstOrNull;
     final cats = m.categorias;
     final frase = m.mes.isEmpty ? null : comparadoComAnterior(m, anterior, hoje);
-    final outras = cats.skip(3).fold<double>(0, (s, x) => s + x.$2);
+    // A casa da fazenda aparece mesmo zerada, para a pessoa saber que a categoria existe.
+    final casaZerada = !receita && grupo == null && busca.text.trim().isEmpty && m.contas.any((c) => c['pago'] == true) &&
+        cats.every((x) => x.$1 != categoriaCasa);
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
       decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFFCFD8DC)))),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 4, children: [
-        for (final (nome, valor) in [...cats.take(3), if (outras > 0) ('Outras categorias', outras)])
+        for (final (nome, valor) in [...cats, if (casaZerada) (categoriaCasa, 0.0)])
           Row(spacing: 8, children: [
-            Expanded(child: Text(nome, maxLines: 1, overflow: TextOverflow.ellipsis)),
+            Icon(visualCategoria(nome).$1, size: 20, color: visualCategoria(nome).$2),
+            Expanded(child: Text(nome.split(' (').first, maxLines: 1, overflow: TextOverflow.ellipsis)),
             Text(moeda(valor), style: const TextStyle(fontWeight: FontWeight.w700)),
           ]),
         Row(spacing: 8, children: [
@@ -731,7 +734,7 @@ class _ContasPageState extends State<ContasPage> {
         c['pago'] == true ? '${receita ? 'Recebido' : 'Pago'} em ${br(c['pago_em'])}' : 'Vence ${br(c['vencimento'])}',
         if (atrasada(c, hoje)) 'ATRASADA',
         if (txt(c['participante']).isNotEmpty) txt(c['participante']),
-        if (!receita && txt(c['origem']).isEmpty && c['pessoal'] != true) noGado.contains(id) ? 'Gado' : 'Geral',
+        if (!receita && txt(c['origem']).isEmpty && c['pessoal'] != true) noGado.contains(id) ? atividadeGado : atividadeDa(c),
         if (c['recorrente'] == true) 'todo mês',
         if (c['aprovar'] == true) 'aguardando aprovação',
         if (c['retirada'] == true) 'retirada' else if (c['pessoal'] == true) 'pessoal',
@@ -1254,7 +1257,7 @@ class _ContaFormPageState extends State<ContaFormPage> {
   late bool pago = e?['pago'] == true;
   late String? pagoEm = e?['pago_em'] as String?;
   late int tipoDoc = (m?['tipo_doc'] as int?) ?? 1;
-  late String atividade = txt(m?['atividade']).isEmpty ? 'Geral' : txt(m?['atividade']);
+  late String atividade = !receita && (todoGado || lotes.isNotEmpty) ? atividadeGado : atividadeDa(m ?? const {});
   late bool pessoal = f?.pessoal ?? m?['pessoal'] == true;
   late final etiquetas = <String>{...etiquetasDa(m ?? const {})};
   late String? cartao = m?['cartao'] as String?;
@@ -1359,8 +1362,9 @@ class _ContaFormPageState extends State<ContaFormPage> {
         sugerida = categoria;
       }
       if (valor.text.trim().isEmpty && u['valor'] is num) valor.text = numeroBr((u['valor'] as num).toDouble(), casas: 2);
-      if (txt(u['atividade']).isNotEmpty) atividade = txt(u['atividade']);
+      if (txt(u['atividade']).isNotEmpty) atividade = atividadeDa(u);
       if (c == null && lotes.isEmpty && !receita) todoGado = ultimaFoiDoGado(nome) ?? todoGado;
+      if (todoGado) atividade = atividadeGado;
     });
   }
 
@@ -1465,6 +1469,9 @@ class _ContaFormPageState extends State<ContaFormPage> {
     if (mounted) Navigator.pop(context, true);
   }
 
+  /// Fora do gado, a despesa não vai para lote nenhum.
+  bool get _noGado => atividade == atividadeGado;
+
   Future<void> salvar() async {
     if (travada) {
       avisar(context, 'Este mês já foi fechado. Reabra em Categorias e fechar o mês.');
@@ -1506,8 +1513,8 @@ class _ContaFormPageState extends State<ContaFormPage> {
     };
     final ficha = FichaConta(
       dados: dados,
-      lotes: lotes.toList(),
-      todoGado: todoGado,
+      lotes: _noGado ? lotes.toList() : const [],
+      todoGado: _noGado && todoGado,
       pessoal: pessoal,
       repetir: repetir,
       vezes: (int.tryParse(vezes.text.trim()) ?? 1).clamp(1, 120),
@@ -1542,7 +1549,7 @@ class _ContaFormPageState extends State<ContaFormPage> {
       final vales = descontarVale ? valesAbertos(participante.text) : const <Reg>[];
       ids = [await salvarConta(registrarHistorico(c, ficha.comVales(vales)), id: id)];
       if (!receita && !pessoal) {
-        await ligarCustos(id, Db.registro('contas', id) ?? {...dados, 'id': id}, lotes.toList(), todoGado: todoGado);
+        await ligarCustos(id, Db.registro('contas', id) ?? {...dados, 'id': id}, ficha.lotes, todoGado: ficha.todoGado);
       }
       if (vales.isNotEmpty) await descontarVales(vales, id);
     }
@@ -1907,23 +1914,20 @@ class _ContaFormPageState extends State<ContaFormPage> {
         ],
         const Secao('Onde entra'),
         DropdownButtonFormField<String>(
+          key: const Key('atividade'),
           initialValue: atividade,
           isExpanded: true,
           decoration: const InputDecoration(labelText: 'Atividade'),
           items: [for (final a in atividades) DropdownMenuItem(value: a, child: Text(a))],
-          onChanged: (v) => setState(() => atividade = v ?? 'Geral'),
+          onChanged: (v) => setState(() {
+            atividade = v ?? 'Geral';
+            // Em Gado, começa por todo o rebanho; tocar num lote troca.
+            if (_noGado && lotes.isEmpty) todoGado = true;
+          }),
         ),
-        _CampoEtiquetas(etiquetas, () => setState(() {})),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: Text(receita ? 'Receita pessoal do produtor' : 'Despesa pessoal do produtor'),
-          subtitle: const Text('Fica fora do resultado da fazenda e do LCDPR.'),
-          value: pessoal,
-          onChanged: (v) => setState(() => pessoal = v),
-        ),
-        if (!receita && !pessoal) ...[
-          const SizedBox(height: 4),
-          const Text('Entra no custo do gado (dividido pelas cabeças). Sem marcar, é geral da fazenda:'),
+        if (!receita && !pessoal && _noGado) ...[
+          const SizedBox(height: 8),
+          const Text('Escolha o lote. O valor entra no custo do gado, dividido pelas cabeças:'),
           const SizedBox(height: 4),
           Wrap(spacing: 6, runSpacing: 4, children: [
             FilterChip(
@@ -1945,6 +1949,14 @@ class _ContaFormPageState extends State<ContaFormPage> {
               ),
           ]),
         ],
+        _CampoEtiquetas(etiquetas, () => setState(() {})),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(receita ? 'Receita pessoal do produtor' : 'Despesa pessoal do produtor'),
+          subtitle: const Text('Fica fora do resultado da fazenda e do LCDPR.'),
+          value: pessoal,
+          onChanged: (v) => setState(() => pessoal = v),
+        ),
         if (c != null && Db.registros('propriedades').length > 1 && !travada)
           Align(
             alignment: Alignment.centerLeft,

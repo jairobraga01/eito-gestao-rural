@@ -885,7 +885,7 @@ class _AtividadesPageState extends State<AtividadesPage> {
             Expanded(child: Text('$ano', textAlign: TextAlign.center, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700))),
             IconButton(icon: const Icon(Icons.chevron_right), onPressed: () => setState(() => ano++)),
           ]),
-          const Text('Contas pagas do ano, pela atividade escolhida no lançamento (cria, recria, engorda, leite ou geral).',
+          const Text('Contas pagas do ano, pela atividade escolhida no lançamento (gado, casa, funcionários, máquinas...).',
               style: TextStyle(fontSize: 13)),
           const SizedBox(height: 8),
           if (r.isEmpty)

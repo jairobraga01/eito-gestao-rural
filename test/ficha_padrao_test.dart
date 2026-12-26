@@ -45,6 +45,9 @@ void main() {
     await tocar(t, find.byTooltip('Corrigir'));
     expect(find.text('Conferir despesa'), findsOneWidget);
     await tocar(t, find.byKey(const Key('cat-Frete')));
+    await tocar(t, find.byKey(const Key('atividade')));
+    await t.tap(find.text('Gado').last);
+    await t.pumpAndSettle();
     await tocar(t, find.text('Novilhas Teste'));
     await t.enterText(find.widgetWithText(TextField, 'CPF ou CNPJ'), '00.000.000/0001-00');
     await t.enterText(find.widgetWithText(TextField, 'Número'), '123');

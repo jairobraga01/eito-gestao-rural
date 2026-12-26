@@ -83,13 +83,28 @@ const iconesCategoria = <String, String>{
 
 // ---------- 78. Atividade ----------
 
-const atividades = ['Geral', 'Cria', 'Recria', 'Engorda', 'Leite'];
+/// Na do gado se escolhe o lote; as outras são setores da fazenda.
+const atividadeGado = 'Gado';
+const atividades = ['Geral', atividadeGado, categoriaCasa, 'Funcionários', 'Máquinas', 'Pastagem', 'Administração'];
+
+/// As fases que existiam antes de [atividadeGado]. Entendidas aqui, sem regravar nada.
+const _fasesAntigas = {'Cria', 'Recria', 'Engorda', 'Leite'};
+
+/// A atividade guardada na conta, com o nome de hoje.
+String atividadeDa(Reg conta) {
+  final a = _t(conta['atividade']);
+  return a.isEmpty ? 'Geral' : (_fasesAntigas.contains(a) ? atividadeGado : a);
+}
+
+/// Contas divididas no custo do gado (de um lote ou de todos).
+Set<int> contasNoGado() => {for (final x in Db.registros('custos')) ?_int(x['conta_id'])};
 
 /// Receitas e despesas pagas do ano em cada atividade (só da fazenda).
 Map<String, ({double receitas, double despesas})> resultadoPorAtividade(int ano) {
   final r = <String, ({double receitas, double despesas})>{};
+  final noGado = contasNoGado();
   for (final c in contas(pagas: true, ano: ano, soFazenda: true)) {
-    final a = _t(c['atividade']).isEmpty ? 'Geral' : _t(c['atividade']);
+    final a = noGado.contains(_int(c['id'])) ? atividadeGado : atividadeDa(c);
     final x = r[a] ?? (receitas: 0.0, despesas: 0.0);
     r[a] = c['tipo'] == 'Receita'
         ? (receitas: x.receitas + _n(c['valor']), despesas: x.despesas)
@@ -438,7 +453,7 @@ List<Reg> filtrarContas(Iterable<Reg> lista, {String texto = '', String? categor
                   .contains(t) ||
               _t(c['valor']).contains(t)) &&
           (categoria == null || c['categoria'] == categoria) &&
-          (atividade == null || (_t(c['atividade']).isEmpty ? 'Geral' : _t(c['atividade'])) == atividade) &&
+          (atividade == null || atividadeDa(c) == atividade) &&
           (pessoal == null || (c['pessoal'] == true) == pessoal) &&
           (de == null || _dataDa(c).compareTo(de) >= 0) &&
           (ate == null || _dataDa(c).compareTo(ate) <= 0))

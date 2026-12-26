@@ -3,8 +3,9 @@ import 'package:eito_gestao_rural/dados/contatos.dart';
 import 'package:eito_gestao_rural/dados/db.dart';
 import 'package:eito_gestao_rural/dados/financeiro.dart';
 import 'package:eito_gestao_rural/dados/funcionarios.dart';
-import 'package:eito_gestao_rural/telas/financeiro.dart' show ContaFormPage;
+import 'package:eito_gestao_rural/telas/financeiro.dart' show ContaFormPage, ContasPage;
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -79,5 +80,69 @@ void main() {
     await abrir(t);
     await tocar(t, find.byKey(const Key('cat-Contas Casa')));
     expect(find.widgetWithText(ActionChip, 'Maria Exemplo'), findsOneWidget);
+  });
+
+  testWidgets('o resumo do mês mostra cada categoria, e a casa mesmo zerada', (t) async {
+    t.view.physicalSize = const Size(800, 2600);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    for (final (canal, resposta) in [('connectivity', ['wifi']), ('connectivity_status', null)]) {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(MethodChannel('dev.fluttercommunity.plus/$canal'), (_) async => resposta);
+    }
+    await t.runAsync(() async {
+      for (final (cat, v) in [('Pastagem e adubo', 500), ('Investimento (máquinas, cercas, benfeitorias)', 400), ('Mão de obra', 300), ('Frete', 200), ('Impostos e taxas', 100)]) {
+        await salvarConta({'tipo': 'Despesa', 'categoria': cat, 'descricao': 'Teste', 'valor': v, 'vencimento': '2026-12-10', 'pago': true, 'pago_em': '2026-12-10'});
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+    });
+    await t.pumpWidget(const MaterialApp(home: ContasPage()));
+    await t.pumpAndSettle();
+    for (final nome in ['Pastagem e adubo', 'Investimento', 'Mão de obra', 'Frete', 'Impostos e taxas', 'Contas Casa']) {
+      expect(find.text(nome), findsOneWidget, reason: nome);
+    }
+    expect(find.text('Outras categorias'), findsNothing);
+  });
+
+  testWidgets('Atividade: Contas Casa e Funcionários podem ser escolhidas', (t) async {
+    await abrir(t);
+    await tocar(t, find.byKey(const Key('atividade')));
+    expect(find.text('Funcionários'), findsOneWidget);
+    await t.tap(find.text('Contas Casa').last);
+    await t.pumpAndSettle();
+    await tocar(t, find.text('SALVAR'));
+    expect(Db.registros('contas').single['atividade'], 'Contas Casa');
+  });
+
+  testWidgets('Atividade Gado: escolhe o lote ali, e sair do Gado tira o custo', (t) async {
+    final lote = await Db.inserir('lotes', {'nome': 'Novilhas Teste', 'propriedade_id': Db.pid, 'ativo': true});
+    await abrir(t);
+    expect(find.text('Novilhas Teste'), findsNothing);
+    await tocar(t, find.byKey(const Key('atividade')));
+    await t.tap(find.text('Gado').last);
+    await t.pumpAndSettle();
+    expect(t.widget<FilterChip>(find.widgetWithText(FilterChip, 'Todo o gado')).selected, isTrue);
+    await tocar(t, find.widgetWithText(FilterChip, 'Novilhas Teste'));
+    await tocar(t, find.text('SALVAR'));
+    final c = Db.registros('contas').single;
+    expect((c['atividade'], Db.registros('custos').single['lote_id']), ('Gado', lote));
+
+    await t.pumpWidget(const SizedBox());
+    await t.pumpWidget(MaterialApp(home: ContaFormPage(conta: c)));
+    await t.pumpAndSettle();
+    expect(t.widget<FilterChip>(find.widgetWithText(FilterChip, 'Novilhas Teste')).selected, isTrue);
+    await tocar(t, find.byKey(const Key('atividade')));
+    await t.tap(find.text('Máquinas').last);
+    await t.pumpAndSettle();
+    await tocar(t, find.text('SALVAR'));
+    expect((Db.registros('contas').single['atividade'], Db.registros('custos').length), ('Máquinas', 0));
+  });
+
+  test('o que foi lançado em Cria, Recria, Engorda ou Leite passa a contar em Gado', () async {
+    for (final a in ['Cria', 'Recria', 'Engorda', 'Leite']) {
+      await salvarConta({'tipo': 'Despesa', 'categoria': 'Frete', 'atividade': a, 'valor': 10, 'vencimento': '2026-12-10', 'pago': true, 'pago_em': '2026-12-10'});
+    }
+    expect(resultadoPorAtividade(2026).map((k, v) => MapEntry(k, v.despesas)), {'Gado': 40.0});
+    expect(contas().first['atividade'], 'Cria'); // nada foi regravado
   });
 }

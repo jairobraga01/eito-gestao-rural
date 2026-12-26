@@ -734,7 +734,7 @@ class _ContasPageState extends State<ContasPage> {
         c['pago'] == true ? '${receita ? 'Recebido' : 'Pago'} em ${br(c['pago_em'])}' : 'Vence ${br(c['vencimento'])}',
         if (atrasada(c, hoje)) 'ATRASADA',
         if (txt(c['participante']).isNotEmpty) txt(c['participante']),
-        if (!receita && txt(c['origem']).isEmpty && c['pessoal'] != true) noGado.contains(id) ? 'Gado' : 'Geral',
+        if (!receita && txt(c['origem']).isEmpty && c['pessoal'] != true) noGado.contains(id) ? atividadeGado : atividadeDa(c),
         if (c['recorrente'] == true) 'todo mês',
         if (c['aprovar'] == true) 'aguardando aprovação',
         if (c['retirada'] == true) 'retirada' else if (c['pessoal'] == true) 'pessoal',
@@ -1257,7 +1257,7 @@ class _ContaFormPageState extends State<ContaFormPage> {
   late bool pago = e?['pago'] == true;
   late String? pagoEm = e?['pago_em'] as String?;
   late int tipoDoc = (m?['tipo_doc'] as int?) ?? 1;
-  late String atividade = txt(m?['atividade']).isEmpty ? 'Geral' : txt(m?['atividade']);
+  late String atividade = !receita && (todoGado || lotes.isNotEmpty) ? atividadeGado : atividadeDa(m ?? const {});
   late bool pessoal = f?.pessoal ?? m?['pessoal'] == true;
   late final etiquetas = <String>{...etiquetasDa(m ?? const {})};
   late String? cartao = m?['cartao'] as String?;
@@ -1362,8 +1362,9 @@ class _ContaFormPageState extends State<ContaFormPage> {
         sugerida = categoria;
       }
       if (valor.text.trim().isEmpty && u['valor'] is num) valor.text = numeroBr((u['valor'] as num).toDouble(), casas: 2);
-      if (txt(u['atividade']).isNotEmpty) atividade = txt(u['atividade']);
+      if (txt(u['atividade']).isNotEmpty) atividade = atividadeDa(u);
       if (c == null && lotes.isEmpty && !receita) todoGado = ultimaFoiDoGado(nome) ?? todoGado;
+      if (todoGado) atividade = atividadeGado;
     });
   }
 
@@ -1468,6 +1469,9 @@ class _ContaFormPageState extends State<ContaFormPage> {
     if (mounted) Navigator.pop(context, true);
   }
 
+  /// Fora do gado, a despesa não vai para lote nenhum.
+  bool get _noGado => atividade == atividadeGado;
+
   Future<void> salvar() async {
     if (travada) {
       avisar(context, 'Este mês já foi fechado. Reabra em Categorias e fechar o mês.');
@@ -1509,8 +1513,8 @@ class _ContaFormPageState extends State<ContaFormPage> {
     };
     final ficha = FichaConta(
       dados: dados,
-      lotes: lotes.toList(),
-      todoGado: todoGado,
+      lotes: _noGado ? lotes.toList() : const [],
+      todoGado: _noGado && todoGado,
       pessoal: pessoal,
       repetir: repetir,
       vezes: (int.tryParse(vezes.text.trim()) ?? 1).clamp(1, 120),
@@ -1545,7 +1549,7 @@ class _ContaFormPageState extends State<ContaFormPage> {
       final vales = descontarVale ? valesAbertos(participante.text) : const <Reg>[];
       ids = [await salvarConta(registrarHistorico(c, ficha.comVales(vales)), id: id)];
       if (!receita && !pessoal) {
-        await ligarCustos(id, Db.registro('contas', id) ?? {...dados, 'id': id}, lotes.toList(), todoGado: todoGado);
+        await ligarCustos(id, Db.registro('contas', id) ?? {...dados, 'id': id}, ficha.lotes, todoGado: ficha.todoGado);
       }
       if (vales.isNotEmpty) await descontarVales(vales, id);
     }
@@ -1915,19 +1919,15 @@ class _ContaFormPageState extends State<ContaFormPage> {
           isExpanded: true,
           decoration: const InputDecoration(labelText: 'Atividade'),
           items: [for (final a in atividades) DropdownMenuItem(value: a, child: Text(a))],
-          onChanged: (v) => setState(() => atividade = v ?? 'Geral'),
+          onChanged: (v) => setState(() {
+            atividade = v ?? 'Geral';
+            // Em Gado, começa por todo o rebanho; tocar num lote troca.
+            if (_noGado && lotes.isEmpty) todoGado = true;
+          }),
         ),
-        _CampoEtiquetas(etiquetas, () => setState(() {})),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: Text(receita ? 'Receita pessoal do produtor' : 'Despesa pessoal do produtor'),
-          subtitle: const Text('Fica fora do resultado da fazenda e do LCDPR.'),
-          value: pessoal,
-          onChanged: (v) => setState(() => pessoal = v),
-        ),
-        if (!receita && !pessoal) ...[
-          const SizedBox(height: 4),
-          const Text('Entra no custo do gado (dividido pelas cabeças). Sem marcar, é geral da fazenda:'),
+        if (!receita && !pessoal && _noGado) ...[
+          const SizedBox(height: 8),
+          const Text('Escolha o lote. O valor entra no custo do gado, dividido pelas cabeças:'),
           const SizedBox(height: 4),
           Wrap(spacing: 6, runSpacing: 4, children: [
             FilterChip(
@@ -1949,6 +1949,14 @@ class _ContaFormPageState extends State<ContaFormPage> {
               ),
           ]),
         ],
+        _CampoEtiquetas(etiquetas, () => setState(() {})),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(receita ? 'Receita pessoal do produtor' : 'Despesa pessoal do produtor'),
+          subtitle: const Text('Fica fora do resultado da fazenda e do LCDPR.'),
+          value: pessoal,
+          onChanged: (v) => setState(() => pessoal = v),
+        ),
         if (c != null && Db.registros('propriedades').length > 1 && !travada)
           Align(
             alignment: Alignment.centerLeft,

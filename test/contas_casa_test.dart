@@ -113,4 +113,36 @@ void main() {
     await tocar(t, find.text('SALVAR'));
     expect(Db.registros('contas').single['atividade'], 'Contas Casa');
   });
+
+  testWidgets('Atividade Gado: escolhe o lote ali, e sair do Gado tira o custo', (t) async {
+    final lote = await Db.inserir('lotes', {'nome': 'Novilhas Teste', 'propriedade_id': Db.pid, 'ativo': true});
+    await abrir(t);
+    expect(find.text('Novilhas Teste'), findsNothing);
+    await tocar(t, find.byKey(const Key('atividade')));
+    await t.tap(find.text('Gado').last);
+    await t.pumpAndSettle();
+    expect(t.widget<FilterChip>(find.widgetWithText(FilterChip, 'Todo o gado')).selected, isTrue);
+    await tocar(t, find.widgetWithText(FilterChip, 'Novilhas Teste'));
+    await tocar(t, find.text('SALVAR'));
+    final c = Db.registros('contas').single;
+    expect((c['atividade'], Db.registros('custos').single['lote_id']), ('Gado', lote));
+
+    await t.pumpWidget(const SizedBox());
+    await t.pumpWidget(MaterialApp(home: ContaFormPage(conta: c)));
+    await t.pumpAndSettle();
+    expect(t.widget<FilterChip>(find.widgetWithText(FilterChip, 'Novilhas Teste')).selected, isTrue);
+    await tocar(t, find.byKey(const Key('atividade')));
+    await t.tap(find.text('Máquinas').last);
+    await t.pumpAndSettle();
+    await tocar(t, find.text('SALVAR'));
+    expect((Db.registros('contas').single['atividade'], Db.registros('custos').length), ('Máquinas', 0));
+  });
+
+  test('o que foi lançado em Cria, Recria, Engorda ou Leite passa a contar em Gado', () async {
+    for (final a in ['Cria', 'Recria', 'Engorda', 'Leite']) {
+      await salvarConta({'tipo': 'Despesa', 'categoria': 'Frete', 'atividade': a, 'valor': 10, 'vencimento': '2026-12-10', 'pago': true, 'pago_em': '2026-12-10'});
+    }
+    expect(resultadoPorAtividade(2026).map((k, v) => MapEntry(k, v.despesas)), {'Gado': 40.0});
+    expect(contas().first['atividade'], 'Cria'); // nada foi regravado
+  });
 }

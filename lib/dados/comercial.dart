@@ -103,7 +103,7 @@ Reg? animalPeloBrinco(String lido) {
     if (_int(a['propriedade_id']) != Db.pid) continue;
     final chaves = {
       Db.codigoBrinco(_t(a['brinco'])),
-      if (_t(a['chip']).isNotEmpty) Db.codigoBrinco(_t(a['chip'])),
+      if (_t(a['rfid']).isNotEmpty) Db.codigoBrinco(_t(a['rfid'])),
       if (_t(a['sisbov']).isNotEmpty) Db.codigoBrinco(_t(a['sisbov'])),
     };
     if (!chaves.contains(k)) continue;
@@ -525,7 +525,9 @@ String htmlDossieVenda(Reg saida, {String fazenda = ''}) {
       if (_dia(a['nascimento']).length == 10) 'nascido em ${_br(_dia(a['nascimento']))}',
       if (_t(a['sisbov']).isNotEmpty) 'PNIB ${_t(a['sisbov'])}',
       if (e != null) 'origem: ${_t(e['tipo'])}${_t(e['origem']).isEmpty ? '' : ' de ${_t(e['origem'])}'} em ${_br(_dia(e['data']))}'
-      else 'nascido na fazenda',
+      else if (a['origem'] == 'Compra')
+        'comprado${_dia(a['data_entrada']).length == 10 ? ' em ${_br(_dia(a['data_entrada']))}' : ''}'
+      else if (a['origem'] == 'Nascimento' || a['mae_id'] != null) 'nascido na fazenda',
       if (habilitacoesDo(a).isNotEmpty) 'habilitações: ${habilitacoesDo(a).join(', ')}',
     ].map(_esc).join(' · '));
     b.write('</p>');

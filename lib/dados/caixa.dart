@@ -686,10 +686,9 @@ class ContaFuncionario {
 }
 
 List<ContaFuncionario> contasDosFuncionarios(String mes) => [
-      for (final f in funcionarios(soAtivos: true))
-        () {
-          final m = contaDoMes(f, mes);
-          final vales = valesAbertos(_t(f['nome'])).fold(0.0, (s, v) => s + _n(v['valor']));
+      for (final (f, m) in [for (final f in funcionarios()) (f, contaDoMes(f, mes))])
+        if (f['ativo'] != false || m.devido > 0) () {
+          final vales = somaDosVales(valesAbertos(_t(f['nome'])));
           return ContaFuncionario(f, m.devido, m.pago, vales);
         }(),
     ];

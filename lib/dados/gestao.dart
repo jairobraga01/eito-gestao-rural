@@ -83,6 +83,8 @@ List<ContaLote> contasPorLote() {
     final e = Db.registro('entradas', a['entrada_id']);
     if (e != null && e['tipo'] == 'Compra' && e['valor_total'] is num && (_int(e['quantidade']) ?? 0) > 0) {
       c.aquisicao += (e['valor_total'] as num) / _int(e['quantidade'])!;
+    } else if (a['valor_entrada'] is num) {
+      c.aquisicao += a['valor_entrada'] as num; // sem a compra lançada: o valor da ficha
     }
     final s = Db.registro('saidas', a['saida_id']);
     if (s != null && s['tipo'] == 'Venda' && s['valor_total'] is num && (_int(s['quantidade']) ?? 0) > 0) {

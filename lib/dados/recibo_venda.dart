@@ -37,7 +37,7 @@ List<(String, String)> linhasRecibo(Reg s) {
     if (z('preco') != null) (s['por_arroba'] == true ? 'Preço da arroba' : 'Preço por cabeça', _reais(z('preco')!)),
     if (z('bruto') != null) ('Valor bruto', _reais(z('bruto')!)),
     if ((z('funrural') ?? 0) > 0) ('Funrural', '− ${_reais(z('funrural')!)}'),
-    for (final (k, r) in [('fundepec', 'Fundepec'), ('nota', 'Nota'), ('frete', 'Frete'), ('outros', 'Outros')])
+    for (final (k, r) in [('fundepec', 'Fundepec'), ('nota', 'Nota'), ('frete', 'Frete'), ('outros', 'Outros'), ('comissao_leilao', 'Comissão do leiloeiro')])
       if ((z(k) ?? 0) > 0) (r, '− ${_reais(z(k)!)}'),
     if (z('valor_total') != null) (z('bruto') != null ? 'Valor líquido' : 'Valor total', _reais(z('valor_total')!)),
     if (_t(s['gta']).isNotEmpty) ('GTA', _t(s['gta'])),

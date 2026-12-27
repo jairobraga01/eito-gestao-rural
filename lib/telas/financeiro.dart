@@ -1551,7 +1551,7 @@ class _ContaFormPageState extends State<ContaFormPage> {
       if (!receita && !pessoal) {
         await ligarCustos(id, Db.registro('contas', id) ?? {...dados, 'id': id}, ficha.lotes, todoGado: ficha.todoGado);
       }
-      if (vales.isNotEmpty) await descontarVales(vales, id);
+      if (vales.isNotEmpty) await descontarVales(vales, id, ate: (dados['valor'] as num).toDouble());
     }
     if (!mounted) return;
     if (ids.length > 1) avisar(context, '${ids.length} contas lançadas.');
@@ -1620,7 +1620,7 @@ class _ContaFormPageState extends State<ContaFormPage> {
     final bancos = contasBancarias();
     final cards = cartoes();
     final vales = !receita && const {'Mão de obra', vinculoPrestador, 'Frete'}.contains(categoria) ? valesAbertos(participante.text) : const <Reg>[];
-    final somaVales = vales.fold<double>(0, (s, x) => s + ((x['valor'] as num?)?.toDouble() ?? 0));
+    final somaVales = somaDosVales(vales);
     final lotesAtivos = [for (final l in Db.registros('lotes')) if (l['propriedade_id'] == Db.pid && l['ativo'] != false) l];
     final cart = cards.where((x) => x['nome'] == cartao).firstOrNull;
     final historico = [for (final h in (c?['historico'] as List?) ?? const []) Map<String, Object?>.from(h as Map)].reversed;
@@ -1827,7 +1827,7 @@ class _ContaFormPageState extends State<ContaFormPage> {
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: Text('Descontar ${vales.length} vale(s) de ${moeda(somaVales)}'),
-            subtitle: const Text('O valor pago fica menor e os vales ficam marcados como descontados.'),
+            subtitle: const Text('O valor pago fica menor e os vales ficam marcados como descontados. O que passar do valor fica para o próximo pagamento.'),
             value: descontarVale,
             onChanged: (v) => setState(() => descontarVale = v),
           ),

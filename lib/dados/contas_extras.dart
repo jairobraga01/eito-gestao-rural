@@ -181,7 +181,7 @@ Future<int?> pagarComAjuste(Reg c, {required double pago, required String data, 
     }, acao: 'Pagamento parcial de ${_reais(pago)}'));
     final novo = {...c}..remove('id');
     final desc = _t(c['descricao']).isEmpty ? _t(c['categoria']) : _t(c['descricao']);
-    return salvarConta(registrarHistorico(null, {
+    final idResto = await salvarConta(registrarHistorico(null, {
       ...novo,
       'valor': resto,
       'pago': false,
@@ -189,6 +189,8 @@ Future<int?> pagarComAjuste(Reg c, {required double pago, required String data, 
       'descricao': desc.endsWith('(restante)') ? desc : '$desc (restante)',
       'parcial_de': id,
     }));
+    await _ajustarCustos(id, previsto, pago, restoEm: idResto);
+    return idResto;
   }
   final dif = _arred(pago - previsto);
   await Db.atualizar('contas', id, registrarHistorico(c, {
@@ -197,7 +199,20 @@ Future<int?> pagarComAjuste(Reg c, {required double pago, required String data, 
     'pago_em': data,
     if (dif != 0) ...{'valor_previsto': c['valor_previsto'] ?? previsto, 'acrescimo': dif},
   }, acao: dif > 0 ? 'Pago com juros/multa de ${_reais(dif)}' : (dif < 0 ? 'Pago com desconto de ${_reais(-dif)}' : 'Pago')));
+  if (dif != 0) await _ajustarCustos(id, previsto, pago);
   return null;
+}
+
+/// O custo do gado ligado à conta acompanha o valor pago. Com [restoEm], a
+/// parte que ficou em aberto passa para a conta nova.
+Future<void> _ajustarCustos(int contaId, double previsto, double pago, {int? restoEm}) async {
+  if (previsto <= 0 || !Db.podeGravar('custos')) return;
+  final ligados = [for (final c in Db.registros('custos')) if (_int(c['conta_id']) == contaId) c];
+  for (final c in ligados) {
+    final antes = _n(c['valor']), agora = _arred(antes * pago / previsto);
+    await Db.atualizar('custos', _int(c['id'])!, {'valor': agora});
+    if (restoEm != null) await Db.inserir('custos', {...c, 'valor': _arred(antes - agora), 'conta_id': restoEm}..remove('id'));
+  }
 }
 
 // ---------- 65 e 77. Custo do gado e rateio ----------
@@ -259,7 +274,7 @@ Future<void> ligarCustos(int contaId, Reg conta, List<int> lotes, {bool todoGado
 }
 
 /// Divide a conta entre as fazendas, pelas cabeças ativas ou pela área de
-/// pasto de cada uma. A conta original fica com a parte da fazenda dela.
+/// pasto de cada uma.
 Map<int, double> divisaoPorFazenda(double valor, List<int> fazendas, {bool porArea = false}) {
   final peso = <int, double>{};
   for (final f in fazendas) {
@@ -283,15 +298,46 @@ Map<int, double> divisaoPorFazenda(double valor, List<int> fazendas, {bool porAr
 Future<void> ratearEntreFazendas(Reg conta, List<int> fazendas, {bool porArea = false}) async {
   final id = _int(conta['id'])!;
   final dono = _int(conta['propriedade_id']) ?? Db.pid;
-  final partes = divisaoPorFazenda(_n(conta['valor']), fazendas, porArea: porArea);
+  final total = _n(conta['valor']);
+  // Fazenda sem gado (ou sem área) não leva parte nenhuma.
+  final partes = divisaoPorFazenda(total, fazendas, porArea: porArea)..removeWhere((_, v) => v <= 0);
+  if (partes.isEmpty) return;
   final grupo = 'r$id';
+  final origem = _t(conta['origem']);
+  final custos = [
+    if (Db.podeGravar('custos'))
+      for (final c in Db.registros('custos'))
+        if (_int(c['conta_id']) == id || origem == 'custo:${c['id']}') c,
+  ];
+  // Sem a dona entre as escolhidas, a conta original muda para a primeira
+  // fazenda: se ficasse inteira na dona, a despesa contaria em dobro.
+  final fica = partes.containsKey(dono) ? dono : partes.keys.first;
   for (final MapEntry(key: f, value: v) in partes.entries) {
-    if (f == dono) {
-      await Db.atualizar('contas', id, registrarHistorico(conta, {'valor': v, 'rateio': grupo},
-          acao: 'Rateada entre ${fazendas.length} fazendas (${porArea ? 'por área' : 'por cabeça'})'));
+    if (f == fica) {
+      await Db.atualizar('contas', id, registrarHistorico(conta, {
+        'propriedade_id': f,
+        'valor': v,
+        'rateio': grupo,
+        // A parte não volta ao valor cheio da venda ou compra.
+        if (conta['auto'] == true) 'auto': false,
+      }, acao: 'Rateada entre ${partes.length} fazendas (${porArea ? 'por área' : 'por cabeça'})'));
+      for (final c in custos) {
+        await Db.atualizar('custos', _int(c['id'])!, {
+          'valor': _arred(_n(c['valor']) * v / total),
+          if (f != dono) ...{'propriedade_id': f, 'lote_id': null},
+        });
+      }
     } else {
-      final nova = {...conta}..remove('id');
-      await Db.inserir('contas', registrarHistorico(null, {...nova, 'propriedade_id': f, 'valor': v, 'rateio': grupo}));
+      final nova = {
+        ...conta,
+        'propriedade_id': f,
+        'valor': v,
+        'rateio': grupo,
+        if (conta['auto'] == true) 'auto': false,
+        if (origem.startsWith('custo:')) 'origem': null, // o custo é da outra parte
+      }..remove('id');
+      final novoId = await Db.inserir('contas', registrarHistorico(null, nova));
+      if (custos.isNotEmpty) await ligarCustos(novoId, nova, const [], todoGado: true);
     }
   }
 }
@@ -613,10 +659,26 @@ List<Reg> valesAbertos(String participante) {
   ];
 }
 
-/// Marca os vales como descontados no pagamento [contaId].
-Future<void> descontarVales(List<Reg> vales, int contaId) async {
-  for (final v in vales) {
-    await Db.atualizar('contas', _int(v['id'])!, {'vale_descontado': true, 'descontado_em': contaId});
+/// Quanto do vale ainda falta descontar.
+double saldoVale(Reg vale) => _arred(_n(vale['valor']) -
+    [for (final d in (vale['descontos'] as List?) ?? const []) if (d is Map) _n(d['valor'])].fold(0.0, (s, v) => s + v));
+
+double somaDosVales(Iterable<Reg> vales) => _arred(vales.fold(0.0, (s, v) => s + saldoVale(v)));
+
+/// Desconta os vales no pagamento [contaId], do mais antigo para o mais novo,
+/// até o valor [ate]. O que passar continua aberto para o próximo pagamento.
+/// Excluir o pagamento devolve os vales (ver Db.excluir).
+Future<void> descontarVales(List<Reg> vales, int contaId, {double? ate}) async {
+  var falta = ate ?? somaDosVales(vales);
+  for (final v in [...vales]..sort((a, b) => _dataDa(a).compareTo(_dataDa(b)))) {
+    final saldo = saldoVale(v), usa = _arred(saldo < falta ? saldo : falta);
+    if (usa <= 0) continue;
+    falta = _arred(falta - usa);
+    await Db.atualizar('contas', _int(v['id'])!, {
+      'descontos': [...(v['descontos'] as List?) ?? const [], {'conta': contaId, 'valor': usa}],
+      'vale_descontado': usa >= saldo,
+      'descontado_em': contaId,
+    });
   }
 }
 

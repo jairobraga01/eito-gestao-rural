@@ -42,26 +42,36 @@ class FichaConta {
   Future<List<int>> gravar() async {
     final vales = descontarVale ? valesAbertos('${dados['participante'] ?? ''}') : const <Reg>[];
     final v = comVales(vales);
-    final ids = repetir == 'uma'
-        ? [await salvarConta(registrarHistorico(null, v))]
-        : await lancarSerie(v, vezes: vezes, parcelar: repetir == 'parcelas');
+    final List<int> ids;
+    if (repetir == 'uma') {
+      ids = [await salvarConta(registrarHistorico(null, v))];
+    } else if (repetir == 'parcelas') {
+      ids = await lancarSerie(v, vezes: vezes, parcelar: true);
+    } else {
+      // Repetir todo mês: os vales saem só do primeiro pagamento.
+      ids = [
+        for (final (i, x) in montarSerie(dados, vezes: vezes, parcelar: false).indexed)
+          await salvarConta(registrarHistorico(null, i > 0 ? x : {...x, 'valor': v['valor'], 'descricao': v['descricao']})),
+      ];
+    }
     if (v['tipo'] != 'Receita' && !pessoal && (todoGado || lotes.isNotEmpty)) {
       for (final id in ids) {
         await ligarCustos(id, Db.registro('contas', id) ?? {...v, 'id': id}, lotes, todoGado: todoGado);
       }
     }
-    if (vales.isNotEmpty) await descontarVales(vales, ids.first);
+    if (vales.isNotEmpty) await descontarVales(vales, ids.first, ate: (dados['valor'] as num).toDouble());
     if ((v['participante'], novoCadastro) case (final String nome, final novo?)) await incluirNoCadastro(nome, novo);
     return ids;
   }
 
   /// Os dados com os [vales] já descontados do valor.
   Reg comVales(List<Reg> vales) {
-    final soma = vales.fold<double>(0, (s, x) => s + ((x['valor'] as num?)?.toDouble() ?? 0));
+    final valor = (dados['valor'] as num).toDouble(), abertos = somaDosVales(vales);
+    final soma = abertos < valor ? abertos : valor;
     if (soma <= 0) return dados;
     return {
       ...dados,
-      'valor': ((dados['valor'] as num) - soma).clamp(0, double.infinity).toDouble(),
+      'valor': double.parse((valor - soma).toStringAsFixed(2)),
       'descricao': dados['descricao'] ?? '${dados['categoria']} (vales de R\$ ${soma.toStringAsFixed(2).replaceAll('.', ',')} descontados)',
     };
   }

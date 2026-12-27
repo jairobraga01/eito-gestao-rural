@@ -19,6 +19,14 @@ List<String> mesesAte(String hoje, {int quantos = 12}) {
 
 /// Períodos de ocupação (início, fim) de um piquete pelas entradas e saídas.
 List<(String, String)> ocupacoes(int piqueteId, String hoje) {
+  final (fechados, aberto) = _periodos(piqueteId);
+  return [...fechados, if (aberto != null) (aberto, hoje)];
+}
+
+/// Desde quando o piquete está ocupado sem ter ficado vazio, ou null.
+String? ocupadoDesde(int piqueteId) => _periodos(piqueteId).$2;
+
+(List<(String, String)>, String?) _periodos(int piqueteId) {
   // Saída de parte do gado não libera o piquete: o período só fecha quando o
   // saldo de cabeças chega a zero, na vedação ou numa saída sem quantidade.
   int? cab(Object? q) => int.tryParse(RegExp(r'\d+').firstMatch('${q ?? ''}')?.group(0) ?? '');
@@ -49,8 +57,7 @@ List<(String, String)> ocupacoes(int piqueteId, String hoje) {
     saldo = 0;
     semConta = false;
   }
-  if (aberto != null) r.add((aberto, hoje));
-  return r;
+  return (r, aberto);
 }
 
 /// Dias ocupados de cada mês (yyyy-mm → dias) do piquete.

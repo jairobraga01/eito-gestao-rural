@@ -433,6 +433,7 @@ List<MesCaixa> caixaPrevisto(String hoje, {int meses = 6}) {
   }
 
   for (final c in contas(pagas: false)) {
+    if (c['aprovar'] == true) continue; // espera o dono aprovar
     final x = doMes(_dia(c['vencimento']));
     if (x == null) continue;
     if (c['tipo'] == 'Receita') {

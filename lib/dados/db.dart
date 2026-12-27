@@ -906,6 +906,36 @@ class Db {
         for (final b in _todos('batidas').where((x) => _int(x['custo_id']) == id)) {
           m.apagar('batidas', b['id']!);
         }
+      case 'contas':
+        // Pagamento apagado: os vales descontados nele voltam a ficar abertos.
+        for (final v in _todos('contas').toList()) {
+          final d = [for (final x in (v['descontos'] as List?) ?? const []) if (x is Map) x];
+          final resto = [for (final x in d) if (_int(x['conta']) != id) x];
+          if (resto.length == d.length && (d.isNotEmpty || _int(v['descontado_em']) != id)) continue;
+          m.mesclar('contas', v['id']!, {
+            'descontos': resto.isEmpty ? null : resto,
+            'vale_descontado': false,
+            'descontado_em': resto.isEmpty ? null : resto.last['conta'],
+          });
+        }
+      case 'sanidade':
+        // Só deste animal: a dose dele volta para o estoque.
+        final grupo = '${_reg('sanidade', id)?['grupo'] ?? ''}';
+        final baixa = grupo.isEmpty ? null : _todos('estoque').where((x) => '${x['grupo']}' == grupo).firstOrNull;
+        if (baixa != null && baixa['qtd'] is num) {
+          final n = _int(baixa['animais']) ??
+              int.tryParse(RegExp(r'(\d+) animal').firstMatch('${baixa['motivo'] ?? ''}')?.group(1) ?? '') ??
+              1;
+          if (n <= 1) {
+            m.apagar('estoque', baixa['id']!);
+          } else {
+            m.mesclar('estoque', baixa['id']!, {
+              'qtd': (baixa['qtd'] as num) * (n - 1) / n,
+              'animais': n - 1,
+              'motivo': 'Sanidade · ${n - 1} animal(is)',
+            });
+          }
+        }
       case 'insumos':
         for (final p in _todos('precos_insumo').where((x) => _int(x['insumo_id']) == id)) {
           m.apagar('precos_insumo', p['id']!);
@@ -1527,10 +1557,16 @@ class Db {
     }
     final mae = _reg('animais', maeId);
     final cat = mae?['categoria'];
+    // Outra cria da mesma vaca com até 30 dias: é o mesmo parto (gêmeos).
+    final gemeo = _todos('animais').any((x) {
+      if (_int(x['mae_id']) != maeId || _int(x['id']) == criaId) return false;
+      final a = DateTime.tryParse('${x['nascimento']}'), b = DateTime.tryParse(data);
+      return a != null && b != null && a.difference(b).inDays.abs() <= 30;
+    });
     // 1º parto: primípara; no 2º parto vira vaca.
     if (mae != null && (cat == null || cat == 'Novilha' || cat == 'Bezerra')) {
       m.mesclar('animais', maeId, {'categoria': 'Primípara'});
-    } else if (mae != null && cat == 'Primípara') {
+    } else if (mae != null && cat == 'Primípara' && !gemeo) {
       m.mesclar('animais', maeId, {'categoria': 'Vaca'});
     }
     m.enviar();
@@ -1908,6 +1944,7 @@ class Db {
       'insumo_id': insumo['id'],
       'data': '${valores['data'] ?? _hoje()}'.substring(0, 10),
       'qtd': -(dose * animais),
+      'animais': animais,
       'motivo': 'Sanidade · $animais animal(is)',
       'grupo': grupo,
     });
@@ -2014,8 +2051,45 @@ class Db {
             {'id': novoId(), 'animal_id': a, 'data': saida['data'], 'peso': medio, 'evento': 'Saída', 'saida_id': id});
       }
     }
+    _saidaDosPastos(m, [for (final a in animalIds) ?_reg('animais', a)], saida['data'], id);
     m.enviar();
     return id;
+  }
+
+  /// O pasto de onde os [animais] saíram começa a descansar no dia da saída.
+  /// [saidaId]: some junto se a saída for desfeita.
+  static void _saidaDosPastos(_Mudancas m, List<Reg> animais, Object? data, int saidaId, {String tipo = 'Saída de animais'}) {
+    if (!podeGravar('pastagens')) return;
+    final dia = '${data ?? _hoje()}'.padRight(10).substring(0, 10).trim();
+    final pastos = <int, List<Reg>>{};
+    for (final a in animais) {
+      final q = _int(a[tipo == 'Saída de animais' && a['piquete_id'] == null ? 'piquete_antes' : 'piquete_id']);
+      if (q != null) pastos.putIfAbsent(q, () => []).add(a);
+    }
+    for (final e in pastos.entries) {
+      m.gravar('pastagens', {..._movimento(e.key, dia, tipo, e.value), 'saida_id': saidaId});
+    }
+  }
+
+  static void _desfazerPastos(_Mudancas m, int saidaId) {
+    if (!podeGravar('pastagens')) return;
+    for (final p in _todos('pastagens').where((x) => _int(x['saida_id']) == saidaId).toList()) {
+      m.apagar('pastagens', p['id']!);
+    }
+  }
+
+  /// Data corrigida na saída: o histórico dos pastos acompanha.
+  static Future<void> corrigirDataDosPastos(int saidaId, String data) async {
+    final m = _Mudancas();
+    _dataDosPastos(m, saidaId, data);
+    m.enviar();
+  }
+
+  static void _dataDosPastos(_Mudancas m, int saidaId, String data) {
+    if (!podeGravar('pastagens')) return;
+    for (final p in _todos('pastagens').toList()) {
+      if (_int(p['saida_id']) == saidaId && p['tipo'] == 'Saída de animais') m.mesclar('pastagens', p['id']!, {'data': data});
+    }
   }
 
   /// Transfere os animais para outra fazenda da conta: eles continuam ativos,
@@ -2048,6 +2122,7 @@ class Db {
         'entrada_id': entrada,
         'brincos': brincos,
         'animal_ids': [for (final a in bichos) a['id']],
+        'onde_estavam': [for (final a in bichos) {'id': a['id'], 'lote_id': a['lote_id'], 'piquete_id': a['piquete_id']}],
       })
       ..gravar('entradas', {
         'id': entrada,
@@ -2063,6 +2138,7 @@ class Db {
         'saida_id': id,
         'brincos': brincos,
       });
+    _saidaDosPastos(m, bichos, saida['data'], id);
     for (final a in bichos) {
       m.mesclar('animais', a['id']!, {'propriedade_id': destino, 'lote_id': null, 'piquete_id': null});
     }
@@ -2079,8 +2155,11 @@ class Db {
     }
     final m = _Mudancas();
     for (final a in animais) {
-      m.mesclar('animais', a['id']!, {'status': 'Ativo', 'saida_id': null, 'piquete_antes': null});
+      // Volta para o pasto em que estava, se ele ainda existe.
+      final pasto = _reg('piquetes', a['piquete_antes']) == null ? null : a['piquete_antes'];
+      m.mesclar('animais', a['id']!, {'status': 'Ativo', 'saida_id': null, 'piquete_id': pasto, 'piquete_antes': null});
     }
+    _saidaDosPastos(m, [for (final a in animais) ?_reg('animais', a['id'])], data, saidaId, tipo: 'Entrada de animais');
     m.mesclar('saidas', saidaId, {
       'voltou_em': data,
       'brincos': animais.map((a) => '${a['brinco']}').join(', '),
@@ -2096,15 +2175,23 @@ class Db {
     final destino = _int(s?['interna_para']);
     if (s == null || destino == null) return;
     final ids = {for (final x in (s['animal_ids'] as List?) ?? const []) _int(x)};
+    final estavam = {for (final x in (s['onde_estavam'] as List?) ?? const []) if (x is Map) _int(x['id']): x};
     // Transferências antigas não guardavam os ids: acha pelos brincos.
     final brincos = {for (final b in '${s['brincos'] ?? ''}'.split(',')) if (b.trim().isNotEmpty) codigoBrinco(b.trim())};
     final m = _Mudancas();
     for (final a in _todos('animais')) {
       final dela = ids.isEmpty ? brincos.contains(codigoBrinco('${a['brinco']}')) && a['status'] == 'Ativo' : ids.contains(_int(a['id']));
       if (dela && _int(a['propriedade_id']) == destino) {
-        m.mesclar('animais', a['id']!, {'propriedade_id': _int(s['propriedade_id']), 'lote_id': null, 'piquete_id': null});
+        // Volta para o lote e o pasto em que estava, se ainda existem.
+        final onde = estavam[_int(a['id'])];
+        m.mesclar('animais', a['id']!, {
+          'propriedade_id': _int(s['propriedade_id']),
+          'lote_id': _reg('lotes', onde?['lote_id']) == null ? null : onde!['lote_id'],
+          'piquete_id': _reg('piquetes', onde?['piquete_id']) == null ? null : onde!['piquete_id'],
+        });
       }
     }
+    _desfazerPastos(m, saidaId);
     if (_int(s['entrada_id']) != null) m.apagar('entradas', _int(s['entrada_id'])!);
     m.apagar('saidas', saidaId);
     m.enviar();
@@ -2115,6 +2202,7 @@ class Db {
     final s = _reg('saidas', saidaId);
     if (s == null) return;
     final m = _Mudancas()..mesclar('saidas', saidaId, dados);
+    if (dados['data'] is String) _dataDosPastos(m, saidaId, dados['data'] as String);
     if (_int(s['entrada_id']) != null && _reg('entradas', s['entrada_id']) != null) {
       m.mesclar('entradas', _int(s['entrada_id'])!, dados);
     }
@@ -2139,6 +2227,7 @@ class Db {
     for (final p in _todos('pesagens')) {
       if (_int(p['saida_id']) == id) m.apagar('pesagens', p['id']!);
     }
+    _desfazerPastos(m, id);
     m.apagar('saidas', id);
     final antes = Map.of(m._antes);
     m.enviar();
@@ -2169,7 +2258,7 @@ class Db {
     final lista = [for (final b in brincos) b.trim()]..removeWhere((b) => b.isEmpty);
     final vistos = <String>{};
     for (final b in lista) {
-      if (!vistos.add(b.toLowerCase())) throw RegistroDuplicado('O brinco $b foi digitado duas vezes.');
+      if (!vistos.add(codigoBrinco(b))) throw RegistroDuplicado('O brinco $b foi digitado duas vezes ("01" e "1" são o mesmo).');
     }
     final id = novoId();
     final data = '${entrada['data'] ?? _hoje()}';

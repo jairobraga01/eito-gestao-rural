@@ -202,17 +202,27 @@ class MesFuncionario {
 /// Conta do mês: o que se deve (salário mensal ou diárias trabalhadas) e o que foi pago.
 MesFuncionario contaDoMes(Reg f, String mes) {
   final c = MesFuncionario(f, mes);
-  if (f['forma'] != 'Diária' && f['ativo'] != false) {
-    // Desligado não acumula salário; admitido no meio do mês recebe os dias trabalhados.
+  // Desligado sem a data de saída (cadastro antigo): vale até o último pagamento.
+  final semData = f['ativo'] == false && _dia(f['desligado_em']).length < 10;
+  final saida = f['ativo'] != false ? '' : (semData ? _ultimoPagamento(f) : _dia(f['desligado_em']));
+  if (f['forma'] != 'Diária') {
+    // Admitido ou desligado no meio do mês recebe os dias trabalhados.
     final salario = _num(f['salario']) ?? 0;
+    final diasMes = DateTime(int.parse(mes.substring(0, 4)), int.parse(mes.substring(5, 7)) + 1, 0).day;
     final adm = _dia(f['admissao']);
-    if (adm.length < 7 || adm.substring(0, 7).compareTo(mes) < 0) {
-      c.devido = salario;
-    } else if (adm.substring(0, 7) == mes && adm.length >= 10) {
-      final a = DateTime.parse(adm);
-      final diasMes = DateTime(a.year, a.month + 1, 0).day;
-      c.devido = double.parse((salario * (diasMes - a.day + 1) / diasMes).toStringAsFixed(2));
+    var de = 1, ate = diasMes;
+    if (adm.length >= 7) {
+      final x = adm.substring(0, 7).compareTo(mes);
+      if (x > 0) de = diasMes + 1;
+      if (x == 0) de = adm.length >= 10 ? int.parse(adm.substring(8, 10)) : diasMes + 1;
     }
+    if (f['ativo'] == false) {
+      final x = saida.isEmpty ? -1 : saida.substring(0, 7).compareTo(mes);
+      if (x < 0) ate = 0;
+      if (x == 0) ate = semData ? 0 : int.parse(saida.substring(8, 10));
+    }
+    final dias = ate - de + 1;
+    if (dias > 0) c.devido = dias == diasMes ? salario : double.parse((salario * dias / diasMes).toStringAsFixed(2));
   }
   var anotadas = false;
   for (final p in lancamentosDe(_int(f['id'])!)) {
@@ -229,8 +239,16 @@ MesFuncionario contaDoMes(Reg f, String mes) {
   }
   // Diarista sem diárias anotadas no mês: o que foi pago é o serviço feito, não adiantamento.
   if (f['forma'] == 'Diária' && !anotadas) c.devido = c.pago - c.adiantado;
+  // Sem a data de saída, no último mês o devido é o que foi pago.
+  if (f['forma'] != 'Diária' && semData && saida.startsWith(mes)) c.devido = c.pago;
   return c;
 }
+
+/// Data do último pagamento, ou '' se não houve.
+String _ultimoPagamento(Reg f) => [
+      for (final p in lancamentosDe(_int(f['id'])!))
+        if (p['tipo'] != diariasTrabalhadas && _dia(p['data']).length == 10) _dia(p['data']),
+    ].fold('', (a, b) => b.compareTo(a) > 0 ? b : a);
 
 /// Total pago aos prestadores no ano.
 double pagoPrestadoresNoAno(int ano) => prestadores().fold(0, (s, f) => s + pagoNoAno(f, ano));

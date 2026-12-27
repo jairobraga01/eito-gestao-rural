@@ -88,6 +88,11 @@ List<Reg> _doRebanho(int? ano, {bool todas = false, bool custos = true, Set<Stri
   bool fora(Reg x) => !todas && _int(x['propriedade_id']) != Db.pid;
   ja ??= {for (final c in Db.registros('contas')) _t(c['origem'])}..remove('');
   final doEstoque = {for (final e in Db.registros('estoque')) _t(e['grupo'])};
+  // Comissão do leiloeiro de venda antiga: não mexe num mês que já foi fechado.
+  final comissoes = {
+    for (final c in Db.registros('contas'))
+      if (_t(c['origem']).endsWith(':comissao_leilao')) _t(c['origem']),
+  };
   final r = <Reg>[];
   bool doAno(Object? d) => ano == null ? _dia(d).length == 10 : _dia(d).startsWith('$ano-');
   Object? prop; // propriedade do lançamento de origem (a conta vai para ela)
@@ -117,8 +122,10 @@ List<Reg> _doRebanho(int? ano, {bool todas = false, bool custos = true, Set<Stri
         ('nota', 'Nota fiscal', 'Impostos e taxas'),
         ('frete', 'Frete', 'Frete'),
         ('outros', 'Outros descontos', 'Outra despesa'),
+        ('comissao_leilao', 'Comissão do leiloeiro', 'Outra despesa'),
       ])
-        if (_n(s[k]) > 0) (k, nome, cat, _n(s[k])),
+        if (_n(s[k]) > 0 &&
+            (k != 'comissao_leilao' || !noMesFechado(_dia(s['data'])) || comissoes.contains('saida:${s['id']}:$k'))) (k, nome, cat, _n(s[k])),
     ];
     final soma = descontos.fold<double>(0, (t, d) => t + d.$4);
     if (_n(s['bruto']) > 0 && soma > 0) {

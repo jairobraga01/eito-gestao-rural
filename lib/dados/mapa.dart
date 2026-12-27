@@ -4,6 +4,7 @@
 import 'dart:math';
 
 import 'db.dart';
+import 'pastejo.dart' show ocupadoDesde;
 
 int? _int(Object? v) => v is num ? v.toInt() : int.tryParse('${v ?? ''}');
 double? _num(Object? v) => v is num ? v.toDouble() : null;
@@ -175,6 +176,24 @@ class Rodizio {
       };
 }
 
+/// Desde quando o gado está no piquete: pelas entradas e saídas, sem passar do
+/// dia em que chegou o animal mais antigo dos que estão lá.
+String? _inicioOcupacao(int piquete, List<Reg> animais) {
+  final aberto = ocupadoDesde(piquete);
+  if (aberto == null) return null;
+  String? primeiro;
+  for (final a in animais) {
+    String? desde;
+    for (final m in ((a['movimentos'] as List?) ?? const []).reversed) {
+      if (m is! Map || _int(m['piquete_id']) != piquete) break;
+      desde = _dia(m['data']);
+    }
+    if (desde == null || desde.length != 10) return aberto; // sem histórico
+    if (primeiro == null || desde.compareTo(primeiro) < 0) primeiro = desde;
+  }
+  return primeiro != null && primeiro.compareTo(aberto) > 0 ? primeiro : aberto;
+}
+
 /// Situação de rodízio de cada piquete, pelas entradas e saídas de animais.
 List<Rodizio> rodizio(String hoje) {
   final lot = lotacaoPiquetes();
@@ -190,6 +209,17 @@ List<Rodizio> rodizio(String hoje) {
     };
     if (mapa != null && (mapa[q] ?? '').compareTo(d) < 0) mapa[q] = d;
   }
+  // Vendas de antes da versão que registra a saída do pasto.
+  final naArea = <int, List<Reg>>{};
+  for (final a in Db.registros('animais')) {
+    final antes = _int(a['piquete_antes']), q = _int(a['piquete_id']);
+    if (a['status'] == 'Ativo') {
+      if (q != null) naArea.putIfAbsent(q, () => []).add(a);
+    } else if (antes != null) {
+      final d = _dia(Db.registro('saidas', a['saida_id'])?['data']);
+      if (d.length == 10 && (saida[antes] ?? '').compareTo(d) < 0) saida[antes] = d;
+    }
+  }
   final r = <Rodizio>[];
   for (final l in lot.values) {
     final q = _int(l.piquete['id']);
@@ -200,7 +230,8 @@ List<Rodizio> rodizio(String hoje) {
       if (e == null) {
         r.add(Rodizio(l.piquete, SituacaoPasto.semHistorico, null, ocupacao));
       } else {
-        final d = _dias(e, hoje);
+        // Gado que entra num pasto já ocupado não recomeça a contagem.
+        final d = _dias(_inicioOcupacao(q!, naArea[q] ?? const []) ?? e, hoje);
         r.add(Rodizio(l.piquete, d > ocupacao ? SituacaoPasto.trocar : SituacaoPasto.ocupado, d, ocupacao));
       }
     } else {

@@ -116,7 +116,7 @@ class _ListaPessoas extends StatelessWidget {
                     if (f['forma'] == 'Diária' && f['diaria'] is num) '${_nomeDoValor(vinculoDe(f)).toLowerCase()} ${moeda(f['diaria'] as num)}',
                     if (f['forma'] != 'Diária' && f['salario'] is num) 'salário ${moeda(f['salario'] as num)}',
                     if (diasDoContratoCurto(f, hojeIso()) != null && f['ativo'] != false) 'contrato curto até ${br(limiteContratoCurto(f))}',
-                    if (f['ativo'] == false) 'desligado',
+                    if (f['ativo'] == false) f['desligado_em'] == null ? 'desligado' : 'desligado em ${br(f['desligado_em'])}',
                   ].join(' · ')),
                   trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
                     Text(valor, style: TextStyle(fontWeight: FontWeight.w700, color: c.saldo > 0 ? Cores.alerta : null)),
@@ -164,6 +164,7 @@ class _FuncionarioFormPageState extends State<FuncionarioFormPage> {
   late final diaria = TextEditingController(text: f?['diaria'] is num ? numeroBr((f!['diaria'] as num).toDouble(), casas: 2) : '');
   late String? admissao = f?['admissao'] as String?;
   late bool ativo = f?['ativo'] != false;
+  late String? desligadoEm = f?['desligado_em'] as String?;
   late bool contratoCurto = f?['contrato_curto'] == true;
   late final diasAntes = TextEditingController(text: txt(f?['curto_dias_antes']));
 
@@ -197,6 +198,7 @@ class _FuncionarioFormPageState extends State<FuncionarioFormPage> {
       'contrato_curto': contratoCurto && !prestador ? true : null,
       'curto_dias_antes': contratoCurto && !prestador ? int.tryParse(diasAntes.text.trim()) : null,
       'ativo': ativo,
+      'desligado_em': ativo ? null : desligadoEm,
     }, id: f?['id'] as int?);
     if (mounted) Navigator.pop(context);
   }
@@ -268,7 +270,12 @@ class _FuncionarioFormPageState extends State<FuncionarioFormPage> {
           campoTexto(salario, 'Salário', numero: true, sufixo: 'R\$')
         else if (!prestador)
           campoTexto(diaria, 'Valor da ${_nomeDoValor(vinculo).toLowerCase()}', numero: true, sufixo: 'R\$'),
-        if (f != null) SwitchListTile(value: ativo, onChanged: (v) => setState(() => ativo = v), title: Text(prestador ? 'Presta serviço à fazenda' : 'Trabalha na fazenda')),
+        if (f != null) SwitchListTile(value: ativo, onChanged: (v) => setState(() {
+          ativo = v;
+          if (!v) desligadoEm ??= hojeIso();
+        }), title: Text(prestador ? 'Presta serviço à fazenda' : 'Trabalha na fazenda')),
+        if (f != null && !ativo && !prestador)
+          DateField(label: 'Último dia de trabalho', value: desligadoEm, onChanged: (v) => setState(() => desligadoEm = v), permitirFuturo: false),
         const SizedBox(height: 24),
         BotaoSalvar(onPressed: _salvar),
       ]),

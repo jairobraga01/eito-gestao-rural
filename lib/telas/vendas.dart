@@ -759,6 +759,7 @@ class _SaidaFormPageState extends State<SaidaFormPage> {
     }
     await Db.atualizar('saidas', e['id'] as int, {...novo, 'tipo': e['tipo']});
     await _guardarArquivosLidos(e['id'] as int);
+    await Db.corrigirDataDosPastos(e['id'] as int, data);
     // Pesagens de saída acompanham o peso corrigido.
     if (pn != null && pn > 0 && animais.isNotEmpty) {
       for (final ps in [...Db.registros('pesagens')]) {

@@ -10,6 +10,7 @@ import '../tema.dart';
 import '../util/util.dart';
 import 'base.dart';
 import 'grafico_lucro.dart';
+import 'lucro_cabeca.dart';
 
 class ResultadoPage extends StatefulWidget {
   const ResultadoPage({super.key});
@@ -63,6 +64,7 @@ class _ResultadoPageState extends State<ResultadoPage> {
           ),
           gap,
           _Resumo(a),
+          CartaoLucroCabeca(a.vendidos, semConta: a.semConta, periodo: periodo),
           _Cartao('Mês a mês', Icons.bar_chart, [
             GraficoLucro([
               for (final m in a.atual.porMes)

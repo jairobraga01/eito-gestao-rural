@@ -13,9 +13,11 @@ import '../dados/planos.dart';
 import '../dados/pnib.dart' show dispositivosPnib;
 import '../dados/cadastro_animal.dart';
 import '../dados/cria.dart';
+import '../dados/resultado.dart' show vendaDoAnimal;
 import '../dados/sem_brinco.dart' show proximoProvisorio;
 import 'base.dart';
 import 'ficha_animal.dart' show FichaCurral;
+import 'lucro_cabeca.dart' show LucroDoAnimalCard;
 import 'mover.dart';
 import 'andrologico.dart' show AndrologicoPage;
 import 'cadastro_animal.dart';
@@ -1344,6 +1346,8 @@ class FichaAnimalPage extends StatelessWidget {
             children: [
               FotoAnimal(animalId: id),
               ResumoAnimalCard(a),
+              if (f.saida != null && podeVer(secLucro))
+                if (vendaDoAnimal(a) case final v?) LucroDoAnimalCard(v),
               if (ativo) LancarESeguir(animal: a, reproducoes: f.reproducoes, proxima: f.proxima, irPara: irPara),
               AlertasAnimal(a, aoTocar: (al) async {
                 switch (al.acao) {

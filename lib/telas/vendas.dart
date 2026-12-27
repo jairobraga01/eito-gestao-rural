@@ -5,7 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../dados/comercial.dart' show comparaQuebra, oportunidadeDaVenda, quebraEsperada, taxaDinheiroParado;
 import '../dados/db.dart';
 import '../dados/indicadores.dart';
-import '../dados/resultado.dart' show avisoPrejuizoVenda, custoDosAnimais;
+import '../dados/resultado.dart' show AnimalVendido, Periodo, avisoPrejuizoVenda, custoDosAnimais, mediaPorCabeca, vendaDoAnimal;
 import '../dados/financeiro.dart' show sincronizarGadoNasContas;
 import '../dados/negocio.dart';
 import '../dados/pnib.dart' show avisoSaidaPnib;
@@ -20,6 +20,7 @@ import '../tema.dart';
 import 'anexos.dart';
 import 'exportar_movimentos.dart';
 import 'grafico_lucro.dart';
+import 'lucro_cabeca.dart';
 import 'atalhos_app.dart' show lancarComDesfazer;
 import 'recibo_venda.dart';
 import 'base.dart';
@@ -99,6 +100,7 @@ class SaidasPage extends StatelessWidget {
           final ano = DateTime.now().year;
           final porFinalidade = tipo == TipoSaidas.vendas ? resumoPorFinalidade(lista, ano) : const <ResumoFinalidade>[];
           final resumo = tipo == TipoSaidas.mortes || porFinalidade.isNotEmpty;
+          final lucros = tipo == TipoSaidas.vendas && podeVer(secLucro) ? _lucroPorVenda() : const <int, double>{};
           return ListView.separated(
             padding: const EdgeInsets.only(bottom: 88),
             itemCount: lista.length + (resumo ? 1 : 0),
@@ -115,13 +117,22 @@ class SaidasPage extends StatelessWidget {
                 leading: const Icon(Icons.arrow_circle_up_outlined, color: Colors.red, size: 30),
                 title: Text('${s['tipo']} · ${s['quantidade'] ?? 0} cab.'
                     '${venda && s['valor_total'] != null ? ' · ${moeda(s['valor_total'] as num)}${s['bruto'] is num ? ' líquido' : ''}' : ''}'),
-                subtitle: Text([
-                  br(s['data']),
-                  if (s['tipo'] == 'Morte') causaDaMorte(s)
-                  else if (txt(s['destino']).isNotEmpty) txt(s['destino']),
-                  if (txt(s['voltou_em']).isNotEmpty) 'voltou em ${br(s['voltou_em'])}',
-                  if (txt(s['brincos']).isNotEmpty) 'Brincos: ${s['brincos']}',
-                ].join(' · ')),
+                subtitle: Text.rich(TextSpan(children: [
+                  if (lucros[s['id']] case final l?)
+                    TextSpan(
+                      text: '${l < 0 ? 'Prejuízo' : 'Lucro'} de ${moeda(l.abs())} por cabeça\n',
+                      style: TextStyle(
+                          color: l < 0 ? GraficoLucro.vermelho : GraficoLucro.verde, fontWeight: FontWeight.w700),
+                    ),
+                  TextSpan(
+                      text: [
+                    br(s['data']),
+                    if (s['tipo'] == 'Morte') causaDaMorte(s)
+                    else if (txt(s['destino']).isNotEmpty) txt(s['destino']),
+                    if (txt(s['voltou_em']).isNotEmpty) 'voltou em ${br(s['voltou_em'])}',
+                    if (txt(s['brincos']).isNotEmpty) 'Brincos: ${s['brincos']}',
+                  ].join(' · ')),
+                ])),
                 onTap: () => _detalhe(context, s),
               );
             },
@@ -129,6 +140,22 @@ class SaidasPage extends StatelessWidget {
         },
       ),
     );
+  }
+
+  /// Lucro por cabeça de cada venda. Só entra a venda em que todas as cabeças
+  /// têm custo: com parte delas, o número sairia maior do que é.
+  Map<int, double> _lucroPorVenda() {
+    final custos = custoPorAnimal();
+    final porVenda = <int, List<AnimalVendido>>{};
+    for (final a in Db.registros('animais')) {
+      if (a['saida_id'] == null) continue;
+      final v = vendaDoAnimal(a, custos: custos);
+      if (v != null) porVenda.putIfAbsent(v.venda['id'] as int, () => []).add(v);
+    }
+    return {
+      for (final MapEntry(key: id, value: l) in porVenda.entries)
+        if (l.length >= ((l.first.venda['quantidade'] as num?) ?? 0)) id: mediaPorCabeca(l)!.porCabeca,
+    };
   }
 
   Future<void> _detalhe(BuildContext context, Reg s) async {
@@ -141,7 +168,9 @@ class SaidasPage extends StatelessWidget {
       context: context,
       builder: (c) => AlertDialog(
         title: Text('${s['tipo']} de ${br(s['data'])}'),
-        content: SingleChildScrollView(
+        content: SizedBox(
+          width: double.maxFinite, // o gráfico não sabe dizer a própria largura ao diálogo
+          child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -167,16 +196,19 @@ class SaidasPage extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 8),
                   child: GraficoLucro(titulo: lucro.lucro >= 0 ? 'Deu lucro' : 'Deu prejuízo', [
-                    (rotulo: 'Recebido', valor: valor!.toDouble()),
+                    (rotulo: 'Recebido', valor: lucro.recebido),
                     (rotulo: 'Custo', valor: -lucro.custo),
                     (rotulo: lucro.lucro >= 0 ? 'Lucro' : 'Prejuízo', valor: lucro.lucro),
                   ]),
                 ),
+                if (lucro.cabecas < qtd)
+                  Text('Conta de ${lucro.cabecas} das $qtd cabeças: as outras não têm custo lançado.',
+                      style: const TextStyle(fontSize: 13)),
                 Info('Custo dos animais', moeda(lucro.custo)),
                 Info(lucro.lucro >= 0 ? 'Lucro' : 'Prejuízo', moeda(lucro.lucro)),
-                if (qtd > 0) Info('Lucro por cabeça', moeda(lucro.lucro / qtd)),
-                if (z('arrobas') > 0) Info('Lucro por arroba', moeda(lucro.lucro / z('arrobas'))),
-                if (qtd > 0) Info('Custo por cabeça', moeda(lucro.custo / qtd)),
+                Info('Lucro por cabeça', moeda(lucro.lucro / lucro.cabecas)),
+                if (z('arrobas') > 0) Info('Lucro por arroba', moeda(lucro.lucro / (z('arrobas') * (lucro.cabecas < qtd ? lucro.cabecas / qtd : 1)))),
+                Info('Custo por cabeça', moeda(lucro.custo / lucro.cabecas)),
                 if (oportunidadeDaVenda(s) case final op when op > 0) ...[
                   Info('Rendimento se o dinheiro ficasse aplicado (${num1(taxaDinheiroParado())}%/mês)', moeda(op)),
                   Info('Lucro acima da aplicação', moeda(lucro.lucro - op)),
@@ -207,7 +239,7 @@ class SaidasPage extends StatelessWidget {
               Info('Observações', txt(s['obs'])),
             ],
           ),
-        ),
+        )),
         actions: [
           TextButton(
             key: const Key('venda-documentos'),
@@ -1150,6 +1182,10 @@ class _ResumoVendas extends StatelessWidget {
                   (rotulo: 'Total', valor: lucroMes.values.fold<double>(0, (a, b) => a + b)),
               ],
             ),
+          ],
+          if (podeVer(secLucro) && lucroMes.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            BotaoLucroCabeca(Periodo(ano)),
           ],
           if (podeVer(secLucro))
             Align(

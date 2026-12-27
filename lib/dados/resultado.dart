@@ -146,6 +146,32 @@ List<AnimalVendido> animaisVendidos(Periodo p, {Map<int, double>? custos}) {
   return r;
 }
 
+/// O que o animal vendido deixou. Null quando não foi venda, a venda voltou ou
+/// falta o valor ou o custo.
+AnimalVendido? vendaDoAnimal(Reg a, {Map<int, double>? custos}) {
+  final s = Db.registro('saidas', a['saida_id']);
+  if (s == null || s['tipo'] != 'Venda' || s['voltou_em'] != null || s['valor_total'] is! num) return null;
+  final id = _int(a['id']);
+  final q = _int(s['quantidade']) ?? Db.registros('animais').where((x) => _int(x['saida_id']) == _int(s['id'])).length;
+  final custo = (custos ?? custoPorAnimal())[id] ?? 0;
+  return q <= 0 || custo <= 0 ? null : AnimalVendido(a, s, _n(s['valor_total']) / q, custo);
+}
+
+/// Lucro médio por cabeça dos vendidos (null sem nenhum).
+GrupoLucro? mediaPorCabeca(List<AnimalVendido> vendidos) =>
+    vendidos.isEmpty ? null : agruparLucro(vendidos, (_) => 'Vendidos').single;
+
+/// Cabeças vendidas no período que ficam fora da conta do lucro por cabeça:
+/// sem custo, sem valor ou vendidas sem dizer qual animal.
+int vendidosSemConta(Periodo p, List<AnimalVendido> vendidos) {
+  var total = 0;
+  for (final s in Db.registros('saidas')) {
+    if (_int(s['propriedade_id']) != Db.pid || s['tipo'] != 'Venda' || s['voltou_em'] != null) continue;
+    if (p.contem(_dia(s['data']))) total += _int(s['quantidade']) ?? 0;
+  }
+  return math.max(0, total - vendidos.length);
+}
+
 // ---------- 51. Lucro por categoria e por finalidade ----------
 
 class GrupoLucro {
@@ -469,6 +495,8 @@ class AnaliseLucro {
     atual = resultadoDo(periodo);
     anterior = resultadoDo(periodo.anterior);
     vendidos = animaisVendidos(periodo, custos: custos);
+    porCabeca = mediaPorCabeca(vendidos);
+    semConta = vendidosSemConta(periodo, vendidos);
     perdas = perdasDo(periodo, custos: custos);
     porCategoria = agruparLucro(vendidos, (v) => v.categoria);
     porFinalidade = agruparLucro(vendidos, (v) => v.finalidade);
@@ -488,6 +516,8 @@ class AnaliseLucro {
   late final Map<int, double> custos;
   late final ResultadoPeriodo atual, anterior;
   late final List<AnimalVendido> vendidos;
+  late final GrupoLucro? porCabeca;
+  late final int semConta;
   late final List<Perda> perdas;
   late final List<GrupoLucro> porCategoria, porFinalidade;
   late final CustoArroba arroba;
@@ -548,6 +578,7 @@ table{border-collapse:collapse;width:100%}td,th{padding:4px 6px;border-bottom:1p
 <div class="card">Receitas<b>${_reais(a.atual.receitas)}</b></div>
 <div class="card">Despesas<b>${_reais(a.atual.despesas)}</b></div>
 <div class="card">${a.atual.resultado < 0 ? 'Prejuízo' : 'Lucro'}<b class="${a.atual.resultado < 0 ? 'neg' : 'pos'}">${_reais(a.atual.resultado)}</b>${v == null ? '' : '${v >= 0 ? '+' : ''}${v.toStringAsFixed(0)}% sobre ${_esc(a.periodo.anterior.nome)}'}</div>
+${a.porCabeca == null ? '' : '<div class="card">Por cabeça vendida<b class="${a.porCabeca!.lucro < 0 ? 'neg' : 'pos'}">${_reais(a.porCabeca!.porCabeca)}</b>${a.porCabeca!.cabecas} cab.</div>'}
 ${a.lucroPorHa == null ? '' : '<div class="card">Por hectare de pasto<b>${_reais(a.lucroPorHa!)}</b></div>'}
 ${a.lucroPorUa == null ? '' : '<div class="card">Por UA<b>${_reais(a.lucroPorUa!)}</b></div>'}
 ${a.capital.pct == null ? '' : '<div class="card">Rentabilidade do capital<b>${a.capital.pct!.toStringAsFixed(1)}%</b>aplicação: ${a.capital.aplicacaoAnoPct.toStringAsFixed(1)}%</div>'}

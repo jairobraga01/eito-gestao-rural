@@ -3,10 +3,12 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../dados/db.dart';
 import '../dados/dia_a_dia.dart' show apagarDoDiario, salvarNoDiario;
+import '../dados/equipe.dart';
 import '../dados/visita_vet.dart';
 import '../tema.dart';
 import '../util/util.dart';
 import '../widgets/microfone.dart';
+import 'funcionarios.dart' show FuncionarioFormPage;
 
 const _roxo = Color(0xFF6A1B9A);
 
@@ -191,7 +193,46 @@ class _VisitaVetFormPageState extends State<VisitaVetFormPage> {
   late final hora = TextEditingController(text: txt(v?['hora']));
   late final pedido = TextEditingController(text: txt(v?['pedido']));
 
-  static String _ultimoVet() => txt([...visitasVet(feitas: false), ...visitasVet(feitas: true)].firstOrNull?['veterinario']);
+  /// O da última visita; na primeira, o cadastrado, se for um só.
+  static String _ultimoVet() {
+    final ultimo = txt([...visitasVet(feitas: false), ...visitasVet(feitas: true)].firstOrNull?['veterinario']);
+    final cadastrados = veterinariosCadastrados();
+    return ultimo.isEmpty && cadastrados.length == 1 ? cadastrados.single : ultimo;
+  }
+
+  /// Veterinários com acesso pela Equipe (só o dono lê a lista).
+  List<String> daEquipe = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    _lerEquipe();
+  }
+
+  Future<void> _lerEquipe() async {
+    final dono = Db.dono;
+    if (!Db.ehDono || dono == null) return;
+    try {
+      final l = await Equipe.membros(dono);
+      if (!mounted) return;
+      setState(() => daEquipe = [
+            for (final m in l)
+              if (m.papel == 'veterinario' && !m.pausado && (m.fazendas == null || m.fazendas!.contains(Db.pid))) m.nome,
+          ]);
+    } catch (_) {} // sem internet: ficam os cadastrados na fazenda
+  }
+
+  /// Abre o cadastro de prestador já como veterinário e escolhe o que foi salvo.
+  Future<void> _cadastrar() async {
+    final antes = veterinariosCadastrados();
+    await Navigator.push(
+        context, MaterialPageRoute(builder: (_) => const FuncionarioFormPage(prestador: true, funcao: 'Veterinário')));
+    if (!mounted) return;
+    final novo = veterinariosCadastrados().where((n) => !antes.contains(n)).firstOrNull;
+    setState(() {
+      if (novo != null) vet.text = novo;
+    });
+  }
 
   @override
   void dispose() {
@@ -219,11 +260,27 @@ class _VisitaVetFormPageState extends State<VisitaVetFormPage> {
           appBar: AppBar(title: Text(v == null ? 'Marcar visita' : 'Mudar a visita')),
           bottomNavigationBar: BotaoSalvar(onPressed: _salvar),
           body: ListView(padding: const EdgeInsets.all(16), children: [
-            DateField(label: 'Dia da visita', value: data, obrigatorio: true, onChanged: (x) => setState(() => data = x)),
+            DateField(label: 'Dia da visita', value: data, obrigatorio: true, agenda: true, onChanged: (x) => setState(() => data = x)),
             gap,
             campoTexto(hora, 'Hora (se combinou)'),
             gap,
-            campoTexto(vet, 'Veterinário'),
+            AoMudar<List<String>>(
+              carregar: () async => nomesDeVeterinario(daEquipe: daEquipe),
+              builder: (context, nomes) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                if (nomes.isEmpty)
+                  campoTexto(vet, 'Veterinário')
+                else
+                  campoComLista(vet, 'Veterinário', nomes,
+                      key: const Key('visita-vet'), ajuda: 'Toque na seta para escolher ou digite outro nome'),
+                if (Db.podeGravar('funcionarios'))
+                  TextButton.icon(
+                    key: const Key('cadastrar-vet'),
+                    icon: const Icon(Icons.person_add_alt_1),
+                    label: const Text('Cadastrar veterinário'),
+                    onPressed: _cadastrar,
+                  ),
+              ]),
+            ),
             gap,
             TextField(
               controller: pedido,

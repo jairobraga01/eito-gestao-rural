@@ -141,11 +141,14 @@ String _nomeDoValor(String vinculo) => switch (vinculo) {
     };
 
 class FuncionarioFormPage extends StatefulWidget {
-  const FuncionarioFormPage({super.key, this.funcionario, this.prestador = false});
+  const FuncionarioFormPage({super.key, this.funcionario, this.prestador = false, this.funcao = ''});
   final Reg? funcionario;
 
   /// Cadastro novo já como prestador de serviço.
   final bool prestador;
+
+  /// Função já preenchida no cadastro novo.
+  final String funcao;
 
   @override
   State<FuncionarioFormPage> createState() => _FuncionarioFormPageState();
@@ -154,7 +157,7 @@ class FuncionarioFormPage extends StatefulWidget {
 class _FuncionarioFormPageState extends State<FuncionarioFormPage> {
   late final f = widget.funcionario;
   late final nome = TextEditingController(text: txt(f?['nome']));
-  late final funcao = TextEditingController(text: txt(f?['funcao']));
+  late final funcao = TextEditingController(text: f == null ? widget.funcao : txt(f!['funcao']));
   late final documento = TextEditingController(text: txt(f?['documento']));
   late final telefone = TextEditingController(text: txt(f?['telefone']));
   late String vinculo = f == null ? (widget.prestador ? vinculoPrestador : vinculoCarteira) : vinculoDe(f!);

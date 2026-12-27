@@ -707,6 +707,15 @@ Future<void> desmarcarEnjeitado(int animalId) => Db.atualizar('animais', animalI
 
 // ---------- 15. Quantos cabem para comprar ----------
 
+/// Fases do gado para comprar: a média em arrobas vira peso vivo (30 kg por @).
+const fasesDeCompra = [
+  (nome: 'Bezerros(as)', arrobas: 7),
+  (nome: 'Novilhas/ Garrotes', arrobas: 12),
+  (nome: 'Vacas', arrobas: 14),
+];
+
+int pesoDaFase(int arrobas) => arrobas * 30;
+
 class FolgaPasto {
   FolgaPasto(this.piquete, this.area, this.capacidade, this.uaAgora, this.capacidadePadrao);
   final Reg piquete;
@@ -734,9 +743,34 @@ List<FolgaPasto> folgaDosPastos({double capacidade = 1.0}) {
 
 /// Quantas cabeças de [pesoMedio] kg cabem a mais (só nos pastos com folga e área).
 int cabecasQueCabem(List<FolgaPasto> pastos, double pesoMedio) {
-  if (pesoMedio <= 0) return 0;
-  final folga = pastos.where((p) => p.area != null && p.folgaUa > 0).fold(0.0, (t, p) => t + p.folgaUa);
-  return (folga * kgPorUa / pesoMedio).floor();
+  return pesoMedio <= 0 ? 0 : _cabecasEm(folgaTotalUa(pastos), pesoMedio);
+}
+
+/// A sobra evita que o arredondamento da conta tire uma cabeça que cabe certinho.
+int _cabecasEm(double ua, double pesoMedio) => (ua * kgPorUa / pesoMedio + 1e-6).floor();
+
+/// UA livres somando os pastos com folga e área.
+double folgaTotalUa(List<FolgaPasto> pastos) =>
+    pastos.where((p) => p.area != null && p.folgaUa > 0).fold(0.0, (t, p) => t + p.folgaUa);
+
+/// Compra com várias fases juntas (bezerros + novilhas + vacas) contra a folga dos pastos.
+class CompraDeFases {
+  CompraDeFases(this.cabecasPorFase, this.folgaUa);
+
+  /// Cabeças de cada fase, na ordem de [fasesDeCompra].
+  final List<int> cabecasPorFase;
+  final double folgaUa;
+
+  int get cabecas => cabecasPorFase.fold(0, (t, n) => t + n);
+  double get kg => [for (final (i, n) in cabecasPorFase.indexed) n * pesoDaFase(fasesDeCompra[i].arrobas)].fold(0.0, (t, v) => t + v);
+  double get ua => kg / kgPorUa;
+
+  /// UA que ainda sobram depois da compra (negativo: passou da capacidade).
+  double get sobraUa => folgaUa - ua;
+  bool get cabe => sobraUa > -1e-6;
+
+  /// Quantas cabeças a mais da fase [i] ainda cabem depois desta compra.
+  int aindaCabem(int i) => sobraUa <= 0 ? 0 : _cabecasEm(sobraUa, pesoDaFase(fasesDeCompra[i].arrobas).toDouble());
 }
 
 // ---------- 18. Recado para a equipe ----------

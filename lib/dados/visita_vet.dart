@@ -3,8 +3,10 @@
 // A visita fica no diário da fazenda (tipo 'visita_vet').
 import 'db.dart';
 import 'dia_a_dia.dart' show doDiario;
+import 'funcionarios.dart' show pessoasDaFazenda;
 import 'gestao.dart' show pendenciasCalendario;
 import 'manejo.dart' show TipoFila, filaDoDia;
+import 'voz.dart' show semAcento;
 
 String _t(Object? v) => v == null ? '' : '$v';
 String _dia(Object? v) => _t(v).length >= 10 ? _t(v).substring(0, 10) : _t(v);
@@ -13,6 +15,34 @@ String _dia(Object? v) => _t(v).length >= 10 ? _t(v).substring(0, 10) : _t(v);
 List<Reg> visitasVet({required bool feitas}) {
   final l = [for (final r in doDiario('visita_vet')) if ((r['feito'] == true) == feitas) r];
   return feitas ? l : l.reversed.toList();
+}
+
+bool _temNome(List<String> l, String nome) => l.any((x) => semAcento(x).trim() == semAcento(nome).trim());
+
+/// Veterinários cadastrados nesta fazenda (Prestadores de Serviço ou
+/// Funcionários com a função Veterinário), pelo nome.
+List<String> veterinariosCadastrados() {
+  final r = <String>[];
+  for (final f in pessoasDaFazenda(soAtivos: true)) {
+    final nome = _t(f['nome']).trim();
+    if (nome.isNotEmpty && semAcento(_t(f['funcao'])).contains('veterinari') && !_temNome(r, nome)) r.add(nome);
+  }
+  return r;
+}
+
+/// Os nomes para escolher na visita: os cadastrados, os da equipe ([daEquipe])
+/// e os já usados em outras visitas e protocolos desta fazenda.
+List<String> nomesDeVeterinario({List<String> daEquipe = const []}) {
+  final r = veterinariosCadastrados();
+  for (final n in [
+    ...daEquipe,
+    for (final v in doDiario('visita_vet')) _t(v['veterinario']),
+    for (final p in Db.registros('protocolos'))
+      if (p['propriedade_id'] == Db.pid) _t(p['veterinario']),
+  ]) {
+    if (n.trim().isNotEmpty && !_temNome(r, n)) r.add(n.trim());
+  }
+  return r;
 }
 
 class GrupoVisita {

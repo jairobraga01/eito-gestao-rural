@@ -102,6 +102,7 @@ import 'package:eito_gestao_rural/telas/vacas_problema.dart' as p95;
 import 'package:eito_gestao_rural/telas/vendas.dart' as p96;
 import 'package:eito_gestao_rural/telas/vender_esperar.dart' as p97;
 import 'package:eito_gestao_rural/telas/vitrine.dart' as p98;
+import 'package:eito_gestao_rural/telas/visita_vet.dart' as pvv;
 import 'package:eito_gestao_rural/telas/volumoso.dart' as p99;
 import 'package:eito_gestao_rural/util/util.dart' show hojeIso;
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
@@ -113,6 +114,8 @@ import 'rede_falsa.dart';
 // Abre cada tela que não pede dados para abrir, vazia e com lançamentos, e
 // confere que ela não quebra. Ficam fora as que precisam do Firebase ligado.
 final telas = <String, Widget Function()>{
+  'VisitaVetPage': () => const pvv.VisitaVetPage(),
+  'VisitaVetFormPage': () => const pvv.VisitaVetFormPage(),
   'CapimPage': () => const n1.CapimPage(),
   'TarefaMensagemPage': () => const n2.TarefaMensagemPage(),
   'SimuladorItrPage': () => const itr.SimuladorItrPage(),

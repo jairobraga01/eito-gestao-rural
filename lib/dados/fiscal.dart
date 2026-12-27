@@ -172,7 +172,7 @@ SituacaoFiscal situacaoFiscal({String? hoje}) {
   final dia = hoje ?? _hoje();
   final ano = int.parse(dia.substring(0, 4));
   var rec = 0.0;
-  for (final m in relatorioFinanceiro(ano, todasPropriedades: true).movimentos) {
+  for (final m in relatorioFinanceiro(ano, todasPropriedades: true, fiscal: true).movimentos) {
     if (m['tipo'] == 'Receita') rec += _n(m['valor']);
   }
   return SituacaoFiscal(painelReforma(dia).faturamento12m, rec, ano, funruralPadrao());

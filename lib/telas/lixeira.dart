@@ -9,6 +9,7 @@ class LixeiraPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    WidgetsBinding.instance.addPostFrameCallback((_) => Lixeira.limparVencidos());
     return Scaffold(
       appBar: AppBar(title: const Text('Lixeira'), actions: [
         ValueListenableBuilder<List<ItemLixeira>>(

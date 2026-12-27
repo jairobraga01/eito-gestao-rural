@@ -308,6 +308,28 @@ double chuvaEntre(String de, String ate) {
 
 String _n(double v, [int casas = 1]) => v.toStringAsFixed(casas).replaceAll('.', ',');
 
+/// O resumo do WhatsApp em frases para ler em voz alta: sem figuras nem
+/// asteriscos e com as siglas por extenso.
+List<String> linhasParaOuvir(String texto) => [
+      for (final l in texto.split('\n'))
+        if (l
+                .replaceAll(RegExp(r'[^\u0000-\u024F\u2013]', unicode: true), ' ')
+                .replaceAll('*', '')
+                .replaceAll('·', ',')
+                .replaceAll('GMD', 'ganho por dia')
+                .replaceAll('kg/dia', 'quilos')
+                .replaceAll(RegExp(r'\bcab\.'), 'cabeças')
+                .replaceAll(RegExp(r'\bmm\b'), 'milímetros')
+                .replaceAll(RegExp(r'\bkg\b'), 'quilos')
+                .replaceAll('(s)', 's')
+                .replaceAll('(is)', '')
+                .replaceAllMapped(RegExp(r'\s+([,.:])'), (m) => m[1]!)
+                .replaceAll(RegExp(r'\s+'), ' ')
+                .trim()
+            case final f when RegExp(r'\w').hasMatch(f))
+          f,
+    ];
+
 /// Texto dos últimos 7 dias (até [hoje]) para mandar pelo WhatsApp.
 String resumoSemanal(String hoje) {
   final de = Db.dataEtapa(hoje, -6);

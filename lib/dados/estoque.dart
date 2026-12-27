@@ -59,8 +59,19 @@ double consumoDiario(int insumoId, String hoje, {int janela = 30}) {
 }
 
 Future<int> entradaEstoque(int insumoId, double qtd, {required String data, String? validade, String? obs, String? nota}) async {
+  if (validade != null) {
+    // A validade que estava só no produto passa para a entrada dele: o frasco
+    // velho continua avisando depois da compra nova.
+    final velha = _dia(Db.registro('insumos', insumoId)?['validade']);
+    final entradas = movimentos(insumoId).where(_ehEntrada).toList();
+    if (velha.length == 10 && entradas.isNotEmpty && !entradas.any((e) => _dia(e['validade']) == velha)) {
+      final alvo = entradas.where((e) => _dia(e['validade']).isEmpty).firstOrNull;
+      if (alvo != null) await Db.atualizar('estoque', _int(alvo['id'])!, {'validade': velha});
+    }
+  }
   final id = await Db.inserir('estoque', {
     if (nota != null) 'nota': nota,
+    if (validade != null) 'validade': validade,
     'propriedade_id': Db.pid,
     'insumo_id': insumoId,
     'data': data,
@@ -69,6 +80,34 @@ Future<int> entradaEstoque(int insumoId, double qtd, {required String data, Stri
   });
   if (validade != null) await Db.atualizar('insumos', insumoId, {'validade': validade});
   return id;
+}
+
+bool _ehEntrada(Reg e) => _n(e['qtd']) > 0 && e['ajuste'] != true;
+
+/// Validades do que ainda está no estoque, da mais próxima para a mais longe.
+/// O que entrou primeiro sai primeiro; sem entrada com validade, vale a do cadastro.
+List<String> validadesNoEstoque(Reg insumo) {
+  final id = _int(insumo['id']);
+  if (id == null) return const [];
+  final entradas = movimentos(id).where(_ehEntrada).toList(); // a mais nova primeiro
+  final r = <String>{};
+  var resta = saldo(id);
+  for (final e in entradas) {
+    if (resta <= 1e-9) break;
+    resta -= _n(e['qtd']);
+    if (_dia(e['validade']).length == 10) r.add(_dia(e['validade']));
+  }
+  final cadastro = _dia(insumo['validade']);
+  if (cadastro.length == 10 && saldo(id) > 0 && !entradas.any((e) => _dia(e['validade']) == cadastro)) r.add(cadastro);
+  return r.toList()..sort();
+}
+
+/// Validade corrigida no cadastro do produto: corrige também a entrada que a trazia.
+Future<void> corrigirValidade(int insumoId, String? velha, String? nova) async {
+  if (_dia(velha).isEmpty || velha == nova) return;
+  for (final e in movimentos(insumoId)) {
+    if (_dia(e['validade']) == _dia(velha)) return Db.atualizar('estoque', _int(e['id'])!, {'validade': nova});
+  }
 }
 
 /// Saída lançada à mão (uso, perda, vencido, doação). A batida, o trato e a
@@ -135,8 +174,7 @@ List<AlertaEstoque> alertasEstoque(String hoje) {
       final c = consumoDiario(id, hoje);
       if (c > 0 && s / c < 15) r.add(AlertaEstoque(i, 'Acaba em ${(s / c).floor()} dia(s)'));
     }
-    final v = _dia(i['validade']);
-    if (v.length == 10 && s > 0) {
+    for (final v in validadesNoEstoque(i)) {
       final falta = _dias(hoje, v);
       if (falta < 0) {
         r.add(AlertaEstoque(i, 'Vencido desde ${v.substring(8)}/${v.substring(5, 7)}/${v.substring(0, 4)}', grave: true));

@@ -5,6 +5,7 @@ import '../dados/dividas.dart';
 import '../tema.dart';
 import '../util/util.dart';
 import 'base.dart';
+import 'pagamentos_conferir.dart' show ConferirPagamentosPage;
 
 /// Dívidas da propriedade, parcelas a vencer e ônus reais (hipoteca, penhor, alienação).
 class DividasPage extends StatelessWidget {
@@ -47,6 +48,22 @@ class DividasPage extends StatelessWidget {
                 ]),
               ),
             ),
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 0, 16, 4),
+              child: Text('A parcela marcada como paga sai do Saldo em Caixa e entra nas despesas, fora do LCDPR e do Imposto de Renda.',
+                  style: TextStyle(fontSize: 13)),
+            ),
+            if (Db.podeGravar('contas') && parcelasForaDoCaixa().isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+                child: FilledButton.icon(
+                  key: const Key('parcelas-fora-do-caixa'),
+                  style: FilledButton.styleFrom(backgroundColor: const Color(0xFFE65100), foregroundColor: Colors.white),
+                  icon: const Icon(Icons.playlist_add_check),
+                  label: Text('${parcelasForaDoCaixa().length} parcela(s) paga(s) fora do caixa: conferir'),
+                  onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ConferirPagamentosPage())),
+                ),
+              ),
             if (aVencer.isNotEmpty) ...[
               Secao('A pagar até 90 dias (${aVencer.length})'),
               for (final p in aVencer)
@@ -221,15 +238,18 @@ class _DividaFormPageState extends State<DividaFormPage> {
       'obs': nulo(obs.text),
     };
     if (d == null) {
+      // Parcela que já veio paga é de antes do app: espera em "Pagamentos para conferir".
       await Db.inserir('dividas', {...dados, 'propriedade_id': Db.pid});
     } else {
-      await Db.atualizar('dividas', d!['id'] as int, dados);
+      final id = d!['id'] as int, antes = parcelas(d!);
+      await Db.atualizar('dividas', id, dados);
+      await acertarParcelasNoCaixa(id, antes);
     }
     if (mounted) Navigator.pop(context);
   }
 
   Future<void> _excluir() async {
-    if (!await confirmar(context, 'Excluir a dívida?', 'As parcelas e o ônus somem junto.', ok: 'Excluir', lixeira: true)) return;
+    if (!await confirmar(context, 'Excluir a dívida?', 'As parcelas e o ônus somem junto. O que já foi pago continua nas despesas.', ok: 'Excluir', lixeira: true)) return;
     await Db.excluir('dividas', d!['id'] as int);
     if (mounted) Navigator.pop(context);
   }
@@ -287,7 +307,7 @@ class _DividaFormPageState extends State<DividaFormPage> {
             onChanged: (v) async {
               final pago = v == true ? await _dataPagamento('${ps[i]['vencimento']}') : null;
               if (v == true && pago == null) return;
-              setState(() => ps[i] = {...ps[i], 'pago': v == true, 'pago_em': pago});
+              setState(() => ps[i] = {...ps[i], 'pago': v == true, 'pago_em': pago}..remove('fora_caixa'));
             },
             title: Text('${i + 1}ª · ${moeda(ps[i]['valor'] as num?)} · vence ${br(ps[i]['vencimento'])}'),
             subtitle: ps[i]['pago'] == true && ps[i]['pago_em'] != null ? Text('Paga em ${br(ps[i]['pago_em'])}') : null,

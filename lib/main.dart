@@ -16,7 +16,7 @@ import 'tema.dart';
 import 'dados/preferencias_atalhos.dart' show PreferenciasTela;
 import 'dados/lixeira.dart';
 import 'util/util.dart' show mensageiro;
-import 'telas/atalhos_app.dart' show abrirAtalhoDoIcone;
+import 'telas/atalhos_app.dart' show abrirAtalhoDoIcone, abrirCurralDoPeao;
 import 'telas/ajuda.dart';
 import 'telas/backup.dart';
 import 'telas/clima.dart';
@@ -282,7 +282,9 @@ class _InicioState extends State<Inicio> {
     Db.recusado.addListener(_avisarRecusa);
     // Aberto por um atalho do ícone do app (segurar o dedo no ícone do Eito).
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) abrirAtalhoDoIcone(context, Uri.base);
+      if (!mounted) return;
+      abrirCurralDoPeao(context, Uri.base);
+      abrirAtalhoDoIcone(context, Uri.base);
     });
   }
 

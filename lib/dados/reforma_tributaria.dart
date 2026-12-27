@@ -39,8 +39,8 @@ PainelReforma painelReforma(String hoje) {
   final ano = int.parse(hoje.substring(0, 4));
   final de = DateTime.parse(hoje).subtract(const Duration(days: 365)).toIso8601String().substring(0, 10);
   final movs = [
-    ...relatorioFinanceiro(ano - 1, todasPropriedades: true).movimentos,
-    ...relatorioFinanceiro(ano, todasPropriedades: true).movimentos,
+    ...relatorioFinanceiro(ano - 1, todasPropriedades: true, fiscal: true).movimentos,
+    ...relatorioFinanceiro(ano, todasPropriedades: true, fiscal: true).movimentos,
   ];
   var fat = 0.0, com = 0.0, sem = 0.0;
   final semNota = <Reg>[];

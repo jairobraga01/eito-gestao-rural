@@ -97,7 +97,12 @@ class ConfigCria {
     this.mochacao = false,
     this.castracao = false,
     this.castracaoMeses = 8,
-  });
+    this.pesagem = true,
+    Set<int>? pesagemMeses,
+  }) : pesagemMeses = pesagemMeses ?? {4, 12, 18};
+
+  /// Idades (meses) que dá para escolher no lembrete de pesagem. A da desmama já tem o seu.
+  static const idadesPesagem = [4, 12, 15, 18, 24];
 
   /// Acima disso a vaca vai para a lista de descarte.
   int iepLimiteMeses;
@@ -109,6 +114,10 @@ class ConfigCria {
   int maternidadeDias;
 
   bool mochacao, castracao;
+
+  /// Avisar para pesar quando o animal faz estas idades (meses).
+  bool pesagem;
+  Set<int> pesagemMeses;
   int castracaoMeses;
 
   int get iepLimiteDias => (iepLimiteMeses * 30.4).round();
@@ -120,6 +129,8 @@ class ConfigCria {
         mochacao: c?['mochacao'] == true,
         castracao: c?['castracao'] == true,
         castracaoMeses: _int(c?['castracao_meses']) ?? 8,
+        pesagem: c?['pesagem'] != false,
+        pesagemMeses: c?['pesagem_meses'] is List ? {for (final x in c!['pesagem_meses'] as List) ?_int(x)} : null,
       );
 
   Reg get mapa => {
@@ -129,6 +140,8 @@ class ConfigCria {
         'mochacao': mochacao,
         'castracao': castracao,
         'castracao_meses': castracaoMeses,
+        'pesagem': pesagem,
+        'pesagem_meses': pesagemMeses.toList()..sort(),
       };
 }
 
@@ -738,16 +751,25 @@ List<(String, String, String, bool)> avisosCria(String hoje) {
 
   // Mochação, castração e desmama das próximas 2 semanas (e as atrasadas).
   final mochar = <String>[], castrar = <String>[], desmamar = <String>[];
+  final pesar = <int, List<String>>{};
   final doses = <int, List<Reg>>{};
   for (final s in Db.registros('sanidade')) {
     final id = _int(s['animal_id']);
     if (id != null) doses.putIfAbsent(id, () => []).add(s);
   }
   for (final a in _daProp()) {
-    if (a['status'] != 'Ativo' || !_ehCria(a)) continue;
+    if (a['status'] != 'Ativo') continue;
     final n = _dia(a['nascimento']);
     if (n.length != 10) continue;
     final idade = _dias(n, hoje);
+    // Da semana em que faz a idade até 45 dias depois, se não pesou nesse tempo.
+    for (final m in c.pesagem ? c.pesagemMeses : const <int>{}) {
+      final alvo = (m * 30.4).round();
+      if (idade < alvo - 7 || idade > alvo + 45) continue;
+      final pesou = (pesos[_int(a['id'])] ?? const <Reg>[]).any((p) => _dia(p['data']).length == 10 && _dias(n, _dia(p['data'])) >= alvo - 15);
+      if (!pesou) pesar.putIfAbsent(m, () => []).add(_t(a['brinco']));
+    }
+    if (!_ehCria(a)) continue;
     final ds = doses[_int(a['id'])] ?? const <Reg>[];
     if (c.mochacao && idade >= 30 && idade <= 90 && !_mochado(ds)) mochar.add(_t(a['brinco']));
     final castra = (c.castracaoMeses * 30.4).round();
@@ -760,14 +782,17 @@ List<(String, String, String, bool)> avisosCria(String hoje) {
     }
   }
   final mes = hoje.substring(0, 7);
-  void grupo(List<String> b, String chave, String titulo, String detalhe) {
+  void grupo(List<String> b, String chave, String titulo, String detalhe, {String um = 'bezerro', String mais = 'bezerros'}) {
     if (b.isEmpty) return;
     b.sort(Db.compararBrinco);
-    r.add(('${chave}_$mes', '$titulo · ${b.length} ${b.length == 1 ? 'bezerro' : 'bezerros'}', '$detalhe: ${b.join(', ')}', false));
+    r.add(('${chave}_$mes', '$titulo · ${b.length} ${b.length == 1 ? um : mais}', '$detalhe: ${b.join(', ')}', false));
   }
 
   grupo(mochar, 'mochar', 'Mochação', 'Bezerros com 1 a 3 meses ainda sem mochar');
   grupo(castrar, 'castrar', 'Castração', 'Machos na idade de castrar (${c.castracaoMeses} meses)');
   grupo(desmamar, 'desmamar', 'Desmama e apartação', 'Pesar com o evento Desmama');
+  for (final m in pesar.keys.toList()..sort()) {
+    grupo(pesar[m]!, 'pesar_$m', 'Pesar aos $m meses', 'Ainda sem o peso desta idade', um: 'animal', mais: 'animais');
+  }
   return r;
 }

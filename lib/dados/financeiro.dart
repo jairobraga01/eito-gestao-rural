@@ -4,7 +4,7 @@
 import 'contas_extras.dart' show noMesFechado;
 import 'db.dart';
 import 'funcionarios.dart' show despesaDePrestador;
-import 'dividas.dart' show dividas, saldoDevedor, parcelasAVencer;
+import 'dividas.dart' show categoriaFinanciamento, dividas, parcelaJaLancada, parcelasAVencer, parcelasForaDoCaixa, saldoDevedor;
 import 'indicadores.dart' show faixaSidago;
 
 int? _int(Object? v) => v is num ? v.toInt() : int.tryParse('${v ?? ''}');
@@ -34,6 +34,7 @@ const categoriasDespesa = [
   categoriaCasa,
   'Impostos e taxas',
   'Investimento (máquinas, cercas, benfeitorias)',
+  categoriaFinanciamento,
   'Vale / adiantamento',
   'Retirada do produtor',
   'Outra despesa',
@@ -44,13 +45,16 @@ const tiposDocumento = {1: 'Nota fiscal', 2: 'Fatura', 3: 'Recibo', 4: 'Contrato
 
 /// Contas a pagar e a receber. [soFazenda]: sem as despesas e receitas da casa
 /// (pessoais) e sem as que esperam a aprovação do dono, para os relatórios,
-/// o livro caixa e o LCDPR.
-List<Reg> contas({bool? receita, bool? pagas, int? ano, bool todasPropriedades = false, bool soFazenda = false}) {
+/// o livro caixa e o LCDPR. [fiscal]: sem as parcelas de financiamento, que não
+/// são despesa da atividade rural.
+List<Reg> contas(
+    {bool? receita, bool? pagas, int? ano, bool todasPropriedades = false, bool soFazenda = false, bool fiscal = false}) {
   final r = <Reg>[];
   for (final c in Db.registros('contas')) {
     if (!todasPropriedades && _int(c['propriedade_id']) != Db.pid) continue;
     // Empréstimo entre fazendas também fica fora: não é receita nem despesa.
     if (soFazenda && (c['pessoal'] == true || c['aprovar'] == true || c['entre_fazendas'] != null)) continue;
+    if (fiscal && c['categoria'] == categoriaFinanciamento) continue;
     if (receita != null && (c['tipo'] == 'Receita') != receita) continue;
     if (pagas != null && (c['pago'] == true) != pagas) continue;
     if (ano != null) {
@@ -277,11 +281,12 @@ Reg? contaParecida(Reg v) {
   return null;
 }
 
-/// Custos já lançados na fazenda aberta que ainda não saíram do caixa, do
-/// mais novo para o mais antigo. Não inclui o consumo do estoque.
+/// Custos e parcelas de dívidas pagas da fazenda aberta que ainda não saíram do
+/// caixa, do mais novo para o mais antigo. Não inclui o consumo do estoque.
 List<Reg> pagamentosParaConferir() => [
       for (final v in _doRebanho(null))
         if (custoDaConta(v) != null) v,
+      ...parcelasForaDoCaixa(),
     ]..sort((a, b) => _dia(b['pago_em']).compareTo(_dia(a['pago_em'])));
 
 /// Leva os [escolhidos] de [pagamentosParaConferir] para as despesas pagas.
@@ -301,6 +306,7 @@ Future<int> levarPagamentos(Iterable<Reg> escolhidos) async {
 /// de novo nos relatórios. O custo do gado não muda.
 Future<void> deixarForaDoCaixa(Iterable<Reg> escolhidos) async {
   for (final v in escolhidos) {
+    if (_t(v['origem']).startsWith('divida:')) await parcelaJaLancada(_t(v['origem']));
     if (_int(custoDaConta(v)?['id']) case final id?) await Db.atualizar('custos', id, {'fora_caixa': true});
   }
 }
@@ -362,8 +368,9 @@ class RelatorioFinanceiro {
       ];
 }
 
-RelatorioFinanceiro relatorioFinanceiro(int ano, {bool todasPropriedades = false}) => RelatorioFinanceiro(ano, [
-      ...contas(pagas: true, ano: ano, todasPropriedades: todasPropriedades, soFazenda: true),
+/// [fiscal]: para o imposto, sem as parcelas de financiamento.
+RelatorioFinanceiro relatorioFinanceiro(int ano, {bool todasPropriedades = false, bool fiscal = false}) => RelatorioFinanceiro(ano, [
+      ...contas(pagas: true, ano: ano, todasPropriedades: todasPropriedades, soFazenda: true, fiscal: fiscal),
       ..._doRebanho(ano, todas: todasPropriedades),
     ]..sort((a, b) => _dia(a['pago_em']).compareTo(_dia(b['pago_em']))));
 
@@ -379,7 +386,7 @@ class LinhaCaixa {
 List<LinhaCaixa> livroCaixa(int ano, {bool todasPropriedades = false}) {
   var saldo = 0.0;
   return [
-    for (final c in contas(pagas: true, ano: ano, todasPropriedades: todasPropriedades, soFazenda: true))
+    for (final c in contas(pagas: true, ano: ano, todasPropriedades: todasPropriedades, soFazenda: true, fiscal: true))
       () {
         final receita = c['tipo'] == 'Receita';
         saldo += receita ? _n(c['valor']) : -_n(c['valor']);
@@ -626,7 +633,7 @@ ArquivoLcdpr gerarLcdpr(int ano, {Set<int>? fazendas}) {
 
   // Imóveis: as propriedades que têm lançamento no ano (ou todas, se nenhuma tiver).
   final lanc = [
-    for (final c in contas(pagas: true, ano: ano, todasPropriedades: true, soFazenda: true))
+    for (final c in contas(pagas: true, ano: ano, todasPropriedades: true, soFazenda: true, fiscal: true))
       if (naEscolha(c['propriedade_id'])) c,
   ];
   final props = Db.registros('propriedades').where((p) => naEscolha(p['id'])).toList()..sort((a, b) => (_int(a['id']) ?? 0).compareTo(_int(b['id']) ?? 0));

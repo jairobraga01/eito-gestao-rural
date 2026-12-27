@@ -185,7 +185,7 @@ AtividadeRuralIr atividadeRural(int ano, {Set<int>? fazendas}) {
   final avisos = <String>[];
   bool naEscolha(Object? pid) => fazendas == null || fazendas.contains(_int(pid));
   final fin = RelatorioFinanceiro(ano, [
-    for (final m in relatorioFinanceiro(ano, todasPropriedades: true).movimentos)
+    for (final m in relatorioFinanceiro(ano, todasPropriedades: true, fiscal: true).movimentos)
       if (naEscolha(m['propriedade_id'])) m,
   ]);
   final meses = [

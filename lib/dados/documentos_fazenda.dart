@@ -299,6 +299,41 @@ Future<String> _guardarAnexo(String chave, String prefixo, int dono, String camp
   return id;
 }
 
+// ---------- Cópia de segurança ----------
+
+/// Quantos anexos a conta tem e quanto pesam. Lê só o registro de cada um. Null sem sinal.
+Future<({int quantos, int bytes})?> tamanhoDosAnexos() async {
+  try {
+    final q = await _col.where('partes', isGreaterThan: 0).get();
+    return (quantos: q.docs.length, bytes: q.docs.fold<int>(0, (s, d) => s + ((d.data()['tamanho'] as num?)?.toInt() ?? 0)));
+  } catch (_) {
+    return null;
+  }
+}
+
+/// Todos os anexos (registros e pedaços dos arquivos), para a cópia de segurança.
+Future<List<Reg>> lerAnexosDoBackup() async => [
+      for (final d in (await _col.get()).docs) {'id': d.id, 'dados': d.data()},
+    ];
+
+/// Volta os anexos do backup [texto]. Os que já estão na conta ficam. Devolve
+/// quantos arquivos voltaram.
+Future<int> restaurarAnexos(String texto) async {
+  final lista = (jsonDecode(texto) as Map)['documentos'];
+  if (lista is! List) return 0;
+  var n = 0;
+  // Os pedaços antes do registro: o anexo só aparece com o arquivo inteiro.
+  bool registro(Object? x) => x is Map && x['dados'] is Map && (x['dados'] as Map)['partes'] != null;
+  for (final x in [...lista.where((x) => !registro(x)), ...lista.where(registro)]) {
+    if (x is! Map || x['dados'] is! Map || !RegExp(r'^\w+$').hasMatch('${x['id']}')) continue;
+    final envio = _col.doc('${x['id']}').set(Map<String, dynamic>.from(x['dados'] as Map));
+    // Sem sinal fica no aparelho e sobe depois: não segura a restauração.
+    await envio.timeout(const Duration(seconds: 15), onTimeout: () => envio.ignore());
+    if (registro(x)) n++;
+  }
+  return n;
+}
+
 /// O anexo ficou no aparelho e sobe quando houver sinal.
 class SemSinalAnexo implements Exception {
   const SemSinalAnexo();

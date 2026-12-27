@@ -250,6 +250,9 @@ class _Mudancas {
   /// regras só deixam apagar o que a própria pessoa lançou).
   bool _alheio = false;
 
+  /// O último [enviar] foi aceito? Falso quando o papel barrou: nada mudou.
+  bool foi = true;
+
   void apagar(String tabela, Object id) {
     if (_barrado(tabela)) return;
     final p = Db.papel.value;
@@ -265,6 +268,7 @@ class _Mudancas {
   }
 
   void enviar() {
+    foi = _recusadas.isEmpty && !_alheio;
     if (_recusadas.isNotEmpty || _alheio) {
       // Desfaz no aparelho o que este lote já tinha mudado e não manda nada.
       for (final MapEntry(key: (t, id), value: v) in _antes.entries) {
@@ -804,7 +808,12 @@ class Db {
     _apagarCascata(m, tabela, id);
     final antes = Map.of(m._antes);
     m.enviar();
-    if (lixeira && apagado != null && m._recusadas.isEmpty) aoExcluir?.call(tabela, apagado, antes);
+    if (!m.foi) return;
+    if (lixeira && apagado != null && aoExcluir != null) {
+      aoExcluir!(tabela, apagado, antes);
+    } else {
+      apagarFotosDe(antes.keys); // sem Lixeira, a foto não tem para onde voltar
+    }
   }
 
   /// Avisado a cada exclusão com o registro apagado e como estava tudo o que
@@ -916,8 +925,6 @@ class Db {
         for (final o in _todos('ocorrencias').where((x) => _int(x['ponto_id']) == id)) {
           m.mesclar('ocorrencias', o['id']!, {'ponto_id': null});
         }
-      case 'ocorrencias':
-        _apagarFoto(id);
       case 'saidas':
         for (final a in _todos('animais').where((x) => _int(x['saida_id']) == id)) {
           m.mesclar('animais', a['id']!, {'saida_id': null});
@@ -960,7 +967,6 @@ class Db {
         for (final f in _todos('animais').where((x) => _int(x['mae_id']) == id)) {
           m.mesclar('animais', f['id']!, {'mae_id': null});
         }
-        _apagarFoto(id);
     }
     m.apagar(t, id);
   }
@@ -1676,16 +1682,22 @@ class Db {
 
   // ---------- Fila do dia ----------
 
-  /// Itens da fila riscados hoje.
-  static Set<String> filaFeitos() {
+  static Set<String> _filaTodas() {
     final f = _reg('config', 'fila');
     if (f == null || f['dia'] != _hoje()) return {};
     return {for (final c in (f['feitos'] as List?) ?? const []) '$c'};
   }
 
+  /// Itens da fila riscados hoje na fazenda aberta. Cada um é gravado com a
+  /// fazenda na frente: a mesma vacina pode faltar em outra.
+  static Set<String> filaFeitos() => {
+        for (final c in _filaTodas())
+          if (c.startsWith('$pid|')) c.substring('$pid|'.length),
+      };
+
   static Future<void> marcarFila(String chave, bool feito) async {
-    final feitos = filaFeitos();
-    feito ? feitos.add(chave) : feitos.remove(chave);
+    final feitos = _filaTodas();
+    feito ? feitos.add('$pid|$chave') : feitos.remove('$pid|$chave');
     (_Mudancas()..gravar('config', {'id': 'fila', 'dia': _hoje(), 'feitos': feitos.toList()})).enviar();
   }
 
@@ -1718,6 +1730,16 @@ class Db {
     } catch (e) {
       debugPrint('Eito: erro ao ler as fotos: $e');
       return null;
+    }
+  }
+
+  /// Apaga as fotos dos animais, das ocorrências e do caderno de [registros] que não
+  /// existem mais. Enquanto o item está na Lixeira a foto fica guardada, para
+  /// voltar junto.
+  static void apagarFotosDe(Iterable<(String, String)> registros) {
+    for (final (t, id) in registros) {
+      if (!const {'animais', 'ocorrencias', 'diario'}.contains(t) || _dados[t]?[id] != null) continue;
+      if (int.tryParse(id) case final n?) _apagarFoto(n);
     }
   }
 
@@ -1863,7 +1885,7 @@ class Db {
     }
     final antes = Map.of(m._antes);
     m.enviar();
-    if (apagado != null && m._recusadas.isEmpty) aoExcluir?.call('sanidade', apagado, antes);
+    if (apagado != null && m.foi) aoExcluir?.call('sanidade', apagado, antes);
   }
 
   // ---------- Pesagens ----------
@@ -2079,7 +2101,7 @@ class Db {
     m.apagar('saidas', id);
     final antes = Map.of(m._antes);
     m.enviar();
-    if (apagado != null && m._recusadas.isEmpty) aoExcluir?.call('saidas', apagado, antes);
+    if (apagado != null && m.foi) aoExcluir?.call('saidas', apagado, antes);
   }
 
   // ---------- Entradas (compras, transferências...) ----------
@@ -2154,14 +2176,15 @@ class Db {
     _apagarCascata(m, 'entradas', id);
     final antes = Map.of(m._antes);
     m.enviar();
-    if (apagado != null && m._recusadas.isEmpty) aoExcluir?.call('entradas', apagado, antes);
+    if (apagado != null && m.foi) aoExcluir?.call('entradas', apagado, antes);
   }
 
   // ---------- Backup ----------
 
   /// Texto com todos os dados (todas as propriedades). Síncrono de propósito:
   /// o navegador só deixa copiar para a área de transferência logo após o toque.
-  static String exportarJson({bool comFotos = true}) {
+  /// [documentos]: comprovantes, notas e documentos lidos por lerAnexosDoBackup.
+  static String exportarJson({bool comFotos = true, List<Reg> documentos = const []}) {
     final dados = <String, Object?>{};
     for (final t in tabelas) {
       if (t == 'config') {
@@ -2184,10 +2207,37 @@ class Db {
       if (comFotos)
         'fotos': [
           for (final e in _fotos.entries)
-            if (e.value != null && (_reg('animais', e.key) != null || _reg('ocorrencias', e.key) != null))
+            // Vai junto a assinatura dos recibos (da venda e do funcionário).
+            if (e.value != null && _temDonoDaFoto(e.key))
               {'animal_id': e.key, 'imagem': e.value},
         ],
+      if (documentos.isNotEmpty) 'documentos': documentos,
     });
+  }
+
+  /// A foto (ou a assinatura) é de um registro que ainda existe?
+  static bool _temDonoDaFoto(int id) =>
+      const ['animais', 'ocorrencias', 'diario', 'saidas', 'pagamentos_func', 'custos', 'contas'].any((t) => _reg(t, id) != null);
+
+  /// O que há no backup, para conferir antes de restaurar. Lança
+  /// [FormatException] se o texto não for um backup do Eito.
+  static ({String geradoEm, int animais, int fotos, int documentos}) conferirBackup(String texto) {
+    Object? m;
+    try {
+      m = jsonDecode(texto);
+    } on FormatException {
+      throw const FormatException('O arquivo não é um backup do Eito ou está cortado.');
+    }
+    if (m is! Map || m['tabelas'] is! Map || (m['app'] != 'caderneta_rebanho' && m['app'] != 'eito_gestao_rural')) {
+      throw const FormatException('Este arquivo não é um backup do Eito Gestão.');
+    }
+    final docs = (m['documentos'] as List?) ?? const [];
+    return (
+      geradoEm: '${m['gerado_em'] ?? ''}',
+      animais: (((m['tabelas'] as Map)['animais'] as List?) ?? const []).length,
+      fotos: ((m['fotos'] as List?) ?? const []).length,
+      documentos: docs.where((d) => d is Map && d['dados'] is Map && (d['dados'] as Map)['partes'] != null).length,
+    );
   }
 
   static const _configDoMomento = {'fila', 'plano_aviso'};

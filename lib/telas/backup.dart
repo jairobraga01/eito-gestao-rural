@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../dados/db.dart';
+import '../dados/documentos_fazenda.dart' show lerAnexosDoBackup, restaurarAnexos, tamanhoDosAnexos;
 import '../dispositivos/arquivo_stub.dart' if (dart.library.js_interop) '../dispositivos/arquivo_web.dart';
 import '../util/util.dart';
 import 'base.dart';
@@ -21,12 +22,42 @@ class _BackupPageState extends State<BackupPage> {
   int? fotos;
   bool lendoFotos = true;
 
+  /// Comprovantes, notas e documentos: quantos há, os já lidos e se entram.
+  /// São lidos antes do toque em Salvar: o celular só deixa compartilhar logo após o toque.
+  ({int quantos, int bytes})? anexos;
+  List<Reg>? _lidos;
+  bool comAnexos = false, lendoAnexos = false;
+
+  /// Até este tamanho os anexos entram sozinhos; acima, só se a pessoa ligar.
+  static const _anexosSozinhos = 30 * 1024 * 1024;
+
+  Future<void> _ligarAnexos(bool v) async {
+    if (!v || _lidos != null) return setState(() => comAnexos = v);
+    setState(() => (comAnexos = true, lendoAnexos = true));
+    try {
+      final l = await lerAnexosDoBackup();
+      if (mounted) setState(() => _lidos = l);
+    } catch (_) {
+      if (mounted) {
+        setState(() => comAnexos = false);
+        avisar(context, 'Sem sinal para buscar os documentos. Tente de novo com internet.');
+      }
+    } finally {
+      if (mounted) setState(() => lendoAnexos = false);
+    }
+  }
+
   @override
   void initState() {
     super.initState();
     SharedPreferences.getInstance()
         .then((p) => lembreteSemanal.value = p.getBool(_chaveSemanal) ?? false)
         .catchError((Object _) => false);
+    tamanhoDosAnexos().then((a) {
+      if (!mounted) return;
+      setState(() => anexos = a);
+      if (a != null && a.quantos > 0 && a.bytes <= _anexosSozinhos) _ligarAnexos(true);
+    });
     Db.carregarFotos().then((n) {
       if (mounted) {
         setState(() {
@@ -54,7 +85,7 @@ class _BackupPageState extends State<BackupPage> {
   /// Manda o arquivo do backup para o Google Drive (pelo "Compartilhar" do
   /// celular). Sem o Compartilhar, baixa o arquivo para a pessoa subir no Drive.
   Future<void> paraODrive() async {
-    final json = Db.exportarJson();
+    final json = Db.exportarJson(documentos: comAnexos ? _lidos ?? const [] : const []);
     final nome = 'eito-backup-${hojeIso()}.json';
     if (await compartilharArquivo(nome, json)) {
       marcarBackupFeito();
@@ -102,7 +133,20 @@ class _BackupPageState extends State<BackupPage> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Text('Cole abaixo o texto do backup. Todos os dados atuais serão substituídos.'),
+              const Text('Escolha o arquivo guardado no Google Drive ou no celular. Todos os dados atuais serão substituídos.'),
+              gap,
+              FilledButton.icon(
+                key: const Key('backup-arquivo'),
+                style: FilledButton.styleFrom(backgroundColor: const Color(0xFF1A73E8), foregroundColor: Colors.white),
+                icon: const Icon(Icons.folder_open),
+                label: const Text('Escolher o arquivo'),
+                onPressed: () async {
+                  final t = await escolherArquivoTexto(aceitar: '.json,application/json,text/plain');
+                  if (t != null && c.mounted) Navigator.pop(c, t);
+                },
+              ),
+              gap,
+              const Text('Ou cole o texto do backup:'),
               gap,
               TextField(textCapitalization: TextCapitalization.sentences, controller: ctrl, maxLines: 6, decoration: const InputDecoration(hintText: '{"app": ...')),
               TextButton.icon(
@@ -123,15 +167,28 @@ class _BackupPageState extends State<BackupPage> {
       ),
     );
     if (texto == null || texto.trim().isEmpty || !mounted) return;
+    final String conteudo;
+    try {
+      final b = Db.conferirBackup(texto.trim());
+      conteudo = [
+        if (b.geradoEm.length >= 10) 'Backup de ${br(b.geradoEm.substring(0, 10))}',
+        '${b.animais} animal(is)',
+        if (b.fotos > 0) '${b.fotos} foto(s) e assinatura(s)',
+        if (b.documentos > 0) '${b.documentos} documento(s)',
+      ].join(' · ');
+    } on FormatException catch (e) {
+      return avisar(context, e.message);
+    }
     if (!await confirmar(context, 'Substituir todos os dados?',
-        'Os dados atuais (na nuvem e em todos os aparelhos desta conta) serão apagados e trocados pelos do backup.',
+        '$conteudo.\n\nOs dados atuais (na nuvem e em todos os aparelhos desta conta) serão apagados e trocados pelos do backup.',
         ok: 'Substituir')) {
       return;
     }
     setState(() => ocupado = true);
     try {
       final n = await Db.importarJson(texto.trim());
-      if (mounted) avisar(context, 'Backup restaurado: $n animal(is).');
+      final docs = await restaurarAnexos(texto.trim());
+      if (mounted) avisar(context, 'Backup restaurado: $n animal(is)${docs > 0 ? ' e $docs documento(s)' : ''}.');
     } catch (e) {
       if (mounted) avisar(context, 'Não foi possível restaurar: $e');
     } finally {
@@ -153,18 +210,29 @@ class _BackupPageState extends State<BackupPage> {
           gap,
           const Text(
             'Também serve para trazer os dados do Eito Gestão antigo (APK, só no celular): '
-            'lá, toque em "Copiar backup"; aqui, toque em "Restaurar backup" e cole.',
+            'lá, toque em "Copiar backup"; aqui, toque em "Restaurar backup" e cole o texto.',
           ),
           const SizedBox(height: 24),
           Text(
             lendoFotos
-                ? 'Buscando as fotos dos animais para o backup…'
+                ? 'Buscando as fotos e as assinaturas para o backup…'
                 : fotos == null
                     ? 'Sem sinal: as fotos não entram neste backup (só os dados).'
                     : fotos == 0
-                        ? 'Nenhuma foto de animal para incluir.'
-                        : 'As $fotos foto(s) dos animais entram no backup.',
+                        ? 'Nenhuma foto ou assinatura para incluir.'
+                        : 'As $fotos foto(s) e assinatura(s) entram no backup.',
           ),
+          if (anexos case final a? when a.quantos > 0)
+            SwitchListTile(
+              key: const Key('backup-anexos'),
+              contentPadding: EdgeInsets.zero,
+              title: Text('Incluir ${a.quantos} comprovante(s) e documento(s)'),
+              subtitle: Text(lendoAnexos
+                  ? 'Buscando os arquivos…'
+                  : 'Cerca de ${(a.bytes * 4 / 3 / 1048576).toStringAsFixed(1).replaceAll('.', ',')} MB. Entram só no arquivo do Drive, não no texto copiado.'),
+              value: comAnexos,
+              onChanged: lendoAnexos || ocupado ? null : _ligarAnexos,
+            ),
           gap,
           FilledButton.icon(
             onPressed: ocupado || lendoFotos ? null : exportar,
@@ -175,7 +243,7 @@ class _BackupPageState extends State<BackupPage> {
           FilledButton.icon(
             key: const Key('backup-drive'),
             style: FilledButton.styleFrom(backgroundColor: const Color(0xFF1A73E8)),
-            onPressed: ocupado || lendoFotos ? null : paraODrive,
+            onPressed: ocupado || lendoFotos || lendoAnexos ? null : paraODrive,
             icon: const Icon(Icons.add_to_drive),
             label: const Text('Salvar no Google Drive'),
           ),

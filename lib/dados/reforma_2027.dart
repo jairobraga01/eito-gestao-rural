@@ -260,8 +260,8 @@ String _mesNome(int m) => _meses[(m - 1) % 12];
 /// não chegaram repetem o mesmo mês do ano passado (a safra se repete).
 ProjecaoLimite projetarLimite(String hoje) {
   final ano = int.parse(hoje.substring(0, 4)), mesHoje = int.parse(hoje.substring(5, 7));
-  final atual = relatorioFinanceiro(ano, todasPropriedades: true).porMes;
-  final passado = relatorioFinanceiro(ano - 1, todasPropriedades: true).porMes;
+  final atual = relatorioFinanceiro(ano, todasPropriedades: true, fiscal: true).porMes;
+  final passado = relatorioFinanceiro(ano - 1, todasPropriedades: true, fiscal: true).porMes;
   final meses = <MesLimite>[];
   var acc = 0.0;
   for (var m = 1; m <= 12; m++) {
@@ -590,7 +590,7 @@ Future<void> marcarFechamento(int ano, String id, bool feito) {
 Map<String, String> fechamentoPeloApp(int ano) {
   final vendas = [for (final s in Db.registros('saidas')) if (s['tipo'] == 'Venda' && _dia(s['data']).startsWith('$ano-')) s];
   final semNf = vendas.where((v) => _t(v['nota_fiscal']).trim().isEmpty).length;
-  final rel = relatorioFinanceiro(ano, todasPropriedades: true);
+  final rel = relatorioFinanceiro(ano, todasPropriedades: true, fiscal: true);
   return {
     if (vendas.isNotEmpty)
       'notas_venda': semNf == 0 ? '${vendas.length} venda(s), todas com NF' : '$semNf de ${vendas.length} venda(s) sem NF',

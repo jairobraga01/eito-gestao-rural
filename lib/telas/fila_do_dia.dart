@@ -11,13 +11,16 @@ import 'modo_inseminacao.dart';
 import 'manejo_em_serie.dart';
 import 'mapa.dart' show RodizioPage;
 import 'protocolos.dart';
+import 'visita_vet.dart' show VisitaVetPage;
 
 const _titulos = {
+  TipoFila.visita: ('Visita do veterinário', Icons.medical_services_outlined),
   TipoFila.protocolo: ('Protocolos de IATF', Icons.event_note),
   TipoFila.sanidade: ('Vacinas e remédios', Icons.vaccines_outlined),
   TipoFila.diagnostico: ('Diagnóstico de gestação', Icons.search),
   TipoFila.parto: ('Partos', Icons.child_friendly_outlined),
   TipoFila.bezerro: ('Maternidade e bezerros', Icons.baby_changing_station_outlined),
+  TipoFila.pesagem: ('Pesar por idade', Icons.monitor_weight_outlined),
   TipoFila.pasto: ('Rodízio de pastejo', Icons.autorenew),
   TipoFila.cio: ('Observar retorno ao cio', Icons.visibility_outlined),
 };
@@ -28,6 +31,8 @@ class FilaDoDiaPage extends StatelessWidget {
 
   void _abrir(BuildContext context, TipoFila t) {
     final tela = switch (t) {
+      TipoFila.visita => const VisitaVetPage(),
+      TipoFila.pesagem => const ManejoEmSerie(modo: ModoSerie.pesagem),
       TipoFila.protocolo => const ProtocolosPage(),
       TipoFila.sanidade => const ManejoEmSerie(modo: ModoSerie.sanidade),
       TipoFila.diagnostico => const ModoInseminacao(etapa: EtapaIa.diagnostico),

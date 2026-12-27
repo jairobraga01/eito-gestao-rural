@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../dados/db.dart';
 import '../dados/vendas_extras.dart' show prontosAte;
 import '../dados/manejo.dart';
+import '../tema.dart';
 import '../util/util.dart';
 
 /// Quando cada lote chega ao peso de venda, pelo GMD, e quanto vale na arroba informada.
@@ -126,6 +127,82 @@ class _ProjecaoAbatePageState extends State<ProjecaoAbatePage> {
     );
   }
 
+  /// Data da venda do lote e quem não chega ao peso até lá.
+  Widget _venda(ProjecaoLote l, double alvo, String hoje) {
+    final lote = l.lote, data = l.vendaEm;
+    if (lote == null) return const SizedBox.shrink();
+    final pode = Db.podeGravar('lotes');
+    final atrasados = l.atrasados(alvo);
+    Future<void> marcar() async {
+      final h = parseIso(hoje)!, atual = data == null ? null : parseIso(data);
+      final d = await showDatePicker(
+        context: context,
+        helpText: 'Venda do lote ${l.nome}',
+        initialDate: atual != null && atual.isAfter(h) ? atual : h.add(const Duration(days: 90)),
+        firstDate: h,
+        lastDate: h.add(const Duration(days: 1460)),
+      );
+      if (d != null) await Db.atualizar('lotes', lote['id'] as int, {'venda_em': isoDe(d)});
+    }
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (pode || data != null)
+          Row(children: [
+            Expanded(
+              child: FilledButton.icon(
+                key: Key('venda-lote-${lote['id']}'),
+                style: FilledButton.styleFrom(
+                    backgroundColor: data == null ? const Color(0xFF1565C0) : const Color(0xFF2E7D32),
+                    foregroundColor: Colors.white,
+                    disabledBackgroundColor: const Color(0xFF2E7D32),
+                    disabledForegroundColor: Colors.white),
+                icon: const Icon(Icons.event_outlined),
+                label: Text(data == null ? 'Pôr a data da venda' : 'Venda em ${br(data)}'),
+                onPressed: pode ? marcar : null,
+              ),
+            ),
+            if (data != null && pode)
+              IconButton(
+                tooltip: 'Tirar a data',
+                icon: const Icon(Icons.close),
+                onPressed: () => Db.atualizar('lotes', lote['id'] as int, {'venda_em': null}),
+              ),
+          ]),
+        if (data != null && data.compareTo(hoje) < 0)
+          const Padding(
+            padding: EdgeInsets.only(top: 8),
+            child: Text('Esta data já passou. Marque a nova.', style: TextStyle(color: Cores.alerta, fontWeight: FontWeight.w700)),
+          )
+        else if (data != null) ...[
+          const SizedBox(height: 8),
+          Text(
+              atrasados.isEmpty
+                  ? 'No ritmo de hoje, todos chegam a ${kg(alvo)} até a venda.'
+                  : '${atrasados.length} de ${l.animais.length} atrasado(s): não chega(m) a ${kg(alvo)} até a venda',
+              style: TextStyle(fontWeight: FontWeight.w700, color: atrasados.isEmpty ? Cores.sucesso : Cores.alerta)),
+          for (final a in atrasados.take(_todosAtrasados.contains(l.nome) ? atrasados.length : 10))
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text([
+                rotulo(a.animal),
+                if (a.pesoEm(data) case final p?) 'chega com ${kg(p)}' else 'sem duas pesagens (${kg(a.peso)})',
+                if (a.gmdPreciso(alvo, data, hoje) case final g?) 'precisa de ${gmd(g)}',
+              ].join(' · ')),
+            ),
+          if (atrasados.length > 10 && !_todosAtrasados.contains(l.nome))
+            TextButton(
+              onPressed: () => setState(() => _todosAtrasados.add(l.nome)),
+              child: Text('Ver os outros ${atrasados.length - 10}'),
+            ),
+        ],
+      ]),
+    );
+  }
+
+  final _todosAtrasados = <String>{};
+
   Widget _lote(ProjecaoLote l, double alvo, double rend, double? preco, String hoje) {
     final n = l.animais.length;
     final g = l.gmdMedio;
@@ -133,7 +210,8 @@ class _ProjecaoAbatePageState extends State<ProjecaoAbatePage> {
     final valorHoje = preco == null ? null : l.animais.fold<double>(0, (s, a) => s + valorArroba(a.peso, rend, preco));
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      child: ExpansionTile(
+      child: Column(children: [
+        ExpansionTile(
         title: Text('${l.nome} · $n cab.', style: const TextStyle(fontWeight: FontWeight.w700)),
         subtitle: Text([
           'Peso médio ${kg(l.pesoMedio)}${g == null ? '' : ' · GMD ${gmd(g)}'}',
@@ -157,7 +235,9 @@ class _ProjecaoAbatePageState extends State<ProjecaoAbatePage> {
                       : br(somaDias(hoje, a.dias!))),
             ),
         ],
-      ),
+        ),
+        _venda(l, alvo, hoje),
+      ]),
     );
   }
 }

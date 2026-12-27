@@ -696,6 +696,24 @@ class _ConfigCriaPageState extends State<ConfigCriaPage> {
         ),
         if (c.castracao)
           _numero('Idade da castração', '', c.castracaoMeses, 2, 24, 1, (v) => c.castracaoMeses = v, 'meses'),
+        SwitchListTile(
+          title: const Text('Pesar por idade'),
+          subtitle: const Text('Avisa na Fila do dia quando o animal faz a idade marcada e ainda não foi pesado.'),
+          value: c.pesagem,
+          onChanged: (v) => setState(() => c.pesagem = v),
+        ),
+        if (c.pesagem)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Wrap(spacing: 8, children: [
+              for (final m in ConfigCria.idadesPesagem)
+                FilterChip(
+                  label: Text('$m meses'),
+                  selected: c.pesagemMeses.contains(m),
+                  onSelected: (v) => setState(() => v ? c.pesagemMeses.add(m) : c.pesagemMeses.remove(m)),
+                ),
+            ]),
+          ),
         const Padding(
           padding: EdgeInsets.fromLTRB(16, 8, 16, 8),
           child: Text('As vacinas de brucelose, clostridiose e raiva seguem o Calendário sanitário (Fila do dia › calendário).',

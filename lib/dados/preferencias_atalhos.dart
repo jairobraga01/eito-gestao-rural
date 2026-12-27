@@ -51,6 +51,10 @@ class PreferenciasTela {
   static const _chaveSol = 'tela_sol_forte';
   static const _chaveInicio = 'tela_inicio_simples';
   static const _chaveEscura = 'tela_escura';
+  static const _chaveCurral = 'tela_peao_curral';
+
+  /// O app do peão abre direto no Modo Curral.
+  static final peaoNoCurral = ValueNotifier<bool>(true);
 
   /// Cores escuras para usar à noite (o app inteiro com as cores trocadas;
   /// fotos e mapa continuam normais).
@@ -76,6 +80,7 @@ class PreferenciasTela {
       solForte.value = p.getBool(_chaveSol) ?? false;
       inicioSimples.value = p.getBool(_chaveInicio) ?? false;
       escura.value = p.getBool(_chaveEscura) ?? false;
+      peaoNoCurral.value = p.getBool(_chaveCurral) ?? true;
     } catch (_) {}
   }
 
@@ -92,6 +97,11 @@ class PreferenciasTela {
   static void mudarEscura(bool v) {
     escura.value = v;
     SharedPreferences.getInstance().then((p) => p.setBool(_chaveEscura, v)).catchError((Object _) => false);
+  }
+
+  static void mudarPeaoNoCurral(bool v) {
+    peaoNoCurral.value = v;
+    SharedPreferences.getInstance().then((p) => p.setBool(_chaveCurral, v)).catchError((Object _) => false);
   }
 
   static void mudarSolForte(bool v) {

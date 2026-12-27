@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../dados/db.dart' show Reg;
 import '../dados/financeiro.dart' show contas;
 import '../dados/gestao.dart';
+import '../dispositivos/voz_stub.dart' if (dart.library.js_interop) '../dispositivos/voz_web.dart';
 import '../util/util.dart';
 import 'base.dart' show podeVer, secContas;
 import 'relatorios.dart' show aplicacoesProximas;
@@ -74,6 +75,8 @@ class ResumoSemanalPage extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 16),
+          BotaoOuvir(texto),
+          const SizedBox(height: 8),
           FilledButton.icon(
             style: FilledButton.styleFrom(backgroundColor: const Color(0xFF25D366), minimumSize: const Size.fromHeight(56)),
             onPressed: () {
@@ -97,4 +100,47 @@ class ResumoSemanalPage extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Lê o [texto] em voz alta, com a voz do próprio celular; outro toque para.
+class BotaoOuvir extends StatefulWidget {
+  const BotaoOuvir(this.texto, {super.key});
+  final String texto;
+
+  @override
+  State<BotaoOuvir> createState() => _BotaoOuvirState();
+}
+
+class _BotaoOuvirState extends State<BotaoOuvir> {
+  bool _falando = false;
+
+  @override
+  void dispose() {
+    if (_falando) pararFala();
+    super.dispose();
+  }
+
+  void _tocar() {
+    if (_falando) {
+      pararFala();
+      return setState(() => _falando = false);
+    }
+    if (!falaDisponivel) return avisar(context, 'Este navegador não lê em voz alta.');
+    setState(() => _falando = true);
+    falarLinhas(linhasParaOuvir(widget.texto), aoTerminar: () {
+      if (mounted) setState(() => _falando = false);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => FilledButton.icon(
+        key: const Key('ouvir-resumo'),
+        style: FilledButton.styleFrom(
+            backgroundColor: _falando ? const Color(0xFFC62828) : const Color(0xFF6A1B9A),
+            foregroundColor: Colors.white,
+            minimumSize: const Size.fromHeight(56)),
+        onPressed: _tocar,
+        icon: Icon(_falando ? Icons.stop : Icons.volume_up),
+        label: Text(_falando ? 'PARAR' : 'OUVIR O RESUMO'),
+      );
 }

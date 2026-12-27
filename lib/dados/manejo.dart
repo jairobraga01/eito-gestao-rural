@@ -6,6 +6,7 @@ import 'pnib.dart' show avisosPnib;
 import 'mapa.dart' show rodizio, SituacaoPasto;
 import 'gestao.dart' show pendenciasCalendario;
 import 'cria.dart' show avisosCria;
+import 'visita_vet.dart' show visitasVet;
 
 int? _int(Object? v) => v is num ? v.toInt() : int.tryParse('${v ?? ''}');
 String _t(Object? v) => v == null ? '' : '$v';
@@ -28,7 +29,7 @@ const protocolosIatf = <String, List<(int, String)>>{
 
 // ---------- Fila do dia ----------
 
-enum TipoFila { protocolo, sanidade, diagnostico, parto, bezerro, pasto, cio }
+enum TipoFila { visita, protocolo, sanidade, diagnostico, parto, bezerro, pesagem, pasto, cio }
 
 class ItemFila {
   const ItemFila(this.tipo, this.chave, this.titulo, this.detalhe, {this.atrasado = false, this.animalId});
@@ -51,6 +52,18 @@ List<ItemFila> filaDoDia(String hoje) {
   };
   String brinco(Object? id) => _t(ativos[_int(id)]?['brinco']);
   final itens = <ItemFila>[];
+
+  // Visita do veterinário marcada: avisa dois dias antes, para juntar o gado.
+  for (final v in visitasVet(feitas: false)) {
+    final data = _dia(v['data']);
+    if (data.length != 10) continue;
+    final falta = _dias(hoje, data);
+    if (falta > 2) continue;
+    final quando = falta == 0 ? 'hoje' : falta == 1 ? 'amanhã' : falta == 2 ? 'em 2 dias' : 'a data passou';
+    itens.add(ItemFila(TipoFila.visita, 'visita_${v['id']}_$falta', 'Veterinário · $quando',
+        [_t(v['veterinario']), if (_t(v['hora']).isNotEmpty) 'às ${v['hora']}', 'Abra para ver o que juntar'].where((x) => x.isNotEmpty).join(' · '),
+        atrasado: falta < 0));
+  }
 
   // Etapas de protocolo de amanhã (aviso na véspera), de hoje ou atrasadas até 2 dias.
   for (final p in Db.registros('protocolos')) {
@@ -162,7 +175,7 @@ List<ItemFila> filaDoDia(String hoje) {
   }
   // Maternidade: pasto maternidade, checklist do recém-nascido, mochação, castração e desmama.
   for (final (chave, titulo, detalhe, atrasado) in avisosCria(hoje)) {
-    itens.add(ItemFila(TipoFila.bezerro, chave, titulo, detalhe, atrasado: atrasado));
+    itens.add(ItemFila(chave.startsWith('pesar_') ? TipoFila.pesagem : TipoFila.bezerro, chave, titulo, detalhe, atrasado: atrasado));
   }
   // Vacinação obrigatória (brucelose, comprovação e declaração de rebanho).
   for (final (chave, titulo, detalhe, atrasado) in avisosSanidadeOficial(hoje)) {
@@ -233,7 +246,7 @@ double? intervaloEntrePartos(int vacaId) {
 // ---------- Projeção de abate ----------
 
 class ProjecaoAnimal {
-  ProjecaoAnimal(this.animal, this.peso, this.gmd, this.dias);
+  ProjecaoAnimal(this.animal, this.peso, this.gmd, this.dias, this.pesadoEm);
   final Reg animal;
 
   /// Último peso (kg) e GMD (kg/dia) da primeira à última pesagem.
@@ -242,11 +255,47 @@ class ProjecaoAnimal {
 
   /// Dias até o peso alvo (0 = pronto; null = sem GMD para calcular).
   final int? dias;
+
+  /// Dia da última pesagem.
+  final String pesadoEm;
+
+  /// Peso esperado em [data], pelo GMD desde a última pesagem. Null sem GMD.
+  double? pesoEm(String data) {
+    final d = _dias(pesadoEm, data);
+    return gmd == null ? null : peso + gmd! * (d < 0 ? 0 : d);
+  }
+
+  /// Não chega a [alvo] kg até a [data] da venda no ritmo de hoje.
+  bool atrasadoPara(double alvo, String data) => peso < alvo && (pesoEm(data) ?? peso) < alvo;
+
+  /// Quanto precisa ganhar por dia, de [hoje] até a [data], para chegar a [alvo].
+  double? gmdPreciso(double alvo, String data, String hoje) {
+    final dias = _dias(hoje, data);
+    return dias <= 0 ? null : (alvo - (pesoEm(hoje) ?? peso)) / dias;
+  }
 }
 
 class ProjecaoLote {
   ProjecaoLote(this.nome, this.animais);
   final String nome;
+
+  /// O lote no cadastro (null = animais sem lote).
+  Reg? get lote => Db.registro('lotes', animais.first.animal['lote_id']);
+
+  /// Data marcada para vender o lote.
+  String? get vendaEm {
+    final d = _dia(lote?['venda_em']);
+    return d.length == 10 ? d : null;
+  }
+
+  /// Quem não chega ao peso [alvo] até a data da venda, do mais longe para o mais perto.
+  List<ProjecaoAnimal> atrasados(double alvo) {
+    final d = vendaEm;
+    if (d == null) return const [];
+    double falta(ProjecaoAnimal a) => alvo - (a.pesoEm(d) ?? a.peso);
+    return [for (final a in animais) if (a.atrasadoPara(alvo, d)) a]..sort((a, b) => falta(b).compareTo(falta(a)));
+  }
+
   final List<ProjecaoAnimal> animais;
 
   double get pesoMedio => animais.map((a) => a.peso).reduce((a, b) => a + b) / animais.length;
@@ -288,7 +337,7 @@ ProjecaoAnimal? projetarAnimal(Reg animal, List<Reg> pesagens, double alvo) {
   } else {
     dias = null;
   }
-  return ProjecaoAnimal(animal, peso, gmd, dias);
+  return ProjecaoAnimal(animal, peso, gmd, dias, _dia(ps.last['data']));
 }
 
 /// Animais ativos com pesagem, agrupados por lote.

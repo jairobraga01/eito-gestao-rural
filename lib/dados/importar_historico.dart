@@ -58,16 +58,9 @@ String _chave(String s) {
 }
 
 /// Data em texto (dd/mm/aaaa, aaaa-mm-dd ou número de série do Excel).
-String? dataHistorico(String s) {
-  final d = dataImportada(s);
-  if (d != null) return d;
-  final n = int.tryParse(s.trim().split('.').first);
-  if (n != null && n > 20000 && n < 80000) {
-    final dt = DateTime.utc(1899, 12, 30).add(Duration(days: n));
-    return '${dt.year}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
-  }
-  return null;
-}
+String? dataHistorico(String s) => dataImportada(s);
+
+String _iso(DateTime d) => d.toIso8601String().substring(0, 10);
 
 String diagnosticoDaPlanilha(String s) {
   final k = _chave(s);
@@ -114,7 +107,8 @@ class ConferenciaHistorico {
 
 Reg? _animalPorCodigo(String c, Map<String, Reg> porCodigo) => porCodigo[codigoBrinco(c)];
 
-ConferenciaHistorico conferirHistorico(TipoHistorico tipo, String texto) {
+ConferenciaHistorico conferirHistorico(TipoHistorico tipo, String texto, {String? hoje}) {
+  final dia = hoje ?? _iso(DateTime.now());
   final tab = lerCsv(texto);
   if (tab.isEmpty) return ConferenciaHistorico(tipo, [], [], 'A planilha está vazia.');
   final cols = colunasHistorico[tipo]!;
@@ -175,7 +169,8 @@ ConferenciaHistorico conferirHistorico(TipoHistorico tipo, String texto) {
     if (a == null) l.erros.add('animal ${l.brinco} não cadastrado nesta propriedade');
     final data = dataHistorico(d['data'] ?? '');
     if (data == null) l.erros.add('data inválida');
-    if (a == null || data == null) continue;
+    if (data != null && data.compareTo(dia) > 0) l.erros.add('data no futuro');
+    if (l.erros.isNotEmpty || a == null || data == null) continue;
     // Brinco reaproveitado: o histórico antigo é de outro animal.
     final nasc = _dia(a['nascimento']);
     if (nasc.length == 10 && data.compareTo(nasc) < 0) {
@@ -217,6 +212,10 @@ ConferenciaHistorico conferirHistorico(TipoHistorico tipo, String texto) {
         }
         final diag = diagnosticoDaPlanilha(d['diagnostico'] ?? '');
         final dataDiag = dataHistorico(d['data_diagnostico'] ?? '');
+        if (dataDiag != null && dataDiag.compareTo(dia) > 0) {
+          l.erros.add('data do diagnóstico no futuro');
+          continue;
+        }
         l.valores.addAll({
           'femea_id': id,
           'data': data,
@@ -225,13 +224,55 @@ ConferenciaHistorico conferirHistorico(TipoHistorico tipo, String texto) {
           'diagnostico': diag,
           'data_diagnostico': diag == 'Pendente' ? null : (dataDiag ?? data),
           'parto_previsto': diag == 'Prenhe' ? Db.partoPrevisto(data) : null,
-          'obs': 'Importado de planilha',
+          'obs': Db.obsHistorico,
         });
         chave = '$id|$data';
     }
     if (existentes.contains(chave) || !vistos.add(chave)) l.repetida = true;
   }
+  if (tipo == TipoHistorico.reproducao) _fecharPrenhezes([for (final l in linhas) if (l.ok) l], dia);
   return ConferenciaHistorico(tipo, linhas, ignoradas, null);
+}
+
+int _dias(String de, String ate) => DateTime.parse(ate).difference(DateTime.parse(de)).inDays;
+
+/// A planilha não traz o parto. Para a prenhez antiga não ficar aberta para
+/// sempre, ela fecha com, nesta ordem: a cria da vaca nascida perto do parto
+/// previsto; perda, se a vaca foi coberta de novo antes de poder parir; ou o
+/// parto estimado na data prevista, se já houve outro serviço depois ou se o
+/// previsto venceu há mais de 60 dias.
+void _fecharPrenhezes(List<LinhaHistorico> linhas, String hoje) {
+  final servicos = <int, Set<String>>{};
+  for (final r in Db.registros('reproducoes')) {
+    if (_dia(r['data']).length == 10) servicos.putIfAbsent(_int(r['femea_id']) ?? 0, () => {}).add(_dia(r['data']));
+  }
+  for (final l in linhas) {
+    servicos.putIfAbsent(l.valores['femea_id'] as int, () => {}).add(l.valores['data'] as String);
+  }
+  final crias = <int, List<Reg>>{};
+  for (final a in Db.registros('animais')) {
+    if (_int(a['mae_id']) case final m? when _dia(a['nascimento']).length == 10) crias.putIfAbsent(m, () => []).add(a);
+  }
+  final usadas = {for (final r in Db.registros('reproducoes')) ?_int(r['cria_id'])};
+  for (final l in linhas) {
+    final v = l.valores;
+    if (v['diagnostico'] != 'Prenhe') continue;
+    final femea = v['femea_id'] as int, data = v['data'] as String, previsto = v['parto_previsto'] as String;
+    final cria = (crias[femea] ?? const <Reg>[])
+        .where((c) => _dias(previsto, _dia(c['nascimento'])).abs() <= 30 && !usadas.contains(_int(c['id'])))
+        .firstOrNull;
+    if (cria != null) {
+      usadas.add(_int(cria['id'])!);
+      v.addAll({'parto_data': _dia(cria['nascimento']), 'cria_id': _int(cria['id'])});
+      continue;
+    }
+    final depois = (servicos[femea]!.where((d) => d.compareTo(data) > 0).toList()..sort()).firstOrNull;
+    if (depois != null && _dias(depois, previsto) > 30) {
+      v.addAll({'diagnostico': 'Vazia', 'perda': true, 'parto_previsto': null});
+    } else if (depois != null || Db.prenhezImportadaVencida(v, hoje)) {
+      v.addAll(Db.partoEstimado(v));
+    }
+  }
 }
 
 /// Grava as linhas boas. Devolve quantas.
@@ -242,7 +283,13 @@ Future<int> gravarHistorico(ConferenciaHistorico c) async {
     return boas.length;
   }
   final tabela = c.tipo == TipoHistorico.sanidade ? 'sanidade' : 'reproducoes';
+  // Vacinas: um lançamento por data e produto, como no manejo feito no app.
+  final grupos = <String, String>{};
   for (final l in boas) {
+    if (c.tipo == TipoHistorico.sanidade) {
+      final k = '${l.valores['data']}|${_chave(_t(l.valores['produto']))}';
+      l.valores['grupo'] = grupos.putIfAbsent(k, () => '${Db.novoId()}');
+    }
     await Db.inserir(tabela, l.valores);
   }
   return boas.length;

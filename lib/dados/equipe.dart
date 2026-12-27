@@ -202,6 +202,7 @@ class Equipe {
         'nome': c['nome'] ?? email,
         'papel': c['papel'],
         if (c['usuario'] != null) 'usuario': c['usuario'],
+        if (_fazendas(c['fazendas']) != null) 'fazendas': c['fazendas'],
         'desde': DateTime.now().toIso8601String(),
       };
       await ref.set(m);
@@ -255,7 +256,10 @@ class Equipe {
     required String papel,
     String? uid,
     String? usuario,
+    List<int>? fazendas,
+    bool pausado = false,
   }) async {
+    final so = fazendas == null || fazendas.isEmpty ? null : fazendas;
     final e = email.trim().toLowerCase();
     final convite = {
       'dono': dono,
@@ -265,6 +269,7 @@ class Equipe {
       'papel': papel,
       if (uid != null) 'uid': uid,
       if (usuario != null) 'usuario': usuario,
+      if (so != null) 'fazendas': so,
       'criado_em': DateTime.now().toIso8601String(),
     };
     // Um documento por dono: o convite de outra fazenda para o mesmo e-mail não atrapalha.
@@ -283,6 +288,8 @@ class Equipe {
         'nome': nome.trim(),
         'papel': papel,
         if (usuario != null) 'usuario': usuario,
+        if (so != null) 'fazendas': so,
+        if (pausado) 'pausado': true,
         'desde': DateTime.now().toIso8601String(),
       });
     }
@@ -356,6 +363,7 @@ class Equipe {
         nome: '${c['nome'] ?? ''}',
         papel: '${c['papel'] ?? 'peao'}',
         usuario: c['usuario'] as String?,
+        fazendas: _fazendas(c['fazendas']),
       ));
     }
     lista.sort((a, b) => a.nome.toLowerCase().compareTo(b.nome.toLowerCase()));
@@ -382,8 +390,12 @@ class Equipe {
 
   /// Fazendas que a pessoa pode abrir (lista vazia ou null = todas).
   static Future<void> limitarFazendas(String dono, Membro m, List<int>? fazendas) async {
-    if (m.uid == null) return;
-    await _equipe(dono).doc(m.uid).update({'fazendas': fazendas == null || fazendas.isEmpty ? FieldValue.delete() : fazendas});
+    final novo = {'fazendas': fazendas == null || fazendas.isEmpty ? FieldValue.delete() : fazendas};
+    // O convite também: quem ainda não entrou já entra com o limite.
+    for (final ref in [_conviteDoDono(m.email, dono), _enviado(dono, m.email)]) {
+      if (await ref.get().then((d) => d.exists, onError: (_) => false)) await ref.update(novo);
+    }
+    if (m.uid != null) await _equipe(dono).doc(m.uid).update(novo);
   }
 
   /// Quantos lançamentos cada pessoa (uid) fez nos últimos [dias] dias, pelos dados do aparelho.

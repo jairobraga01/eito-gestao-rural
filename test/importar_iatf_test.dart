@@ -176,7 +176,8 @@ void main() {
     final v102 = await vaca('102');
     final bytes = File('test/arquivos/iatf-exemplo.xlsx').readAsBytesSync();
     final csv = planilhaParaCsv(bytes)!;
-    final c = conferirIatf(csv);
+    // O DG2 do arquivo é de 10/01/2027.
+    final c = conferirIatf(csv, hoje: '2027-02-01');
     expect(c.erroGeral, isNull);
     expect(c.ignoradas, isEmpty);
     expect(c.boas, hasLength(5));

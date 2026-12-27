@@ -267,7 +267,7 @@ class ConferenciaIatf {
   final int dgDias;
   Iterable<LinhaIatf> get boas => linhas.where((l) => l.ok);
   Iterable<LinhaIatf> get jaNoEito => linhas.where((l) => l.erros.isEmpty && l.acoes.isEmpty);
-  int get novos => boas.where((l) => l.novoAnimal != null).length;
+  int get novos => {for (final l in boas) if (l.novoAnimal case final a?) codigoBrinco(_t(a['brinco']))}.length;
   int get noProtocolo => boas.where((l) => l.entraNoProtocolo).length;
   int get naoImplantadas => boas.where((l) => l.naoImplantada).length;
   int get prenhesAntes => boas.where((l) => l.prenheAntes != null).length;
@@ -290,7 +290,8 @@ int _linhaCabecalho(List<List<String>> tab) {
 /// [semNumeroNoLote]: linhas sem número (SN) entram no lote com número
 /// provisório (SN-01...). Na reimportação, a 1ª linha SN de um D0 volta para a
 /// SN de menor número desse lote, e assim por diante.
-ConferenciaIatf conferirIatf(String texto, {String protocolo = 'D0-D8-D10', int dgDias = 30, bool semNumeroNoLote = true}) {
+ConferenciaIatf conferirIatf(String texto, {String protocolo = 'D0-D8-D10', int dgDias = 30, bool semNumeroNoLote = true, String? hoje}) {
+  final dia = hoje ?? DateTime.now().toIso8601String().substring(0, 10);
   final todas = lerCsv(texto);
   if (todas.isEmpty) return ConferenciaIatf([], [], [], 'A planilha está vazia.');
   final h = _linhaCabecalho(todas);
@@ -407,7 +408,7 @@ ConferenciaIatf conferirIatf(String texto, {String protocolo = 'D0-D8-D10', int 
     final l = LinhaIatf(numero, brinco);
     linhas.add(l);
     if (provisorio) l.avisos.add('sem número na planilha: entra como $brinco (dê o brinco depois no lote)');
-    if (!vistos.add('$kb|${d['data_d0']}|${d['data_ia']}')) {
+    if (!vistos.add('${provisorio ? kb : codigoBrinco(brinco)}|${dataHistorico(d['data_d0'] ?? '')}|${dataHistorico(d['data_ia'] ?? '')}')) {
       l.erros.add('linha repetida na planilha');
       continue;
     }
@@ -422,13 +423,24 @@ ConferenciaIatf conferirIatf(String texto, {String protocolo = 'D0-D8-D10', int 
     }
 
     var d0 = data('data_d0');
-    final dataIa = data('data_ia');
+    final iaPlanilha = data('data_ia');
     final dataDg1 = data('data_dg1');
     final dataDg2 = data('data_dg2');
     final dataRepasse = data('repasse_data');
+    bool futura(String? x) => x != null && x.compareTo(dia) > 0;
+    // Lote marcado para os próximos dias pode entrar; ano errado, não.
+    if (d0 != null && d0.compareTo(_somaDias(dia, 60)) > 0) l.erros.add('DATA D0 ${_br(d0)} longe demais no futuro');
+    if (futura(iaPlanilha) && iaPlanilha!.compareTo(_somaDias(dia, 75)) > 0) l.erros.add('DATA IATF ${_br(iaPlanilha)} longe demais no futuro');
+    if ((futura(dataDg1) && diagnosticoIatf(d['dg1'] ?? '') != null) || (futura(dataDg2) && diagnosticoIatf(d['dg2'] ?? '') != null)) {
+      l.erros.add('data do diagnóstico no futuro');
+    }
     if (l.erros.isNotEmpty) continue;
-    d0 ??= dataIa == null ? null : _somaDias(dataIa, -diaIa);
+    d0 ??= iaPlanilha == null ? null : _somaDias(iaPlanilha, -diaIa);
     l.d0 = d0;
+    if (futura(iaPlanilha)) {
+      l.avisos.add('IATF marcada para ${_br(iaPlanilha)}: ainda não é lançada como feita');
+    }
+    final dataIa = futura(iaPlanilha) ? null : iaPlanilha;
     if ((d['repasse_touro'] ?? '').trim().isNotEmpty && d0 != null) {
       l.repasse = (d['repasse_touro']!.trim(), dataRepasse);
     }
@@ -793,9 +805,15 @@ Future<int> _gravarIatf(ConferenciaIatf c) async {
   final boas = c.boas.toList();
   final etapasModelo = protocolosIatf[c.protocolo] ?? protocolosIatf.values.first;
   final agora = DateTime.now().toIso8601String();
-  // 1. Animais novos.
+  // 1. Animais novos. A mesma vaca pode estar em várias linhas (um D0 em cada).
+  final novos = <String, int>{};
   for (final l in boas.where((l) => l.novoAnimal != null)) {
-    l.animalId = await Db.inserir('animais', {
+    final k = codigoBrinco(_t(l.novoAnimal!['brinco']));
+    if (novos[k] case final ja?) {
+      l.animalId = ja;
+      continue;
+    }
+    novos[k] = l.animalId = await Db.inserir('animais', {
       ...l.novoAnimal!,
       'status': 'Ativo',
       'propriedade_id': Db.pid,
@@ -806,7 +824,8 @@ Future<int> _gravarIatf(ConferenciaIatf c) async {
   final porD0 = <String, List<int>>{};
   final modeloDoD0 = <String, String>{};
   for (final l in boas.where((l) => l.entraNoProtocolo)) {
-    porD0.putIfAbsent(l.d0!, () => []).add(l.animalId!);
+    final doD0 = porD0.putIfAbsent(l.d0!, () => []);
+    if (!doD0.contains(l.animalId)) doD0.add(l.animalId!);
     if (l.protocolo != null) modeloDoD0.putIfAbsent(l.d0!, () => l.protocolo!);
   }
   final protocoloDoD0 = <String, int>{};

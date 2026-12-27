@@ -55,6 +55,13 @@ class _SimuladorItrPageState extends State<SimuladorItrPage> {
   final Map<_Area, int?> tipo = {for (final a in _Area.values) a: a.padrao};
   bool unicoImovel = false;
 
+  /// Áreas da fazenda e o valor de cada uma no cadastro ao abrir.
+  late final _areas = {
+    'total': total, 'preservada': preservada, 'benfeitoria': benfeitoria, 'pastagem': pastagem, 'lavoura': lavoura,
+  };
+  late final Map<String, double> _cadastro;
+  late final double _mediaCabecas;
+
   @override
   void initState() {
     super.initState();
@@ -66,7 +73,16 @@ class _SimuladorItrPageState extends State<SimuladorItrPage> {
     area(lavoura, fazenda['area_agricultura']);
     // O uso da terra e o gado são os do ano anterior ao da declaração.
     cabecas.text = _num(mediaCabecasAno(exercicio - 1, hojeIso()), 0);
+    _cadastro = {for (final e in _areas.entries) e.key: _v(e.value)};
+    _mediaCabecas = _v(cabecas);
     final s = itrSalvo();
+    // Área mudada na simulação: vale enquanto o cadastro da fazenda for o mesmo.
+    for (final MapEntry(:key, :value) in _areas.entries) {
+      final salva = (s['areas'] as Map?)?[key];
+      if (salva is Map && salva['cadastro'] == _cadastro[key]) area(value, salva['valor']);
+    }
+    // O gado é o do ano da simulação: no ano seguinte volta para o do rebanho.
+    if (s['exercicio'] == exercicio && s['cabecas'] is num) cabecas.text = _num((s['cabecas'] as num).toDouble());
     // Simulação salva antes de cada área ter o seu valor: vale para o pasto.
     final terra = s['terra'] as Map? ?? {if (s.containsKey('aptidao')) 'pastagem': {'tipo': s['aptidao'], 'valor': s['vtn']}};
     for (final a in _Area.values) {
@@ -90,10 +106,25 @@ class _SimuladorItrPageState extends State<SimuladorItrPage> {
         semTabela = false;
         final m = t.achar(chave);
         if (m != null) _usar(m);
+        _lotacaoSalva();
       });
     } catch (_) {
-      if (mounted) setState(() => semTabela = true);
+      if (mounted) {
+        setState(() {
+          semTabela = true;
+          _lotacaoSalva();
+        });
+      }
     }
+  }
+
+  /// Região e lotação mínima escolhidas à mão na simulação salva.
+  void _lotacaoSalva() {
+    final s = itrSalvo();
+    if (municipio?.regiao == null) {
+      regiao = RegiaoItr.values.where((r) => r.name == s['regiao']).firstOrNull ?? regiao;
+    }
+    if (s['lotacao'] case final num l when l > 0) lotacao.text = _num(l.toDouble());
   }
 
   @override
@@ -145,6 +176,15 @@ class _SimuladorItrPageState extends State<SimuladorItrPage> {
       'construcoes': _v(construcoes),
       'culturas': _v(culturas),
       'unico_imovel': unicoImovel,
+      'exercicio': exercicio,
+      // Só o que foi mudado: o resto continua vindo do cadastro.
+      'areas': {
+        for (final MapEntry(:key, :value) in _areas.entries)
+          if (_v(value) != _cadastro[key]) key: {'cadastro': _cadastro[key], 'valor': _v(value)},
+      },
+      if (_v(cabecas) != _mediaCabecas) 'cabecas': _v(cabecas),
+      if (municipio?.regiao == null) 'regiao': regiao.name,
+      if (_v(lotacao) != (municipio?.lotacao ?? 0)) 'lotacao': _v(lotacao),
     });
     if (mounted) avisar(context, 'Simulação salva nesta fazenda.');
   }
@@ -159,6 +199,9 @@ class _SimuladorItrPageState extends State<SimuladorItrPage> {
   double get _vtnTotal => _partes.fold(0, (t, p) => t + p.valor);
   bool get _faltaVtn => _comArea.any((a) => _v(vtn[a]!) <= 0);
   bool get faltaLotacao => !dispensado && _v(lotacao) <= 0;
+
+  double get _somaAreas => _v(preservada) + _v(benfeitoria) + _v(pastagem) + _v(lavoura);
+  bool get _areaDemais => _v(total) > 0 && _somaAreas > _v(total) + 0.01;
 
   /// Hectares de cada área. O que não foi informado é terra sem uso.
   double _ha(_Area a) => switch (a) {
@@ -194,7 +237,7 @@ class _SimuladorItrPageState extends State<SimuladorItrPage> {
       lotacaoMinima: dispensado ? null : _v(lotacao),
       vtnTotal: _vtnTotal,
     );
-    final pronto = _v(total) > 0 && (imune || (!_faltaVtn && !faltaLotacao));
+    final pronto = _v(total) > 0 && (imune || (!_areaDemais && !_faltaVtn && !faltaLotacao));
     return Scaffold(
       appBar: AppBar(
         automaticallyImplyLeading: false,
@@ -291,6 +334,8 @@ class _SimuladorItrPageState extends State<SimuladorItrPage> {
           Text(
             _v(total) <= 0
                 ? 'Preencha a área total para ver o imposto.'
+                : _areaDemais
+                    ? 'As áreas somam mais que a área total. Corrija para ver o imposto.'
                 : _faltaVtn
                     ? (municipio == null
                         ? 'Escolha o município para ver o imposto.'
@@ -445,14 +490,14 @@ class _SimuladorItrPageState extends State<SimuladorItrPage> {
   }
 
   Widget _cartaoAreas() {
-    final soma = _v(preservada) + _v(benfeitoria) + _v(pastagem) + _v(lavoura);
+    final soma = _somaAreas;
     return _cartao('Áreas da fazenda', Icons.crop_free, [
       _campo(total, 'Área total', unidade: 'ha'),
       _campo(preservada, 'APP e reserva legal', unidade: 'ha', ajuda: 'Não pagam imposto. Precisam estar no CAR.'),
       _campo(benfeitoria, 'Casas, currais e estradas', unidade: 'ha'),
       _campo(pastagem, 'Pastagem usada pelo gado', unidade: 'ha'),
       _campo(lavoura, 'Lavoura', unidade: 'ha'),
-      if (soma > _v(total) + 0.01)
+      if (_areaDemais)
         _aviso('As áreas somam ${_num(soma)} ha, mais que a área total. Confira.')
       else if (_v(total) - soma > 0.01)
         _aviso('Sobram ${_num(_v(total) - soma)} ha sem uso, que aumentam a alíquota.', cor: Cores.azul),

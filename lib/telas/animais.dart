@@ -719,7 +719,7 @@ class _AnimalFormPageState extends State<AnimalFormPage> {
           gap,
           campoTexto(pai, 'Pai (touro ou sêmen)'),
           gap,
-          escolha('Origem', origem, const ['Compra', 'Nascimento', 'Outro'], (v) => setState(() => origem = v)),
+          escolha('Origem', origem, const ['Compra', 'Nascimento', 'Rebanho existente', 'Outro'], (v) => setState(() => origem = v)),
           if (origem != 'Nascimento') ...[
             gap,
             DateField(
@@ -1386,7 +1386,7 @@ class FichaAnimalPage extends StatelessWidget {
                       InfoEditavel('Piquete/Pasto', txt(a['piquete_nome']),
                           onTap: !pode || !ativo ? null : () => editarLocalRapido(context, a, piquete: true)),
                       InfoEditavel('Origem', txt(a['origem']),
-                          onTap: !pode ? null : () => editarRapido(context, a, 'Origem', const [CampoRapido.lista('origem', 'Origem', ['Compra', 'Nascimento', 'Outro'])])),
+                          onTap: !pode ? null : () => editarRapido(context, a, 'Origem', const [CampoRapido.lista('origem', 'Origem', ['Compra', 'Nascimento', 'Rebanho existente', 'Outro'])])),
                       if (txt(a['carencia_ate']).isNotEmpty && txt(a['carencia_ate']).compareTo(hojeIso()) >= 0)
                         Info('Carência (remédio na origem)', 'até ${br(a['carencia_ate'])}'),
                       if (f.saida != null)

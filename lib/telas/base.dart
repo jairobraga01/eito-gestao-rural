@@ -251,7 +251,7 @@ const palavrasMenu = <int, String>{
   secCustos: 'custos custo margem',
   secFuncionarios: 'folha salario diarista horista tarefeiro peao vaqueiro mao de obra recibo',
   secPrestadores: 'prestador servico fretista frete veterinario autonomo recibo',
-  secLucro: 'lucro prejuizo resultado dre margem rentabilidade equilibrio arroba produzida caixa previsto safra',
+  secLucro: 'lucro prejuizo por cabeca boi rendeu resultado dre margem rentabilidade equilibrio arroba produzida caixa previsto safra',
   secCotacao: 'mercado analise previsoes arroba b3 preco boi',
   secVender: 'arroba preco',
   secTarefas: 'tarefa equipe',

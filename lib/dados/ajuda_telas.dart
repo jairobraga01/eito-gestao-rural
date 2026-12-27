@@ -58,7 +58,8 @@ const ajudaTelas = <String, String>{
       'Toque no + para lançar. Dá para fotografar o boleto ou o comprovante.',
   'Receitas e Recebimentos': 'Tudo que entra: gado vendido, arrendamento e outros recebimentos.\nToque no + para lançar.',
   'Contas a pagar e receber': 'Resumo do que a fazenda deve e do que tem para receber.',
-  'Lucro e prejuízo': 'Mostra se a fazenda deu lucro ou prejuízo no ano, e onde o dinheiro foi.',
+  'Lucro e prejuízo': 'Mostra se a fazenda deu lucro ou prejuízo no ano, e onde o dinheiro foi.\n'
+      'Toque em "Ver cabeça por cabeça" para saber quanto cada animal vendido deixou.',
   'Quanto custa cada cabeça': 'Quanto custa manter cada animal e cada arroba produzida.\n'
       'Precisa das despesas lançadas para fazer a conta.',
   'Relatório financeiro': 'Resumo do dinheiro da fazenda, mês a mês.',

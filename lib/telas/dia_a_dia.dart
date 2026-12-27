@@ -15,6 +15,7 @@ import '../tema.dart';
 import '../util/util.dart';
 import 'animais.dart' show FichaAnimalPage;
 import 'mapa.dart' show tirarFoto;
+import 'visita_vet.dart' show VisitaVetPage;
 import '../widgets/microfone.dart';
 import '../widgets/tela_escura.dart';
 
@@ -55,6 +56,7 @@ class DiaADiaPage extends StatelessWidget {
       ]),
       ('Gado', [
         (Icons.fact_check_outlined, const Color(0xFF2E7D32), 'Conferir o rebanho no pasto', 'Quem faltou e quem sobrou', const ConferirRebanhoPage()),
+        (Icons.medical_services_outlined, const Color(0xFF6A1B9A), 'Visita do veterinário', 'Data marcada e o que há para ele fazer', const VisitaVetPage()),
         (Icons.grain, const Color(0xFF8D6E00), 'Sal e proteinado por cabeça', 'Gramas por cabeça por dia', const SalCochoPage()),
         (Icons.child_care, const Color(0xFFAD1457), 'Bezerros enjeitados', 'Órfão ou rejeitado, e o peso', const EnjeitadosPage()),
         (Icons.manage_search, const Color(0xFFC62828), 'Animais esquecidos', 'Sem pesar, sem pasto, sem vacina', const EsquecidosPage()),

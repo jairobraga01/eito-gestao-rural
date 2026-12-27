@@ -49,6 +49,17 @@ void abrirAtalhoDoIcone(BuildContext context, Uri url) {
   }
 }
 
+String? _curralAbertoPara;
+
+/// O peão começa no Modo Curral, com as tarefas do dia no alto. Uma vez por
+/// abertura do app; quem entrou por um atalho do ícone vai para o atalho.
+void abrirCurralDoPeao(BuildContext context, Uri url) {
+  final uid = Db.autor?.uid ?? '';
+  if (!Db.ehPeao || !PreferenciasTela.peaoNoCurral.value || atalhoDaUrl(url) != null || _curralAbertoPara == uid) return;
+  _curralAbertoPara = uid;
+  abrirModoCurral(context);
+}
+
 /// Barra fixa embaixo (celular): Painel, Animais, Fila do dia, Modo Curral e Menu.
 class BarraInferior extends StatelessWidget {
   const BarraInferior({super.key});
@@ -310,7 +321,7 @@ Future<void> mostrarAjustesTela(BuildContext context) => showModalBottomSheet<vo
       showDragHandle: true,
       builder: (c) => ListenableBuilder(
         listenable: Listenable.merge(
-            [PreferenciasTela.letraGrande, PreferenciasTela.solForte, PreferenciasTela.inicioSimples, PreferenciasTela.escura]),
+            [PreferenciasTela.letraGrande, PreferenciasTela.solForte, PreferenciasTela.inicioSimples, PreferenciasTela.escura, PreferenciasTela.peaoNoCurral]),
         builder: (c, _) => SafeArea(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             const Padding(
@@ -346,6 +357,14 @@ Future<void> mostrarAjustesTela(BuildContext context) => showModalBottomSheet<vo
               value: PreferenciasTela.inicioSimples.value,
               onChanged: PreferenciasTela.mudarInicioSimples,
             ),
+            if (Db.ehPeao)
+              SwitchListTile(
+                secondary: const Icon(Icons.contactless_outlined, size: 30, color: Cores.olivaEscuro),
+                title: const Text('Abrir no Modo Curral'),
+                subtitle: const Text('O app abre direto nos botões do curral, com as tarefas do dia no alto.'),
+                value: PreferenciasTela.peaoNoCurral.value,
+                onChanged: PreferenciasTela.mudarPeaoNoCurral,
+              ),
             const Padding(
               padding: EdgeInsets.fromLTRB(16, 4, 16, 16),
               child: Text('Vale só neste aparelho.', style: TextStyle(color: Colors.black54)),

@@ -366,7 +366,8 @@ class _InsumoTile extends StatelessWidget {
       subtitle: Text([
         if (precoKgInsumo(i) != null) '${moeda(precoKgInsumo(i))}/$un',
         if (c > 0) 'gasta ${_q(c)} $un/dia · dura ${(s / c).floor().clamp(0, 9999)} dias',
-        if (txt(i['validade']).isNotEmpty) 'validade ${br(i['validade'])}',
+        if (validadesNoEstoque(i) case final v when v.isNotEmpty) 'validade ${v.map(br).join(' e ')}'
+        else if (txt(i['validade']).isNotEmpty) 'validade ${br(i['validade'])}',
       ].join(' · ')),
       trailing: Text(usa ? '${_q(s)} $un' : 'sem saldo',
           style: TextStyle(fontWeight: FontWeight.bold, color: usa && s <= 0 ? Cores.alerta : null)),
@@ -535,6 +536,7 @@ class _InsumoFormPageState extends State<InsumoFormPage> {
     } else {
       id = i!['id'] as int;
       await Db.atualizar('insumos', id, dados);
+      await corrigirValidade(id, txt(atual?['validade']), validade);
     }
     // Preço novo ou mudado entra no histórico, para acompanhar a evolução.
     if (mudouPreco) await lancarPrecoInsumo(id, data: hojeIso(), precoEmbalagem: p, kgEmbalagem: emb);

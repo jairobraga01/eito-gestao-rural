@@ -1,5 +1,7 @@
 // Dívidas da propriedade (parcelas) e ônus reais (garantias sobre os bens).
+import 'contas_extras.dart' show noMesFechado;
 import 'db.dart';
+import 'financeiro.dart' show contaParecida;
 
 int? _int(Object? v) => v is num ? v.toInt() : int.tryParse('${v ?? ''}');
 double _n(Object? v) => v is num ? v.toDouble() : 0;
@@ -87,10 +89,85 @@ List<ParcelaAberta> parcelasAVencer(String hoje, {int dias = 90, bool todasPropr
   return r..sort((a, b) => a.vencimento.compareTo(b.vencimento));
 }
 
-/// Marca ou desmarca o pagamento de uma parcela.
+// ---------- Parcela paga no Saldo em Caixa ----------
+
+/// Categoria da parcela paga nas despesas. Sai do caixa e do resultado, mas
+/// fica fora do LCDPR e do Imposto de Renda: pagar o empréstimo não é despesa
+/// da atividade rural (só os juros são; quem separa é o contador).
+const categoriaFinanciamento = 'Parcela de financiamento';
+
+/// Liga a despesa à parcela: o vencimento não muda quando as que faltam são
+/// geradas de novo, a posição muda.
+String _origemParcela(Reg d, Map<String, Object?> p) => 'divida:${d['id']}:${_t(p['vencimento'])}';
+
+/// A despesa paga de uma parcela, no formato das contas.
+Reg contaDaParcela(Reg d, Map<String, Object?> p) {
+  final credor = _t(d['credor']);
+  return {
+    'propriedade_id': d['propriedade_id'],
+    'tipo': 'Despesa',
+    'categoria': categoriaFinanciamento,
+    'descricao': 'Parcela de ${_t(d['tipo']).isEmpty ? 'dívida' : _t(d['tipo']).toLowerCase()}${credor.isEmpty ? '' : ' · $credor'}',
+    'participante': credor.isEmpty ? null : credor,
+    'num_doc': d['contrato'],
+    'valor': _n(p['valor']),
+    'vencimento': _t(p['vencimento']),
+    'pago': true,
+    'pago_em': _t(p['pago_em']).isEmpty ? _t(p['vencimento']) : _t(p['pago_em']),
+    'tipo_doc': 6,
+    'origem': _origemParcela(d, p),
+  };
+}
+
+/// Parcelas pagas da fazenda aberta que não saíram do caixa: as pagas antes de
+/// o app fazer isso, as que parecem repetidas e as de mês fechado.
+List<Reg> parcelasForaDoCaixa() {
+  final ja = {for (final c in Db.registros('contas')) _t(c['origem'])};
+  return [
+    for (final d in dividas())
+      for (final p in parcelas(d))
+        if (p['pago'] == true && p['fora_caixa'] != true && _n(p['valor']) > 0 && !ja.contains(_origemParcela(d, p))) contaDaParcela(d, p),
+  ];
+}
+
+/// O produtor disse que a parcela já está lançada de outro jeito.
+Future<void> parcelaJaLancada(String origem) async {
+  final d = Db.registro('dividas', int.tryParse(origem.split(':').elementAtOrNull(1) ?? ''));
+  if (d == null) return;
+  await Db.atualizar('dividas', _int(d['id'])!, {
+    'parcelas': [for (final p in parcelas(d)) _origemParcela(d, p) == origem ? {...p, 'fora_caixa': true} : p],
+  });
+}
+
+/// Depois de mudar as parcelas de uma dívida ([antes] = como estavam): a que
+/// foi paga agora sai do caixa, a desmarcada volta. A que parece já lançada à
+/// mão ou cai em mês fechado espera em "Pagamentos para conferir".
+Future<void> acertarParcelasNoCaixa(int dividaId, List<Map<String, Object?>> antes) async {
+  final d = Db.registro('dividas', dividaId);
+  if (d == null || !Db.podeGravar('contas')) return;
+  final velhas = {for (final p in antes) _origemParcela(d, p): p};
+  final lancadas = {for (final c in Db.registros('contas')) if (_t(c['origem']).startsWith('divida:$dividaId:')) _t(c['origem']): c};
+  for (final p in parcelas(d)) {
+    final o = _origemParcela(d, p), conta = lancadas[_origemParcela(d, p)];
+    if (p['pago'] != true) {
+      if (conta != null) await Db.excluir('contas', _int(conta['id'])!, lixeira: false);
+      continue;
+    }
+    final nova = contaDaParcela(d, p);
+    if (conta != null) {
+      if (conta['pago_em'] != nova['pago_em']) await Db.atualizar('contas', _int(conta['id'])!, {'pago': true, 'pago_em': nova['pago_em']});
+    } else if (velhas[o]?['pago'] != true && p['fora_caixa'] != true && contaParecida(nova) == null && !noMesFechado(_t(nova['pago_em']))) {
+      await Db.inserir('contas', nova);
+    }
+  }
+}
+
+/// Marca ou desmarca o pagamento de uma parcela. A paga sai do Saldo em Caixa.
 Future<void> pagarParcela(Reg divida, int indice, bool pago, {String? data}) async {
-  final ps = parcelas(divida);
+  final antes = parcelas(divida), ps = parcelas(divida);
   if (indice < 0 || indice >= ps.length) return;
-  ps[indice] = {...ps[indice], 'pago': pago, 'pago_em': pago ? data : null};
-  await Db.atualizar('dividas', _int(divida['id'])!, {'parcelas': ps});
+  ps[indice] = {...ps[indice], 'pago': pago, 'pago_em': pago ? data : null}..remove('fora_caixa');
+  final id = _int(divida['id'])!;
+  await Db.atualizar('dividas', id, {'parcelas': ps});
+  await acertarParcelasNoCaixa(id, antes);
 }

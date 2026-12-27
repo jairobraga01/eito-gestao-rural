@@ -66,7 +66,7 @@ class Lixeira {
     try {
       final p = await SharedPreferences.getInstance();
       final l = jsonDecode(p.getString(_chave) ?? '[]') as List;
-      itens.value = _podar([for (final j in l) if (j is Map) ItemLixeira.deJson(Map<String, Object?>.from(j))]);
+      itens.value = [for (final j in l) if (j is Map) ItemLixeira.deJson(Map<String, Object?>.from(j))];
     } catch (_) {}
   }
 
@@ -75,8 +75,24 @@ class Lixeira {
     return l.where((i) => i.quando.compareTo(limite) >= 0).take(maximo).toList();
   }
 
+  /// Tira o que passou do prazo e, com ele, as fotos que estavam guardadas.
+  static void limparVencidos() {
+    final antes = itens.value, ficam = _podar(antes);
+    if (ficam.length == antes.length) return;
+    itens.value = ficam;
+    _largarFotos(antes.where((i) => !ficam.contains(i)));
+    _salvar();
+  }
+
+  static void _largarFotos(Iterable<ItemLixeira> saem) {
+    // O mesmo animal pode estar em outro item que continua aqui.
+    final ficam = {for (final i in itens.value) for (final (t, id, _) in i.registros) (t, id)};
+    Db.apagarFotosDe([for (final i in saem) for (final (t, id, _) in i.registros) if (!ficam.contains((t, id))) (t, id)]);
+  }
+
   static void guardar(ItemLixeira i) {
-    itens.value = _podar([i, ...itens.value]);
+    itens.value = [i, ...itens.value];
+    limparVencidos();
     _salvar();
     _oferecerDesfazer(i);
   }
@@ -124,7 +140,9 @@ class Lixeira {
 
   /// Tira da lixeira de vez (não dá mais para voltar).
   static void esvaziar() {
+    final saem = itens.value;
     itens.value = const [];
+    _largarFotos(saem);
     _salvar();
   }
 }

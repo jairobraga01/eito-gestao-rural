@@ -48,12 +48,8 @@ Future<int> salvarNoDiario(String tipo, Reg v, {int? id}) async {
   return id;
 }
 
-/// Apaga o lançamento e a foto dele (se tiver).
-Future<void> apagarDoDiario(Reg r) async {
-  final id = _int(r['id'])!;
-  if (r['tem_foto'] == true) await Db.salvarFoto(id, null);
-  await Db.excluir('diario', id);
-}
+/// Apaga o lançamento. A foto dele fica enquanto ele estiver na Lixeira.
+Future<void> apagarDoDiario(Reg r) => Db.excluir('diario', _int(r['id'])!);
 
 String nomePiquete(Object? id) => _t(Db.registro('piquetes', id)?['nome']);
 

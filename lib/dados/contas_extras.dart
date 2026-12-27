@@ -546,7 +546,7 @@ Comprovante lerComprovante(String texto) {
 /// e pelo vencimento mais perto.
 Reg? contaDoComprovante(Comprovante c) {
   if (c.valor == null) return null;
-  final cands = [for (final x in contas(pagas: false)) if ((_n(x['valor']) - c.valor!).abs() < 0.01) x];
+  var cands = [for (final x in contas(pagas: false)) if ((_n(x['valor']) - c.valor!).abs() < 0.01) x];
   if (cands.isEmpty) return null;
   if (c.nome != null) {
     final n = _sem(c.nome!);
@@ -554,10 +554,19 @@ Reg? contaDoComprovante(Comprovante c) {
       final p = _sem(_t(x['participante']));
       return p.isNotEmpty && (n.contains(p) || p.contains(n.split(' ').first));
     }).toList();
-    if (porNome.isNotEmpty) return porNome.first;
+    if (porNome.isNotEmpty) cands = porNome;
   }
-  final d = c.data ?? '';
-  cands.sort((a, b) => (_dia(a['vencimento']).compareTo(d)).abs().compareTo(_dia(b['vencimento']).compareTo(d).abs()));
+  // Sem data no comprovante, a que vence primeiro.
+  final d = DateTime.tryParse(c.data ?? '');
+  int longe(Reg x) {
+    final v = DateTime.tryParse(_dia(x['vencimento']));
+    return d == null || v == null ? 1 << 30 : v.difference(d).inDays.abs();
+  }
+
+  cands.sort((a, b) {
+    final r = longe(a).compareTo(longe(b));
+    return r != 0 ? r : _dia(a['vencimento']).compareTo(_dia(b['vencimento']));
+  });
   return cands.first;
 }
 

@@ -158,7 +158,7 @@ class AvisoCaixa {
 }
 
 /// Dia em que o caixa fica negativo nos próximos [dias], somando o saldo de
-/// hoje, as contas em aberto e as parcelas das dívidas. Null se não fica.
+/// hoje, as contas em aberto, as contas fixas e as parcelas das dívidas. Null se não fica.
 AvisoCaixa? quandoFicaNegativo(String hoje, {int dias = 90}) {
   final limite = _iso(DateTime.parse(hoje).add(Duration(days: dias)));
   final mov = <String, double>{};
@@ -174,6 +174,12 @@ AvisoCaixa? quandoFicaNegativo(String hoje, {int dias = 90}) {
   for (final d in dividas()) {
     for (final p in parcelas(d)) {
       if (p['pago'] != true && _dia(p['vencimento']).length == 10) soma(_dia(p['vencimento']), -_n(p['valor']));
+    }
+  }
+  // Contas fixas (salário, energia...) ainda não lançadas: contam como as outras.
+  for (var mes = hoje.substring(0, 7); mes.compareTo(limite.substring(0, 7)) <= 0; mes = mesMais(mes, 1)) {
+    for (final f in fixasDoMes(mes)) {
+      if (!f.lancada) soma(f.vencimento, (f.receita ? 1 : -1) * f.valor);
     }
   }
   var saldo = saldoEmCaixa();
@@ -572,15 +578,33 @@ ${divs.isEmpty ? '' : '<h2>Dívidas e financiamentos</h2><table><tr><th>Credor</
 
 // ---------- 14. Reserva de caixa ----------
 
-/// Média das despesas pagas nos 3 meses completos antes de [hoje].
-double despesaMediaMensal(String hoje) {
+/// Quantos meses completos antes de [hoje] entram na média (até 3): a fazenda
+/// que começou a lançar há pouco divide só pelos meses que tem.
+int mesesNaMedia(String hoje) {
   final m = hoje.substring(0, 7);
-  var t = 0.0;
-  for (var i = 1; i <= 3; i++) {
-    t += despesasPorCategoria(mesMais(m, -i)).values.fold(0.0, (a, b) => a + b);
+  String? primeiro;
+  for (final c in _pagas()) {
+    final d = _dia(c['pago_em']);
+    if (d.length >= 7 && (primeiro == null || d.compareTo(primeiro) < 0)) primeiro = d;
   }
-  return _arred(t / 3);
+  if (primeiro == null) return 0;
+  final p = primeiro.substring(0, 7);
+  return [for (var i = 1; i <= 3; i++) if (mesMais(m, -i).compareTo(p) >= 0) i].length;
 }
+
+double _mediaDosMeses(String hoje, double Function(String mes) valor) {
+  final n = mesesNaMedia(hoje);
+  if (n == 0) return 0;
+  var t = 0.0;
+  for (var i = 1; i <= n; i++) {
+    t += valor(mesMais(hoje.substring(0, 7), -i));
+  }
+  return _arred(t / n);
+}
+
+/// Média das despesas pagas nos 3 meses completos antes de [hoje] (ou nos que houver).
+double despesaMediaMensal(String hoje) =>
+    _mediaDosMeses(hoje, (m) => despesasPorCategoria(m).values.fold(0.0, (a, b) => a + b));
 
 /// Quantos meses de despesas o caixa aguenta. Null sem despesas.
 double? mesesDeFolego(String hoje) {
@@ -624,15 +648,9 @@ bool ehFixa(String categoria) =>
   return (fixo: s(fixas), variavel: s(vari), fixas: fixas, variaveis: vari);
 }
 
-/// Quanto custa a fazenda "parada" por mês: média das fixas nos 3 meses + parcelas de dívidas por mês.
-double custoFixoMensal(String hoje) {
-  final m = hoje.substring(0, 7);
-  var t = 0.0;
-  for (var i = 1; i <= 3; i++) {
-    t += fixoVariavel(mesMais(m, -i)).fixo;
-  }
-  return _arred(t / 3);
-}
+/// Quanto custa a fazenda "parada" por mês: média das despesas fixas, fora as
+/// parcelas dos financiamentos.
+double custoFixoMensal(String hoje) => _mediaDosMeses(hoje, (m) => fixoVariavel(m).fixo);
 
 // ---------- 19. Margem por atividade ----------
 

@@ -56,3 +56,39 @@ void falarTexto(String texto) {
     sintese.callMethod<JSAny?>('speak'.toJS, fala);
   } catch (_) {}
 }
+
+/// O navegador consegue ler em voz alta?
+bool get falaDisponivel => globalContext.has('speechSynthesis') && globalContext.has('SpeechSynthesisUtterance');
+
+/// Lê as [linhas] uma por vez: o Chrome corta falas longas no meio. Chama
+/// [aoTerminar] no fim, se der erro ou se for parada.
+void falarLinhas(List<String> linhas, {required void Function() aoTerminar}) {
+  var acabou = false;
+  void fim() {
+    if (acabou) return;
+    acabou = true;
+    aoTerminar();
+  }
+
+  try {
+    if (!falaDisponivel || linhas.isEmpty) return fim();
+    final sintese = globalContext['speechSynthesis'] as JSObject;
+    final ctor = globalContext['SpeechSynthesisUtterance'] as JSFunction;
+    sintese.callMethod<JSAny?>('cancel'.toJS);
+    for (final (i, linha) in linhas.indexed) {
+      final fala = ctor.callAsConstructor<JSObject>(linha.toJS);
+      fala['lang'] = 'pt-BR'.toJS;
+      fala['onerror'] = ((JSAny? _) => fim()).toJS;
+      if (i == linhas.length - 1) fala['onend'] = ((JSAny? _) => fim()).toJS;
+      sintese.callMethod<JSAny?>('speak'.toJS, fala);
+    }
+  } catch (_) {
+    fim();
+  }
+}
+
+void pararFala() {
+  try {
+    if (falaDisponivel) (globalContext['speechSynthesis'] as JSObject).callMethod<JSAny?>('cancel'.toJS);
+  } catch (_) {}
+}

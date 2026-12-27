@@ -5,3 +5,10 @@ Future<(String?, String?)> ouvirFrase() async => (null, 'Reconhecimento de voz i
 
 /// Fora do navegador não há voz.
 void falarTexto(String texto) {}
+
+/// Fora do navegador não há voz.
+bool get falaDisponivel => false;
+
+void falarLinhas(List<String> linhas, {required void Function() aoTerminar}) => aoTerminar();
+
+void pararFala() {}

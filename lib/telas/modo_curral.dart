@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../dados/db.dart';
+import '../dados/tarefas.dart';
 import '../dispositivos/leitor_teclado.dart';
 import '../tema.dart';
 import '../util/util.dart';
@@ -110,6 +111,7 @@ class _ModoCurralState extends State<ModoCurral> {
         ),
         Expanded(
           child: ListView(padding: const EdgeInsets.all(16), children: [
+            const TarefasNoCurral(),
             _PainelLeitura(aoDigitar: _digitarBrinco),
             const SizedBox(height: 16),
             AoMudar<int>(
@@ -212,6 +214,55 @@ class _ModoCurralState extends State<ModoCurral> {
           ]),
         ),
       ]),
+    );
+  }
+}
+
+/// Tarefas de hoje (e as atrasadas) de quem está usando, para dar baixa sem
+/// sair do curral. O peão vê o quadro mesmo sem tarefa.
+class TarefasNoCurral extends StatelessWidget {
+  const TarefasNoCurral({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final hoje = hojeIso();
+    return AoMudar<List<Reg>>(
+      carregar: () async => [
+        for (final t in tarefas(feitas: false, paraUid: Db.autor?.uid ?? Db.dono))
+          if (txt(t['prazo']).isEmpty || txt(t['prazo']).compareTo(hoje) <= 0) t,
+      ],
+      builder: (context, l) {
+        if (l.isEmpty && !Db.ehPeao) return const SizedBox.shrink();
+        return Card(
+          key: const Key('tarefas-curral'),
+          margin: const EdgeInsets.only(bottom: 16),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Text(l.isEmpty ? 'Nenhuma tarefa para hoje' : 'Tarefas de hoje · ${l.length}',
+                    style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+              ),
+              for (final t in l)
+                CheckboxListTile(
+                  controlAffinity: ListTileControlAffinity.leading,
+                  value: false,
+                  onChanged: (_) async {
+                    await concluirTarefa(t['id'] as int, true);
+                    if (context.mounted) avisar(context, 'Feita: ${txt(t['titulo'])}');
+                  },
+                  title: Text(txt(t['titulo']), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+                  subtitle: tarefaAtrasada(t, hoje)
+                      ? Text('Atrasada: era para ${br(t['prazo'])}', style: const TextStyle(color: Cores.alerta, fontSize: 15))
+                      : txt(t['obs']).isEmpty
+                          ? null
+                          : Text(txt(t['obs']), style: const TextStyle(fontSize: 15)),
+                ),
+            ]),
+          ),
+        );
+      },
     );
   }
 }

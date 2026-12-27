@@ -254,7 +254,6 @@ final telas = <String, Widget Function()>{
   'IndicacoesPage': () => const p52.IndicacoesPage(),
   'DeclaracaoRebanhoPage': () => const p53.DeclaracaoRebanhoPage(),
   'IndicadoresCriaPage': () => const p53.IndicadoresCriaPage(),
-  'FluxoCaixaPage': () => const p53.FluxoCaixaPage(),
   'LancamentoVozPage': () => const p55.LancamentoVozPage(),
   'LancarDocumentoPage': () => const p56.LancarDocumentoPage(),
   'LancarWhatsAppPage': () => const p57.LancarWhatsAppPage(),

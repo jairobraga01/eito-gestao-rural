@@ -36,15 +36,14 @@ class DividasPage extends StatelessWidget {
           return ListView(padding: const EdgeInsets.only(bottom: 88), children: [
             Padding(
               padding: const EdgeInsets.all(12),
-              child: SizedBox(
-                height: 100,
-                child: Row(children: [
-                  Expanded(child: Kpi('Saldo devedor', moeda(saldo), icone: Icons.account_balance_outlined)),
+              child: IntrinsicHeight(
+                child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Expanded(child: Kpi('Saldo devedor', moeda(saldo), icone: Icons.account_balance_outlined, linhas: 3)),
                   Expanded(
                     child: Kpi('Vence em 90 dias', moeda(aVencer.fold<double>(0, (s, p) => s + p.valor)),
-                        icone: Icons.event_outlined, cor: vencidas.isEmpty ? null : Cores.alerta),
+                        icone: Icons.event_outlined, linhas: 3, cor: vencidas.isEmpty ? null : Cores.alerta),
                   ),
-                  Expanded(child: Kpi('Ônus ativos', '${onus.length}', icone: Icons.gavel_outlined)),
+                  Expanded(child: Kpi('Ônus ativos', '${onus.length}', icone: Icons.gavel_outlined, linhas: 3)),
                 ]),
               ),
             ),

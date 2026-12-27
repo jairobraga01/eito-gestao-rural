@@ -4,6 +4,7 @@
 // de referência da pecuária de corte a pasto. As mesmas faixas estão no
 // diagnóstico grátis do site (web/diagnostico.html): mudou aqui, mude lá.
 import 'db.dart';
+import 'financeiro.dart' show gastosDaProducao;
 import 'forragem.dart' show orcamentoForrageiro;
 import 'gestao.dart' show ajustesArroba;
 import 'mapa.dart' show lotacaoPiquetes;
@@ -134,13 +135,9 @@ PainelIndicadores painelIndicadores(String hoje, {double? arrobaReferencia}) {
   // Desembolso: custos lançados nos 12 meses ÷ cabeças ÷ 12.
   var custos = 0.0;
   final porCat = <String, double>{};
-  for (final c in Db.registros('custos')) {
-    if (_int(c['propriedade_id']) != pid) continue;
-    final v = _num(c['valor']);
-    if (v == null || !_nos12(_dia(c['data']), de, hoje)) continue;
-    custos += v;
-    final cat = _t(c['categoria']).isEmpty ? 'Outros' : _t(c['categoria']);
-    porCat[cat] = (porCat[cat] ?? 0) + v;
+  for (final g in gastosDaProducao(de, hoje)) {
+    custos += g.valor;
+    porCat[g.categoria] = (porCat[g.categoria] ?? 0) + g.valor;
   }
   final desembolso = cab == 0 || custos == 0 ? null : custos / cab / 12;
 
@@ -192,9 +189,9 @@ PainelIndicadores painelIndicadores(String hoje, {double? arrobaReferencia}) {
       valor: desembolso,
       texto: desembolso == null ? 'sem dados' : 'R\$ ${_br(desembolso, 2)}',
       ref: refDesembolso,
-      detalhe: desembolso == null ? 'Lance as despesas em Quanto custa cada cabeça.' : 'R\$ ${_br(custos, 0)} em 12 meses · $cab cab.',
-      comoCalcula: 'Despesas lançadas nos últimos 12 meses (Quanto custa cada cabeça) ÷ cabeças de hoje ÷ 12. '
-          'Compra de gado não entra. Referência: até R\$ 90 bom, até R\$ 130 atenção.',
+      detalhe: desembolso == null ? 'Lance as despesas pagas para ver.' : 'R\$ ${_br(custos, 0)} em 12 meses · $cab cab.',
+      comoCalcula: 'Despesas pagas e custos do gado dos últimos 12 meses ÷ cabeças de hoje ÷ 12. '
+          'Compra de gado, investimento e parcela de financiamento não entram. Referência: até R\$ 90 bom, até R\$ 130 atenção.',
       dica: 'Veja abaixo onde o dinheiro mais vai. Cotar insumos e medicamentos com vários fornecedores '
           'e acertar a dieta do cocho costuma ser onde mais se economiza.',
     ),

@@ -602,12 +602,15 @@ class Vazio extends StatelessWidget {
 
 /// Cartão de indicador.
 class Kpi extends StatelessWidget {
-  const Kpi(this.titulo, this.valor, {super.key, this.icone, this.cor, this.onTap});
+  const Kpi(this.titulo, this.valor, {super.key, this.icone, this.cor, this.onTap, this.linhas = 1});
   final String titulo;
   final String valor;
   final IconData? icone;
   final Color? cor;
   final VoidCallback? onTap;
+
+  /// Linhas do título (mais de uma só onde a altura do cartão acompanha).
+  final int linhas;
 
   @override
   Widget build(BuildContext context) {
@@ -631,7 +634,7 @@ class Kpi extends StatelessWidget {
                   child: Text(valor,
                       style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
                 ),
-                Text(titulo, maxLines: 1, overflow: TextOverflow.ellipsis,
+                Text(titulo, maxLines: linhas, overflow: TextOverflow.ellipsis,
                     style: TextStyle(color: cs.onSurfaceVariant)),
               ]),
             ],

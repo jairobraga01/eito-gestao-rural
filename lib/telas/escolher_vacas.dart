@@ -24,24 +24,36 @@ class EscolherVacasPage extends StatefulWidget {
 /// Dias depois do parto em que a vaca já pode entrar no protocolo (puerpério).
 const diasMinimosPosParto = 35;
 
+/// Idade mínima (meses) para a novilha entrar no protocolo.
+const idadeMinimaProtocolo = 12;
+
 /// ECC mínimo para entrar no protocolo sem aviso.
 const eccMinimoProtocolo = 2.5;
 
 class _Vaca {
-  _Vaca(this.animal, this.situacao, this.outro, this.diasParida, this.ecc);
+  _Vaca(this.animal, this.situacao, this.outro, this.diasParida, this.ecc, this.idade);
   final Reg animal;
   final String? situacao;
   final String? outro;
   final int? diasParida;
   final double? ecc;
+
+  /// Idade em meses (null sem a data de nascimento).
+  final int? idade;
   int get id => animal['id'] as int;
   bool get prenhe => (situacao ?? '').startsWith('Prenhe');
   bool get livre => !prenhe && outro == null;
 
+  /// Bezerra: abaixo da idade mínima, ou nessa categoria sem a data de nascimento.
+  bool get novaDemais => idade == null ? txt(animal['categoria']) == 'Bezerra' : idade! < idadeMinimaProtocolo;
+
+  /// Entra no "Selecionar todas". A bezerra só entra marcada uma a uma.
+  bool get entraNoTodas => livre && !novaDemais;
+
   /// Pronta para o protocolo: livre, sem DG pendente, fora do descarte, com
   /// $diasMinimosPosParto dias ou mais de parida e ECC de 2,5 para cima (quando medido).
   bool get pronta =>
-      livre &&
+      entraNoTodas &&
       animal['descarte'] != true &&
       !(situacao ?? '').startsWith('Aguardando') &&
       (diasParida == null || diasParida! >= diasMinimosPosParto) &&
@@ -50,6 +62,7 @@ class _Vaca {
   /// Por que não está pronta (para mostrar na lista).
   String? get motivoNaoPronta {
     if (!livre || pronta) return null;
+    if (novaDemais) return 'nova demais';
     if (animal['descarte'] == true) return 'marcada para descarte';
     if ((situacao ?? '').startsWith('Aguardando')) return 'esperando DG';
     if (diasParida != null && diasParida! < diasMinimosPosParto) return 'parida há só $diasParida dias';
@@ -75,7 +88,8 @@ class _EscolherVacasPageState extends State<EscolherVacasPage> {
       setState(() => _vacas = [
             for (final a in l)
               _Vaca(a, situacaoReprodutiva(a, hoje), widget.emOutroProtocolo?.call(a['id'] as int),
-                  diasDeParida(a['id'] as int, hoje), eccEm(a['id'] as int, hoje)),
+                  diasDeParida(a['id'] as int, hoje), eccEm(a['id'] as int, hoje),
+                  mesesDeIdade(a['nascimento'])),
           ]);
     });
   }
@@ -104,7 +118,7 @@ class _EscolherVacasPageState extends State<EscolherVacasPage> {
   Widget build(BuildContext context) {
     final vacas = _vacas;
     final visiveis = _visiveis;
-    final livres = [for (final v in visiveis) if (v.livre) v.id];
+    final livres = [for (final v in visiveis) if (v.entraNoTodas) v.id];
     final todasMarcadas = livres.isNotEmpty && livres.every(_sel.contains);
     final categorias = {for (final v in vacas ?? const <_Vaca>[]) txt(v.animal['categoria'])}..remove('');
     return Scaffold(
@@ -148,7 +162,7 @@ class _EscolherVacasPageState extends State<EscolherVacasPage> {
                 onChanged: (v) => setState(() => _soProntas = v),
                 title: Text('Só as prontas (${vacas.where((v) => v.pronta).length})',
                     style: const TextStyle(fontWeight: FontWeight.w800)),
-                subtitle: const Text('Vazias ou novilhas, com $diasMinimosPosParto dias ou mais de parida, ECC 2,5 ou mais '
+                subtitle: const Text('Vazias ou novilhas de $idadeMinimaProtocolo meses ou mais, com $diasMinimosPosParto dias ou mais de parida, ECC 2,5 ou mais '
                     '(quando medido), sem DG pendente e fora do descarte.'),
               ),
               Material(
@@ -168,7 +182,7 @@ class _EscolherVacasPageState extends State<EscolherVacasPage> {
                       style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w900)),
                   subtitle: Text(
                       '${_sel.length} de ${vacas.length} marcadas'
-                      '${livres.length < visiveis.length ? ' · prenhes e em outro protocolo ficam de fora' : ''}',
+                      '${livres.length < visiveis.length ? ' · prenhes, bezerras e em outro protocolo ficam de fora' : ''}',
                       style: const TextStyle(color: Colors.white70)),
                 ),
               ),

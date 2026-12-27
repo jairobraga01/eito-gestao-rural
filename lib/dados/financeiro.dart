@@ -1,7 +1,7 @@
 // Contas a pagar e a receber, livro caixa, LCDPR (Livro Caixa Digital do
 // Produtor Rural, leiaute 1.3 da Receita Federal) e planilhas para o
 // contador e para a GTA.
-import 'contas_extras.dart' show noMesFechado;
+import 'contas_extras.dart' show categoriaDoCusto, noMesFechado;
 import 'db.dart';
 import 'funcionarios.dart' show despesaDePrestador;
 import 'dividas.dart' show categoriaFinanciamento, dividas, parcelaJaLancada, parcelasAVencer, parcelasForaDoCaixa, saldoDevedor;
@@ -373,6 +373,52 @@ RelatorioFinanceiro relatorioFinanceiro(int ano, {bool todasPropriedades = false
       ...contas(pagas: true, ano: ano, todasPropriedades: todasPropriedades, soFazenda: true, fiscal: fiscal),
       ..._doRebanho(ano, todas: todasPropriedades),
     ]..sort((a, b) => _dia(a['pago_em']).compareTo(_dia(b['pago_em']))));
+
+// ---------- Gastos da produção ----------
+
+class GastoProducao {
+  GastoProducao(this.data, this.categoria, this.valor);
+  final String data, categoria;
+  final double valor;
+}
+
+/// O que a fazenda gastou para produzir de [de] a [ate]: os custos do gado e as
+/// despesas pagas que ninguém ligou ao gado. Ficam fora a compra de gado, os
+/// investimentos, as parcelas de financiamento e os descontos da venda. A ração
+/// e o remédio que passam pelo estoque contam uma vez: no uso ou, se foi maior,
+/// na compra.
+List<GastoProducao> gastosDaProducao(String de, String ate) {
+  bool dentro(String d) => d.length == 10 && d.compareTo(de) >= 0 && d.compareTo(ate) <= 0;
+  final doEstoque = {for (final e in Db.registros('estoque')) _t(e['grupo'])}..remove('');
+  final ligadas = <int?>{};
+  final usado = <String, double>{};
+  final r = <GastoProducao>[];
+  for (final c in Db.registros('custos')) {
+    if (_int(c['propriedade_id']) != Db.pid) continue;
+    if (c['conta_id'] != null) ligadas.add(_int(c['conta_id']));
+    final d = _dia(c['data']), v = _n(c['valor']);
+    if (!dentro(d) || v == 0) continue;
+    final cat = _t(c['categoria']).isEmpty ? 'Outros' : _t(c['categoria']);
+    if (doEstoque.contains(_t(c['id']))) usado[cat] = (usado[cat] ?? 0) + v;
+    r.add(GastoProducao(d, cat, v));
+  }
+  for (final c in contas(receita: false, pagas: true, soFazenda: true)) {
+    final d = _dia(c['pago_em']), origem = _t(c['origem']);
+    if (!dentro(d) || ligadas.contains(_int(c['id']))) continue;
+    if (origem.startsWith('custo:') || origem.startsWith('saida:') || origem.startsWith('entrada:')) continue;
+    final categoria = _t(c['categoria']);
+    if (categoria == 'Compra de gado' || categoria == categoriaFinanciamento || categoria.startsWith('Investimento')) continue;
+    final cat = categoriaDoCusto(categoria);
+    var v = _n(c['valor']);
+    if (categoria == 'Ração, sal e suplemento' || categoria == 'Medicamentos e vacinas') {
+      final desconta = v < (usado[cat] ?? 0) ? v : usado[cat] ?? 0;
+      usado[cat] = (usado[cat] ?? 0) - desconta;
+      v -= desconta;
+    }
+    if (v > 0.004) r.add(GastoProducao(d, cat, v));
+  }
+  return r;
+}
 
 // ---------- Livro caixa ----------
 

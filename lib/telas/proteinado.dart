@@ -27,7 +27,7 @@ class ProteinadoPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Pagina(
-      titulo: 'Fórmulas: Proteínados/Racões',
+      titulo: 'Fórmulas: Proteinados/Rações',
       acoes: [
         IconButton(
           tooltip: 'Insumos, preços e estoque',

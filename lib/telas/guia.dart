@@ -110,7 +110,7 @@ const _assuntos = <_Assunto>[
     'Em Máquinas e veículos, controle horímetro, abastecimento, óleo, revisão e gastos.',
   ]),
   (Icons.agriculture_outlined, 'Nutrição e batidas', 'Fórmulas, dieta e volumoso.', [
-    'Menu › Nutrição › Fórmulas: Proteínados/Racões: monte cada fórmula com os ingredientes e a quantidade da batida.',
+    'Menu › Nutrição › Fórmulas: Proteinados/Rações: monte cada fórmula com os ingredientes e a quantidade da batida.',
     'No Estoque de insumos, toque em Gerar batida, escolha a fórmula e quantas batidas: o Eito mostra o custo com os preços de hoje, baixa o estoque e guarda a batida.',
     'Em Histórico de batidas, veja cada batida e como o custo do quilo evoluiu.',
     'Em Dieta do cocho, monte a dieta de cada piquete e lance o trato do dia.',

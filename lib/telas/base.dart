@@ -99,7 +99,7 @@ const itensMenu = <(String, IconData)>[
   ('Quanto custa cada cabeça', Icons.attach_money),
   ('Dívidas e financiamentos', Icons.account_balance_outlined),
   ('Contas a pagar e receber', Icons.receipt_long_outlined),
-  ('Fórmulas: Proteínados/Racões', Icons.agriculture_outlined),
+  ('Fórmulas: Proteinados/Rações', Icons.agriculture_outlined),
   ('Estoque de insumos', Icons.inventory_2_outlined),
   ('Dieta do cocho', Icons.restaurant_outlined),
   ('Cotação da arroba', Icons.trending_up),

@@ -198,6 +198,11 @@ class VacaProblema {
   final List<String> motivos;
 }
 
+bool _ehVaca(Reg a) {
+  final c = '${a['categoria'] ?? ''}'.toLowerCase();
+  return const ['vaca', 'matriz', 'primípara', 'multípara'].any(c.startsWith);
+}
+
 /// Fêmeas que pedem atenção ou descarte: falhas seguidas, muito tempo sem
 /// parir, novilha passada da idade, ECC baixo ou perda embrionária.
 List<VacaProblema> vacasProblema(String hoje) {
@@ -225,7 +230,14 @@ List<VacaProblema> vacasProblema(String hoje) {
       motivos.add('${_dias(desde, hoje)} dias sem parir e não está prenhe');
     }
     if (!prenhe && partos.isEmpty && idade != null && idade >= 30) {
-      motivos.add('novilha com $idade meses e não emprenhou');
+      // Vaca que veio de fora pode ter parido antes de entrar no Eito: sem o
+      // parto lançado não dá para dizer que nunca emprenhou.
+      final vaca = _ehVaca(a);
+      if (!vaca) {
+        motivos.add('novilha com $idade meses e não emprenhou');
+      } else if (a['mae_id'] != null && a['entrada_id'] == null) {
+        motivos.add('nascida aqui, $idade meses e nenhum parto lançado');
+      }
     }
     final ecc = eccEm(id, hoje);
     if (ecc != null && ecc <= 2) motivos.add('ECC baixo (${ecc.toStringAsFixed(1).replaceAll('.', ',')})');

@@ -2,6 +2,7 @@
 // indicadores de cria e fluxo de caixa projetado da propriedade aberta.
 import 'db.dart';
 import 'dividas.dart' show dividas, parcelas;
+import 'financeiro.dart' show gastosDaProducao;
 import 'gestao.dart' show ajustesArroba;
 import 'manejo.dart' show projetarAnimal, valorArroba;
 
@@ -298,10 +299,8 @@ FluxoCaixa fluxoCaixa(String hoje, {int quantos = 6}) {
   // Custos: média dos 3 meses completos antes deste.
   final de = _iso(DateTime(h.year, h.month - 3, 1)), ate = _iso(DateTime(h.year, h.month, 0));
   var soma = 0.0;
-  for (final c in Db.registros('custos')) {
-    if (_int(c['propriedade_id']) != Db.pid) continue;
-    final d = _dia(c['data']);
-    if (d.compareTo(de) >= 0 && d.compareTo(ate) <= 0) soma += _num(c['valor']) ?? 0;
+  for (final g in gastosDaProducao(de, ate)) {
+    soma += g.valor;
   }
   final custoMensal = soma / 3;
   for (final m in meses) {

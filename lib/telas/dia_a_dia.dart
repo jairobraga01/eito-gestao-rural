@@ -4,6 +4,7 @@
 // seguros e fazenda de exemplo. A lógica fica em lib/dados/dia_a_dia.dart.
 import 'dart:convert';
 
+import 'package:flutter/services.dart' show FilteringTextInputFormatter, LengthLimitingTextInputFormatter;
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -1393,11 +1394,88 @@ class QuantosCabemPage extends StatefulWidget {
 class _QuantosCabemPageState extends State<QuantosCabemPage> {
   final peso = TextEditingController(text: '250');
   final capacidade = TextEditingController(text: '1,0');
+  final porFase = [for (final _ in fasesDeCompra) TextEditingController()];
+
+  static const _coresFase = [Color(0xFF1565C0), Color(0xFFB45309), Color(0xFF6A1B9A)];
+
+  /// Compra com várias fases: as cabeças de cada uma, o total em UA e se cabe.
+  Widget _somarFases(List<FolgaPasto> pastos) {
+    final c = CompraDeFases([for (final t in porFase) int.tryParse(t.text.trim()) ?? 0], folgaTotalUa(pastos));
+    final cor = c.cabe ? Cores.sucesso : Cores.alerta;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const Text('Somar várias fases', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+          const Text('Quantas cabeças de cada uma você quer comprar?'),
+          const SizedBox(height: 12),
+          for (final (i, f) in fasesDeCompra.indexed)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Row(children: [
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(f.nome.replaceAll('/ ', '/'), style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: _coresFase[i])),
+                    Text('${f.arrobas}@ · ${pesoDaFase(f.arrobas)} kg', style: const TextStyle(color: Colors.black54)),
+                  ]),
+                ),
+                SizedBox(
+                  width: 130,
+                  child: TextField(
+                    key: Key('somar-fase-${f.arrobas}'),
+                    controller: porFase[i],
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(5)],
+                    onChanged: (_) => setState(() {}),
+                    decoration: const InputDecoration(hintText: '0', suffixText: 'cab.', isDense: true),
+                  ),
+                ),
+              ]),
+            ),
+          if (c.cabecas > 0) ...[
+            const Divider(),
+            Text('${c.cabecas} ${c.cabecas == 1 ? 'cabeça' : 'cabeças'} = ${num1(c.ua)} UA',
+                textAlign: TextAlign.center, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
+            Text(c.cabe ? 'Cabe. Sobram ${num1(c.sobraUa.abs())} UA' : 'Não cabe. Passa ${num1(-c.sobraUa)} UA da capacidade',
+                textAlign: TextAlign.center, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: cor)),
+            if (c.aindaCabem(0) > 0)
+              Text(
+                'Ainda dá para pôr mais ${[
+                  for (final (i, f) in fasesDeCompra.indexed)
+                    if (c.aindaCabem(i) > 0) '${c.aindaCabem(i)} ${f.nome.replaceAll('/ ', '/').toLowerCase()}',
+                ].join(' ou ')}.',
+                textAlign: TextAlign.center,
+              ),
+          ],
+        ]),
+      ),
+    );
+  }
+
+  /// Botão da fase: preenche o peso, que ainda pode ser ajustado.
+  Widget _fase(int i, double pesoAtual) {
+    final f = fasesDeCompra[i], kgFase = pesoDaFase(f.arrobas), escolhida = pesoAtual == kgFase;
+    return FilledButton(
+      key: Key('fase-compra-${f.arrobas}'),
+      style: FilledButton.styleFrom(
+        backgroundColor: escolhida ? _coresFase[i] : _coresFase[i].withValues(alpha: 0.14),
+        foregroundColor: escolhida ? Colors.white : _coresFase[i],
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+      onPressed: () => setState(() => peso.text = '$kgFase'),
+      child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+        Text(f.nome, textAlign: TextAlign.center, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+        Text('${f.arrobas}@ · $kgFase kg', textAlign: TextAlign.center, style: const TextStyle(fontSize: 13)),
+      ]),
+    );
+  }
 
   @override
   void dispose() {
-    peso.dispose();
-    capacidade.dispose();
+    for (final c in [peso, capacidade, ...porFase]) {
+      c.dispose();
+    }
     super.dispose();
   }
 
@@ -1412,6 +1490,17 @@ class _QuantosCabemPageState extends State<QuantosCabemPage> {
         builder: (c, pastos) {
           final cabem = cabecasQueCabem(pastos, p);
           return ListView(padding: const EdgeInsets.all(16), children: [
+            const Text('Fase do gado (média)', style: TextStyle(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 8),
+            IntrinsicHeight(
+              child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                for (var i = 0; i < fasesDeCompra.length; i++) ...[
+                  if (i > 0) const SizedBox(width: 8),
+                  Expanded(child: _fase(i, p)),
+                ],
+              ]),
+            ),
+            const SizedBox(height: 16),
             Row(children: [
               Expanded(
                 child: TextField(
@@ -1443,6 +1532,7 @@ class _QuantosCabemPageState extends State<QuantosCabemPage> {
                 ]),
               ),
             ),
+            _somarFases(pastos),
             if (pastos.any((x) => x.area == null))
               const Padding(
                 padding: EdgeInsets.only(top: 8),
@@ -1464,7 +1554,7 @@ class _QuantosCabemPageState extends State<QuantosCabemPage> {
             const Padding(
               padding: EdgeInsets.all(8),
               child: Text('A capacidade acima vale para os pastos que não têm a capacidade cadastrada. '
-                  '1 UA = 450 kg de peso vivo. Na seca o pasto aguenta menos: use uma capacidade menor.',
+                  '1 UA = 450 kg de peso vivo; 1@ = 30 kg de peso vivo. Na seca o pasto aguenta menos: use uma capacidade menor.',
                   style: TextStyle(color: Colors.black54)),
             ),
           ]);

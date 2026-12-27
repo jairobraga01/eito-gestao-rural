@@ -190,16 +190,22 @@ List<String> filtrarOpcoes(String digitado, List<String> opcoes) {
 /// Campo de texto com uma lista de escolha ao lado (▼) e sugestões enquanto
 /// digita. "Outra" limpa o campo para digitar.
 Widget campoComLista(TextEditingController c, String label, List<String> opcoes,
-        {bool foco = false, Key? key}) =>
-    CampoComLista(key: key, controller: c, label: label, opcoes: opcoes, foco: foco);
+        {bool foco = false, Key? key, String ajuda = 'Digite o começo (ex.: NEL) ou toque na seta'}) =>
+    CampoComLista(key: key, controller: c, label: label, opcoes: opcoes, foco: foco, ajuda: ajuda);
 
 class CampoComLista extends StatefulWidget {
   const CampoComLista(
-      {super.key, required this.controller, required this.label, required this.opcoes, this.foco = false});
+      {super.key,
+      required this.controller,
+      required this.label,
+      required this.opcoes,
+      this.foco = false,
+      this.ajuda = 'Digite o começo (ex.: NEL) ou toque na seta'});
   final TextEditingController controller;
   final String label;
   final List<String> opcoes;
   final bool foco;
+  final String ajuda;
 
   @override
   State<CampoComLista> createState() => _CampoComListaState();
@@ -231,7 +237,7 @@ class _CampoComListaState extends State<CampoComLista> {
         onSubmitted: (_) => enviar(),
         decoration: InputDecoration(
           labelText: widget.label,
-          helperText: 'Digite o começo (ex.: NEL) ou toque na seta',
+          helperText: widget.ajuda,
           suffixIcon: PopupMenuButton<String>(
             tooltip: 'Escolher ${widget.label}',
             icon: const Icon(Icons.arrow_drop_down),
@@ -290,6 +296,7 @@ class DateField extends StatelessWidget {
     required this.onChanged,
     this.obrigatorio = false,
     this.permitirFuturo = true,
+    this.agenda = false,
   });
 
   final String label;
@@ -300,11 +307,13 @@ class DateField extends StatelessWidget {
   /// false: o calendário vai só até hoje (nascimento, mudança de pasto...).
   final bool permitirFuturo;
 
+  /// Compromisso a marcar: o atalho é "Amanhã" no lugar de "Ontem".
+  final bool agenda;
+
   @override
   Widget build(BuildContext context) {
-    // "Hoje" e "Ontem" com um toque, sem abrir o calendário.
+    // "Hoje" e "Ontem" (ou "Amanhã") com um toque, sem abrir o calendário.
     final hoje = hojeIso();
-    final ontem = somaDias(hoje, -1);
     Widget atalho(String texto, String dia) => Padding(
           padding: const EdgeInsets.only(right: 8),
           child: ChoiceChip(
@@ -318,7 +327,7 @@ class DateField extends StatelessWidget {
       _campo(context),
       Padding(
         padding: const EdgeInsets.only(top: 4),
-        child: Wrap(children: [atalho('Hoje', hoje), atalho('Ontem', ontem)]),
+        child: Wrap(children: [atalho('Hoje', hoje), agenda ? atalho('Amanhã', somaDias(hoje, 1)) : atalho('Ontem', somaDias(hoje, -1))]),
       ),
     ]);
   }

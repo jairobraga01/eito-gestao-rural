@@ -193,6 +193,20 @@ Map<int, Reg> ultrassonsDo(Reg p) {
   return (todas, [for (final a in todas) if (!feitas.containsKey(_int(a['id']))) a]);
 }
 
+/// O ultrassom de [data] foi trocado: a gestação que ele pôs na ficha sai. A
+/// cobertura estimada some; o serviço de verdade fica vazio ou, se ela segue
+/// prenhe com outros meses, volta a esperar o diagnóstico.
+Future<void> _desfazerGestacaoDoUs(int vacaId, String data, {bool vazia = false}) async {
+  for (final r in [...Db.servicosDaFemea(vacaId)]) {
+    if (_int(r['femea_id']) != vacaId || r['diagnostico'] != 'Prenhe' || r['parto_data'] != null || _dia(r['data_diagnostico']) != data) continue;
+    if (r['data_estimada'] == true && _t(r['obs']).endsWith('(serviço estimado)')) {
+      await Db.excluir('reproducoes', _int(r['id'])!, lixeira: false);
+    } else {
+      await Db.lancarDiagnostico(_int(r['id'])!, vazia ? 'Vazia' : 'Pendente', data);
+    }
+  }
+}
+
 /// Lança o ultrassom antes do implante. Prenha: a vaca fica Não implantada e
 /// a gestação vai para a ficha (serviço estimado pelos meses). Vazia: segue
 /// no lote para o implante. Devolve o motivo quando não dá.
@@ -201,12 +215,14 @@ Future<String?> lancarUsD0(int protocoloId, int vacaId, String resultado, String
   if (p == null) return 'Protocolo não encontrado.';
   final anterior = ultrassonsDo(p)[vacaId];
   if (_t(anterior?['resultado']) == resultado) return null;
-  final prenhe = resultado != 'Vazia';
+  final prenhe = resultado != 'Vazia', eraPrenhe = anterior != null && _t(anterior['resultado']) != 'Vazia';
   if (prenhe) {
     final erro = await passarParaNaoImplantada(protocoloId, vacaId);
     if (erro != null) return erro;
+    if (eraPrenhe) await _desfazerGestacaoDoUs(vacaId, _dia(anterior['data']));
     await lancarGestacao(vacaId, resultado, data);
   } else {
+    if (eraPrenhe) await _desfazerGestacaoDoUs(vacaId, _dia(anterior['data']), vazia: true);
     await passarParaImplantada(protocoloId, vacaId);
     // Estava prenhe por engano: tira o "Não implantada" do D0.
     if (_t(implantesDo(p)[vacaId]?['status']) == 'Não implantada') await desfazerD0(protocoloId, vacaId);

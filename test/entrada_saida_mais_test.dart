@@ -92,7 +92,9 @@ void main() {
     final a = await Db.inserir('animais',
         {'propriedade_id': Db.pid, 'status': 'Ativo', 'sexo': 'M', 'brinco': '7', 'carencia_ate': '2026-12-30'});
     await pumpEventQueue();
-    expect(emCarencia([a], '2026-12-20').single.libera, '2026-12-30');
+    expect(emCarencia([a], '2026-12-20').single.libera, '2026-12-31');
+    // "Em carência até 30/12": o dia 30 ainda conta.
+    expect(emCarencia([a], '2026-12-30').length, 1);
     expect(emCarencia([a], '2026-12-31'), isEmpty);
   });
 

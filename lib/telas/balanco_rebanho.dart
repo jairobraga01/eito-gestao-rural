@@ -47,9 +47,10 @@ class _BalancoRebanhoPageState extends State<BalancoRebanhoPage> {
                   DataColumn(label: Text('Início'), numeric: true),
                   DataColumn(label: Text('Nasc.'), numeric: true),
                   DataColumn(label: Text('Compras'), numeric: true),
+                  DataColumn(label: Text('Outras +'), numeric: true),
                   DataColumn(label: Text('Vendas'), numeric: true),
                   DataColumn(label: Text('Mortes'), numeric: true),
-                  DataColumn(label: Text('Outras'), numeric: true),
+                  DataColumn(label: Text('Outras −'), numeric: true),
                   DataColumn(label: Text('Idade ±'), numeric: true),
                   DataColumn(label: Text('Fim'), numeric: true),
                   DataColumn(label: Text('Órgão'), numeric: true),
@@ -64,6 +65,7 @@ class _BalancoRebanhoPageState extends State<BalancoRebanhoPage> {
                         n(l.inicial),
                         n(l.nascimentos),
                         n(l.compras),
+                        n(l.outrasEntradas),
                         n(l.vendas),
                         n(l.mortes),
                         n(l.outras),
@@ -78,6 +80,7 @@ class _BalancoRebanhoPageState extends State<BalancoRebanhoPage> {
                     n(b.soma((l) => l.inicial), negrito: true),
                     n(b.soma((l) => l.nascimentos), negrito: true),
                     n(b.soma((l) => l.compras), negrito: true),
+                    n(b.soma((l) => l.outrasEntradas), negrito: true),
                     n(b.soma((l) => l.vendas), negrito: true),
                     n(b.soma((l) => l.mortes), negrito: true),
                     n(b.soma((l) => l.outras), negrito: true),
@@ -92,7 +95,8 @@ class _BalancoRebanhoPageState extends State<BalancoRebanhoPage> {
             const Padding(
               padding: EdgeInsets.all(16),
               child: Text('Faixas de idade como na declaração de rebanho (M = machos, F = fêmeas). "Idade ±" é quem passou '
-                  'para a faixa seguinte no período. "Órgão" é o saldo do órgão de defesa digitado em Declaração de rebanho: '
+                  'para a faixa seguinte no período. "Outras +" é o rebanho que já existia, doação e transferência que chegou; '
+                  '"Outras −" é a transferência que saiu, empréstimo e as demais saídas. "Órgão" é o saldo do órgão de defesa digitado em Declaração de rebanho: '
                   'em vermelho onde não bate com o Eito.',
                   style: TextStyle(color: Colors.black54)),
             ),

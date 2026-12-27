@@ -88,7 +88,7 @@ class _ProjecaoAbatePageState extends State<ProjecaoAbatePage> {
           const Vazio('Informe o peso de venda.')
         else
           AoMudar<List<ProjecaoLote>>(
-            carregar: () async => projecaoAbate(pesoAlvo),
+            carregar: () async => projecaoAbate(pesoAlvo, hoje: hoje),
             builder: (context, lotes) {
               if (lotes.isEmpty) {
                 return const Vazio('Nenhum animal ativo com pesagem.', icone: Icons.monitor_weight_outlined);
@@ -116,7 +116,7 @@ class _ProjecaoAbatePageState extends State<ProjecaoAbatePage> {
                 Padding(
                   padding: const EdgeInsets.all(16),
                   child: Text(
-                    'GMD de cada animal da primeira à última pesagem. Valor = peso × rendimento ÷ 15 kg × arroba.',
+                    'GMD de cada animal da primeira à última pesagem, contado até hoje. Valor = peso × rendimento ÷ 15 kg × arroba.',
                     style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
                   ),
                 ),

@@ -105,11 +105,15 @@ class PendenciasLote {
 /// Quem falta no lote: sem IA (inseminação) ou aguardando 1º/2º DG (diagnóstico).
 PendenciasLote pendenciasLote(Reg p, String data, {required bool diagnostico}) {
   final r = resultadoProtocolo(p);
+  // Vendida, morta ou transferida depois do D0: o que faltava fazer nela não falta mais.
+  bool saiu(VacaIatf v) =>
+      v.animal['status'] != 'Ativo' || (p['propriedade_id'] != null && _int(v.animal['propriedade_id']) != _int(p['propriedade_id']));
   if (!diagnostico) {
-    final vacas = r.vacas.where((v) => v.situacao != SituacaoIatf.descartada).toList();
+    final vacas = r.vacas
+        .where((v) => v.situacao != SituacaoIatf.descartada && !(v.situacao == SituacaoIatf.semIa && saiu(v)))
+        .toList();
     return PendenciasLote(p, [for (final v in vacas) if (v.situacao == SituacaoIatf.semIa) v.animal], vacas.length);
   }
-  final vacas = r.vacas.where((v) => v.servico != null).toList();
   bool falta(VacaIatf v) {
     if (v.situacao == SituacaoIatf.aguardando) return true;
     final s = v.servico!;
@@ -121,6 +125,7 @@ PendenciasLote pendenciasLote(Reg p, String data, {required bool diagnostico}) {
         _dias(_dia(s['data']), data) >= diasSegundoDg;
   }
 
+  final vacas = r.vacas.where((v) => v.servico != null && !(falta(v) && saiu(v))).toList();
   return PendenciasLote(p, [for (final v in vacas) if (falta(v)) v.animal], vacas.length);
 }
 

@@ -3,13 +3,13 @@
 // mudar um ou mais deles na produção de arrobas, no faturamento e na margem
 // do ano. Conta simples, para comparar cenários — não é um orçamento.
 import 'db.dart';
+import 'financeiro.dart' show gastosDaProducao;
 import 'forragem.dart' show orcamentoForrageiro;
 import 'gestao.dart' show ajustesArroba;
-import 'mapa.dart' show kgPorUa;
+import 'mapa.dart' show areaDePastagem, kgPorUa;
 import 'metas.dart' show gmdRecente;
 
 int? _int(Object? v) => v is num ? v.toInt() : int.tryParse('${v ?? ''}');
-double? _num(Object? v) => v is num ? v.toDouble() : null;
 String _t(Object? v) => v == null ? '' : '$v';
 String _dia(Object? v) => _t(v).length >= 10 ? _t(v).substring(0, 10) : _t(v);
 
@@ -52,8 +52,8 @@ class Cenario {
 /// Cenário de hoje, pelos lançamentos (com valores típicos onde faltar dado).
 Cenario cenarioAtual(String hoje) {
   final o = orcamentoForrageiro();
-  final prop = Db.registro('propriedades', Db.pid);
-  final area = _num(prop?['area_pastagem']) ?? (o.areaComCapacidade > 0 ? o.areaComCapacidade : 100);
+  final pasto = areaDePastagem();
+  final area = pasto > 0 ? pasto : 100.0;
   final (rend, arroba) = ajustesArroba();
   // Peso médio e cabeças ativas.
   final ultimo = <int, double>{};
@@ -82,10 +82,8 @@ Cenario cenarioAtual(String hoje) {
   // Custo por cabeça por mês: custos dos últimos 12 meses ÷ cabeças ÷ 12.
   final de = DateTime.parse(hoje).subtract(const Duration(days: 365)).toIso8601String().substring(0, 10);
   var custos = 0.0;
-  for (final c in Db.registros('custos')) {
-    if (_int(c['propriedade_id']) != Db.pid) continue;
-    final d = _dia(c['data']);
-    if (d.compareTo(de) >= 0 && d.compareTo(hoje) <= 0) custos += _num(c['valor']) ?? 0;
+  for (final g in gastosDaProducao(de, hoje)) {
+    custos += g.valor;
   }
   return Cenario(
     areaHa: area,

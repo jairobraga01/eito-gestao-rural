@@ -239,10 +239,12 @@ List<Movimento> movimentosDo(Reg a, String hoje) {
     return m == null ? null : (m['peso'] as num).toDouble();
   }
 
+  // Quem já saiu do rebanho não está no pasto "até hoje".
+  final saiu = a['status'] == 'Ativo' ? '' : _dia(Db.registro('saidas', a['saida_id'])?['data']);
   final r = <Movimento>[];
   for (var i = 0; i < hist.length; i++) {
     final de = _dia(hist[i]['data']);
-    final ate = i + 1 < hist.length ? _dia(hist[i + 1]['data']) : null;
+    final ate = i + 1 < hist.length ? _dia(hist[i + 1]['data']) : (saiu.length == 10 ? saiu : null);
     final p0 = pesoEm(de), p1 = pesoEm(ate ?? hoje);
     r.add(Movimento(de, ate, _nomeDe('lotes', hist[i]['lote_id']), _nomeDe('piquetes', hist[i]['piquete_id']),
         p0 != null && p1 != null && p1 != p0 ? p1 - p0 : null));

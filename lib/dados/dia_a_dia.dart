@@ -12,6 +12,7 @@
 //
 // Bezerro enjeitado fica no próprio animal: enjeitado, enjeitado_desde,
 // criacao ('Vaca ama', 'Mamadeira', 'Balde', 'Outra'), ama_id, enjeitado_obs.
+import 'balanco_rebanho.dart' show fazendaNoDia, mudancasDeFazenda;
 import 'db.dart';
 import 'mapa.dart' show lotacaoPiquetes, pesoPorCategoria, kgPorUa;
 
@@ -138,7 +139,7 @@ Future<int> criarFazendaExemplo({DateTime? agora}) async {
     pesagens.add({'animal_id': id, 'data': dia(10), 'peso': base + (id % 7)});
   }
   await Db.lancarPesagens(pesagens);
-  await Db.lancarSanidade(ids, {'data': dia(60), 'tipo': 'Vacina', 'produto': 'Clostridiose', 'dose': '5 ml'});
+  await Db.lancarSanidade(ids, {'data': dia(60), 'tipo': 'Vacinação', 'produto': 'Clostridiose', 'dose': '5 ml'});
   for (final (atras, mm) in [(3, 18.0), (9, 32.0), (15, 12.5), (21, 40.0)]) {
     await Db.inserir('chuvas', {'propriedade_id': pid, 'data': dia(atras), 'mm': mm});
   }
@@ -248,8 +249,8 @@ class ConsumoCocho {
 /// Cabeças no pasto numa data (pelos movimentos; sem histórico, as de hoje).
 int cabecasNoPiqueteEm(int piqueteId, String data) {
   var n = 0;
+  // De qualquer fazenda: o transferido estava aqui antes de sair.
   for (final a in Db.registros('animais')) {
-    if (_int(a['propriedade_id']) != Db.pid) continue;
     final movs = (a['movimentos'] as List?) ?? const [];
     int? ondeEstava;
     var achou = false;
@@ -265,7 +266,17 @@ int cabecasNoPiqueteEm(int piqueteId, String data) {
     }
     if (!achou) {
       if (a['status'] != 'Ativo') continue;
-      ondeEstava = _int(a['piquete_id']);
+      // Ainda não tinha nascido ou chegado.
+      final chegou = _dia(Db.registro('entradas', a['entrada_id'])?['data']), nasceu = _dia(a['nascimento']);
+      if (chegou.compareTo(data) > 0 || nasceu.compareTo(data) > 0) continue;
+      final primeiro = movs.whereType<Map>().firstOrNull;
+      if (primeiro == null) {
+        ondeEstava = _int(a['piquete_id']);
+      } else if (_dia(primeiro['data']) == _dia(a['criado_em'])) {
+        ondeEstava = _int(primeiro['piquete_id']); // já estava lá quando foi cadastrado
+      } else {
+        continue; // o primeiro pasto dele foi depois
+      }
     } else if (a['status'] != 'Ativo') {
       // Saiu do rebanho antes da data: não conta.
       final s = Db.registro('saidas', a['saida_id']);
@@ -286,11 +297,14 @@ List<ConsumoCocho> consumosCocho({int? piqueteId}) {
   }
   final r = <ConsumoCocho>[];
   for (final e in porChave.entries) {
-    final l = e.value..sort((a, b) => _dia(a['data']).compareTo(_dia(b['data'])));
-    for (var i = 0; i + 1 < l.length; i++) {
-      final de = _dia(l[i]['data']), ate = _dia(l[i + 1]['data']);
-      if (_diasEntre(de, ate) <= 0) continue;
-      r.add(ConsumoCocho(e.key.$1, e.key.$2, de, ate, _num(l[i]['kg']) ?? 0, cabecasNoPiqueteEm(e.key.$1, de)));
+    // Duas reposições no mesmo dia somam.
+    final porDia = <String, double>{};
+    for (final x in e.value) {
+      porDia[_dia(x['data'])] = (porDia[_dia(x['data'])] ?? 0) + (_num(x['kg']) ?? 0);
+    }
+    final dias = porDia.keys.toList()..sort();
+    for (var i = 0; i + 1 < dias.length; i++) {
+      r.add(ConsumoCocho(e.key.$1, e.key.$2, dias[i], dias[i + 1], porDia[dias[i]]!, cabecasNoPiqueteEm(e.key.$1, dias[i])));
     }
   }
   r.sort((a, b) => b.ate.compareTo(a.ate));
@@ -463,7 +477,7 @@ List<LinhaComparacao> compararAnos(int ano, {String? hoje}) {
   final idsDaFazenda = {for (final a in animais) _int(a['id'])};
   double conta(int y, bool Function(Reg) f, Iterable<Reg> l) => l.where(f).length.toDouble();
 
-  double nasc(int y) => conta(y, (a) => a['origem'] == 'Nascimento' && noAno(a['nascimento'], y), animais);
+  double nasc(int y) => conta(y, (a) => nascidoNaFazenda(a) && noAno(a['nascimento'], y), animais);
   final saidas = [for (final s in Db.registros('saidas')) if (_int(s['propriedade_id']) == Db.pid) s];
   double cabecas(int y, String tipo) => saidas
       .where((s) => s['tipo'] == tipo && noAno(s['data'], y))
@@ -576,11 +590,26 @@ Reg? pontoAberto(String pessoa, String data) {
   return null;
 }
 
+/// Turno mais longo que passa da meia-noite (minutos). Acima disso, a marcação
+/// sem saída de ontem foi esquecida, não é o mesmo turno.
+const _turnoDaNoite = 12 * 60;
+
+/// Marcação aberta da pessoa agora: a de hoje ou a de ontem à noite.
+Reg? pontoAbertoAgora(String pessoa, {DateTime? agora}) {
+  final a = agora ?? DateTime.now();
+  final hoje = pontoAberto(pessoa, _iso(a));
+  if (hoje != null) return hoje;
+  final ontem = pontoAberto(pessoa, _iso(DateTime(a.year, a.month, a.day - 1)));
+  // Já passou da hora em que entrou ontem: são mais de 24 horas.
+  if (ontem == null || _hora(a).compareTo(_t(ontem['entrada'])) >= 0) return null;
+  return minutosDoPonto({...ontem, 'saida': _hora(a)}) <= _turnoDaNoite ? ontem : null;
+}
+
 /// Marca a chegada ou, se já chegou, a saída. Devolve 'entrada' ou 'saida'.
 Future<String> baterPonto(String pessoa, {String? uid, DateTime? agora}) async {
   final a = agora ?? DateTime.now();
   final data = _iso(a);
-  final aberto = pontoAberto(pessoa, data);
+  final aberto = pontoAbertoAgora(pessoa, agora: a);
   if (aberto != null) {
     await Db.atualizar('diario', _int(aberto['id'])!, {'saida': _hora(a)});
     return 'saida';
@@ -743,7 +772,10 @@ double _pesoEm(Reg a, String data, Map<int?, List<(String, double)>> pesagens) {
 
 /// Estava no rebanho da fazenda na [data]?
 bool _noRebanhoEm(Reg a, String data) {
-  final chegou = [_dia(a['data_entrada']), _dia(a['nascimento']), _dia(a['criado_em'])].firstWhere((d) => d.length == 10, orElse: () => '');
+  final e = Db.registro('entradas', a['entrada_id']);
+  // Rebanho que já existia quando começou no app: vale desde o nascimento.
+  final entrada = e == null || e['tipo'] == 'Rebanho existente' ? '' : _dia(e['data']);
+  final chegou = [_dia(a['data_entrada']), entrada, _dia(a['nascimento']), _dia(a['criado_em'])].firstWhere((d) => d.length == 10, orElse: () => '');
   if (chegou.isNotEmpty && chegou.compareTo(data) > 0) return false;
   if (a['status'] == 'Ativo') return true;
   final s = Db.registro('saidas', a['saida_id']);
@@ -771,8 +803,9 @@ ValorRebanho valorDoRebanho(double precoArroba, {String? data}) {
   }
   var n = 0;
   var kg = 0.0;
+  final mudancas = mudancasDeFazenda();
   for (final a in Db.registros('animais')) {
-    if (_int(a['propriedade_id']) != Db.pid || !_noRebanhoEm(a, d)) continue;
+    if (fazendaNoDia(a, mudancas[_int(a['id'])], d) != Db.pid || !_noRebanhoEm(a, d)) continue;
     n++;
     kg += _pesoEm(a, d, pes);
   }

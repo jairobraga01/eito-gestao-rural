@@ -13,7 +13,7 @@ import 'estacao.dart' show previsaoPartos, MesPartos;
 import 'genetica.dart' show avaliarRebanho;
 import 'gestao.dart' show calendarioLigado;
 import 'indicadores.dart' show indicadoresCria, IndicadoresCria;
-import 'iatf.dart' show situacaoServico, SituacaoIatf;
+import 'iatf.dart' show categoriaReprodutiva, situacaoServico, SituacaoIatf;
 import 'manejo.dart' show intervaloEntrePartos, partosDaVaca;
 import 'sanidade_oficial.dart' show ehVacinaBrucelose;
 import 'sem_brinco.dart' show brincoProvisorio;
@@ -344,7 +344,7 @@ List<VacaParir> vacasParaParir(String hoje, {int ate = 60}) {
     final falta = _dias(hoje, prev);
     if (falta > ate || falta < -30) continue;
     if (!vistas.add(_int(v['id'])!)) continue;
-    final novilha = v['categoria'] == 'Novilha' || v['categoria'] == 'Bezerra' || partosDaVaca(_int(v['id'])!).isEmpty;
+    final novilha = v['categoria'] == 'Novilha' || v['categoria'] == 'Bezerra' || categoriaReprodutiva(_int(v['id'])!, hoje) == 'Novilha';
     r.add(VacaParir(v, s, prev, falta, novilha));
   }
   r.sort((a, b) => a.falta.compareTo(b.falta));
@@ -583,6 +583,15 @@ class PartosTouro {
   bool get evitarEmNovilhas => (partos >= 3 && taxaDificil >= 0.2) || dificeisNovilhas > 0;
 }
 
+/// A vaca já tinha parido antes de [data]? Sem parto lançado, a vaca que veio
+/// de fora adulta (ou sem a idade) conta como já parida.
+bool _jaTinhaParido(Reg vaca, String data) {
+  if (partosDaVaca(_int(vaca['id'])!).any((d) => d.compareTo(data) < 0)) return true;
+  if (vaca['categoria'] != 'Vaca' || nascidoNaFazenda(vaca)) return false;
+  final n = _dia(vaca['nascimento']);
+  return n.length != 10 || _dias(n, data) >= 42 * 30.4;
+}
+
 /// Escore de parto das crias por pai (todas as estações).
 List<PartosTouro> facilidadePorTouro() {
   final pesos = _pesagensPorAnimal();
@@ -599,7 +608,7 @@ List<PartosTouro> facilidadePorTouro() {
     final n = _dia(c['nascimento']);
     final primeira = mae != null &&
         n.length == 10 &&
-        partosDaVaca(_int(mae['id'])!).where((d) => d.compareTo(n) < 0).isEmpty;
+        !_jaTinhaParido(mae, n);
     if (primeira) {
       t.novilhas++;
       if (dif) t.dificeisNovilhas++;

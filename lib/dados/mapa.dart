@@ -149,6 +149,13 @@ Map<int, Lotacao> lotacaoPiquetes() {
   return r;
 }
 
+/// Área de pasto da fazenda aberta (ha): a do cadastro da propriedade ou, sem
+/// ela, a soma dos piquetes. Zero quando não há nenhuma das duas.
+double areaDePastagem() {
+  final a = _num(Db.registro('propriedades', Db.pid)?['area_pastagem']);
+  return a != null && a > 0 ? a : lotacaoPiquetes().values.fold(0.0, (s, l) => s + (l.area ?? 0));
+}
+
 // ---------- Rodízio de pastejo ----------
 
 /// Dias de ocupação e de descanso usados quando o piquete não tem os seus.

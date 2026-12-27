@@ -44,11 +44,15 @@ Future<List<Reg>> partosPrevistos(int dias) async {
     ..sort((a, b) => txt(a['parto_previsto']).compareTo(txt(b['parto_previsto'])));
 }
 
-/// Serviços com mais de 30 dias ainda sem diagnóstico.
+/// Serviços que já passaram do dia do diagnóstico (30 dias, ou 50 na palpação).
 Future<List<Reg>> diagnosticosAtrasados() async {
-  final limite = somaDias(hojeIso(), -30);
+  bool passou(Reg r) {
+    final dias = (Db.registro('protocolos', r['protocolo_id'])?['dg_dias'] as num?)?.toInt() ?? 30;
+    return txt(r['data']).compareTo(somaDias(hojeIso(), -dias)) <= 0;
+  }
+
   return (await Db.reproducoes(filtro: 'Pendente'))
-      .where((r) => r['femea_status'] == 'Ativo' && txt(r['data']).compareTo(limite) <= 0)
+      .where((r) => r['femea_status'] == 'Ativo' && passou(r))
       .toList()
     ..sort((a, b) => txt(a['data']).compareTo(txt(b['data'])));
 }
@@ -97,7 +101,11 @@ Future<List<Reg>> aplicacoesProximas(int dias) async {
 Future<List<Reg>> animaisEmCarencia() async {
   // Mesma regra da venda e da vitrine: "libera" é o primeiro dia livre, e
   // cada animal aparece uma vez, com o produto de carência mais longa.
-  final ids = {for (final (_, a) in _sanidadeAtivos()) a['id'] as int};
+  // Vale também o remédio dado na fazenda de origem (anotado na compra).
+  final ids = {
+    for (final a in Db.registros('animais'))
+      if (a['status'] == 'Ativo' && a['propriedade_id'] == Db.pid) a['id'] as int,
+  };
   return [
     for (final c in emCarencia(ids, hojeIso()))
       {'id': c.animal['id'], 'brinco': c.animal['brinco'], 'nome': c.animal['nome'], 'produto': c.produto, 'libera': c.libera},

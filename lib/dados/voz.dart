@@ -139,6 +139,44 @@ double? _numeroAntes(List<String> t, Set<String> unidades) {
   return null;
 }
 
+/// Medidas que vêm depois de uma quantidade ("2 sacos", "3 diárias").
+const _medidas = {
+  'saco', 'sacos', 'litro', 'litros', 'quilo', 'quilos', 'kg', 'kilos', 'dose', 'doses', 'frasco', 'frascos', 'diaria', 'diarias',
+  'hora', 'horas', 'dia', 'dias', 'tonelada', 'toneladas', 'cabeca', 'cabecas', 'metro', 'metros', 'rolo', 'rolos', 'caixa', 'caixas',
+  'unidade', 'unidades', 'par', 'pares', 'galao', 'galoes', 'tambor', 'tambores', 'bola', 'bolas', 'fardo', 'fardos',
+};
+
+/// O valor da despesa: o número com "reais" (ou R\$); sem isso, o primeiro
+/// que não é quantidade ("2 sacos de sal 180" = 180).
+double? _valorDaDespesa(List<String> t, int iDesp) {
+  final reais = _numeroAntes(t, {'reais', 'real'});
+  if (reais != null) return reais;
+  for (var k = 1; k < t.length; k++) {
+    if ((t[k - 1] == 'r' || t[k - 1] == 'rs') && _num(t[k]) != null) return _num(t[k]);
+  }
+  for (var k = iDesp + 1; k < t.length; k++) {
+    if (_num(t[k]) != null && !(k + 1 < t.length && _medidas.contains(t[k + 1]))) return _num(t[k]);
+  }
+  return null;
+}
+
+/// Palavras que, depois de um "não", mudam o sentido da frase.
+const _acoes = {
+  'prenhe', 'prenha', 'prenhes', 'positivo', 'positiva', 'cheia', 'vazia', 'vazio', 'negativo', 'negativa', 'pariu', 'pario', 'nasceu',
+  'inseminada', 'inseminei', 'coberta', 'morreu', 'morto', 'morta', 'vacinou', 'vacinada', 'vacinado', 'vermifugou', 'aplicou', 'pesou', 'deu',
+};
+
+/// "Não está prenhe", "não pariu": a ação que a frase nega, se houver.
+String? _negada(List<String> t) {
+  for (var i = 0; i < t.length; i++) {
+    if (t[i] != 'nao' && t[i] != 'nem') continue;
+    for (var k = i + 1; k < t.length && k <= i + 3; k++) {
+      if (_acoes.contains(t[k])) return t[k];
+    }
+  }
+  return null;
+}
+
 const _produtos = <String, List<String>>{
   'Vacinação': ['Aftosa', 'Antitetânica', 'Botulismo', 'Brucelose', 'Clostridiose', 'Leptospirose', 'Raiva'],
   'Antiparasitário': ['Abamectina', 'Albendazol', 'Doramectina', 'Eprinomectina', 'Ivermectina'],
@@ -155,11 +193,11 @@ ComandoVoz? interpretarVoz(String frase, {List<String> insumos = const []}) {
   // Despesa: "despesa 350 reais diesel", "gastei 120 com sal".
   final iDesp = t.indexWhere((w) => const {'despesa', 'gastei', 'gasto', 'paguei'}.contains(w));
   if (iDesp >= 0) {
-    final v = _numeroDepois(t, iDesp) ?? _numeroAntes(t, {'reais', 'real'});
+    final v = _valorDaDespesa(t, iDesp);
     if (v == null) return null;
     final desc = t
         .sublist(iDesp + 1)
-        .where((w) => _num(w) == null && !const {'reais', 'real', 'de', 'com', 'em', 'no', 'na', 'o', 'a'}.contains(w))
+        .where((w) => _num(w) == null && !const {'reais', 'real', 'r', 'rs', 'de', 'com', 'em', 'no', 'na', 'o', 'a'}.contains(w))
         .join(' ');
     if (desc.isEmpty) return null;
     return ComandoVoz(TipoVoz.despesa, valor: v, produto: _capitalizar(desc), categoria: _categoriaDespesa(desc));
@@ -213,6 +251,13 @@ ComandoVoz? interpretarVoz(String frase, {List<String> insumos = const []}) {
   if (brinco.endsWith('.0')) brinco = brinco.substring(0, brinco.length - 2);
   final resto = t.sublist(fim);
   String? palavra(Set<String> chaves) => resto.where(chaves.contains).firstOrNull;
+
+  // "Não está prenhe" é vazia; as outras negações não viram lançamento.
+  if (_negada(resto) case final acao?) {
+    return const {'prenhe', 'prenha', 'prenhes', 'positivo', 'positiva', 'cheia'}.contains(acao)
+        ? ComandoVoz(TipoVoz.diagnostico, brinco: brinco, produto: 'Vazia')
+        : null;
+  }
 
   // Parto: "vaca 12 pariu macho brinco 300".
   if (palavra({'pariu', 'parto', 'nasceu', 'pario'}) != null) {

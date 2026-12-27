@@ -394,14 +394,14 @@ class GastoProducao {
 /// investimentos, as parcelas de financiamento e os descontos da venda. A ração
 /// e o remédio que passam pelo estoque contam uma vez: no uso ou, se foi maior,
 /// na compra.
-List<GastoProducao> gastosDaProducao(String de, String ate) {
+List<GastoProducao> gastosDaProducao(String de, String ate, {bool todasPropriedades = false}) {
   bool dentro(String d) => d.length == 10 && d.compareTo(de) >= 0 && d.compareTo(ate) <= 0;
   final doEstoque = {for (final e in Db.registros('estoque')) _t(e['grupo'])}..remove('');
   final ligadas = <int?>{};
   final usado = <String, double>{};
   final r = <GastoProducao>[];
   for (final c in Db.registros('custos')) {
-    if (_int(c['propriedade_id']) != Db.pid) continue;
+    if (!todasPropriedades && _int(c['propriedade_id']) != Db.pid) continue;
     if (c['conta_id'] != null) ligadas.add(_int(c['conta_id']));
     final d = _dia(c['data']), v = _n(c['valor']);
     if (!dentro(d) || v == 0) continue;
@@ -409,7 +409,7 @@ List<GastoProducao> gastosDaProducao(String de, String ate) {
     if (doEstoque.contains(_t(c['id']))) usado[cat] = (usado[cat] ?? 0) + v;
     r.add(GastoProducao(d, cat, v));
   }
-  for (final c in contas(receita: false, pagas: true, soFazenda: true)) {
+  for (final c in contas(receita: false, pagas: true, soFazenda: true, todasPropriedades: todasPropriedades)) {
     final d = _dia(c['pago_em']), origem = _t(c['origem']);
     if (!dentro(d) || ligadas.contains(_int(c['id']))) continue;
     if (origem.startsWith('custo:') || origem.startsWith('saida:') || origem.startsWith('entrada:')) continue;

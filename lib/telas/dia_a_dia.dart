@@ -476,7 +476,7 @@ class _PontoPageState extends State<PontoPage> {
       ]),
       body: AoMudar<(Reg?, List<ResumoPonto>, List<Reg>)>(
         carregar: () async => (
-          pontoAberto(pessoa, hojeIso()),
+          pontoAbertoAgora(pessoa),
           resumoPonto(mes),
           [for (final r in doDiario('ponto')) if (txt(r['data']).startsWith(mes)) r],
         ),

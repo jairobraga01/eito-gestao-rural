@@ -6,6 +6,7 @@
 // dos animais para abrir a ficha.
 import 'db.dart';
 import 'dividas.dart' show parcelasAVencer;
+import 'financeiro.dart' show gastosDaProducao;
 import 'iatf.dart' show SituacaoIatf, situacaoServico;
 import 'indicadores.dart' show emCarencia;
 import 'patrimonio.dart' show calcularPatrimonio;
@@ -188,7 +189,7 @@ String _onde((String, Reg)? local) => local == null ? '' : ' no ${local.$1} ${_t
 /// Filtro por tipo de animal falado (vacas, bezerros, machos...).
 (String, bool Function(Reg))? _tipoAnimal(String q) {
   bool cat(Reg a, List<String> c) => c.contains(_t(a['categoria']).toLowerCase());
-  if (RegExp(r'\bvacas?\b|\bmatriz|\bmatrizes\b').hasMatch(q)) return ('vacas', (a) => cat(a, ['vaca']));
+  if (RegExp(r'\bvacas?\b|\bmatriz|\bmatrizes\b').hasMatch(q)) return ('vacas', (a) => ehVaca(a['categoria']));
   if (RegExp(r'\bnovilhas?\b').hasMatch(q)) return ('novilhas', (a) => cat(a, ['novilha']));
   if (RegExp(r'\bbezerras\b').hasMatch(q)) return ('bezerras', (a) => cat(a, ['bezerra']));
   if (RegExp(r'\bbezerros?\b').hasMatch(q)) return ('bezerros', (a) => cat(a, ['bezerro', 'bezerra']));
@@ -413,15 +414,16 @@ Resposta _pesoMedio(String q, (String, Reg)? local) {
 Resposta _custos(String q, String hoje) {
   final p = _periodo(q, hoje);
   final porCat = <String, double>{};
-  for (final c in Db.registros('custos')) {
-    if (_int(c['propriedade_id']) != Db.pid || !p.contem(_dia(c['data']))) continue;
-    final k = _t(c['categoria']).isEmpty ? 'Outros' : _t(c['categoria']);
-    porCat[k] = (porCat[k] ?? 0) + _n(c['valor']);
+  for (final g in gastosDaProducao(p.de, p.ate)) {
+    porCat[g.categoria] = (porCat[g.categoria] ?? 0) + g.valor;
   }
   final total = porCat.values.fold(0.0, (s, v) => s + v);
   if (total == 0) return Resposta('Nenhum custo lançado ${p.nome}.');
   final l = porCat.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
-  return Resposta('Custos ${p.nome}: ${_reais(total)}.', detalhes: [for (final e in l) '${e.key}: ${_reais(e.value)}']);
+  return Resposta('Custos ${p.nome}: ${_reais(total)}.', detalhes: [
+    for (final e in l) '${e.key}: ${_reais(e.value)}',
+    'Não entram compra de gado, investimentos e parcelas de financiamento.',
+  ]);
 }
 
 Resposta _vendas(String q, String hoje) {
@@ -470,7 +472,7 @@ Resposta _nascimentos(String q, String hoje) {
   final p = _periodo(q, hoje, padrao: 'ano');
   final l = [
     for (final a in Db.registros('animais'))
-      if (_int(a['propriedade_id']) == Db.pid && a['mae_id'] != null && p.contem(_dia(a['nascimento']))) a,
+      if (_int(a['propriedade_id']) == Db.pid && nascidoNaFazenda(a) && p.contem(_dia(a['nascimento']))) a,
   ];
   if (l.isEmpty) return Resposta('Nenhum nascimento lançado ${p.nome}.');
   final machos = l.where((a) => a['sexo'] == 'M').length;

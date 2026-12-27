@@ -244,6 +244,21 @@ class _Mudancas {
     _ops.add((tabela, '$id', {...carimbo, campo: tirar ? FieldValue.arrayRemove([item]) : FieldValue.arrayUnion([item])}, true));
   }
 
+  /// Põe e tira textos da lista [campo], criando o registro se faltar. Na nuvem
+  /// também vai como arrayUnion/arrayRemove.
+  void itens(String tabela, String id, String campo, {List<String> por = const [], List<String> tirar = const []}) {
+    if (_barrado(tabela)) return;
+    final atual = Db._dados[tabela]?[id] ?? {'id': id};
+    _guardar(tabela, id);
+    final l = {for (final x in (atual[campo] as List?) ?? const []) '$x'}
+      ..removeAll(tirar)
+      ..addAll(por);
+    Db._dados[tabela]?[id] = {...atual, campo: l.toList()};
+    Db._versao++;
+    if (tirar.isNotEmpty) _ops.add((tabela, id, {'id': id, campo: FieldValue.arrayRemove(tirar)}, true));
+    if (por.isNotEmpty) _ops.add((tabela, id, {'id': id, campo: FieldValue.arrayUnion(por)}, true));
+  }
+
   static bool _mesmoMapa(Map a, Map b) => a.length == b.length && a.keys.every((k) => b.containsKey(k) && '${a[k]}' == '${b[k]}');
 
   /// Lançamentos de outra pessoa que o papel de campo tentou apagar (as
@@ -980,12 +995,20 @@ class Db {
     final rfid = '${v['rfid'] ?? ''}'.trim();
     final sisbov = '${v['sisbov'] ?? ''}'.trim();
     final propId = _int(v['propriedade_id']);
+    // "01" e "1" são o mesmo brinco para a busca e o bastão. Quem já tinha os
+    // dois cadastrados continua podendo editar: só vale para brinco novo.
+    final codigo = codigoBrinco(brinco);
+    final antes = _reg('animais', id);
+    final novo = antes == null || codigoBrinco('${antes['brinco'] ?? ''}') != codigo;
     for (final a in _todos('animais')) {
       if (_int(a['id']) == id || a['status'] != 'Ativo') continue;
       if (brinco.isNotEmpty &&
           _int(a['propriedade_id']) == propId &&
           '${a['brinco'] ?? ''}'.trim().toLowerCase() == brinco) {
         throw RegistroDuplicado('Já existe um animal ativo com o brinco ${v['brinco']} nesta propriedade.');
+      }
+      if (novo && codigo.isNotEmpty && _int(a['propriedade_id']) == propId && codigoBrinco('${a['brinco'] ?? ''}') == codigo) {
+        throw RegistroDuplicado('O brinco ${v['brinco']} é igual ao ${a['brinco']}, que já está nesta propriedade. Use outro número.');
       }
       if (rfid.isNotEmpty && '${a['rfid'] ?? ''}'.trim() == rfid) {
         throw RegistroDuplicado('Esse brinco eletrônico já é do animal ${a['brinco']}.');
@@ -1682,10 +1705,17 @@ class Db {
 
   // ---------- Fila do dia ----------
 
+  static final _comDia = RegExp(r'^\d{4}-\d{2}-\d{2}\|');
+
   static Set<String> _filaTodas() {
     final f = _reg('config', 'fila');
-    if (f == null || f['dia'] != _hoje()) return {};
-    return {for (final c in (f['feitos'] as List?) ?? const []) '$c'};
+    final hoje = _hoje();
+    return {
+      for (final c in (f?['feitos'] as List?) ?? const [])
+        if ('$c'.startsWith('$hoje|')) '$c'.substring(hoje.length + 1)
+        // Da versão anterior: o dia ficava fora da lista.
+        else if (f!['dia'] == hoje && !_comDia.hasMatch('$c')) '$c',
+    };
   }
 
   /// Itens da fila riscados hoje na fazenda aberta. Cada um é gravado com a
@@ -1696,9 +1726,18 @@ class Db {
       };
 
   static Future<void> marcarFila(String chave, bool feito) async {
-    final feitos = _filaTodas();
-    feito ? feitos.add('$pid|$chave') : feitos.remove('$pid|$chave');
-    (_Mudancas()..gravar('config', {'id': 'fila', 'dia': _hoje(), 'feitos': feitos.toList()})).enviar();
+    // Um item de cada vez, com o dia na frente: dois celulares sem sinal não
+    // apagam o que o outro riscou. Os dias passados saem da lista.
+    final hoje = _hoje(), item = '$pid|$chave';
+    final f = _reg('config', 'fila');
+    final velhos = [
+      for (final c in (f?['feitos'] as List?) ?? const [])
+        if (_comDia.hasMatch('$c') ? !'$c'.startsWith('$hoje|') : f!['dia'] != hoje) '$c',
+    ];
+    (_Mudancas()
+          ..itens('config', 'fila', 'feitos',
+              por: [if (feito) '$hoje|$item'], tirar: [...velhos, if (!feito) ...['$hoje|$item', item]]))
+        .enviar();
   }
 
   // ---------- Foto do animal ----------
@@ -1969,7 +2008,7 @@ class Db {
     final peso = saida['peso_total'];
     final medio = pesagemDeSaida && peso is num && peso > 0 && animalIds.isNotEmpty ? peso / animalIds.length : null;
     for (final a in animalIds) {
-      m.mesclar('animais', a, {'status': status, 'saida_id': id, 'piquete_id': null});
+      m.mesclar('animais', a, {'status': status, 'saida_id': id, 'piquete_id': null, 'piquete_antes': _reg('animais', a)?['piquete_id']});
       if (medio != null) {
         m.gravar('pesagens',
             {'id': novoId(), 'animal_id': a, 'data': saida['data'], 'peso': medio, 'evento': 'Saída', 'saida_id': id});
@@ -2040,7 +2079,7 @@ class Db {
     }
     final m = _Mudancas();
     for (final a in animais) {
-      m.mesclar('animais', a['id']!, {'status': 'Ativo', 'saida_id': null});
+      m.mesclar('animais', a['id']!, {'status': 'Ativo', 'saida_id': null, 'piquete_antes': null});
     }
     m.mesclar('saidas', saidaId, {
       'voltou_em': data,
@@ -2093,7 +2132,9 @@ class Db {
     final apagado = _reg('saidas', id);
     final m = _Mudancas();
     for (final a in animais) {
-      m.mesclar('animais', a['id']!, {'status': 'Ativo', 'saida_id': null});
+      // Volta para o pasto em que estava, se ele ainda existe.
+      final pasto = _reg('piquetes', a['piquete_antes']) == null ? null : a['piquete_antes'];
+      m.mesclar('animais', a['id']!, {'status': 'Ativo', 'saida_id': null, 'piquete_id': pasto, 'piquete_antes': null});
     }
     for (final p in _todos('pesagens')) {
       if (_int(p['saida_id']) == id) m.apagar('pesagens', p['id']!);

@@ -17,13 +17,13 @@ void main() {
 
   tearDown(Db.encerrar);
 
-  Future<int> vaca(String brinco, {String nascimento = '2022-01-01'}) => Db.inserir('animais', {
+  Future<int> vaca(String brinco, {String nascimento = '2022-01-01', String categoria = 'Vaca'}) => Db.inserir('animais', {
         'propriedade_id': pid,
         'brinco': brinco,
         'sexo': 'F',
         'status': 'Ativo',
         'nascimento': nascimento,
-        'categoria': 'Vaca',
+        'categoria': categoria,
       });
 
   Future<int> protocolo(List<int> femeas, {List<Map<String, Object?>> produtos = const []}) => Db.salvarProtocolo(
@@ -123,7 +123,7 @@ void main() {
   });
 
   test('vacas problema: falhas seguidas, novilha passada e ECC baixo', () async {
-    final a = await vaca('40'), novilha = await vaca('41', nascimento: '2023-01-01'), magra = await vaca('42');
+    final a = await vaca('40'), novilha = await vaca('41', nascimento: '2023-01-01', categoria: 'Novilha'), magra = await vaca('42');
     await Db.inserir('animais', {'propriedade_id': pid, 'brinco': 'C', 'sexo': 'M', 'status': 'Ativo', 'mae_id': a, 'nascimento': '2025-01-10'});
     for (final d in ['2026-03-01', '2026-04-10']) {
       final id = await Db.registrarInseminacao(femeaId: a, data: d, tipo: 'IA');

@@ -41,11 +41,10 @@ class DietaPage extends StatelessWidget {
           return ListView(padding: const EdgeInsets.only(bottom: 88), children: [
             Padding(
               padding: const EdgeInsets.all(12),
-              child: SizedBox(
-                height: 100,
-                child: Row(children: [
-                  Expanded(child: Kpi('Consumo previsto no mês', kg(kgMes), icone: Icons.scale_outlined)),
-                  Expanded(child: Kpi('Custo previsto no mês', moeda(custoMes), icone: Icons.attach_money)),
+              child: IntrinsicHeight(
+                child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Expanded(child: Kpi('Consumo previsto no mês', kg(kgMes), icone: Icons.scale_outlined, linhas: 3)),
+                  Expanded(child: Kpi('Custo previsto no mês', moeda(custoMes), icone: Icons.attach_money, linhas: 3)),
                 ]),
               ),
             ),

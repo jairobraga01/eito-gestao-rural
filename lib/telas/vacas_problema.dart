@@ -31,7 +31,7 @@ class VacasProblemaPage extends StatelessWidget {
           return ListView(padding: const EdgeInsets.only(bottom: 24), children: [
             const Padding(
               padding: EdgeInsets.all(16),
-              child: Text('Dois ou mais serviços vazios, mais de um ano sem parir, novilha com 30 meses sem emprenhar, '
+              child: Text('Dois ou mais serviços vazios, mais de um ano sem parir, novilha com 30 meses sem emprenhar (vaca comprada sem parto lançado não entra), '
                   'ECC 2 ou menos e perda embrionária. Sugestão de descarte, não decisão.'),
             ),
             for (final v in lista)

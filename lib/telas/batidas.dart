@@ -135,7 +135,7 @@ class _GerarBatidaPageState extends State<GerarBatidaPage> {
         if (widget.formulaFixa != null)
           Text('Fórmula: ${txt(widget.formulaFixa!['nome'])}', style: Theme.of(context).textTheme.titleMedium)
         else if (formulasLista.isEmpty)
-          const Text('Nenhuma fórmula. Cadastre em Fórmulas: Proteínados/Rações.')
+          const Text('Nenhuma fórmula. Cadastre em Fórmulas: Proteinados/Rações.')
         else
           escolhaId('Fórmula *', formulaId, formulasLista, (v) => setState(() => formulaId = v), vazio: 'Escolha'),
         if (f == null && formulasLista.isNotEmpty)

@@ -119,13 +119,16 @@ class _ModoCurralState extends State<ModoCurral> {
               builder: (context, total) {
                 final feitos = Db.filaFeitos();
                 final fila = filaDoDia(hojeIso()).where((i) => !feitos.contains(i.chave)).length;
-                return GridView.count(
-                crossAxisCount: largura >= 720 ? 3 : 2,
+                return GridView(
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
-                mainAxisSpacing: 14,
-                crossAxisSpacing: 14,
-                childAspectRatio: largura >= 720 ? 1.6 : 1.05,
+                // Altura pelo texto: a proporção fixa cortava o rótulo em celular estreito.
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: largura >= 720 ? 3 : 2,
+                  mainAxisSpacing: 14,
+                  crossAxisSpacing: 14,
+                  mainAxisExtent: 92 + MediaQuery.textScalerOf(context).scale(96),
+                ),
                 children: [
                   BotaoCurral(
                     icone: Icons.checklist,

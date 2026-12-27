@@ -1,7 +1,7 @@
 // Fila do dia, intervalo entre partos e projeção de abate da propriedade aberta.
 import 'andrologico.dart' show proximaEstacao, situacaoTouros;
 import 'db.dart';
-import 'sanidade_oficial.dart' show avisosSanidadeOficial;
+import 'sanidade_oficial.dart' show avisosSanidadeOficial, situacaoBrucelose;
 import 'pnib.dart' show avisosPnib;
 import 'mapa.dart' show rodizio, SituacaoPasto;
 import 'gestao.dart' show pendenciasCalendario;
@@ -122,7 +122,11 @@ List<ItemFila> filaDoDia(String hoje) {
   }
 
   // Calendário sanitário pronto (brucelose, raiva, vermífugo...).
-  for (final (item, brincos) in pendenciasCalendario(hoje)) {
+  // A brucelose das bezerras na idade já vem na vacinação obrigatória, abaixo.
+  final naOficial = {for (final (a, _) in situacaoBrucelose(hoje).pendentes) '${a['brinco']}'};
+  for (final (item, todos) in pendenciasCalendario(hoje)) {
+    final brincos = item.id == 'brucelose' ? [for (final b in todos) if (!naOficial.contains(b)) b] : todos;
+    if (brincos.isEmpty) continue;
     itens.add(ItemFila(
       TipoFila.sanidade,
       'cal_${item.id}_${hoje.substring(0, 7)}',

@@ -50,7 +50,7 @@ const ajudaTelas = <String, String>{
   'Mapa da fazenda': 'O mapa com os pastos e os pontos marcados (cocho, aguada, cerca quebrada).',
   'Chuva': 'Anote a chuva do pluviômetro todo dia. O app soma por mês e por ano.',
   'Previsão do tempo (7 dias)': 'A previsão de chuva e temperatura da sua fazenda para os próximos 7 dias.',
-  'Fórmulas: Proteínados/Racões': 'As receitas de ração, sal e proteinado da fazenda.\n'
+  'Fórmulas: Proteinados/Rações': 'As receitas de ração, sal e proteinado da fazenda.\n'
       'Monte cada receita com os ingredientes. O app calcula o custo por quilo.',
   'Dieta do cocho': 'Quanto trato vai em cada cocho por dia.',
   'Volumoso (silagem, feno, cana)': 'Controle da silagem, do feno e da cana: quanto tem e quanto está saindo.',

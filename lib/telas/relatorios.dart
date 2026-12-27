@@ -12,6 +12,7 @@ import 'base.dart';
 import 'andrologico.dart';
 import 'assistente.dart';
 import 'balanco_rebanho.dart';
+import 'caixa.dart' show FluxoCaixaMensalPage;
 import 'carbono.dart';
 import 'dossie_origem.dart';
 import 'reforma_tributaria.dart';
@@ -363,7 +364,7 @@ class _RelatoriosPageState extends State<RelatoriosPage> {
         _Relatorio(Icons.swap_horiz, 'Relação de troca', 'Bezerros por boi gordo', const Color(0xFF00838F), () => _abrir(const TrocaPage())),
       ]),
       ..._grupo('Financeiro e metas', [
-        _Relatorio(Icons.account_balance_wallet_outlined, 'Fluxo de caixa', 'Próximos 6 meses', const Color(0xFF1565C0), () => _abrir(const FluxoCaixaPage())),
+        _Relatorio(Icons.account_balance_wallet_outlined, 'Fluxo de caixa', 'Contas, dívidas e vendas', const Color(0xFF1565C0), () => _abrir(const FluxoCaixaMensalPage())),
         if (!Db.ehCampo)
         _Relatorio(Icons.tune, 'Simulador "e se…"', 'Lotação, arroba e custo', const Color(0xFF6A1B9A), () => _abrir(const SimuladorPage())),
         _Relatorio(Icons.flag_outlined, 'Metas × realizado', 'Indicadores com farol', const Color(0xFFC62828), () => _abrir(const MetasPage())),

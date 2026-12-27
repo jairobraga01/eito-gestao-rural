@@ -212,7 +212,7 @@ ConferenciaImportacao conferirImportacao(String texto, {required int propriedade
   ];
   final brincosProp = {
     for (final a in ativos)
-      if (_int(a['propriedade_id']) == propriedadeId) '${a['brinco'] ?? ''}'.trim().toLowerCase(): a,
+      if (_int(a['propriedade_id']) == propriedadeId) Db.codigoBrinco('${a['brinco'] ?? ''}'): a,
   };
   final rfids = {for (final a in ativos) if ('${a['rfid'] ?? ''}'.trim().isNotEmpty) '${a['rfid']}'.trim()};
   final sisbovs = {for (final a in ativos) if ('${a['sisbov'] ?? ''}'.trim().isNotEmpty) '${a['sisbov']}'.trim()};
@@ -235,7 +235,7 @@ ConferenciaImportacao conferirImportacao(String texto, {required int propriedade
     }
     final l = LinhaImportacao(r + 1, d);
     final brinco = l.brinco;
-    final bk = brinco.toLowerCase();
+    final bk = Db.codigoBrinco(brinco);
     if (brinco.isEmpty) {
       l.erros.add('Sem brinco.');
     } else if (!vistosBrinco.add(bk)) {

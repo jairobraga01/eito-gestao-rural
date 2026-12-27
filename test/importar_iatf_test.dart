@@ -23,6 +23,18 @@ void main() {
   Future<int> vaca(String brinco) =>
       Db.inserir('animais', {'propriedade_id': pid, 'brinco': brinco, 'sexo': 'F', 'status': 'Ativo', 'categoria': 'Vaca'});
 
+  /// Animal com o mesmo brinco de outro ("1" ao lado do "01"), como ficou em
+  /// cadastros antigos: hoje o app não deixa cadastrar, por isso troca o brinco
+  /// direto no banco.
+  Future<int> repetido(Reg v) async {
+    final id = await Db.inserir('animais', {...v, 'brinco': 'antigo ${v['brinco']}'});
+    await pumpEventQueue();
+    await (Db.bancoTeste! as FakeFirebaseFirestore)
+        .collection('usuarios').doc('teste').collection('animais').doc('$id').update({'brinco': v['brinco']});
+    await pumpEventQueue();
+    return id;
+  }
+
   List<Map<String, Object?>> servicos(int id) =>
       [for (final r in Db.registros('reproducoes')) if (r['femea_id'] == id) r];
 
@@ -221,10 +233,10 @@ void main() {
     // Cópia feita pela versão antiga: "2" cadastrada de novo ao lado da "02".
     final v02 = await vaca('02');
     await Db.inserir('reproducoes', {'femea_id': v02, 'data': '2026-05-01', 'diagnostico': 'Prenhe', 'tipo': 'IA'});
-    final dup = await Db.inserir('animais', {
+    final dup = await repetido({
       'propriedade_id': pid, 'brinco': '2', 'sexo': 'F', 'status': 'Ativo', 'origem': origemImportacaoIatf, 'descarte': true,
     });
-    final dup3 = await Db.inserir('animais', {
+    final dup3 = await repetido({
       'propriedade_id': pid, 'brinco': '1', 'sexo': 'F', 'status': 'Ativo', 'origem': origemImportacaoIatf,
     });
     await Db.inserir('reproducoes', {'femea_id': dup, 'data': '2026-06-01', 'data_estimada': true, 'diagnostico': 'Prenhe'});
@@ -281,7 +293,7 @@ void main() {
 
   test('juntar duplicada passa a raça e o lote para a original', () async {
     final o = await vaca('01');
-    final d = await Db.inserir('animais', {'propriedade_id': pid, 'brinco': '1', 'sexo': 'F', 'status': 'Ativo',
+    final d = await repetido({'propriedade_id': pid, 'brinco': '1', 'sexo': 'F', 'status': 'Ativo',
       'categoria': 'Vaca', 'raca': 'Nelore', 'origem': origemImportacaoIatf});
     await pumpEventQueue();
     expect(await juntarDuplicadas(), 1);
@@ -405,7 +417,7 @@ void main() {
 
   test('brinco repetido de verdade (041 e 41): fica a fêmea, com aviso', () async {
     await Db.inserir('animais', {'propriedade_id': Db.pid, 'brinco': '041', 'sexo': 'M', 'status': 'Ativo'});
-    final v41 = await vaca('41');
+    final v41 = await repetido({'propriedade_id': pid, 'brinco': '41', 'sexo': 'F', 'status': 'Ativo', 'categoria': 'Vaca'});
     await pumpEventQueue();
     final l = conferirIatf('RG;DATA D0;SERVIÇO D0\n41;03/12/2026;IMPLANTADA\n').linhas.single;
     expect(l.animalId, v41);

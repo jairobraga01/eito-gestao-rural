@@ -36,22 +36,32 @@ class BotaoCurral extends StatelessWidget {
             constraints: const BoxConstraints(minHeight: 132),
             child: Padding(
               padding: const EdgeInsets.all(14),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(icone, size: 52, color: Colors.white),
-                  const SizedBox(height: 8),
-                  Text(rotulo,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                          color: Colors.white, fontSize: 20, height: 1.1, fontWeight: FontWeight.w800)),
-                  if (detalhe != null) ...[
-                    const SizedBox(height: 4),
-                    Text(detalhe!,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(color: Colors.white70, fontSize: 15)),
-                  ],
-                ],
+              // Com letra muito grande, o conteúdo encolhe em vez de cortar.
+              child: LayoutBuilder(
+                builder: (context, c) => FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: SizedBox(
+                    width: c.maxWidth,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(icone, size: 52, color: Colors.white),
+                        const SizedBox(height: 8),
+                        Text(rotulo,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                                color: Colors.white, fontSize: 20, height: 1.1, fontWeight: FontWeight.w800)),
+                        if (detalhe != null) ...[
+                          const SizedBox(height: 4),
+                          Text(detalhe!,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(color: Colors.white70, fontSize: 15)),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
               ),
             ),
           ),

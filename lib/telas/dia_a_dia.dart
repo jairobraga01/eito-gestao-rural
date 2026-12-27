@@ -11,6 +11,7 @@ import '../dados/db.dart';
 import '../dados/dia_a_dia.dart';
 import '../dados/funcionarios.dart' show ehPrestador;
 import '../dados/mercado.dart' show buscarCotacaoB3;
+import '../dados/proteinado.dart' show cotacoes;
 import '../tema.dart';
 import '../util/util.dart';
 import 'animais.dart' show FichaAnimalPage;
@@ -1305,6 +1306,13 @@ class _ValorGadoPageState extends State<ValorGadoPage> {
   @override
   void initState() {
     super.initState();
+    // Vale a arroba lançada em Cotação da arroba; sem ela, a da B3.
+    final minha = cotacoes().firstOrNull;
+    if (minha != null && minha['valor'] is num) {
+      preco.text = numeroBr((minha['valor'] as num).toDouble(), casas: 2);
+      fonte = 'A sua cotação de ${br(minha['data'])}';
+      return;
+    }
     buscarCotacaoB3().then((c) {
       if (!mounted || c == null || preco.text.isNotEmpty) return;
       setState(() {

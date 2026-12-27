@@ -145,7 +145,8 @@ List<(String chave, String titulo, String detalhe, bool atrasado)> avisosSanidad
       'bruc_${s.semestre.chave}_$hoje',
       'Brucelose · ${s.pendentes.length} ${s.pendentes.length == 1 ? 'bezerra' : 'bezerras'} de 3 a 8 meses',
       'Vacinar até ${_br(s.semestre.fimVacinacao)} (veterinário cadastrado)'
-          '${logo > 0 ? ' · $logo saem da idade em até 15 dias' : ''}',
+          '${logo > 0 ? ' · $logo saem da idade em até 15 dias' : ''}'
+          ' · ${s.pendentes.map((p) => _t(p.$1['brinco'])).join(', ')}',
       logo > 0,
     ));
   }

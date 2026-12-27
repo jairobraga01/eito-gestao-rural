@@ -98,10 +98,20 @@ const categoriaFinanciamento = 'Parcela de financiamento';
 
 /// Liga a despesa à parcela: o vencimento não muda quando as que faltam são
 /// geradas de novo, a posição muda.
-String _origemParcela(Reg d, Map<String, Object?> p) => 'divida:${d['id']}:${_t(p['vencimento'])}';
+/// Duas parcelas no mesmo dia: a segunda leva ":2" no fim, a terceira ":3".
+List<(String origem, Map<String, Object?> parcela)> _comOrigem(Object? dividaId, List<Map<String, Object?>> ps) {
+  final vezes = <String, int>{};
+  return [
+    for (final p in ps)
+      () {
+        final v = _t(p['vencimento']), n = vezes[v] = (vezes[v] ?? 0) + 1;
+        return ('divida:$dividaId:$v${n == 1 ? '' : ':$n'}', p);
+      }(),
+  ];
+}
 
 /// A despesa paga de uma parcela, no formato das contas.
-Reg contaDaParcela(Reg d, Map<String, Object?> p) {
+Reg contaDaParcela(Reg d, Map<String, Object?> p, String origem) {
   final credor = _t(d['credor']);
   return {
     'propriedade_id': d['propriedade_id'],
@@ -115,7 +125,7 @@ Reg contaDaParcela(Reg d, Map<String, Object?> p) {
     'pago': true,
     'pago_em': _t(p['pago_em']).isEmpty ? _t(p['vencimento']) : _t(p['pago_em']),
     'tipo_doc': 6,
-    'origem': _origemParcela(d, p),
+    'origem': origem,
   };
 }
 
@@ -125,8 +135,8 @@ List<Reg> parcelasForaDoCaixa() {
   final ja = {for (final c in Db.registros('contas')) _t(c['origem'])};
   return [
     for (final d in dividas())
-      for (final p in parcelas(d))
-        if (p['pago'] == true && p['fora_caixa'] != true && _n(p['valor']) > 0 && !ja.contains(_origemParcela(d, p))) contaDaParcela(d, p),
+      for (final (o, p) in _comOrigem(d['id'], parcelas(d)))
+        if (p['pago'] == true && p['fora_caixa'] != true && _n(p['valor']) > 0 && !ja.contains(o)) contaDaParcela(d, p, o),
   ];
 }
 
@@ -135,7 +145,7 @@ Future<void> parcelaJaLancada(String origem) async {
   final d = Db.registro('dividas', int.tryParse(origem.split(':').elementAtOrNull(1) ?? ''));
   if (d == null) return;
   await Db.atualizar('dividas', _int(d['id'])!, {
-    'parcelas': [for (final p in parcelas(d)) _origemParcela(d, p) == origem ? {...p, 'fora_caixa': true} : p],
+    'parcelas': [for (final (o, p) in _comOrigem(d['id'], parcelas(d))) o == origem ? {...p, 'fora_caixa': true} : p],
   });
 }
 
@@ -145,15 +155,15 @@ Future<void> parcelaJaLancada(String origem) async {
 Future<void> acertarParcelasNoCaixa(int dividaId, List<Map<String, Object?>> antes) async {
   final d = Db.registro('dividas', dividaId);
   if (d == null || !Db.podeGravar('contas')) return;
-  final velhas = {for (final p in antes) _origemParcela(d, p): p};
+  final velhas = {for (final (o, p) in _comOrigem(d['id'], antes)) o: p};
   final lancadas = {for (final c in Db.registros('contas')) if (_t(c['origem']).startsWith('divida:$dividaId:')) _t(c['origem']): c};
-  for (final p in parcelas(d)) {
-    final o = _origemParcela(d, p), conta = lancadas[_origemParcela(d, p)];
+  for (final (o, p) in _comOrigem(d['id'], parcelas(d))) {
+    final conta = lancadas[o];
     if (p['pago'] != true) {
       if (conta != null) await Db.excluir('contas', _int(conta['id'])!, lixeira: false);
       continue;
     }
-    final nova = contaDaParcela(d, p);
+    final nova = contaDaParcela(d, p, o);
     if (conta != null) {
       if (conta['pago_em'] != nova['pago_em']) await Db.atualizar('contas', _int(conta['id'])!, {'pago': true, 'pago_em': nova['pago_em']});
     } else if (velhas[o]?['pago'] != true && p['fora_caixa'] != true && contaParecida(nova) == null && !noMesFechado(_t(nova['pago_em']))) {

@@ -9,7 +9,7 @@
 // config/carbono. É uma estimativa para acompanhar a evolução da fazenda,
 // não um inventário certificado.
 import 'db.dart';
-import 'mapa.dart' show pesoPorCategoria;
+import 'mapa.dart' show areaDePastagem, pesoPorCategoria;
 
 int? _int(Object? v) => v is num ? v.toInt() : int.tryParse('${v ?? ''}');
 double? _num(Object? v) => v is num ? v.toDouble() : null;
@@ -90,15 +90,12 @@ PegadaCarbono pegadaCarbono(String hoje) {
       if (g > 0) ganho += g;
     }
   }
-  var area = 0.0;
-  final p = Db.registro('propriedades', Db.pid);
-  area = _num(p?['area_pastagem']) ?? 0;
   return PegadaCarbono(
     cabecas: n,
     metanoT: ch4 / 1000,
     co2eT: ch4 * aj.gwp / 1000,
     ganhoKg: ganho,
-    areaHa: area,
+    areaHa: areaDePastagem(),
     porCategoria: cat,
   );
 }

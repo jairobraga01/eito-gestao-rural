@@ -60,8 +60,10 @@ List<Carencia> emCarencia(Iterable<int> animalIds, String data) {
   for (final id in ids) {
     final a = Db.registro('animais', id);
     final ate = _dia(a?['carencia_ate']);
-    if (a == null || ate.length < 10 || ate.compareTo(data) <= 0) continue;
-    if (pior[id] == null || ate.compareTo(pior[id]!.libera) > 0) pior[id] = Carencia(a, 'remédio na origem', ate);
+    if (a == null || ate.length < 10) continue;
+    final libera = _somaDias(ate, 1); // "até" inclui o dia
+    if (libera.compareTo(data) <= 0) continue;
+    if (pior[id] == null || libera.compareTo(pior[id]!.libera) > 0) pior[id] = Carencia(a, 'remédio na origem', libera);
   }
   return pior.values.toList()..sort((a, b) => a.libera.compareTo(b.libera));
 }
@@ -227,7 +229,7 @@ IndicadoresCria indicadoresCria(int ano) {
       final meses = _meses(a, inicio);
       if (nascida && estava && ((meses != null && meses >= 24) || (meses == null && ehVaca(a['categoria'])))) r.matrizes++;
     }
-    if (a['mae_id'] != null && dentro(a['nascimento'])) {
+    if (nascidoNaFazenda(a) && dentro(a['nascimento'])) {
       r.nascimentos++;
       if (a['status'] == 'Morto' && saida != null) {
         final idade = _meses(a, saida);
@@ -283,7 +285,7 @@ class FluxoCaixa {
 /// Próximos [quantos] meses a partir de [hoje]: vendas pela projeção de abate
 /// (peso alvo × arroba salvos), parcelas de dívidas em aberto (as vencidas
 /// entram no primeiro mês) e a média dos custos recentes.
-FluxoCaixa fluxoCaixa(String hoje, {int quantos = 6}) {
+FluxoCaixa fluxoCaixa(String hoje, {int quantos = 6, bool todasPropriedades = false}) {
   final h = DateTime.parse(hoje);
   final meses = [
     for (var i = 0; i < quantos; i++) MesCaixa('${DateTime(h.year, h.month + i).year}-${_dois(DateTime(h.year, h.month + i).month)}'),
@@ -299,7 +301,7 @@ FluxoCaixa fluxoCaixa(String hoje, {int quantos = 6}) {
   // Custos: média dos 3 meses completos antes deste.
   final de = _iso(DateTime(h.year, h.month - 3, 1)), ate = _iso(DateTime(h.year, h.month, 0));
   var soma = 0.0;
-  for (final g in gastosDaProducao(de, ate)) {
+  for (final g in gastosDaProducao(de, ate, todasPropriedades: todasPropriedades)) {
     soma += g.valor;
   }
   final custoMensal = soma / 3;
@@ -307,7 +309,7 @@ FluxoCaixa fluxoCaixa(String hoje, {int quantos = 6}) {
     m.custos = custoMensal;
   }
 
-  for (final d in dividas()) {
+  for (final d in dividas(todasPropriedades: todasPropriedades)) {
     for (final p in parcelas(d)) {
       if (p['pago'] == true) continue;
       final m = mesDe(_dia(p['vencimento']));
@@ -322,10 +324,10 @@ FluxoCaixa fluxoCaixa(String hoje, {int quantos = 6}) {
     for (final p in Db.registros('pesagens')) {
       pesagens.putIfAbsent(_int(p['animal_id']), () => []).add(p);
     }
-    for (final a in _animaisDaProp()) {
+    for (final a in todasPropriedades ? Db.registros('animais') : _animaisDaProp()) {
       // Só o gado de engorda vira venda: vacas, novilhas e touros ficam.
       if (a['status'] != 'Ativo' || a['sexo'] != 'M' || a['categoria'] == 'Touro') continue;
-      final pr = projetarAnimal(a, pesagens[_int(a['id'])] ?? const [], alvo);
+      final pr = projetarAnimal(a, pesagens[_int(a['id'])] ?? const [], alvo, hoje: hoje);
       if (pr?.dias == null) continue;
       final m = mesDe(_somaDias(hoje, pr!.dias!));
       if (m == null) continue;

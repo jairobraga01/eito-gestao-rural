@@ -257,7 +257,7 @@ class ProjecaoAnimal {
   final double peso;
   final double? gmd;
 
-  /// Dias até o peso alvo (0 = pronto; null = sem GMD para calcular).
+  /// Dias até o peso alvo (0 = pronto, pela balança ou pelo GMD; null = sem GMD para calcular).
   final int? dias;
 
   /// Dia da última pesagem.
@@ -320,7 +320,8 @@ class ProjecaoLote {
 /// Valor em reais de um animal vivo: peso × rendimento ÷ 15 kg por arroba × preço.
 double valorArroba(double peso, double rendimento, double precoArroba) => peso * rendimento / 15 * precoArroba;
 
-ProjecaoAnimal? projetarAnimal(Reg animal, List<Reg> pesagens, double alvo) {
+/// Com [hoje], os dias contam de hoje: desconta o que já passou da última pesagem.
+ProjecaoAnimal? projetarAnimal(Reg animal, List<Reg> pesagens, double alvo, {String? hoje}) {
   final ps = [for (final p in pesagens) if (p['peso'] is num && _t(p['data']).isNotEmpty) p]
     ..sort((a, b) {
       final c = _dia(a['data']).compareTo(_dia(b['data']));
@@ -337,7 +338,8 @@ ProjecaoAnimal? projetarAnimal(Reg animal, List<Reg> pesagens, double alvo) {
   if (peso >= alvo) {
     dias = 0;
   } else if (gmd != null && gmd > 0) {
-    dias = ((alvo - peso) / gmd).ceil();
+    final faltam = ((alvo - peso) / gmd).ceil(), passou = hoje == null ? 0 : _dias(_t(ps.last['data']), hoje);
+    dias = faltam - passou < 0 ? 0 : (passou > 0 ? faltam - passou : faltam);
   } else {
     dias = null;
   }
@@ -345,7 +347,7 @@ ProjecaoAnimal? projetarAnimal(Reg animal, List<Reg> pesagens, double alvo) {
 }
 
 /// Animais ativos com pesagem, agrupados por lote.
-List<ProjecaoLote> projecaoAbate(double alvo) {
+List<ProjecaoLote> projecaoAbate(double alvo, {String? hoje}) {
   final pid = Db.pid;
   final pesagens = <int?, List<Reg>>{};
   for (final p in Db.registros('pesagens')) {
@@ -354,7 +356,7 @@ List<ProjecaoLote> projecaoAbate(double alvo) {
   final porLote = <String, List<ProjecaoAnimal>>{};
   for (final a in Db.registros('animais')) {
     if (_int(a['propriedade_id']) != pid || a['status'] != 'Ativo') continue;
-    final pr = projetarAnimal(a, pesagens[_int(a['id'])] ?? const [], alvo);
+    final pr = projetarAnimal(a, pesagens[_int(a['id'])] ?? const [], alvo, hoje: hoje);
     if (pr == null) continue;
     final lote = _t(Db.registro('lotes', a['lote_id'])?['nome']);
     porLote.putIfAbsent(lote.isEmpty ? 'Sem lote' : lote, () => []).add(pr);

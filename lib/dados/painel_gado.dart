@@ -42,7 +42,7 @@ class VendaPainel {
   double get bruto => saida['bruto'] is num ? _n(saida['bruto']) : liquido;
   double get descontos => bruto - liquido;
   double get peso => _n(saida['peso_total']);
-  double get arrobas => saida['arrobas'] is num ? _n(saida['arrobas']) : (peso > 0 ? peso / 15 : 0);
+  double get arrobas => saida['arrobas'] is num ? _n(saida['arrobas']) : (peso > 0 ? peso / 30 : 0);
   double get lucro => liquido - custo;
   double get margem => custo > 0 ? lucro / custo : 0;
 }

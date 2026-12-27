@@ -80,7 +80,7 @@ class ResumoPeriodo {
     };
 
     for (final a in animais.values) {
-      if (a['origem'] != 'Nascimento' || !r._dentro(a['nascimento'])) continue;
+      if (!nascidoNaFazenda(a) || !r._dentro(a['nascimento'])) continue;
       r.nascimentos++;
       a['sexo'] == 'F' ? r.nascFemeas++ : r.nascMachos++;
     }
@@ -88,7 +88,10 @@ class ResumoPeriodo {
     final femeasIa = <int?>{};
     for (final x in Db.registros('reproducoes')) {
       if (!animais.containsKey(_int(x['femea_id']))) continue;
-      if (x['diagnostico'] == 'Prenhe' && x['parto_data'] == null && r._dentro(x['parto_previsto'])) {
+      if (animais[_int(x['femea_id'])]!['status'] == 'Ativo' &&
+          x['diagnostico'] == 'Prenhe' &&
+          x['parto_data'] == null &&
+          r._dentro(x['parto_previsto'])) {
         r.partosPrevistos++;
       }
       if (!r._dentro(x['data'])) continue;

@@ -12,6 +12,7 @@ import 'db.dart';
 import 'dividas.dart' show parcelasAVencer;
 import 'financeiro.dart';
 import 'gestao.dart' show ajustesArroba, contasPorLote;
+import 'mapa.dart' show areaDePastagem;
 import 'negocio.dart';
 import 'patrimonio.dart' show categoriaDoAnimal;
 
@@ -278,7 +279,7 @@ double unidadesAnimais() {
   return ua;
 }
 
-double areaDePasto() => _n(Db.registro('propriedades', Db.pid)?['area_pastagem']);
+double areaDePasto() => areaDePastagem();
 
 // ---------- 53. Custo da arroba produzida contra o preço ----------
 

@@ -89,7 +89,7 @@ String htmlDossieCredito(String hoje, {String finalidade = '', double? valorPedi
   final atual = relatorioFinanceiro(ano, todasPropriedades: true);
   final anterior = relatorioFinanceiro(ano - 1, todasPropriedades: true);
   final cria = indicadoresCria(ano - 1);
-  final fluxo = fluxoCaixa(hoje, quantos: 12);
+  final fluxo = fluxoCaixa(hoje, quantos: 12, todasPropriedades: true);
   final parcelas = parcelasAVencer(hoje, dias: 365, todasPropriedades: true);
   String cls(double v) => v < 0 ? ' class="n neg"' : ' class="n"';
 
@@ -188,7 +188,7 @@ ${finalidade.trim().isEmpty && valorPedido == null ? '' : '<p><b>Pedido:</b> ${_
 <tr><td>Despesas</td><td class="n">${_reais(anterior.despesas)}</td><td class="n">${_reais(atual.despesas)}</td></tr>
 <tr class="tot"><td>Resultado</td><td${cls(anterior.resultado)}>${_reais(anterior.resultado)}</td><td${cls(atual.resultado)}>${_reais(atual.resultado)}</td></tr></table>
 
-<h2>Fluxo de caixa previsto (12 meses)</h2>
+<h2>Fluxo de caixa previsto (12 meses, todas as propriedades)</h2>
 <table><tr><th>Mês</th><th class="n">Venda de gado prevista</th><th class="n">Parcelas</th><th class="n">Custeio (média)</th><th class="n">Saldo</th></tr>$caixa</table>
 ${fluxo.semArroba ? '<div class="nota">Sem preço da arroba na Projeção de abate: as vendas previstas não entraram.</div>' : ''}
 

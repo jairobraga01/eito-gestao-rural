@@ -7,7 +7,7 @@ import 'db.dart';
 import 'financeiro.dart' show gastosDaProducao;
 import 'forragem.dart' show orcamentoForrageiro;
 import 'gestao.dart' show ajustesArroba;
-import 'mapa.dart' show lotacaoPiquetes;
+import 'mapa.dart' show areaDePastagem;
 import 'metas.dart' show gmdRecente;
 
 int? _int(Object? v) => v is num ? v.toInt() : int.tryParse('${v ?? ''}');
@@ -145,12 +145,8 @@ PainelIndicadores painelIndicadores(String hoje, {double? arrobaReferencia}) {
   final gmd = gmdRecente(hoje);
 
   // Lotação: UA do rebanho (450 kg) ÷ área de pastagem (cadastro ou piquetes).
-  final prop = Db.registro('propriedades', pid);
-  var area = _num(prop?['area_pastagem']);
-  if (area == null || area <= 0) {
-    final soma = lotacaoPiquetes().values.map((l) => l.area ?? 0).fold(0.0, (a, b) => a + b);
-    area = soma > 0 ? soma : null;
-  }
+  final pasto = areaDePastagem();
+  final area = pasto > 0 ? pasto : null;
   final ua = cab == 0 ? 0.0 : orcamentoForrageiro().uaAtual;
   final lotacao = area == null || ua <= 0 ? null : ua / area;
 
@@ -171,7 +167,7 @@ PainelIndicadores painelIndicadores(String hoje, {double? arrobaReferencia}) {
     final q = _int(s['quantidade']) ?? 0;
     valorTodas += v;
     cabVendidas += q;
-    final arr = _num(s['arrobas']) ?? ((_num(s['peso_total']) ?? 0) > 0 ? _num(s['peso_total'])! / 15 : 0);
+    final arr = _num(s['arrobas']) ?? ((_num(s['peso_total']) ?? 0) > 0 ? _num(s['peso_total'])! / 30 : 0);
     if (arr > 0 && v > 0) {
       valorVendas += v;
       arrobas += arr;
@@ -252,8 +248,8 @@ PainelIndicadores painelIndicadores(String hoje, {double? arrobaReferencia}) {
           : (refArroba == null
               ? '$cabVendidas cab. vendidas · sem preço de referência'
               : '$cabVendidas cab. · referência R\$ ${_br(refArroba, 2)}/@'),
-      comoCalcula: 'Valor bruto das vendas dos últimos 12 meses ÷ arrobas vendidas (peso ÷ 15, ou as arrobas '
-          'lançadas). O relógio compara com a cotação da arroba (B3) ou o preço do ajuste da arroba: '
+      comoCalcula: 'Valor bruto das vendas dos últimos 12 meses ÷ arrobas vendidas (as lançadas, ou o peso vivo '
+          '÷ 30). O relógio compara com a cotação da arroba (B3) ou o preço do ajuste da arroba: '
           'pelo preço ou acima é bom, até 5% abaixo é atenção.',
       dica: 'Antes de vender, veja a Cotação da arroba e o "Vender ou esperar". Vender com rendimento de carcaça '
           'conferido no romaneio e em lotes mais pesados costuma melhorar o preço.',

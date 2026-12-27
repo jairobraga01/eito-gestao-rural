@@ -79,6 +79,12 @@ String _hoje() {
 }
 
 /// Tentativa de gravar um brinco (ou brinco eletrônico) que já existe.
+/// Nasceu na fazenda: lançado como nascimento, ou cria de uma vaca daqui que
+/// não veio de compra (bezerro comprado ao pé da mãe não conta).
+bool nascidoNaFazenda(Reg a) =>
+    a['origem'] == 'Nascimento' ||
+    (a['mae_id'] != null && a['origem'] != 'Compra' && Db.registro('entradas', a['entrada_id'])?['tipo'] != 'Compra');
+
 /// Vaca adulta: Vaca ou Primípara (novilha de primeira cria).
 bool ehVaca(Object? categoria) => categoria == 'Vaca' || categoria == 'Primípara';
 
@@ -1355,7 +1361,7 @@ class Db {
   static Future<void> retirarDoPiquete(List<Reg> animais, int piqueteId, String data) async {
     final m = _Mudancas();
     for (final a in animais) {
-      m.mesclar('animais', a['id']!, {'piquete_id': null});
+      m.mesclar('animais', a['id']!, {'piquete_id': null, ...?_comMovimento(_reg('animais', a['id']) ?? a, {'piquete_id': null}, data)});
     }
     m.gravar('pastagens', _movimento(piqueteId, data, 'Saída de animais', animais));
     m.enviar();
@@ -1366,11 +1372,15 @@ class Db {
   /// Aplica [mudancas] (chaves propriedade_id, lote_id, piquete_id) aos animais.
   /// Quando o piquete muda, registra a saída e a entrada no histórico de pastagem.
   static Future<void> moverAnimais(List<Reg> animais, Reg mudancas, String data) async {
-    // Transferência: o brinco não pode repetir entre os ativos do destino.
-    if (mudancas.containsKey('propriedade_id')) {
-      for (final a in animais) {
-        _checarAnimal({...?_reg('animais', a['id']), ...mudancas});
+    // Para outra fazenda: registra a saída daqui e a entrada lá.
+    final fazenda = _int(mudancas['propriedade_id']);
+    if (fazenda != null && fazenda != pid) {
+      if (!podeGravar('saidas') || !podeGravar('entradas')) {
+        throw const RegistroDuplicado('Seu acesso não transfere animais entre fazendas. Peça ao dono ou ao gerente.');
       }
+      await transferirAnimais([for (final a in animais) _int(a['id'])!], fazenda, {'data': data},
+          lote: _int(mudancas['lote_id']), piquete: _int(mudancas['piquete_id']));
+      return;
     }
     final m = _Mudancas();
     if (mudancas.containsKey('piquete_id')) {
@@ -2129,15 +2139,17 @@ class Db {
 
   static void _dataDosPastos(_Mudancas m, int saidaId, String data) {
     if (!podeGravar('pastagens')) return;
+    // Na transferência, a entrada no pasto do destino é no mesmo dia.
+    final transferencia = _reg('saidas', saidaId)?['interna_para'] != null;
     for (final p in _todos('pastagens').toList()) {
-      if (_int(p['saida_id']) == saidaId && p['tipo'] == 'Saída de animais') m.mesclar('pastagens', p['id']!, {'data': data});
+      if (_int(p['saida_id']) == saidaId && (p['tipo'] == 'Saída de animais' || transferencia)) m.mesclar('pastagens', p['id']!, {'data': data});
     }
   }
 
   /// Transfere os animais para outra fazenda da conta: eles continuam ativos,
-  /// mudam de propriedade (sem lote e sem pasto) e ficam registradas a saída
-  /// aqui e a entrada lá, com a mesma data, peso e GTA.
-  static Future<int> transferirAnimais(List<int> animalIds, int destino, Reg saida) async {
+  /// mudam de propriedade (para o [lote] e o [piquete] de lá, se vierem) e
+  /// ficam registradas a saída aqui e a entrada lá, com a mesma data, peso e GTA.
+  static Future<int> transferirAnimais(List<int> animalIds, int destino, Reg saida, {int? lote, int? piquete}) async {
     if (destino == pid) throw RegistroDuplicado('Escolha outra fazenda.');
     final bichos = [for (final a in animalIds) ?_reg('animais', a)];
     final inativos = [for (final a in bichos) if (a['status'] != 'Ativo') '${a['brinco']}'];
@@ -2152,6 +2164,7 @@ class Db {
     final destinoNome = '${_reg('propriedades', destino)?['nome'] ?? 'outra fazenda'}';
     final brincos = bichos.map((a) => '${a['brinco']}').join(', ');
     final id = novoId(), entrada = novoId();
+    final dia = '${saida['data'] ?? _hoje()}'.padRight(10).substring(0, 10).trim();
     final m = _Mudancas()
       ..gravar('saidas', {
         ...saida,
@@ -2164,7 +2177,7 @@ class Db {
         'entrada_id': entrada,
         'brincos': brincos,
         'animal_ids': [for (final a in bichos) a['id']],
-        'onde_estavam': [for (final a in bichos) {'id': a['id'], 'lote_id': a['lote_id'], 'piquete_id': a['piquete_id']}],
+        'onde_estavam': [for (final a in bichos) {'id': a['id'], 'lote_id': a['lote_id'], 'piquete_id': a['piquete_id'], 'movimentos': a['movimentos']}],
       })
       ..gravar('entradas', {
         'id': entrada,
@@ -2182,7 +2195,11 @@ class Db {
       });
     _saidaDosPastos(m, bichos, saida['data'], id);
     for (final a in bichos) {
-      m.mesclar('animais', a['id']!, {'propriedade_id': destino, 'lote_id': null, 'piquete_id': null});
+      final mud = {'lote_id': lote, 'piquete_id': piquete};
+      m.mesclar('animais', a['id']!, {'propriedade_id': destino, ...mud, ...?_comMovimento(a, mud, dia)});
+    }
+    if (piquete != null && podeGravar('pastagens')) {
+      m.gravar('pastagens', {..._movimento(piquete, dia, 'Entrada de animais', bichos), 'saida_id': id});
     }
     m.enviar();
     return id;
@@ -2199,7 +2216,16 @@ class Db {
     for (final a in animais) {
       // Volta para o pasto em que estava, se ele ainda existe.
       final pasto = _reg('piquetes', a['piquete_antes']) == null ? null : a['piquete_antes'];
-      m.mesclar('animais', a['id']!, {'status': 'Ativo', 'saida_id': null, 'piquete_id': pasto, 'piquete_antes': null});
+      // No histórico, o pasto para no dia da saída e recomeça na volta.
+      final la = {...a, 'piquete_id': a['piquete_antes']};
+      final fora = {...la, ...?_comMovimento(la, {'piquete_id': null}, '${_reg('saidas', saidaId)?['data'] ?? data}'), 'piquete_id': null};
+      m.mesclar('animais', a['id']!, {
+        'status': 'Ativo',
+        'saida_id': null,
+        'piquete_id': pasto,
+        'piquete_antes': null,
+        if (a['piquete_antes'] != null) 'movimentos': _comMovimento(fora, {'piquete_id': pasto}, data)?['movimentos'] ?? fora['movimentos'],
+      });
     }
     _saidaDosPastos(m, [for (final a in animais) ?_reg('animais', a['id'])], data, saidaId, tipo: 'Entrada de animais');
     m.mesclar('saidas', saidaId, {
@@ -2230,6 +2256,7 @@ class Db {
           'propriedade_id': _int(s['propriedade_id']),
           'lote_id': _reg('lotes', onde?['lote_id']) == null ? null : onde!['lote_id'],
           'piquete_id': _reg('piquetes', onde?['piquete_id']) == null ? null : onde!['piquete_id'],
+          if (onde != null && onde.containsKey('movimentos')) 'movimentos': onde['movimentos'],
         });
       }
     }
@@ -2244,7 +2271,18 @@ class Db {
     final s = _reg('saidas', saidaId);
     if (s == null) return;
     final m = _Mudancas()..mesclar('saidas', saidaId, dados);
-    if (dados['data'] is String) _dataDosPastos(m, saidaId, dados['data'] as String);
+    if (dados['data'] is String) {
+      final antes = '${s['data'] ?? ''}'.padRight(10).substring(0, 10), depois = dados['data'] as String;
+      _dataDosPastos(m, saidaId, depois);
+      // O histórico de pasto dos animais acompanha.
+      for (final id in (s['animal_ids'] as List?) ?? const []) {
+        final movs = _reg('animais', id)?['movimentos'];
+        if (movs is! List || antes == depois) continue;
+        m.mesclar('animais', id as Object, {
+          'movimentos': [for (final x in movs) x is Map && '${x['data']}'.startsWith(antes) ? {...x, 'data': depois} : x],
+        });
+      }
+    }
     if (_int(s['entrada_id']) != null && _reg('entradas', s['entrada_id']) != null) {
       m.mesclar('entradas', _int(s['entrada_id'])!, dados);
     }

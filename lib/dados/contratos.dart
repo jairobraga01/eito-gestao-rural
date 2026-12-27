@@ -56,8 +56,24 @@ int _anosDesde(String inicio, String data) {
 }
 
 /// Valor do mês [mes] (yyyy-mm). Pastoreio: cabeças no dia 1º × preço por cabeça.
+/// O primeiro e o último mês valem só os dias do contrato.
 /// Arrendamento: valor mensal com o reajuste de cada ano completo. Parceria: 0 (acerto no fim).
 double valorDoMes(Reg c, String mes) {
+  final parte = _parteDoMes(c, mes), cheio = _valorCheio(c, mes);
+  return parte == 1 ? cheio : double.parse((cheio * parte).toStringAsFixed(2));
+}
+
+/// Quanto do mês está dentro do contrato (de 0 a 1).
+double _parteDoMes(Reg c, String mes) {
+  final ano = int.parse(mes.substring(0, 4)), m = int.parse(mes.substring(5, 7));
+  final dias = DateTime(ano, m + 1, 0).day;
+  final ini = _dia(c['inicio']), fim = _dia(c['fim']);
+  final de = ini.length == 10 && ini.startsWith(mes) ? int.parse(ini.substring(8)) : 1;
+  final ate = fim.length == 10 && fim.startsWith(mes) ? int.parse(fim.substring(8)) : dias;
+  return ate < de ? 0 : (ate - de + 1) / dias;
+}
+
+double _valorCheio(Reg c, String mes) {
   final dia1 = '$mes-01';
   switch (c['tipo']) {
     case 'Pastoreio':
@@ -88,13 +104,20 @@ Future<bool> lancarCobranca(Reg c, String mes) async {
   if (v <= 0) return false;
   final dia = (_int(c['dia_vencimento']) ?? 10).clamp(1, 28).toInt();
   final receb = recebo(c);
+  // Contrato que começou depois do dia do vencimento: o primeiro vence no mês seguinte.
+  final ini = _dia(c['inicio']);
+  var vence = '$mes-${_dois(dia)}';
+  if (ini.length == 10 && vence.compareTo(ini) < 0) {
+    final d = DateTime(int.parse(mes.substring(0, 4)), int.parse(mes.substring(5, 7)) + 1, dia);
+    vence = '${d.year}-${_dois(d.month)}-${_dois(d.day)}';
+  }
   await salvarConta({
     'tipo': receb ? 'Receita' : 'Despesa',
     'categoria': receb ? (c['tipo'] == 'Arrendamento' ? 'Arrendamento recebido' : 'Outra receita') : 'Arrendamento pago',
     'descricao': '${c['tipo']} · ${c['parte'] ?? ''} · ${mes.substring(5)}/${mes.substring(0, 4)}',
     'participante': c['parte'],
     'valor': v,
-    'vencimento': '$mes-${_dois(dia)}',
+    'vencimento': vence,
     'tipo_doc': 4,
     'origem': _origem(c, mes),
   });

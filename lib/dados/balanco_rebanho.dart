@@ -13,10 +13,10 @@ String _dia(Object? v) => _t(v).length >= 10 ? _t(v).substring(0, 10) : _t(v);
 class LinhaBalanco {
   LinhaBalanco(this.coluna);
   final String coluna;
-  int inicial = 0, nascimentos = 0, compras = 0, vendas = 0, mortes = 0, outras = 0, finalCalc = 0;
+  int inicial = 0, nascimentos = 0, compras = 0, outrasEntradas = 0, vendas = 0, mortes = 0, outras = 0, finalCalc = 0;
 
   /// Diferença explicada pela idade (o animal passou para a faixa seguinte).
-  int get mudancaFaixa => finalCalc - inicial - nascimentos - compras + vendas + mortes + outras;
+  int get mudancaFaixa => finalCalc - inicial - nascimentos - compras - outrasEntradas + vendas + mortes + outras;
 }
 
 class BalancoRebanho {
@@ -101,10 +101,38 @@ double mediaCabecasAno(int ano, String hoje) {
   return soma / 12;
 }
 
+/// Períodos do animal na fazenda aberta: chegou nascendo, comprado ou
+/// transferido; saiu vendido, morto ou transferido.
+List<({String de, String? ate, bool transferidoPara, bool transferidoDe})> _estadias(
+    String entrada, String? saida, List<MudancaFazenda>? mudancas) {
+  final r = <({String de, String? ate, bool transferidoPara, bool transferidoDe})>[];
+  void fecha(String de, String? ate, bool para, bool saiu) {
+    if (ate == null || de.compareTo(ate) <= 0) r.add((de: de, ate: ate, transferidoPara: para, transferidoDe: saiu));
+  }
+
+  final l = mudancas ?? const <MudancaFazenda>[];
+  var desde = l.isEmpty || l.first.de == Db.pid ? entrada : null;
+  var veio = false;
+  for (final m in l) {
+    if (m.de == Db.pid && desde != null) {
+      fecha(desde, m.data, veio, true);
+      desde = null;
+    }
+    if (m.para == Db.pid) {
+      desde = m.data;
+      veio = true;
+    }
+  }
+  if (desde != null) fecha(desde, saida, veio, false);
+  return r;
+}
+
 BalancoRebanho balancoRebanho(String de, String ate) {
   final b = BalancoRebanho(de, ate);
+  final mudancas = mudancasDeFazenda();
   for (final a in Db.registros('animais')) {
-    if (_int(a['propriedade_id']) != Db.pid) continue;
+    final dele = mudancas[_int(a['id'])];
+    if (dele == null && _int(a['propriedade_id']) != Db.pid) continue;
     final ent = entradaDoAnimal(a);
     if (ent == null) {
       b.semData++;
@@ -117,27 +145,29 @@ BalancoRebanho balancoRebanho(String de, String ate) {
       b.semData++;
       continue;
     }
-    if (ent.compareTo(de) < 0 && (saida == null || saida.compareTo(de) >= 0)) {
-      b.linhas[faixaSidago(a, de)]!.inicial++;
-    }
-    if (ent.compareTo(de) >= 0 && ent.compareTo(ate) <= 0) {
-      final l = b.linhas[faixaSidago(a, ent)]!;
-      final comprado = a['entrada_id'] != null;
-      comprado ? l.compras++ : l.nascimentos++;
-    }
-    if (saida != null && saida.compareTo(de) >= 0 && saida.compareTo(ate) <= 0 && ent.compareTo(saida) <= 0) {
-      final l = b.linhas[faixaSidago(a, saida)]!;
-      final tipo = Db.registro('saidas', a['saida_id'])?['tipo'];
-      if (tipo == 'Venda') {
-        l.vendas++;
-      } else if (tipo == 'Morte') {
-        l.mortes++;
-      } else {
-        l.outras++;
+    for (final t in _estadias(ent, saida, dele)) {
+      if (t.de.compareTo(de) < 0 && (t.ate == null || t.ate!.compareTo(de) >= 0)) b.linhas[faixaSidago(a, de)]!.inicial++;
+      if (t.de.compareTo(de) >= 0 && t.de.compareTo(ate) <= 0) {
+        final l = b.linhas[faixaSidago(a, t.de)]!;
+        final tipo = Db.registro('entradas', a['entrada_id'])?['tipo'];
+        if (t.transferidoPara || (a['entrada_id'] != null && tipo != 'Compra')) {
+          l.outrasEntradas++;
+        } else {
+          a['entrada_id'] != null ? l.compras++ : l.nascimentos++;
+        }
       }
-    }
-    if (ent.compareTo(ate) <= 0 && (saida == null || saida.compareTo(ate) > 0)) {
-      b.linhas[faixaSidago(a, ate)]!.finalCalc++;
+      if (t.ate != null && t.ate!.compareTo(de) >= 0 && t.ate!.compareTo(ate) <= 0) {
+        final l = b.linhas[faixaSidago(a, t.ate!)]!;
+        final tipo = t.transferidoDe ? 'Transferência' : Db.registro('saidas', a['saida_id'])?['tipo'];
+        if (tipo == 'Venda') {
+          l.vendas++;
+        } else if (tipo == 'Morte') {
+          l.mortes++;
+        } else {
+          l.outras++;
+        }
+      }
+      if (t.de.compareTo(ate) <= 0 && (t.ate == null || t.ate!.compareTo(ate) > 0)) b.linhas[faixaSidago(a, ate)]!.finalCalc++;
     }
   }
   return b;

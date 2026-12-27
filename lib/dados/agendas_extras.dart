@@ -9,7 +9,7 @@ import 'documentos_fazenda.dart';
 import 'estoque.dart' show categoriasMedicamento, saldo, unidadeInsumo;
 import 'fiscal.dart' show funruralPfVigente;
 import 'folha.dart' show folhaDoMes, htmlTabelaFolha;
-import 'funcionarios.dart' show pagamentoDePrestador;
+import 'funcionarios.dart' show diariasTrabalhadas, pagamentoDePrestador;
 import 'gestao.dart' show calendarioLigado, pendenciasCalendario;
 import 'sanidade_oficial.dart' show datasDeclaracao, situacaoBrucelose;
 
@@ -57,7 +57,8 @@ ComparaFunrural compararFunrural(double receita, double folha, {double ratPct = 
     if (s['tipo'] == 'Venda' && noPeriodo(s)) receita += s['bruto'] is num ? _n(s['bruto']) : _n(s['valor_total']);
   }
   for (final p in _daFazenda('pagamentos_func')) {
-    if (noPeriodo(p) && !pagamentoDePrestador(p)) folha += _n(p['valor']);
+    // "Diárias trabalhadas" é o que se deve; o que conta é o pagamento.
+    if (noPeriodo(p) && p['tipo'] != diariasTrabalhadas && !pagamentoDePrestador(p)) folha += _n(p['valor']);
   }
   return (receita, folha);
 }
@@ -70,11 +71,17 @@ String htmlFechamento(int ano, int mes) {
   bool doMes(Reg r) => _dia(r['data']).startsWith(pref);
   final vendas = [for (final s in _daFazenda('saidas')) if (s['tipo'] == 'Venda' && doMes(s)) s]
     ..sort((a, b) => _dia(a['data']).compareTo(_dia(b['data'])));
-  final compras = [for (final e in _daFazenda('entradas')) if (doMes(e)) e]
+  final compras = [for (final e in _daFazenda('entradas')) if (e['tipo'] == 'Compra' && doMes(e)) e]
     ..sort((a, b) => _dia(a['data']).compareTo(_dia(b['data'])));
   final contas = [
     for (final c in _daFazenda('contas'))
-      if (_dia(c['pago_em']).startsWith(pref) && c['casa'] != true) c,
+      // Sem a casa, a retirada, o que espera aprovação e o empréstimo entre fazendas.
+      if (c['pago'] == true &&
+          _dia(c['pago_em']).startsWith(pref) &&
+          c['pessoal'] != true &&
+          c['aprovar'] != true &&
+          c['entre_fazendas'] == null)
+        c,
   ];
   final receitas = contas.where((c) => c['tipo'] == 'Receita').fold(0.0, (s, c) => s + _n(c['valor']));
   final despesas = contas.where((c) => c['tipo'] != 'Receita').fold(0.0, (s, c) => s + _n(c['valor']));
@@ -329,7 +336,7 @@ List<FaltaEstoque> estoqueParaManejos(String hoje, {int dias = 15}) {
   final prazos = [...calendarioSanitario(ano), ...calendarioSanitario(ano + 1)]
       .where((p) => p.data.compareTo(hoje) >= 0 && _dias(hoje, p.data) <= dias);
   final remedios = [
-    for (final i in Db.registros('insumos'))
+    for (final i in _daFazenda('insumos'))
       if (categoriasMedicamento.contains(_t(i['categoria']))) i,
   ];
   final ativos = _daFazenda('animais').where((a) => (a['status'] ?? 'Ativo') == 'Ativo').toList();

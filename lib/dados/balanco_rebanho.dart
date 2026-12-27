@@ -44,6 +44,44 @@ String? _saidaDoAnimal(Reg a) {
   return null;
 }
 
+/// Mudança de um animal entre fazendas da mesma conta.
+typedef MudancaFazenda = ({String data, int? de, int? para});
+
+/// Transferências internas de cada animal, da mais antiga para a mais nova.
+Map<int, List<MudancaFazenda>> mudancasDeFazenda() {
+  final internas = [for (final s in Db.registros('saidas')) if (s['interna_para'] != null) s]
+    ..sort((a, b) => _dia(a['data']).compareTo(_dia(b['data'])) != 0
+        ? _dia(a['data']).compareTo(_dia(b['data']))
+        : (_int(a['id']) ?? 0).compareTo(_int(b['id']) ?? 0));
+  final r = <int, List<MudancaFazenda>>{};
+  for (final s in internas) {
+    final para = _int(s['interna_para']);
+    var ids = [for (final x in (s['animal_ids'] as List?) ?? const []) ?_int(x)];
+    if (ids.isEmpty) {
+      // Transferências antigas só guardavam os brincos.
+      final brincos = {for (final b in '${s['brincos'] ?? ''}'.split(',')) if (b.trim().isNotEmpty) Db.codigoBrinco(b)};
+      ids = [
+        for (final a in Db.registros('animais'))
+          if (_int(a['propriedade_id']) == para && brincos.contains(Db.codigoBrinco('${a['brinco'] ?? ''}'))) _int(a['id'])!,
+      ];
+    }
+    for (final id in ids) {
+      r.putIfAbsent(id, () => []).add((data: _dia(s['data']), de: _int(s['propriedade_id']), para: para));
+    }
+  }
+  return r;
+}
+
+/// Fazenda em que o animal estava no fim do dia [dia].
+int? fazendaNoDia(Reg a, List<MudancaFazenda>? mudancas, String dia) {
+  if (mudancas == null || mudancas.isEmpty) return _int(a['propriedade_id']);
+  var f = mudancas.first.de;
+  for (final m in mudancas) {
+    if (m.data.compareTo(dia) <= 0) f = m.para;
+  }
+  return f;
+}
+
 /// Média de cabeças do ano na fazenda aberta, do jeito do ITR: soma do gado no
 /// fim de cada mês dividida por 12, de qualquer idade (IN SRF 256/2002, art. 25).
 /// Nos meses que ainda não chegaram vale o rebanho de [hoje].
@@ -52,11 +90,13 @@ double mediaCabecasAno(int ano, String hoje) {
     for (var m = 1; m <= 12; m++) DateTime(ano, m + 1, 0).toIso8601String().substring(0, 10),
   ].map((d) => d.compareTo(hoje) > 0 ? hoje : d).toList();
   var soma = 0;
+  final mudancas = mudancasDeFazenda();
   for (final a in Db.registros('animais')) {
-    if (_int(a['propriedade_id']) != Db.pid) continue;
+    final dele = mudancas[_int(a['id'])];
+    if (dele == null && _int(a['propriedade_id']) != Db.pid) continue;
     final ent = entradaDoAnimal(a), saida = _saidaDoAnimal(a);
     if (a['status'] != 'Ativo' && saida == null) continue;
-    soma += fins.where((d) => (ent == null || ent.compareTo(d) <= 0) && (saida == null || saida.compareTo(d) > 0)).length;
+    soma += fins.where((d) => fazendaNoDia(a, dele, d) == Db.pid && (ent == null || ent.compareTo(d) <= 0) && (saida == null || saida.compareTo(d) > 0)).length;
   }
   return soma / 12;
 }

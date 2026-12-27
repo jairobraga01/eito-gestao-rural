@@ -57,8 +57,12 @@ String brincoPadrao(String s) {
 List<List<String>> lerCsv(String texto) {
   var t = texto.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
   if (t.startsWith('﻿')) t = t.substring(1);
-  final primeira = t.split('\n').firstWhere((l) => l.trim().isNotEmpty, orElse: () => '');
-  final sep = ';'.allMatches(primeira).length >= ','.allMatches(primeira).length ? ';' : ',';
+  // Olha as primeiras linhas, e não só a primeira: a planilha pode ter um título em cima.
+  final comeco = t.split('\n').where((l) => l.trim().isNotEmpty).take(10);
+  int conta(String l, String c) => c.allMatches(l).length;
+  final sep = comeco.any((l) => conta(l, ';') > 0 && conta(l, ';') >= conta(l, ',')) || !comeco.any((l) => l.contains(','))
+      ? ';'
+      : ',';
   final linhas = <List<String>>[];
   var campo = StringBuffer();
   var linha = <String>[];
@@ -95,10 +99,16 @@ List<List<String>> lerCsv(String texto) {
   return linhas;
 }
 
-/// Data em dd/mm/aaaa, dd/mm/aa ou aaaa-mm-dd → aaaa-mm-dd (null se inválida).
+/// Data em dd/mm/aaaa, dd/mm/aa, aaaa-mm-dd ou número de série do Excel → aaaa-mm-dd (null se inválida).
 String? dataImportada(String s) {
   final t = s.trim();
   if (t.isEmpty) return null;
+  // Célula de data sem formato de data: o Excel manda os dias desde 30/12/1899.
+  if (RegExp(r'^\d{5}([.,]\d+)?$').hasMatch(t)) {
+    final n = int.parse(t.substring(0, 5));
+    if (n <= 20000 || n >= 80000) return null;
+    return DateTime.utc(1899, 12, 30).add(Duration(days: n)).toIso8601String().substring(0, 10);
+  }
   var m = RegExp(r'^(\d{4})-(\d{1,2})-(\d{1,2})').firstMatch(t);
   int? a, me, d;
   if (m != null) {
@@ -274,6 +284,8 @@ ConferenciaImportacao conferirImportacao(String texto, {required int propriedade
         final dp = (d['data_peso'] ?? '').isEmpty ? dia : dataImportada(d['data_peso']!);
         if (dp == null) {
           l.erros.add('Data do peso "${d['data_peso']}" inválida.');
+        } else if (dp.compareTo(dia) > 0) {
+          l.erros.add('Data do peso no futuro.');
         } else {
           l.dataPeso = dp;
         }
@@ -300,24 +312,27 @@ ConferenciaImportacao conferirImportacao(String texto, {required int propriedade
       'rfid': rfid.isEmpty ? null : rfid,
       'sisbov': sisbov.isEmpty ? null : sisbov,
       'pai': (d['pai'] ?? '').isEmpty ? null : d['pai'],
-      'origem': (d['origem'] ?? '').isEmpty ? 'Compra' : d['origem'],
+      'origem': origemDaPlanilha(d['origem'] ?? ''),
       'obs': (d['obs'] ?? '').isEmpty ? null : d['obs'],
     };
     linhas.add(l);
   }
 
   // Mãe: precisa ser fêmea do rebanho ou da própria planilha.
-  final femeasPlanilha = {for (final l in linhas) if (l.ok && l.animal['sexo'] == 'F') l.brinco.toLowerCase()};
+  final femeasPlanilha = {for (final l in linhas) if (l.ok && l.animal['sexo'] == 'F') Db.codigoBrinco(l.brinco)};
   for (final l in linhas) {
-    final m = l.maeBrinco?.toLowerCase();
-    if (m == null) continue;
+    if (l.maeBrinco == null) continue;
+    final m = Db.codigoBrinco(l.maeBrinco!);
     final noRebanho = brincosProp[m];
-    if (m == l.brinco.toLowerCase()) {
+    if (m == Db.codigoBrinco(l.brinco)) {
       l.erros.add('O animal não pode ser mãe dele mesmo.');
     } else if (noRebanho == null && !femeasPlanilha.contains(m)) {
       l.avisos.add('Mãe ${l.maeBrinco} não encontrada: fica só anotada.');
     } else if (noRebanho != null && noRebanho['sexo'] != 'F') {
       l.avisos.add('O animal ${l.maeBrinco} não é fêmea: a mãe fica só anotada.');
+    } else if (l.dados['origem'] == null || l.dados['origem']!.isEmpty) {
+      // Sem a origem escrita e com a mãe no rebanho: nasceu na fazenda.
+      l.animal['origem'] = 'Nascimento';
     }
   }
   return ConferenciaImportacao(linhas, ignoradas, linhas.isEmpty ? 'A planilha só tem o cabeçalho.' : null);
@@ -331,7 +346,7 @@ Future<int> gravarImportacao(ConferenciaImportacao c, {required int propriedadeI
   final maes = <String, int>{
     for (final a in Db.registros('animais'))
       if ((a['status'] ?? 'Ativo') == 'Ativo' && _int(a['propriedade_id']) == propriedadeId && a['sexo'] == 'F')
-        '${a['brinco'] ?? ''}'.trim().toLowerCase(): _int(a['id'])!,
+        Db.codigoBrinco('${a['brinco'] ?? ''}'): _int(a['id'])!,
   };
   // Primeiro as fêmeas, para que as crias achem a mãe.
   boas.sort((a, b) => (a.animal['sexo'] == 'F' ? 0 : 1).compareTo(b.animal['sexo'] == 'F' ? 0 : 1));
@@ -343,9 +358,9 @@ Future<int> gravarImportacao(ConferenciaImportacao c, {required int propriedadeI
       'propriedade_id': propriedadeId,
       'criado_em': agora,
     };
-    final mae = l.maeBrinco?.toLowerCase();
+    final mae = l.maeBrinco == null ? null : Db.codigoBrinco(l.maeBrinco!);
     if (mae != null) {
-      final id = maes[mae] ?? ids[mae];
+      final id = maes[mae];
       if (id != null) {
         v['mae_id'] = id;
       } else {
@@ -354,8 +369,8 @@ Future<int> gravarImportacao(ConferenciaImportacao c, {required int propriedadeI
     }
     try {
       final id = await Db.inserir('animais', v);
-      ids[l.brinco.toLowerCase()] = id;
-      if (v['sexo'] == 'F') maes[l.brinco.toLowerCase()] = id;
+      ids[Db.codigoBrinco(l.brinco)] = id;
+      if (v['sexo'] == 'F') maes[Db.codigoBrinco(l.brinco)] = id;
       if (l.peso != null) {
         await Db.inserir('pesagens', {
           'animal_id': id,
@@ -371,13 +386,26 @@ Future<int> gravarImportacao(ConferenciaImportacao c, {required int propriedadeI
   }
   // Segunda passada: a cria que veio antes da mãe na planilha liga agora.
   for (final l in boas) {
-    final mae = l.maeBrinco?.toLowerCase();
-    final cria = ids[l.brinco.toLowerCase()];
+    final mae = l.maeBrinco == null ? null : Db.codigoBrinco(l.maeBrinco!);
+    final cria = ids[Db.codigoBrinco(l.brinco)];
     if (mae == null || cria == null || Db.registro('animais', cria)?['mae_id'] != null) continue;
     final id = maes[mae];
     if (id != null) await Db.atualizar('animais', cria, {'mae_id': id, 'mae_brinco': null});
   }
   return n;
+}
+
+/// Animal que já estava na fazenda quando foi importado, sem dizer de onde veio.
+const origemRebanhoExistente = 'Rebanho existente';
+
+/// "nascido", "cria da fazenda" ou "comprado" viram os nomes do app. Em branco,
+/// é o rebanho que já existia: não dá para dizer que foi comprado.
+String origemDaPlanilha(String texto) {
+  final k = _chave(texto);
+  if (k.isEmpty) return origemRebanhoExistente;
+  if (RegExp(r'^(compra|comprad|adquirid|aquisicao)').hasMatch(k)) return 'Compra';
+  if (RegExp(r'^(nasc|cria\b|propri[ao]$|da fazenda$)').hasMatch(k)) return 'Nascimento';
+  return texto.trim();
 }
 
 /// Ajusta a categoria da planilha à lista do app (Vaca, Novilha, Bezerra,

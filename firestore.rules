@@ -61,6 +61,10 @@ service cloud.firestore {
     function papelDoConvite(u) {
       return conviteNovo(u) ? get(caminhoConviteDe(u)).data.papel : get(caminhoConvite()).data.papel;
     }
+    // Fazendas que o convite libera (lista vazia = todas).
+    function fazendasDoConvite(u) {
+      return conviteNovo(u) ? get(caminhoConviteDe(u)).data.get('fazendas', []) : [];
+    }
     // O e-mail de quem entrou é dele: confirmado ou login de peão (criado pelo dono).
     function emailProprio() {
       return request.auth.token.get('email_verified', false) == true
@@ -137,7 +141,8 @@ service cloud.firestore {
       allow read: if logado() && (request.auth.uid == m || membro(u));
       allow delete: if logado() && request.auth.uid == m;
       allow create: if logado() && request.auth.uid == m && conviteDe(u)
-        && request.resource.data.papel == papelDoConvite(u);
+        && request.resource.data.papel == papelDoConvite(u)
+        && request.resource.data.get('fazendas', []) == fazendasDoConvite(u);
     }
 
     // Dados do dono para quem está na equipe.

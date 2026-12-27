@@ -1494,9 +1494,30 @@ class Db {
     return r;
   }
 
-  static Reg? _servicoAberto(int femeaId) {
+  /// Marca das inseminações e montas que vieram da importação do histórico.
+  static const obsHistorico = 'Importado de planilha';
+
+  /// Dias depois do parto previsto em que a prenhez sem parto lançado já acabou.
+  static const _folgaParto = 60;
+
+  static String _previsto(Reg r) {
+    final p = '${r['parto_previsto'] ?? ''}';
+    return p.length >= 10 ? p.substring(0, 10) : partoPrevisto(r['data']) ?? '';
+  }
+
+  /// Prenhez importada, sem parto, com o parto previsto vencido há mais de 60 dias em [dia].
+  static bool prenhezImportadaVencida(Reg r, String dia) {
+    if (r['diagnostico'] != 'Prenhe' || r['parto_data'] != null || !'${r['obs'] ?? ''}'.startsWith(obsHistorico)) return false;
+    final previsto = DateTime.tryParse(_previsto(r)), d = DateTime.tryParse(dia);
+    return previsto != null && d != null && d.difference(previsto).inDays > _folgaParto;
+  }
+
+  /// Fecha a prenhez com o parto na data prevista (não há registro da data certa).
+  static Reg partoEstimado(Reg r) => {'parto_data': _previsto(r), 'parto_estimado': true};
+
+  static Reg? _servicoAberto(int femeaId, {Set<int> fora = const {}}) {
     final abertos = _todos('reproducoes')
-        .where((r) => _int(r['femea_id']) == femeaId && r['parto_data'] == null && r['diagnostico'] != 'Vazia')
+        .where((r) => _int(r['femea_id']) == femeaId && r['parto_data'] == null && r['diagnostico'] != 'Vazia' && !fora.contains(_int(r['id'])))
         .toList()
       ..sort((x, y) {
         final c = _comparaDataDesc(x['data'], y['data']);
@@ -1596,7 +1617,16 @@ class Db {
     Reg? ficha,
   }) async {
     final m = _Mudancas();
-    final aberto = _servicoAberto(femeaId);
+    // Prenhez antiga vinda de planilha, com o parto vencido há muito tempo: não
+    // está mais prenhe. Fecha com o parto estimado em vez de barrar o serviço.
+    final vencidas = {
+      for (final r in _todos('reproducoes'))
+        if (_int(r['femea_id']) == femeaId && prenhezImportadaVencida(r, data)) _int(r['id'])!: r,
+    };
+    for (final r in vencidas.values) {
+      m.mesclar('reproducoes', r['id']!, partoEstimado(r));
+    }
+    final aberto = _servicoAberto(femeaId, fora: vencidas.keys.toSet());
     if (aberto != null) {
       if (aberto['diagnostico'] == 'Prenhe') {
         throw RegistroDuplicado('Esta fêmea já está prenhe (parto previsto ${aberto['parto_previsto'] ?? '-'}).');
@@ -1876,13 +1906,20 @@ class Db {
 
   // ---------- Sanidade ----------
 
+  /// Grupo do lançamento. As vacinas importadas antes de 27/12/2026 não tinham
+  /// grupo: juntam só as da mesma data e do mesmo produto.
+  static String _grupoSanidade(Reg s) {
+    final g = '${s['grupo'] ?? ''}';
+    return g.isNotEmpty ? g : 'sem|${s['data']}|${'${s['produto'] ?? ''}'.trim().toLowerCase()}';
+  }
+
   static Future<List<Reg>> sanidadeGrupos() async {
     final grupos = <String, Reg>{};
     final brincos = <String, List<String>>{};
     for (final s in _todos('sanidade')) {
       final a = _reg('animais', s['animal_id']);
       if (a == null || _int(a['propriedade_id']) != pid) continue;
-      final g = '${s['grupo']}';
+      final g = _grupoSanidade(s);
       grupos.putIfAbsent(g, () => {
             'grupo': g,
             for (final k in ['data', 'tipo', 'produto', 'dose', 'carencia', 'proxima', 'obs']) k: s[k],
@@ -1951,9 +1988,14 @@ class Db {
   }
 
   static Future<void> excluirGrupoSanidade(String grupo) async {
-    final apagado = _todos('sanidade').where((r) => '${r['grupo']}' == grupo).firstOrNull;
+    // Só os da fazenda aberta, que são os que a lista mostra no grupo.
+    final doGrupo = [
+      for (final s in _todos('sanidade'))
+        if (_grupoSanidade(s) == grupo && (s['grupo'] != null || _int(_reg('animais', s['animal_id'])?['propriedade_id']) == pid)) s,
+    ];
+    final apagado = doGrupo.firstOrNull;
     final m = _Mudancas();
-    for (final s in _todos('sanidade').where((x) => '${x['grupo']}' == grupo)) {
+    for (final s in doGrupo) {
       m.apagar('sanidade', s['id']!);
     }
     for (final e in _todos('estoque').where((x) => '${x['grupo']}' == grupo)) {

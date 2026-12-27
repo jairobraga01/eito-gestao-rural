@@ -190,6 +190,7 @@ class _ImpostoRendaPageState extends State<ImpostoRendaPage> {
             valor('Nascidos no ano', '${r.nascimentos}'),
             if (r.outrasEntradas > 0) valor('Outras entradas', '${r.outrasEntradas}'),
             valor('Consumo e perdas', '${r.consumoPerdas}'),
+            if (r.transferidos > 0) valor('Transferidos para outra fazenda sua', '${r.transferidos}'),
             valor('Vendas no ano', '${r.vendas}'),
             valor('Estoque final', '${r.estoqueFinal}', forte: true),
             if (r.semDataDeEntrada > 0)

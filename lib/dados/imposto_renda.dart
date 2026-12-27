@@ -3,9 +3,12 @@
 // despesas mês a mês, apuração do resultado (real ou 20% da receita bruta),
 // movimentação do rebanho, bens e dívidas vinculadas à atividade rural.
 // Junta todas as propriedades da conta, porque a declaração é do produtor.
+import 'balanco_rebanho.dart' show mudancasDeFazenda;
 import 'db.dart';
 import 'dividas.dart' show parcelas;
 import 'financeiro.dart' show csv, dadosLcdpr, relatorioFinanceiro, RelatorioFinanceiro;
+import 'importar_animais.dart' show origemRebanhoExistente;
+import 'importar_iatf.dart' show origemImportacaoIatf;
 import 'patrimonio.dart' show areaPropriedade, bens;
 
 int? _int(Object? v) => v is num ? v.toInt() : int.tryParse('${v ?? ''}');
@@ -40,13 +43,16 @@ class RebanhoIr {
   int estoqueInicial = 0, aquisicoes = 0, nascimentos = 0, outrasEntradas = 0;
   int vendas = 0, mortes = 0, consumo = 0, outrasSaidas = 0;
 
+  /// Foram para outra fazenda da mesma conta que está fora desta declaração.
+  int transferidos = 0;
+
   /// Animais "Compra" sem data de entrada (ex.: importados da planilha),
   /// contados como estoque inicial e não como compra no ano.
   int semDataDeEntrada = 0;
 
   /// Consumo e perdas, como o programa da Receita pede (mortes, consumo e outras baixas).
   int get consumoPerdas => mortes + consumo + outrasSaidas;
-  int get estoqueFinal => estoqueInicial + aquisicoes + nascimentos + outrasEntradas - vendas - consumoPerdas;
+  int get estoqueFinal => estoqueInicial + aquisicoes + nascimentos + outrasEntradas - vendas - consumoPerdas - transferidos;
 }
 
 class DividaIr {
@@ -108,19 +114,23 @@ double _saldoEm(Reg d, String data) {
   }).fold(0.0, (s, p) => s + _n(p['valor']));
 }
 
+/// Animal que já estava na fazenda no [cadastro]: estoque inicial, menos o
+/// nascido no próprio ano do cadastro, que entra como nascimento.
+(String, String) _jaExistia(Reg a, String cadastro) {
+  final n = _dia(a['nascimento']);
+  if (n.length == 10 && cadastro.length == 10 && n.substring(0, 4) == cadastro.substring(0, 4) && n.compareTo(cadastro) <= 0) {
+    return (n, 'Nascimento');
+  }
+  return ('', 'Existente');
+}
+
 /// Data de chegada do animal ao rebanho e como chegou.
 (String, String) _chegada(Reg a, Map<int, Reg> entradas) {
   final e = entradas[_int(a['entrada_id'])];
   if (e != null) {
     // Rebanho que já estava na fazenda quando começou a usar o app: estoque inicial.
     // Mas o bezerro nascido no próprio ano do cadastro entra como nascimento.
-    if (e['tipo'] == 'Rebanho existente') {
-      final n = _dia(a['nascimento']), ent = _dia(e['data']);
-      if (n.length == 10 && ent.length == 10 && n.substring(0, 4) == ent.substring(0, 4) && n.compareTo(ent) <= 0) {
-        return (n, 'Nascimento');
-      }
-      return ('', 'Existente');
-    }
+    if (e['tipo'] == 'Rebanho existente') return _jaExistia(a, _dia(e['data']));
     return (_dia(e['data']), e['tipo'] == 'Compra' ? 'Compra' : 'Outra');
   }
   if (a['origem'] == 'Nascimento') return (_dia(a['nascimento']), 'Nascimento');
@@ -128,8 +138,16 @@ double _saldoEm(Reg d, String data) {
     // Sem a data de entrada (planilha do rebanho que já existia, cadastro sem
     // data) não dá para dizer que foi comprado no ano: estoque inicial.
     final d = _dia(a['data_entrada']);
-    return d.isEmpty ? ('', 'Existente sem data') : (d, 'Compra');
+    if (d.isNotEmpty) return (d, 'Compra');
+    // Nascido no ano do cadastro não podia estar no estoque do ano anterior:
+    // com a mãe no rebanho nasceu aqui; sem ela, chegou no ano.
+    final n = _dia(a['nascimento']), cad = _dia(a['criado_em']);
+    if (n.length == 10 && cad.length == 10 && n.substring(0, 4) == cad.substring(0, 4) && n.compareTo(cad) <= 0) {
+      return a['mae_id'] != null ? (n, 'Nascimento') : (cad, 'Compra');
+    }
+    return ('', 'Existente sem data');
   }
+  if (a['origem'] == origemRebanhoExistente || a['origem'] == origemImportacaoIatf) return _jaExistia(a, _dia(a['criado_em']));
   // Cadastrado sem entrada: nascido na fazenda se a data de nascimento for a do cadastro ou depois.
   final nasc = _dia(a['nascimento']);
   final cad = _dia(a['criado_em']);
@@ -142,8 +160,11 @@ RebanhoIr movimentacaoRebanho(int ano, {Set<int>? fazendas}) {
   final inicio = '$ano-01-01', fim = '$ano-12-31';
   final entradas = {for (final e in Db.registros('entradas')) _int(e['id'])!: e};
   final saidas = {for (final s in Db.registros('saidas')) _int(s['id'])!: s};
+  bool dentro(int? f) => fazendas == null || fazendas.contains(f);
+  final mudancas = mudancasDeFazenda();
   for (final a in Db.registros('animais')) {
-    if (fazendas != null && !fazendas.contains(_int(a['propriedade_id']))) continue;
+    final dele = mudancas[_int(a['id'])] ?? const [];
+    if (dele.isEmpty && !dentro(_int(a['propriedade_id']))) continue;
     final (chegou, como) = _chegada(a, entradas);
     final s = saidas[_int(a['saida_id'])];
     // Baixa sem registro de saída (status mudado à mão): sem data, não entra na conta.
@@ -151,7 +172,15 @@ RebanhoIr movimentacaoRebanho(int ano, {Set<int>? fazendas}) {
     final saiu = s == null ? '' : _dia(s['data']);
     if (chegou.isNotEmpty && chegou.compareTo(fim) > 0) continue;
     if (saiu.isNotEmpty && saiu.compareTo(inicio) < 0) continue;
-    if (chegou.isEmpty || chegou.compareTo(inicio) < 0) {
+    // Fazenda em que ele estava na virada do ano ou quando chegou.
+    final jaEstava = chegou.isEmpty || chegou.compareTo(inicio) < 0;
+    var fazenda = dele.isEmpty ? _int(a['propriedade_id']) : dele.first.de;
+    for (final t in dele.where((t) => t.data.compareTo(jaEstava ? inicio : chegou) < 0)) {
+      fazenda = t.para;
+    }
+    if (!dentro(fazenda)) {
+      // Está em outra fazenda, fora desta declaração.
+    } else if (jaEstava) {
       r.estoqueInicial++;
       if (como == 'Existente sem data') r.semDataDeEntrada++;
     } else {
@@ -164,7 +193,12 @@ RebanhoIr movimentacaoRebanho(int ano, {Set<int>? fazendas}) {
           r.outrasEntradas++;
       }
     }
-    if (saiu.isNotEmpty && saiu.compareTo(fim) <= 0) {
+    for (final t in dele.where((t) => t.data.compareTo(jaEstava ? inicio : chegou) >= 0 && t.data.compareTo(fim) <= 0)) {
+      if (dentro(fazenda) && !dentro(t.para)) r.transferidos++;
+      if (!dentro(fazenda) && dentro(t.para)) r.outrasEntradas++;
+      fazenda = t.para;
+    }
+    if (saiu.isNotEmpty && saiu.compareTo(fim) <= 0 && dentro(fazenda)) {
       switch (s!['tipo']) {
         case 'Venda':
           r.vendas++;
@@ -180,6 +214,14 @@ RebanhoIr movimentacaoRebanho(int ano, {Set<int>? fazendas}) {
   return r;
 }
 
+/// Parte do produtor no imóvel (0,5 = 50%). Na declaração, condôminos e
+/// parceiros informam só as receitas e despesas que cabem a cada um
+/// (RIR/2018, arts. 52 e 57; Perguntas e Respostas do IRPF 2023, nº 478).
+double parteDoProdutor(Reg? propriedade) {
+  final p = _n(propriedade?['lcdpr_participacao']);
+  return p > 0 && p < 100 ? p / 100 : 1;
+}
+
 /// [fazendas]: só essas propriedades (separado ou em conjunto); null = todas.
 AtividadeRuralIr atividadeRural(int ano, {Set<int>? fazendas}) {
   final avisos = <String>[];
@@ -193,7 +235,8 @@ AtividadeRuralIr atividadeRural(int ano, {Set<int>? fazendas}) {
       () {
         final mes = '$ano-${m.toString().padLeft(2, '0')}';
         final doMes = fin.movimentos.where((x) => _dia(x['pago_em']).startsWith(mes));
-        double soma(bool Function(Reg) f) => doMes.where(f).fold(0.0, (s, x) => s + _n(x['valor']));
+        double soma(bool Function(Reg) f) =>
+            doMes.where(f).fold(0.0, (s, x) => s + _n(x['valor']) * parteDoProdutor(Db.registro('propriedades', x['propriedade_id'])));
         return MesIr(
           m,
           soma((x) => x['tipo'] == 'Receita'),
@@ -208,6 +251,11 @@ AtividadeRuralIr atividadeRural(int ano, {Set<int>? fazendas}) {
     final nome = _t(p['nome']);
     if (_t(p['lcdpr_cod_itr']).trim().isEmpty) avisos.add('$nome: falta o NIRF/CIB do imóvel.');
     if (areaPropriedade(p) <= 0) avisos.add('$nome: falta a área em hectares.');
+    if (parteDoProdutor(p) < 1) {
+      avisos.add('$nome: receitas e despesas estão só pela sua participação de '
+          '${_n(p['lcdpr_participacao']).toStringAsFixed(2).replaceAll('.', ',').replaceFirst(RegExp(r',?0+$'), '')}%. '
+          'O rebanho, os bens e as dívidas estão inteiros.');
+    }
   }
   if (_t(dadosLcdpr()['cpf']).trim().isEmpty) avisos.add('Falta o CPF do produtor (Dados do produtor).');
 
@@ -274,6 +322,7 @@ String planilhaAtividadeRural(int ano, {Set<int>? fazendas}) {
     ['Nascidos no ano', r.nascimentos, '', '', ''],
     if (r.outrasEntradas > 0) ['Outras entradas (doação, transferência)', r.outrasEntradas, '', '', ''],
     ['Consumo e perdas no ano', r.consumoPerdas, 'mortes ${r.mortes}', 'consumo ${r.consumo}', 'outras ${r.outrasSaidas}'],
+    if (r.transferidos > 0) ['Transferidos para outra fazenda sua', r.transferidos, '', '', ''],
     ['Vendas no ano', r.vendas, '', '', ''],
     ['Estoque final (31/12/$ano)', r.estoqueFinal, '', '', ''],
     [],

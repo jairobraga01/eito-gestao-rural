@@ -109,10 +109,12 @@ class _EquipePageState extends State<EquipePage> {
   }
 
   /// Nome, e-mail (ou senha, no login de peão) e papel.
-  Future<(String, String, String)?> _formulario({required bool peao}) {
+  Future<(String, String, String, List<int>?)?> _formulario({required bool peao}) {
     final nome = TextEditingController(), outro = TextEditingController();
     var papel = peao ? 'peao' : 'gerente';
-    return showDialog<(String, String, String)>(
+    final props = [...Db.registros('propriedades')]..sort((a, b) => txt(a['nome']).compareTo(txt(b['nome'])));
+    final fazendas = <int>{};
+    return showDialog<(String, String, String, List<int>?)>(
       context: context,
       builder: (c) => StatefulBuilder(
         builder: (c, set) => AlertDialog(
@@ -136,12 +138,29 @@ class _EquipePageState extends State<EquipePage> {
                 padding: const EdgeInsets.only(top: 8),
                 child: Text(descricaoPapel[papel]!, style: const TextStyle(color: Colors.black54)),
               ),
+              if (props.length > 1) ...[
+                gap,
+                const Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text('Fazendas que a pessoa vê', style: TextStyle(fontWeight: FontWeight.w700)),
+                ),
+                const Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text('Nenhuma marcada = todas.', style: TextStyle(fontSize: 13)),
+                ),
+                _MarcarFazendas(props, fazendas),
+              ],
             ]),
           ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancelar')),
             FilledButton(
-              onPressed: () => Navigator.pop(c, (nome.text.trim(), outro.text.trim(), papel)),
+              onPressed: () => Navigator.pop(c, (
+                nome.text.trim(),
+                outro.text.trim(),
+                papel,
+                fazendas.isEmpty || fazendas.length == props.length ? null : fazendas.toList(),
+              )),
               child: Text(peao ? 'Criar' : 'Convidar'),
             ),
           ],
@@ -163,7 +182,7 @@ class _EquipePageState extends State<EquipePage> {
   Future<void> _convidar() async {
     final r = await _formulario(peao: false);
     if (r == null) return;
-    final (nome, email, papel) = r;
+    final (nome, email, papel, fazendas) = r;
     if (nome.isEmpty || !email.contains('@')) {
       if (mounted) avisar(context, 'Preencha o nome e um e-mail válido.');
       return;
@@ -174,7 +193,7 @@ class _EquipePageState extends State<EquipePage> {
       return;
     }
     await _executar(() async {
-      await Equipe.convidar(dono: _dono, donoNome: _donoNome, email: email, nome: nome, papel: papel);
+      await Equipe.convidar(dono: _dono, donoNome: _donoNome, email: email, nome: nome, papel: papel, fazendas: fazendas);
       if (mounted) {
         avisar(context, 'Convite feito. $nome cria a conta no Eito com $email, confirma o e-mail e entra.');
       }
@@ -246,6 +265,8 @@ class _EquipePageState extends State<EquipePage> {
         papel: m.papel,
         uid: uid,
         usuario: u,
+        fazendas: m.fazendas,
+        pausado: m.pausado,
       );
       if (m.uid != null) Db.transferirAutoria(m.uid!, uid, m.nome);
       usuario = u;
@@ -276,7 +297,7 @@ class _EquipePageState extends State<EquipePage> {
   Future<void> _criarPeao() async {
     final r = await _formulario(peao: true);
     if (r == null) return;
-    final (nome, senha, papel) = r;
+    final (nome, senha, papel, fazendas) = r;
     if (nome.isEmpty || senha.length < 6) {
       if (mounted) avisar(context, 'Preencha o nome e uma senha com pelo menos 6 caracteres.');
       return;
@@ -296,6 +317,7 @@ class _EquipePageState extends State<EquipePage> {
         papel: papel,
         uid: uid,
         usuario: usuario,
+        fazendas: fazendas,
       );
       if (!mounted) return;
       await showDialog<void>(
@@ -360,7 +382,7 @@ class _EquipePageState extends State<EquipePage> {
                   : 'Férias ou afastamento: o login continua, mas não abre a fazenda'),
               onTap: () => Navigator.pop(c, 'pausar'),
             ),
-          if (!m.pendente && Db.registros('propriedades').length > 1)
+          if (Db.registros('propriedades').length > 1)
             ListTile(
               leading: const Icon(Icons.home_work_outlined, color: Color(0xFF1565C0)),
               title: const Text('Fazendas que a pessoa vê'),
@@ -392,7 +414,7 @@ class _EquipePageState extends State<EquipePage> {
     } else if (op == 'reenviar') {
       // Refaz o convite (caso tenha sumido) e abre o WhatsApp com o passo a passo.
       await _executar(() =>
-          Equipe.convidar(dono: _dono, donoNome: _donoNome, email: m.email, nome: m.nome, papel: m.papel));
+          Equipe.convidar(dono: _dono, donoNome: _donoNome, email: m.email, nome: m.nome, papel: m.papel, fazendas: m.fazendas));
       await _whats(textoConvite(m.nome, m.email));
     } else if (op == 'pausar') {
       final ok = m.pausado ||
@@ -405,20 +427,13 @@ class _EquipePageState extends State<EquipePage> {
       final sel = {...?m.fazendas};
       final ok = await showDialog<bool>(
         context: context,
-        builder: (d) => StatefulBuilder(
-          builder: (d, set) => AlertDialog(
+        builder: (d) => AlertDialog(
             title: Text('Fazendas que ${m.nome} vê'),
             content: SingleChildScrollView(
               child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
                 const Text('Nenhuma marcada = todas. A pessoa só abre, lança e vê o caixa das marcadas.',
                     style: TextStyle(fontSize: 13)),
-                for (final p in props)
-                  CheckboxListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(txt(p['nome'])),
-                    value: sel.contains((p['id'] as num).toInt()),
-                    onChanged: (v) => set(() => v == true ? sel.add((p['id'] as num).toInt()) : sel.remove((p['id'] as num).toInt())),
-                  ),
+                _MarcarFazendas(props, sel),
               ]),
             ),
             actions: [
@@ -426,7 +441,6 @@ class _EquipePageState extends State<EquipePage> {
               FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('Salvar')),
             ],
           ),
-        ),
       );
       if (ok == true) {
         await _executar(() => Equipe.limitarFazendas(_dono, m, sel.length == props.length ? null : sel.toList()));
@@ -606,6 +620,31 @@ Future<void> _explicarPapel(BuildContext context, String papel, Color cor) => sh
         actions: [FilledButton(onPressed: () => Navigator.pop(c), child: const Text('Entendi'))],
       ),
     );
+
+/// Caixinhas das fazendas; muda o conjunto [marcadas] direto.
+class _MarcarFazendas extends StatefulWidget {
+  const _MarcarFazendas(this.fazendas, this.marcadas);
+  final List<Reg> fazendas;
+  final Set<int> marcadas;
+
+  @override
+  State<_MarcarFazendas> createState() => _MarcarFazendasState();
+}
+
+class _MarcarFazendasState extends State<_MarcarFazendas> {
+  @override
+  Widget build(BuildContext context) => Column(mainAxisSize: MainAxisSize.min, children: [
+        for (final p in widget.fazendas)
+          if (p['id'] case final num id)
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(txt(p['nome'])),
+              value: widget.marcadas.contains(id.toInt()),
+              onChanged: (v) =>
+                  setState(() => v == true ? widget.marcadas.add(id.toInt()) : widget.marcadas.remove(id.toInt())),
+            ),
+      ]);
+}
 
 class _SeloEquipe extends StatelessWidget {
   const _SeloEquipe(this.texto, this.cor, {this.onTap});

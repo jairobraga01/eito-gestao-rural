@@ -1,4 +1,5 @@
 import 'package:eito_gestao_rural/dados/db.dart';
+import 'package:eito_gestao_rural/dados/negocio.dart';
 import 'package:eito_gestao_rural/dados/resultado.dart';
 import 'package:eito_gestao_rural/telas/animais.dart';
 import 'package:eito_gestao_rural/telas/lucro_cabeca.dart';
@@ -62,6 +63,40 @@ void main() {
     expect(vendaDoAnimal(Db.registro('animais', ids[3])!), isNull); // ainda no pasto
     expect(mediaPorCabeca(const []), isNull);
     expect(htmlResultado(AnaliseLucro(p)), contains('Por cabeça vendida'));
+  });
+
+  Future<void> venderComESemCusto() async {
+    final semCusto = await Db.inserir('animais',
+        {'brinco': '10', 'sexo': 'M', 'categoria': 'Boi', 'status': 'Ativo', 'propriedade_id': Db.pid});
+    await Future<void>.delayed(const Duration(milliseconds: 80));
+    await Db.registrarSaida({'tipo': 'Venda', 'data': '$ano-01-02', 'valor_total': 5000.0, 'arrobas': 40.0, 'destino': 'Mista'},
+        [ids[3], semCusto]);
+    await Future<void>.delayed(const Duration(milliseconds: 80));
+  }
+
+  test('venda com custo em só parte do gado: lucro só das cabeças com custo', () async {
+    await preparar();
+    await venderComESemCusto();
+    final l = lucroDaVenda(Db.registros('saidas').firstWhere((s) => s['destino'] == 'Mista'))!;
+    expect(l.cabecas, 1);
+    expect(l.recebido, closeTo(2500, 0.01));
+    expect(l.lucro, closeTo(500, 0.01)); // antes: 5000 − 2000 = 3000
+  });
+
+  testWidgets('detalhe da venda avisa que a conta é de parte do gado', (t) async {
+    await t.runAsync(() async {
+      await preparar();
+      await venderComESemCusto();
+    });
+    t.view.physicalSize = const Size(420, 2600);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(const MaterialApp(home: SaidasPage()));
+    await t.pumpAndSettle();
+    await t.tap(find.textContaining('Mista', findRichText: true));
+    await t.pumpAndSettle();
+    expect(find.textContaining('Conta de 1 das 2 cabeças'), findsOneWidget);
+    expect(find.text('Lucro por arroba'), findsOneWidget);
   });
 
   testWidgets('do Lucro e prejuízo à lista, com filtro e busca', (t) async {

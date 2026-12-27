@@ -168,7 +168,9 @@ class SaidasPage extends StatelessWidget {
       context: context,
       builder: (c) => AlertDialog(
         title: Text('${s['tipo']} de ${br(s['data'])}'),
-        content: SingleChildScrollView(
+        content: SizedBox(
+          width: double.maxFinite, // o gráfico não sabe dizer a própria largura ao diálogo
+          child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -194,16 +196,19 @@ class SaidasPage extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 8),
                   child: GraficoLucro(titulo: lucro.lucro >= 0 ? 'Deu lucro' : 'Deu prejuízo', [
-                    (rotulo: 'Recebido', valor: valor!.toDouble()),
+                    (rotulo: 'Recebido', valor: lucro.recebido),
                     (rotulo: 'Custo', valor: -lucro.custo),
                     (rotulo: lucro.lucro >= 0 ? 'Lucro' : 'Prejuízo', valor: lucro.lucro),
                   ]),
                 ),
+                if (lucro.cabecas < qtd)
+                  Text('Conta de ${lucro.cabecas} das $qtd cabeças: as outras não têm custo lançado.',
+                      style: const TextStyle(fontSize: 13)),
                 Info('Custo dos animais', moeda(lucro.custo)),
                 Info(lucro.lucro >= 0 ? 'Lucro' : 'Prejuízo', moeda(lucro.lucro)),
-                if (qtd > 0) Info('Lucro por cabeça', moeda(lucro.lucro / qtd)),
-                if (z('arrobas') > 0) Info('Lucro por arroba', moeda(lucro.lucro / z('arrobas'))),
-                if (qtd > 0) Info('Custo por cabeça', moeda(lucro.custo / qtd)),
+                Info('Lucro por cabeça', moeda(lucro.lucro / lucro.cabecas)),
+                if (z('arrobas') > 0) Info('Lucro por arroba', moeda(lucro.lucro / (z('arrobas') * (lucro.cabecas < qtd ? lucro.cabecas / qtd : 1)))),
+                Info('Custo por cabeça', moeda(lucro.custo / lucro.cabecas)),
                 if (oportunidadeDaVenda(s) case final op when op > 0) ...[
                   Info('Rendimento se o dinheiro ficasse aplicado (${num1(taxaDinheiroParado())}%/mês)', moeda(op)),
                   Info('Lucro acima da aplicação', moeda(lucro.lucro - op)),
@@ -234,7 +239,7 @@ class SaidasPage extends StatelessWidget {
               Info('Observações', txt(s['obs'])),
             ],
           ),
-        ),
+        )),
         actions: [
           TextButton(
             key: const Key('venda-documentos'),

@@ -182,15 +182,24 @@ Map<int, double> custoPorAnimal({String? hoje}) {
 
 /// Custo dos animais de uma venda (compra + despesas por cabeça-dia + sêmen)
 /// e o lucro: líquido − custo. Null quando não há custo para comparar.
-({double custo, double lucro})? lucroDaVenda(Reg saida, {Map<int, double>? custos, String? hoje}) {
+/// Com custo só em parte das cabeças, a conta é só delas ([cabecas]), com a
+/// parte delas no líquido ([recebido]): senão o lucro sairia maior do que é.
+({double custo, double lucro, double recebido, int cabecas})? lucroDaVenda(Reg saida, {Map<int, double>? custos, String? hoje}) {
   final liquido = _num(saida['valor_total']);
   if (saida['tipo'] != 'Venda' || liquido == null) return null;
   final cpa = custos ?? custoPorAnimal(hoje: hoje);
-  var custo = 0.0;
+  var custo = 0.0, cabecas = 0;
   for (final a in Db.registros('animais')) {
-    if (_int(a['saida_id']) == _int(saida['id'])) custo += cpa[_int(a['id'])] ?? 0;
+    if (_int(a['saida_id']) != _int(saida['id'])) continue;
+    final c = cpa[_int(a['id'])] ?? 0;
+    if (c <= 0) continue;
+    custo += c;
+    cabecas++;
   }
-  return custo > 0 ? (custo: custo, lucro: liquido - custo) : null;
+  if (cabecas == 0) return null;
+  final q = _int(saida['quantidade']) ?? 0;
+  final recebido = q > cabecas ? liquido * cabecas / q : liquido;
+  return (custo: custo, lucro: recebido - custo, recebido: recebido, cabecas: cabecas);
 }
 
 /// Lucro (ou prejuízo, negativo) das vendas de gado de cada mês do ano, só

@@ -76,7 +76,8 @@ ${linha('Ponto de equilíbrio', '${_reais(r.equilibrio)}/@')}
 ${linha('Arroba de venda', r.arroba == null ? '-' : '${_reais(r.arroba)}/@')}
 ${linha('Receita', _reais(r.receita))}
 ${linha('Margem por cabeça', _reais(r.margem))}
-${linha('Margem do ciclo', r.margem == null ? '-' : _reais(r.margem! * c.cabecas))}
+${linha('Rentabilidade ao mês', r.rentabilidadeMes == null ? '-' : '${_n(r.rentabilidadeMes, 2)}%')}
+${linha('Margem do ciclo', _reais(c.margemDoCurral(r)))}
 </table>
 ${c.aberto ? '<p class="sub">Até hoje: ${agora.dias} dias, ${_n(agora.peso)} kg, custo de ${_reais(agora.custoCab)} por cabeça.</p>' : ''}
 </div></div>

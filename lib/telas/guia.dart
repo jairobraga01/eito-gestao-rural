@@ -119,6 +119,7 @@ const _assuntos = <_Assunto>[
     'Em Volumoso, controle a produção e o estoque de silagem, feno, capineira e cana.',
   ]),
   (Icons.fence, 'Modo Confinamento', 'Engorda no cocho com as contas na mão.', [
+    'Antes de comprar, toque em Simular antes de comprar: raça, peso, preço e dieta viram lucro por cabeça, rentabilidade ao mês e o máximo a pagar no boi magro. Salve e compare os lotes.',
     'No menu Principal, abra o Modo Confinamento e crie um ciclo por curral (lote, peso de entrada, dieta e meta).',
     'Toda manhã, faça a leitura de cocho (nota de 0 a 4): o app sugere o trato, lança o custo e tira do estoque.',
     'A ficha do ciclo mostra GMD, consumo, diária, custo da arroba, saída prevista e margem, com relatório em PDF.',

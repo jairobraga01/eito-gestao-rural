@@ -21,6 +21,7 @@ import 'package:eito_gestao_rural/telas/clima.dart' as p17;
 import 'package:eito_gestao_rural/telas/comercial.dart' as p18;
 import 'package:eito_gestao_rural/telas/concepcao.dart' as p19;
 import 'package:eito_gestao_rural/telas/confinamento.dart' as p20;
+import 'package:eito_gestao_rural/telas/simulacao_confinamento.dart' as p20b;
 import 'package:eito_gestao_rural/telas/contagem_gado.dart' as p21;
 import 'package:eito_gestao_rural/telas/contas_extras.dart' as p22;
 import 'package:eito_gestao_rural/telas/contatos.dart' as p23;
@@ -169,6 +170,8 @@ final telas = <String, Widget Function()>{
   'GtasPage': () => const p18.GtasPage(),
   'ConcepcaoPage': () => const p19.ConcepcaoPage(),
   'ConfinamentoPage': () => const p20.ConfinamentoPage(),
+  'SimularConfinamentoPage': () => const p20b.SimularConfinamentoPage(),
+  'SimulacoesConfinamentoPage': () => const p20b.SimulacoesConfinamentoPage(),
   'CicloFormPage': () => const p20.CicloFormPage(),
   'LeituraCochoPage': () => const p20.LeituraCochoPage(),
   'ContadorPorteiraPage': () => const p21.ContadorPorteiraPage(),

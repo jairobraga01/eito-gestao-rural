@@ -10,6 +10,7 @@ import '../dispositivos/arquivo_stub.dart' if (dart.library.js_interop) '../disp
 import '../tema.dart';
 import '../util/util.dart';
 import 'base.dart';
+import 'simulacao_confinamento.dart';
 
 String _q(double? v, [int casas = 1]) => v == null ? '-' : numeroBr(v, casas: casas);
 
@@ -32,10 +33,13 @@ class ConfinamentoPage extends StatelessWidget {
         carregar: () async => ciclos(),
         builder: (context, cs) {
           if (cs.isEmpty) {
-            return const Vazio(
-                'Nenhum ciclo de confinamento. Crie um ciclo para cada curral ou baia: o lote, a data e o peso de entrada, '
-                'a dieta e a meta de saída. Depois, faça a leitura de cocho toda manhã.',
-                icone: Icons.fence);
+            return ListView(padding: const EdgeInsets.fromLTRB(12, 8, 12, 96), children: const [
+              CartaoSimular(),
+              Vazio(
+                  'Nenhum ciclo de confinamento. Crie um ciclo para cada curral ou baia: o lote, a data e o peso de entrada, '
+                  'a dieta e a meta de saída. Depois, faça a leitura de cocho toda manhã.',
+                  icone: Icons.fence),
+            ]);
           }
           final hoje = hojeIso();
           final abertos = cs.where((c) => c.aberto).toList();
@@ -70,6 +74,7 @@ class ConfinamentoPage extends StatelessWidget {
                 ),
               ),
             ],
+            const CartaoSimular(),
             for (final c in cs) _CicloCard(c, hoje),
           ]);
         },
@@ -176,11 +181,12 @@ class CicloPage extends StatelessWidget {
             Info('Boi magro', c.valorCompra > 0 ? moeda(c.valorCompra) : ''),
             Info('Equilíbrio', fim.equilibrio == null ? '' : '${moeda(fim.equilibrio)}/@'),
             Info('Arroba', fim.arroba == null ? 'Informe em Cotação da arroba' : '${moeda(fim.arroba)}/@'),
+            Info('Rentabilidade', fim.rentabilidadeMes == null ? '' : '${_q(fim.rentabilidadeMes, 2)}% ao mês'),
             if (fim.margem != null)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 8),
                 child: Text(
-                  'Margem: ${moeda(fim.margem)} por cabeça · ${moeda(fim.margem! * c.cabecas)} no curral',
+                  'Margem: ${moeda(fim.margem)} por cabeça · ${moeda(c.margemDoCurral(fim))} no curral',
                   style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: fim.margem! < 0 ? Cores.alerta : Cores.sucesso),
                 ),
               ),
@@ -261,8 +267,11 @@ class CicloPage extends StatelessWidget {
 
 /// Cadastro do ciclo: curral, lote, entrada, dieta, metas e custos.
 class CicloFormPage extends StatefulWidget {
-  const CicloFormPage({super.key, this.ciclo});
+  const CicloFormPage({super.key, this.ciclo, this.modelo});
   final Reg? ciclo;
+
+  /// Ciclo novo já preenchido (vindo de uma simulação).
+  final Reg? modelo;
 
   @override
   State<CicloFormPage> createState() => _CicloFormPageState();
@@ -270,26 +279,29 @@ class CicloFormPage extends StatefulWidget {
 
 class _CicloFormPageState extends State<CicloFormPage> {
   Reg? get c => widget.ciclo;
-  String _v(String k, [int casas = 1]) => c?[k] is num ? numeroBr((c![k] as num).toDouble(), casas: casas) : '';
 
-  late final nome = TextEditingController(text: txt(c?['nome']));
-  late int? lote = c?['lote_id'] as int?;
-  late String entrada = txt(c?['data_entrada']).isEmpty ? hojeIso() : txt(c?['data_entrada']);
-  late final cabecas = TextEditingController(text: txt(c?['cabecas']));
+  /// De onde vêm os campos: o ciclo em edição ou o modelo.
+  Reg? get _de => widget.ciclo ?? widget.modelo;
+  String _v(String k, [int casas = 1]) => _de?[k] is num ? numeroBr((_de![k] as num).toDouble(), casas: casas) : '';
+
+  late final nome = TextEditingController(text: txt(_de?['nome']));
+  late int? lote = _de?['lote_id'] as int?;
+  late String entrada = txt(_de?['data_entrada']).isEmpty ? hojeIso() : txt(_de?['data_entrada']);
+  late final cabecas = TextEditingController(text: txt(_de?['cabecas']));
   late final peso = TextEditingController(text: _v('peso_entrada', 0));
   late final compra = TextEditingController(text: _v('valor_compra', 2));
-  late String origem = c?['insumo_id'] != null ? 'Insumo' : 'Fórmula';
-  late int? formula = c?['formula_id'] as int?;
-  late int? insumo = c?['insumo_id'] as int?;
-  late final ms = TextEditingController(text: c == null ? '88' : _v('ms', 0));
+  late String origem = _de?['insumo_id'] != null ? 'Insumo' : 'Fórmula';
+  late int? formula = _de?['formula_id'] as int?;
+  late int? insumo = _de?['insumo_id'] as int?;
+  late final ms = TextEditingController(text: _de == null ? '88' : _v('ms', 0));
   late final trato = TextEditingController(text: _v('kg_cab_dia'));
-  late final gmd = TextEditingController(text: c == null ? '1,5' : _v('gmd_previsto', 2));
+  late final gmd = TextEditingController(text: _de == null ? '1,5' : _v('gmd_previsto', 2));
   late final metaPeso = TextEditingController(text: _v('meta_peso', 0));
-  late final metaDias = TextEditingController(text: txt(c?['meta_dias']));
-  late final rendEntrada = TextEditingController(text: c == null ? '50' : _v('rend_entrada'));
-  late final rendSaida = TextEditingController(text: c == null ? numeroBr(ajustesArroba().$1 * 100) : _v('rend_saida'));
+  late final metaDias = TextEditingController(text: txt(_de?['meta_dias']));
+  late final rendEntrada = TextEditingController(text: _de == null ? '50' : _v('rend_entrada'));
+  late final rendSaida = TextEditingController(text: _de == null ? numeroBr(ajustesArroba().$1 * 100) : _v('rend_saida'));
   late final fixo = TextEditingController(text: _v('custo_fixo_dia', 2));
-  late final mortes = TextEditingController(text: txt(c?['mortes']));
+  late final mortes = TextEditingController(text: txt(_de?['mortes']));
   List<Reg> lotes = [];
 
   late final _campos = [nome, cabecas, peso, compra, ms, trato, gmd, metaPeso, metaDias, rendEntrada, rendSaida, fixo, mortes];

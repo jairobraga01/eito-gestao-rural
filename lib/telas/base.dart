@@ -1173,46 +1173,67 @@ class _GrupoMenuState extends State<_GrupoMenu> {
         child: Material(
           color: cor.withValues(alpha: widget.ativo && !aberto ? 0.20 : 0.12),
           borderRadius: BorderRadius.circular(12),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(12),
-            onTap: widget.sempreAberto ? null : widget.abrir ?? () => _GrupoMenu.aberto.value = aberto ? '' : widget.titulo,
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(16, widget.lancar == null ? 16 : 6, 12, widget.lancar == null ? 16 : 6),
-              child: Row(children: [
-                Icon(widget.icone, size: 28, color: cor),
-                const SizedBox(width: 18),
-                Expanded(
-                  child: Text(widget.titulo,
-                      style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: cor)),
+          clipBehavior: Clip.antiAlias,
+          // O nome com a seta e o "+" são dois toques separados, lado a lado.
+          child: IntrinsicHeight(
+            child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Expanded(
+                child: InkWell(
+                  onTap: widget.sempreAberto ? null : widget.abrir ?? () => _GrupoMenu.aberto.value = aberto ? '' : widget.titulo,
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(16, widget.lancar == null ? 16 : 10, widget.lancar == null ? 12 : 6, widget.lancar == null ? 16 : 10),
+                    child: Row(children: [
+                      Icon(widget.icone, size: 28, color: cor),
+                      const SizedBox(width: 18),
+                      Expanded(
+                        child: Text(widget.titulo,
+                            style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: cor)),
+                      ),
+                      if (widget.selo > 0)
+                        Tooltip(
+                          message: '${widget.selo} ${widget.dicaSelo ?? 'pendência(s)'}',
+                          child: Container(
+                            margin: const EdgeInsets.only(left: 6),
+                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                            constraints: const BoxConstraints(minWidth: 24),
+                            decoration: BoxDecoration(color: const Color(0xFFD32F2F), borderRadius: BorderRadius.circular(12)),
+                            child: Text(widget.selo > 99 ? '99+' : '${widget.selo}',
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w800)),
+                          ),
+                        ),
+                      if (!widget.sempreAberto)
+                        AnimatedRotation(
+                          turns: aberto && widget.abrir == null ? 0.25 : 0,
+                          duration: const Duration(milliseconds: 180),
+                          child: Icon(Icons.chevron_right, color: cor, size: 26),
+                        ),
+                    ]),
+                  ),
                 ),
-                if (widget.selo > 0)
-                  Tooltip(
-                    message: '${widget.selo} ${widget.dicaSelo ?? 'pendência(s)'}',
-                    child: Container(
-                      margin: const EdgeInsets.only(left: 6),
-                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                      constraints: const BoxConstraints(minWidth: 24),
-                      decoration: BoxDecoration(color: const Color(0xFFD32F2F), borderRadius: BorderRadius.circular(12)),
-                      child: Text(widget.selo > 99 ? '99+' : '${widget.selo}',
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w800)),
+              ),
+              if (widget.lancar != null) ...[
+                VerticalDivider(width: 1, thickness: 1, indent: 10, endIndent: 10, color: cor.withValues(alpha: 0.35)),
+                Tooltip(
+                  message: widget.dicaLancar ?? 'Lançar',
+                  child: InkWell(
+                    onTap: widget.lancar,
+                    child: SizedBox(
+                      width: 60,
+                      height: 60, // mesma altura dos outros cartões
+                      child: Center(
+                        child: CircleAvatar(
+                          radius: 20,
+                          backgroundColor: cor,
+                          foregroundColor: Colors.white,
+                          child: const Icon(Icons.add, size: 20),
+                        ),
+                      ),
                     ),
                   ),
-                if (widget.lancar != null)
-                  IconButton(
-                    tooltip: widget.dicaLancar ?? 'Lançar',
-                    onPressed: widget.lancar,
-                    style: IconButton.styleFrom(backgroundColor: cor, foregroundColor: Colors.white),
-                    icon: const Icon(Icons.add, size: 20),
-                  ),
-                if (!widget.sempreAberto)
-                AnimatedRotation(
-                  turns: aberto && widget.abrir == null ? 0.25 : 0,
-                  duration: const Duration(milliseconds: 180),
-                  child: Icon(Icons.chevron_right, color: cor, size: 26),
                 ),
-              ]),
-            ),
+              ],
+            ]),
           ),
         ),
       ),

@@ -7,11 +7,13 @@ import '../dados/fiscal.dart' show TemaNorma, agendaFiscal;
 import '../dados/contas_extras.dart' show vencimentos;
 import '../dados/db.dart';
 import '../dados/dia_a_dia.dart' show manutencaoAtrasada, manutencoes, segurosVencendo;
-import '../dados/estoque.dart' show alertasEstoque;
+import '../dados/estoque.dart' show alertasEstoque, categoriasGeral, categoriasMedicamento;
 import '../dispositivos/voz_stub.dart' if (dart.library.js_interop) '../dispositivos/voz_web.dart';
 import '../util/util.dart';
 import 'animais.dart' show AnimalFormPage;
 import 'base.dart';
+import 'chuva.dart' show lancarChuva;
+import 'estoque.dart' show InsumoFormPage;
 import 'financeiro.dart' show ContaFormPage;
 import 'relatorios.dart' show aplicacoesProximas, diagnosticosAtrasados;
 
@@ -39,7 +41,7 @@ class PendenciasMenu {
         'Agenda Sanitária': _prazosEm15(hoje, TemaNorma.sanitario) +
             (checklistPendente(hoje, agenda: agendaSanitariaDef) == null ? 0 : 1) +
             estoqueParaManejos(hoje).length,
-        'Dia a dia da fazenda': [for (final r in manutencoes(feitas: false)) if (manutencaoAtrasada(r, hoje)) r].length +
+        grupoDiaADia: [for (final r in manutencoes(feitas: false)) if (manutencaoAtrasada(r, hoje)) r].length +
             (Db.ehCampo ? 0 : segurosVencendo(hoje).length),
       };
       selos.value = r;
@@ -54,7 +56,7 @@ class PendenciasMenu {
     'Rebanho': 'vacinas e remédios para aplicar em 7 dias e diagnósticos atrasados',
     'Agenda Fiscal': 'prazos fiscais em 15 dias e checklist do mês aberto',
     'Agenda Sanitária': 'prazos sanitários oficiais em 15 dias, checklist aberto e remédio faltando',
-    'Dia a dia da fazenda': 'consertos atrasados e seguros vencendo em 30 dias',
+    grupoDiaADia: 'consertos atrasados e seguros vencendo em 30 dias',
   };
 
   static int _prazosEm15(String hoje, TemaNorma tema) => agendaFiscal(hoje: hoje, meses: 1, tema: tema)
@@ -73,12 +75,27 @@ VoidCallback? lancarDoGrupo(BuildContext context, String titulo, VoidCallback fe
     'Rebanho' when podeLancar => () => abrir(const AnimalFormPage()),
     grupoDespesas => () => abrir(const ContaFormPage()),
     grupoReceitas => () => abrir(const ContaFormPage(receita: true)),
+    'Clima' when podeLancar && podeVer(secChuva) => () {
+        // O menu sai da tela: a janela da chuva abre pelo navegador, que continua.
+        final nav = Navigator.of(context);
+        fechar();
+        lancarChuva(nav.context);
+      },
+    'Insumos' when podeLancar && podeVer(secCadastroInsumos) => () => abrir(const InsumoFormPage(categorias: categoriasGeral)),
+    'Medicamentos' when podeLancar && podeVer(secCadastroMedicamentos) => () => abrir(const InsumoFormPage(categorias: categoriasMedicamento)),
     _ => null,
   };
 }
 
 /// O que cada "+" lança (dica do botão).
-const dicaLancar = {'Rebanho': 'Cadastrar animal', grupoDespesas: 'Lançar pagamento', grupoReceitas: 'Lançar recebimento'};
+const dicaLancar = {
+  'Rebanho': 'Cadastrar animal',
+  'Clima': 'Lançar chuva',
+  'Insumos': 'Cadastrar insumo',
+  'Medicamentos': 'Cadastrar medicamento',
+  grupoDespesas: 'Lançar pagamento',
+  grupoReceitas: 'Lançar recebimento',
+};
 
 /// Ordem e grupos escondidos do menu, guardados no aparelho.
 class OrdemMenu {

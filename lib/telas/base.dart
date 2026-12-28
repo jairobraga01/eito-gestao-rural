@@ -118,7 +118,7 @@ const itensMenu = <(String, IconData)>[
   ('Nascimentos', Icons.child_friendly_outlined),
   ('Mortes', Icons.heart_broken_outlined),
   ('Outras Causas', Icons.more_horiz),
-  ('Fornecedores e Compradores', Icons.contacts_outlined),
+  ('Todos os contatos', Icons.contacts_outlined),
   ('Guia do Usuário', Icons.menu_book_outlined),
   ('Estoque de Medicamentos', Icons.medication_outlined),
   ('Cotação de Medicamentos', Icons.request_quote_outlined),
@@ -182,6 +182,7 @@ const subgruposRebanho = <(String, List<int>)>[
 
 /// Tudo o que sai e tudo o que entra: um lugar só para cada um.
 const grupoDespesas = 'Despesas e Pagamentos', grupoReceitas = 'Receitas e Recebimentos';
+const grupoDiaADia = 'Dia a dia da fazenda';
 
 /// Menu lateral agrupado por tópico (índices de [itensMenu]). Rebanho segue a
 /// ordem de [subgruposRebanho].
@@ -199,13 +200,13 @@ const gruposMenu = <(String, IconData, List<int>)>[
   ('Insumos', Icons.inventory_2_outlined, [secCadastroInsumos, secCotacaoInsumos, secMovInsumos, secEstoque]),
   ('Medicamentos', Icons.medication_outlined, [secCadastroMedicamentos, secCotacaoMedicamentos, secMovMedicamentos, secMedicamentos]),
   ('Fornecedores e compradores', Icons.local_shipping_outlined,
-      [secFornecedoresMedicamentos, secFornecedoresInsumos, secFornecedores, secCompradores]),
+      [secFornecedoresMedicamentos, secFornecedoresInsumos, secFornecedores, secCompradores, secContatos]),
   // Despesas, Receitas, as Agendas e Normas têm um item só: o cartão abre a tela direto.
   (grupoDespesas, Icons.payments_outlined, [secDespesas]),
   (grupoReceitas, Icons.savings_outlined, [secReceitas]),
   ('Saldo em Caixa', Icons.account_balance_wallet, [secSaldoCaixa]),
   ('Financeiro', Icons.attach_money, [
-    secContas, secFluxoCaixa, secLucro, secRelatorioFinanceiro, secPatrimonio, secCustos, secExtrato, secContatos, secDividas, secContratos,
+    secContas, secFluxoCaixa, secLucro, secRelatorioFinanceiro, secPatrimonio, secCustos, secExtrato, secDividas, secContratos,
     secFuncionarios, secPrestadores,
   ]),
   ('Agenda Fiscal', Icons.request_quote_outlined, [secFiscal]),
@@ -213,6 +214,8 @@ const gruposMenu = <(String, IconData, List<int>)>[
   ('Normas e Regulamentações', Icons.gavel_outlined, [secNormas]),
   ('Preço do boi', Icons.trending_up, [secCotacao, secVender]),
   ('Relatórios e dados', Icons.bar_chart, [secIndicadores, secRelatorios, secExportacoes, secHistorico, secBackup]),
+  // Abre a tela do Dia a dia direto, sem itens no menu.
+  (grupoDiaADia, Icons.wb_twilight, []),
 ];
 
 /// Outras palavras que acham a seção na busca do menu ("vacina" acha Sanidade).
@@ -262,6 +265,26 @@ const palavrasMenu = <int, String>{
   secAgendaSanitaria: 'agenda sanitaria vacina vermifugo brucelose raiva clostridiose carrapato mosca reprodutivas calendario manejo',
   secRelatorios: 'relatorio pdf',
   secIndicadores: 'painel indicadores indicador gmd lotacao ua mortalidade desembolso nota relogio',
+};
+
+/// Outras palavras que acham o que está no menu mas não é uma seção
+/// (modos, Ajustes do app e Minha Conta).
+const palavrasForaDasSecoes = <String, String>{
+  'Modo Curral': 'brete manejo servico',
+  'Modo Inseminação': 'iatf ia protocolo diagnostico',
+  'Lançar por voz': 'falar audio microfone',
+  'Dúvidas? Pergunte ao Eito': 'pergunta assistente ajuda',
+  grupoDiaADia: '',
+  'Organizar o menu': 'ordem esconder arrumar',
+  'Letra grande, sol forte e tela escura': 'fonte tamanho escuro noite modo ajustes',
+  'Lixeira (o que foi apagado)': 'excluido recuperar restaurar desfazer',
+  'Bastão e balança': 'bluetooth leitor chip aparelho conectar',
+  'Atualizar o app': 'versao nova',
+  'Avisos no celular e e-mail': 'notificacao alerta lembrete email',
+  'Dados e senha da conta': 'trocar perfil nome telefone',
+  'Equipe e permissões': 'convidar gerente peao usuario acesso',
+  'Meu plano': 'assinatura preco pagar mensalidade',
+  'Sair da conta': 'logout deslogar',
 };
 
 /// Cada palavra digitada é o começo de alguma palavra do texto ("pes" acha
@@ -601,14 +624,88 @@ class MenuLateral extends StatelessWidget {
         ),
       ),
     );
+    void abrir(Widget p) {
+      fechar();
+      Navigator.push(context, MaterialPageRoute(builder: (_) => p));
+    }
+
+    final ajustes = <(IconData, String, Color, VoidCallback)>[
+      (Icons.tune, 'Organizar o menu', const Color(0xFF00897B), () {
+        fechar();
+        Navigator.push(context, MaterialPageRoute(builder: (_) => const OrganizarMenuPage()));
+      }),
+      (Icons.format_size, 'Letra grande, sol forte e tela escura', const Color(0xFF5E35B1), () {
+        fechar();
+        mostrarAjustesTela(context);
+      }),
+      (Icons.delete_outline, 'Lixeira (o que foi apagado)', const Color(0xFF6D4C41), () {
+        fechar();
+        Navigator.push(context, MaterialPageRoute(builder: (_) => const LixeiraPage()));
+      }),
+      (Icons.bluetooth, 'Bastão e balança', const Color(0xFF1565C0), () {
+        fechar();
+        Navigator.push(context, MaterialPageRoute(builder: (_) => const TelaDispositivos()));
+      }),
+    ];
+    final conta = <(IconData, String, Color, VoidCallback)>[
+      (Icons.system_update_alt, 'Atualizar o app', Cores.oliva, () {
+        fechar();
+        atualizarApp();
+      }),
+      if (Db.ehDono)
+        (Icons.mark_email_unread_outlined, 'Avisos no celular e e-mail', const Color(0xFFE65100), () {
+          fechar();
+          Navigator.push(context, MaterialPageRoute(builder: (_) => const AvisosEmailPage()));
+        }),
+      (Icons.manage_accounts_outlined, 'Dados e senha da conta', const Color(0xFF455A64), () {
+        fechar();
+        Navigator.push(context, MaterialPageRoute(builder: (_) => const TelaConta()));
+      }),
+      if (Db.ehDono && !simples)
+        (Icons.group_outlined, 'Equipe e permissões', const Color(0xFF00838F), () {
+          fechar();
+          Navigator.push(context, MaterialPageRoute(builder: (_) => const EquipePage()));
+        }),
+      if (Db.ehDono)
+        (Icons.workspace_premium_outlined, 'Meu plano', const Color(0xFFB8860B), () {
+          fechar();
+          Navigator.push(context, MaterialPageRoute(builder: (_) => const MeuPlanoPage()));
+        }),
+    ];
     if (MenuLateral.busca.text.trim().isNotEmpty) {
       final achou = buscarNoMenu(MenuLateral.busca.text).where(podeVer).toList();
+      // O que está no menu mas não é seção: modos, Dia a dia, ajustes e conta.
+      final outros = <(IconData, String, String, VoidCallback)>[
+        for (final (icone, nome, pode, acao) in [
+          (Icons.contactless_outlined, 'Modo Curral', podeLancar, () {
+            fechar();
+            abrirModoCurral(context);
+          }),
+          (Icons.favorite_border, 'Modo Inseminação', podeLancar && !simples, () {
+            fechar();
+            abrirModoInseminacao(context);
+          }),
+          (Icons.mic, 'Lançar por voz', podeLancar, () => abrir(const LancamentoVozPage())),
+          (Icons.question_answer_outlined, 'Dúvidas? Pergunte ao Eito', true, () => abrir(const AssistentePage())),
+          (Icons.wb_twilight, grupoDiaADia, !simples && !Db.ehContador, () => abrir(const DiaADiaPage())),
+        ])
+          if (pode) (icone, nome, palavrasForaDasSecoes[nome] ?? '', acao),
+        if (!simples && !Db.ehContador)
+          for (final (_, itens) in itensDiaADia())
+            for (final (icone, _, nome, explica, tela) in itens) (icone, nome, explica, () => abrir(tela)),
+        for (final (icone, nome, _, acao) in [...ajustes, ...conta]) (icone, nome, palavrasForaDasSecoes[nome] ?? '', acao),
+        (Icons.logout, 'Sair da conta', palavrasForaDasSecoes['Sair da conta']!, () {
+          fechar();
+          sairDaConta(context);
+        }),
+      ].where((o) => combinaBusca(MenuLateral.busca.text, '${o.$2} ${o.$3}')).toList();
       return ListView(padding: EdgeInsets.zero, children: [
         topo,
         procurar,
-        _RotuloMenu(achou.isEmpty ? 'Nada encontrado' : 'Encontrado'),
+        _RotuloMenu(achou.isEmpty && outros.isEmpty ? 'Nada encontrado' : 'Encontrado'),
         for (final i in achou) secao(i),
-        if (achou.isEmpty)
+        for (final (icone, nome, _, acao) in outros) _ItemMenu(icone: icone, texto: nome, onTap: acao),
+        if (achou.isEmpty && outros.isEmpty)
           const Padding(
             padding: EdgeInsets.symmetric(horizontal: 24, vertical: 8),
             child: Text('Tente outra palavra, como "vacina", "peso", "chuva" ou "venda".',
@@ -631,7 +728,18 @@ class MenuLateral extends StatelessWidget {
                     Nav.ir(i);
                   }),
               ]),
-            ],
+            ] else
+              const Padding(
+                padding: EdgeInsets.fromLTRB(24, 10, 20, 0),
+                child: Row(children: [
+                  Icon(Icons.star, color: Color(0xFFF9A825), size: 22),
+                  SizedBox(width: 10),
+                  Expanded(
+                    child: Text('Segure o dedo num item do menu para ele ficar aqui, nos favoritos.',
+                        style: TextStyle(color: _MenuCores.suave, fontSize: 14)),
+                  ),
+                ]),
+              ),
             const _RotuloMenu('Principal'),
             item(itensMenu[0].$2, itensMenu[0].$1, () {
               fechar();
@@ -748,7 +856,20 @@ class MenuLateral extends StatelessWidget {
             ],
             if (!simples)
             for (final (titulo, icone, todos) in gruposOrdenados())
-              if (todos.where(podeVer).toList() case final itens when itens.isNotEmpty)
+              // Caderno, recados, ponto, conferência e as contas rápidas (uma tela só).
+              if (titulo == grupoDiaADia) ...[
+                if (!Db.ehContador)
+                  _GrupoMenu(
+                    key: ValueKey('menu_$titulo'),
+                    icone: icone,
+                    titulo: titulo,
+                    ativo: false,
+                    selo: PendenciasMenu.selos.value[titulo] ?? 0,
+                    dicaSelo: PendenciasMenu.explica[titulo],
+                    abrir: () => abrir(const DiaADiaPage()),
+                    children: const [],
+                  ),
+              ] else if (todos.where(podeVer).toList() case final itens when itens.isNotEmpty)
               _GrupoMenu(
                 key: ValueKey('menu_$titulo'),
                 icone: icone,
@@ -774,21 +895,6 @@ class MenuLateral extends StatelessWidget {
                       ]
                     : [for (final i in itens) secao(i)],
               ),
-            // Caderno, recados, ponto, conferência e as contas rápidas (uma tela só).
-            if (!simples && !Db.ehContador)
-              _GrupoMenu(
-                key: const ValueKey('menu_Dia a dia da fazenda'),
-                icone: Icons.wb_twilight,
-                titulo: 'Dia a dia da fazenda',
-                ativo: false,
-                selo: PendenciasMenu.selos.value['Dia a dia da fazenda'] ?? 0,
-                dicaSelo: PendenciasMenu.explica['Dia a dia da fazenda'],
-                abrir: () {
-                  fechar();
-                  Navigator.push(context, MaterialPageRoute(builder: (_) => const DiaADiaPage()));
-                },
-                children: const [],
-              ),
             // Ferramentas e conta em lista, como os itens de Rebanho.
             _GrupoMenu(
               key: const ValueKey('menu_Ferramentas'),
@@ -796,24 +902,7 @@ class MenuLateral extends StatelessWidget {
               titulo: 'Ajustes do app',
               ativo: false,
               children: [
-            _ListaMenu([
-              (Icons.tune, 'Organizar o menu', const Color(0xFF00897B), () {
-                fechar();
-                Navigator.push(context, MaterialPageRoute(builder: (_) => const OrganizarMenuPage()));
-              }),
-              (Icons.format_size, 'Letra grande, sol forte e tela escura', const Color(0xFF5E35B1), () {
-                fechar();
-                mostrarAjustesTela(context);
-              }),
-              (Icons.delete_outline, 'Lixeira (o que foi apagado)', const Color(0xFF6D4C41), () {
-                fechar();
-                Navigator.push(context, MaterialPageRoute(builder: (_) => const LixeiraPage()));
-              }),
-              (Icons.bluetooth, 'Bastão e balança', const Color(0xFF1565C0), () {
-                fechar();
-                Navigator.push(context, MaterialPageRoute(builder: (_) => const TelaDispositivos()));
-              }),
-            ]),
+            _ListaMenu(ajustes),
             FutureBuilder<bool>(
               future: Indicacoes.souAdmin(),
               builder: (c, s) => s.data == true
@@ -861,31 +950,7 @@ class MenuLateral extends StatelessWidget {
               ativo: false,
               sempreAberto: true,
               children: [
-            _ListaMenu([
-              (Icons.system_update_alt, 'Atualizar o app', Cores.oliva, () {
-                fechar();
-                atualizarApp();
-              }),
-              if (Db.ehDono)
-                (Icons.mark_email_unread_outlined, 'Avisos no celular e e-mail', const Color(0xFFE65100), () {
-                  fechar();
-                  Navigator.push(context, MaterialPageRoute(builder: (_) => const AvisosEmailPage()));
-                }),
-              (Icons.manage_accounts_outlined, 'Dados e senha da conta', const Color(0xFF455A64), () {
-                fechar();
-                Navigator.push(context, MaterialPageRoute(builder: (_) => const TelaConta()));
-              }),
-              if (Db.ehDono && !simples)
-                (Icons.group_outlined, 'Equipe e permissões', const Color(0xFF00838F), () {
-                  fechar();
-                  Navigator.push(context, MaterialPageRoute(builder: (_) => const EquipePage()));
-                }),
-              if (Db.ehDono)
-                (Icons.workspace_premium_outlined, 'Meu plano', const Color(0xFFB8860B), () {
-                  fechar();
-                  Navigator.push(context, MaterialPageRoute(builder: (_) => const MeuPlanoPage()));
-                }),
-            ]),
+            _ListaMenu(conta),
               ],
             ),
             Padding(
@@ -940,7 +1005,7 @@ class _MenuCores {
     'Agenda Sanitária': Color(0xFF00695C),
     'Normas e Regulamentações': Color(0xFF5D4037),
     'Ajustes do app': Color(0xFF5E35B1),
-    'Dia a dia da fazenda': Color(0xFF00897B),
+    grupoDiaADia: Color(0xFF00897B),
     'Ajuda e Informações': Color(0xFF0277BD),
     'Minha Conta': Color(0xFF546E7A),
     'Preço do boi': Color(0xFFE65100),
@@ -1173,46 +1238,80 @@ class _GrupoMenuState extends State<_GrupoMenu> {
         child: Material(
           color: cor.withValues(alpha: widget.ativo && !aberto ? 0.20 : 0.12),
           borderRadius: BorderRadius.circular(12),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(12),
-            onTap: widget.sempreAberto ? null : widget.abrir ?? () => _GrupoMenu.aberto.value = aberto ? '' : widget.titulo,
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(16, widget.lancar == null ? 16 : 6, 12, widget.lancar == null ? 16 : 6),
-              child: Row(children: [
-                Icon(widget.icone, size: 28, color: cor),
-                const SizedBox(width: 18),
-                Expanded(
-                  child: Text(widget.titulo,
-                      style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: cor)),
+          clipBehavior: Clip.antiAlias,
+          // O nome com a seta e o "+" são dois toques separados, lado a lado.
+          child: IntrinsicHeight(
+            child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Expanded(
+                child: InkWell(
+                  onTap: widget.sempreAberto ? null : widget.abrir ?? () => _GrupoMenu.aberto.value = aberto ? '' : widget.titulo,
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(16, widget.lancar == null ? 16 : 10, widget.lancar == null ? 12 : 2, widget.lancar == null ? 16 : 10),
+                    child: Row(children: [
+                      // Com o "+", o selo vai em cima do ícone para sobrar lugar ao nome.
+                      Badge(
+                        isLabelVisible: widget.selo > 0 && widget.lancar != null,
+                        offset: const Offset(2, -8),
+                        backgroundColor: const Color(0xFFD32F2F),
+                        textColor: Colors.white,
+                        label: Text(widget.selo > 99 ? '99+' : '${widget.selo}',
+                            semanticsLabel: '${widget.selo} ${widget.dicaSelo ?? 'pendência(s)'}'),
+                        child: Icon(widget.icone, size: 28, color: cor),
+                      ),
+                      const SizedBox(width: 18),
+                      Expanded(
+                        child: Text(widget.titulo,
+                            // Com a letra grande, "Recebimentos" ainda cabe inteiro ao lado do "+".
+                            textScaler: widget.lancar == null
+                                ? null
+                                : MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.1),
+                            style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: cor)),
+                      ),
+                      if (widget.selo > 0 && widget.lancar == null)
+                        Tooltip(
+                          message: '${widget.selo} ${widget.dicaSelo ?? 'pendência(s)'}',
+                          child: Container(
+                            margin: const EdgeInsets.only(left: 6),
+                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                            constraints: const BoxConstraints(minWidth: 24),
+                            decoration: BoxDecoration(color: const Color(0xFFD32F2F), borderRadius: BorderRadius.circular(12)),
+                            child: Text(widget.selo > 99 ? '99+' : '${widget.selo}',
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w800)),
+                          ),
+                        ),
+                      if (!widget.sempreAberto)
+                        AnimatedRotation(
+                          turns: aberto && widget.abrir == null ? 0.25 : 0,
+                          duration: const Duration(milliseconds: 180),
+                          child: Icon(Icons.chevron_right, color: cor, size: 26),
+                        ),
+                    ]),
+                  ),
                 ),
-                if (widget.selo > 0)
-                  Tooltip(
-                    message: '${widget.selo} ${widget.dicaSelo ?? 'pendência(s)'}',
-                    child: Container(
-                      margin: const EdgeInsets.only(left: 6),
-                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                      constraints: const BoxConstraints(minWidth: 24),
-                      decoration: BoxDecoration(color: const Color(0xFFD32F2F), borderRadius: BorderRadius.circular(12)),
-                      child: Text(widget.selo > 99 ? '99+' : '${widget.selo}',
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w800)),
+              ),
+              if (widget.lancar != null) ...[
+                VerticalDivider(width: 1, thickness: 1, indent: 10, endIndent: 10, color: cor.withValues(alpha: 0.35)),
+                Tooltip(
+                  message: widget.dicaLancar ?? 'Lançar',
+                  child: InkWell(
+                    onTap: widget.lancar,
+                    child: SizedBox(
+                      width: 60,
+                      height: 60, // mesma altura dos outros cartões
+                      child: Center(
+                        child: CircleAvatar(
+                          radius: 20,
+                          backgroundColor: cor,
+                          foregroundColor: Colors.white,
+                          child: const Icon(Icons.add, size: 20),
+                        ),
+                      ),
                     ),
                   ),
-                if (widget.lancar != null)
-                  IconButton(
-                    tooltip: widget.dicaLancar ?? 'Lançar',
-                    onPressed: widget.lancar,
-                    style: IconButton.styleFrom(backgroundColor: cor, foregroundColor: Colors.white),
-                    icon: const Icon(Icons.add, size: 20),
-                  ),
-                if (!widget.sempreAberto)
-                AnimatedRotation(
-                  turns: aberto && widget.abrir == null ? 0.25 : 0,
-                  duration: const Duration(milliseconds: 180),
-                  child: Icon(Icons.chevron_right, color: cor, size: 26),
                 ),
-              ]),
-            ),
+              ],
+            ]),
           ),
         ),
       ),

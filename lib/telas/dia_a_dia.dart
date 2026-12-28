@@ -42,39 +42,45 @@ Widget _icone(IconData i, Color cor) => CircleAvatar(
 
 // ---------- Tela que junta tudo ----------
 
+/// O que há no Dia a dia da fazenda, por parte: ícone, cor, nome, explicação e tela.
+/// A busca do menu também usa esta lista.
+List<(String, List<(IconData, Color, String, String, Widget)>)> itensDiaADia() {
+  final financeiro = !Db.ehCampo;
+  return [
+    ('Anotar', [
+      (Icons.menu_book_outlined, const Color(0xFF6D4C41), 'Caderno da fazenda', 'O que aconteceu no dia, com foto', const CadernoPage()),
+      (Icons.campaign_outlined, const Color(0xFFE65100), 'Recados para a equipe', 'Aviso que todos veem ao abrir o app', const RecadosPage()),
+      (Icons.access_time, const Color(0xFF1565C0), 'Ponto dos funcionários', 'Chegada e saída, e o mês pronto', const PontoPage()),
+      (Icons.handyman_outlined, const Color(0xFF00838F), 'Manutenção da fazenda', 'Cercas, bebedouros, porteiras', const ManutencaoPage()),
+      (Icons.photo_library_outlined, const Color(0xFF558B2F), 'Fotos do pasto', 'Comparar o antes e o depois', const FotosPastoPage()),
+    ]),
+    ('Gado', [
+      (Icons.fact_check_outlined, const Color(0xFF2E7D32), 'Conferir o rebanho no pasto', 'Quem faltou e quem sobrou', const ConferirRebanhoPage()),
+      (Icons.medical_services_outlined, const Color(0xFF6A1B9A), 'Visita do veterinário', 'Data marcada e o que há para ele fazer', const VisitaVetPage()),
+      (Icons.grain, const Color(0xFF8D6E00), 'Sal e proteinado por cabeça', 'Gramas por cabeça por dia', const SalCochoPage()),
+      (Icons.child_care, const Color(0xFFAD1457), 'Bezerros enjeitados', 'Órfão ou rejeitado, e o peso', const EnjeitadosPage()),
+      (Icons.manage_search, const Color(0xFFC62828), 'Animais esquecidos', 'Sem pesar, sem pasto, sem vacina', const EsquecidosPage()),
+    ]),
+    ('Números', [
+      (Icons.compare_arrows, const Color(0xFF283593), 'Este ano x ano passado', 'Nascimentos, mortes, vendas, chuva', const AnoAnoPage()),
+      if (financeiro)
+        (Icons.payments_outlined, const Color(0xFF00695C), 'Quanto o gado vale hoje', 'Peso × preço do boi', const ValorGadoPage()),
+      (Icons.add_business_outlined, const Color(0xFF4527A0), 'Quantos cabem para comprar', 'Folga dos pastos', const QuantosCabemPage()),
+    ]),
+    if (financeiro || Db.ehDono)
+      ('Fazenda', [
+        if (financeiro) (Icons.verified_user_outlined, const Color(0xFF5D4037), 'Seguros', 'Apólices e aviso de vencimento', const SegurosPage()),
+        if (Db.ehDono) (Icons.science_outlined, const Color(0xFF5E35B1), 'Fazenda de exemplo', 'Testar o app sem mexer na sua', const FazendaExemploPage()),
+      ]),
+  ];
+}
+
 class DiaADiaPage extends StatelessWidget {
   const DiaADiaPage({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final financeiro = !Db.ehCampo;
-    final itens = <(String, List<(IconData, Color, String, String, Widget)>)>[
-      ('Anotar', [
-        (Icons.menu_book_outlined, const Color(0xFF6D4C41), 'Caderno da fazenda', 'O que aconteceu no dia, com foto', const CadernoPage()),
-        (Icons.campaign_outlined, const Color(0xFFE65100), 'Recados para a equipe', 'Aviso que todos veem ao abrir o app', const RecadosPage()),
-        (Icons.access_time, const Color(0xFF1565C0), 'Ponto dos funcionários', 'Chegada e saída, e o mês pronto', const PontoPage()),
-        (Icons.handyman_outlined, const Color(0xFF00838F), 'Manutenção da fazenda', 'Cercas, bebedouros, porteiras', const ManutencaoPage()),
-        (Icons.photo_library_outlined, const Color(0xFF558B2F), 'Fotos do pasto', 'Comparar o antes e o depois', const FotosPastoPage()),
-      ]),
-      ('Gado', [
-        (Icons.fact_check_outlined, const Color(0xFF2E7D32), 'Conferir o rebanho no pasto', 'Quem faltou e quem sobrou', const ConferirRebanhoPage()),
-        (Icons.medical_services_outlined, const Color(0xFF6A1B9A), 'Visita do veterinário', 'Data marcada e o que há para ele fazer', const VisitaVetPage()),
-        (Icons.grain, const Color(0xFF8D6E00), 'Sal e proteinado por cabeça', 'Gramas por cabeça por dia', const SalCochoPage()),
-        (Icons.child_care, const Color(0xFFAD1457), 'Bezerros enjeitados', 'Órfão ou rejeitado, e o peso', const EnjeitadosPage()),
-        (Icons.manage_search, const Color(0xFFC62828), 'Animais esquecidos', 'Sem pesar, sem pasto, sem vacina', const EsquecidosPage()),
-      ]),
-      ('Números', [
-        (Icons.compare_arrows, const Color(0xFF283593), 'Este ano x ano passado', 'Nascimentos, mortes, vendas, chuva', const AnoAnoPage()),
-        if (financeiro)
-          (Icons.payments_outlined, const Color(0xFF00695C), 'Quanto o gado vale hoje', 'Peso × preço do boi', const ValorGadoPage()),
-        (Icons.add_business_outlined, const Color(0xFF4527A0), 'Quantos cabem para comprar', 'Folga dos pastos', const QuantosCabemPage()),
-      ]),
-      if (financeiro || Db.ehDono)
-        ('Fazenda', [
-          if (financeiro) (Icons.verified_user_outlined, const Color(0xFF5D4037), 'Seguros', 'Apólices e aviso de vencimento', const SegurosPage()),
-          if (Db.ehDono) (Icons.science_outlined, const Color(0xFF5E35B1), 'Fazenda de exemplo', 'Testar o app sem mexer na sua', const FazendaExemploPage()),
-        ]),
-    ];
+    final itens = itensDiaADia();
     return Scaffold(
       appBar: AppBar(title: const Text('Dia a dia da fazenda')),
       body: ListView(padding: const EdgeInsets.only(bottom: 24), children: [

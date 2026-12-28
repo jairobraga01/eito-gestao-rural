@@ -24,6 +24,8 @@ const _assuntos = <_Assunto>[
   ]),
   (Icons.menu, 'Como o menu está organizado', 'Onde fica cada coisa.', [
     'No topo do menu, digite em Procurar função para achar qualquer tela (ex.: "vacina", "chuva", "GTA").',
+    'O "+" ao lado da seta lança direto (animal, chuva, insumo, medicamento, despesa ou receita). Tocar no nome ou na seta só abre.',
+    'Em Ajustes do app › Organizar o menu, mude a ordem dos cartões ou esconda os que não usa.',
     'Segure o dedo numa função do menu para pôr ou tirar dos Meus favoritos, que ficam logo no começo.',
     'Rebanho, em quatro partes: Animais e lotes; Manejo (reprodução, sanidade, pesagem, contagem, leite); Entradas (compras e nascimentos); Saídas (vendas, romaneio de abate, mortes e outras causas).',
     'Pasto e fazenda: propriedades, piquetes, pastagem, mapa, máquinas e a recuperação ou correção de pastagens. Clima fica logo abaixo.',

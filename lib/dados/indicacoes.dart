@@ -77,10 +77,10 @@ class Indicacoes {
   /// Se quem está logado é o criador ou administrador (admins/{uid} existe e
   /// não está com ativo: false). A resposta guardada vale só para o mesmo login.
   static Future<bool> souAdmin() async {
-    final u = FirebaseAuth.instance.currentUser;
-    final uid = u?.uid;
-    if (uid == null) return false;
     try {
+      final u = FirebaseAuth.instance.currentUser;
+      final uid = u?.uid;
+      if (uid == null) return false;
       if (_admin != null && _adminUid == uid) return _admin!;
       final ref = _banco.collection('admins').doc(uid);
       final doc = await ref.get();

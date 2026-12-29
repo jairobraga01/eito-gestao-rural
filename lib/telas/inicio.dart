@@ -48,7 +48,7 @@ import 'clima.dart' show iconeTempo;
 import 'cotacao_compra.dart' show CartaoCotacoesRespondidas;
 import 'fiscal.dart' show AgendaSanitariaPage, FiscalPage;
 import 'funcionarios.dart' show FuncionarioPage;
-import 'dia_a_dia.dart' show FaixaRecados;
+import 'dia_a_dia.dart' show DiaADiaPage, FaixaRecados;
 import 'lancamento_voz.dart';
 import 'lancar_documento.dart';
 import 'lancar_whatsapp.dart';
@@ -502,6 +502,11 @@ class _InicioPageState extends State<InicioPage> {
         return ListView(
           padding: EdgeInsets.zero,
           children: [
+            _BotoesDoTopo(
+              // Mesma regra do menu: a versão simples e o contador não têm o Dia a dia.
+              diaADia: versaoSimples || Db.ehContador ? null : () => _abrir(const DiaADiaPage()),
+              socorro: () => _abrir(const SocorroPage()),
+            ),
             _Cabecalho(p, _ir),
             // Folha clara com cantos de cima arredondados, por cima do verde.
             ColoredBox(
@@ -619,6 +624,57 @@ class _InicioPageState extends State<InicioPage> {
           ],
         );
       },
+    );
+  }
+}
+
+/// Primeira linha do painel: Dia a dia da fazenda e Socorro.
+class _BotoesDoTopo extends StatelessWidget {
+  const _BotoesDoTopo({required this.diaADia, required this.socorro});
+
+  /// Nulo quando o papel ou o plano não tem o Dia a dia: o Socorro ocupa a linha.
+  final VoidCallback? diaADia;
+  final VoidCallback socorro;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget rotulo(String texto) => Text(texto,
+        style: const TextStyle(color: Colors.white, fontSize: 16.5, fontWeight: FontWeight.w800, height: 1.15));
+    Widget botao(String texto, IconData icone, Color cor, VoidCallback abrir) => Material(
+          color: cor,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+            side: BorderSide(color: Colors.white.withValues(alpha: 0.35)),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: abrir,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 60),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  Icon(icone, color: Colors.white, size: 28),
+                  const SizedBox(width: 8),
+                  // Com a letra grande do celular, a palavra única encolhe em vez de quebrar no meio.
+                  Flexible(child: texto.contains(' ') ? rotulo(texto) : FittedBox(fit: BoxFit.scaleDown, child: rotulo(texto))),
+                ]),
+              ),
+            ),
+          ),
+        );
+    return Container(
+      color: Cores.olivaEscuro,
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      child: IntrinsicHeight(
+        child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (diaADia case final abrir?) ...[
+            Expanded(flex: 11, child: botao('Dia a dia da fazenda', Icons.wb_twilight, const Color(0xFF00796B), abrir)),
+            const SizedBox(width: 10),
+          ],
+          Expanded(flex: 9, child: botao('Socorro', Icons.emergency_outlined, Cores.alerta, socorro)),
+        ]),
+      ),
     );
   }
 }

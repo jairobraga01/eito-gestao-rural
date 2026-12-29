@@ -20,6 +20,7 @@ import 'anexos.dart';
 import 'exportar_movimentos.dart';
 import 'atalhos_app.dart' show lancarComDesfazer;
 import 'romaneio.dart' show lerRomaneioDoArquivo;
+import 'vendedores_gado.dart' show VendedoresGadoPage;
 import 'base.dart';
 import 'contatos.dart' show CampoContato;
 
@@ -37,6 +38,11 @@ class EntradasPage extends StatelessWidget {
     return Pagina(
       titulo: 'Gado comprado',
       acoes: [
+        IconButton(
+          tooltip: 'De quem comprar gado',
+          icon: const Icon(Icons.handshake_outlined),
+          onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const VendedoresGadoPage())),
+        ),
         IconButton(
           key: const Key('exportar-entradas-saidas'),
           tooltip: 'Planilha de entradas e saídas',

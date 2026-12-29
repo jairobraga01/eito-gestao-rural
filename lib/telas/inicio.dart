@@ -12,6 +12,9 @@ import '../dados/db.dart';
 import '../dados/confinamento_extras.dart' show AvisoCocho, TipoAvisoCocho, avisosConfinamento;
 import '../dados/estoque.dart' show alertasEstoque;
 import '../dados/fiscal.dart' show PrazoFiscal, TemaNorma, agendaFiscal;
+import '../dados/enfermaria.dart' show dosesDeHoje;
+import '../dados/ferias.dart';
+import '../dados/tanque_diesel.dart' show saldoTanque, tanqueBaixo;
 import '../dados/folha.dart' show AvisoFolha, avisoFolha, contratosCurtosNoFim, diasDoContratoCurto;
 import '../dados/vendas_extras.dart' show parcelasDeGadoVencendo;
 import '../dados/comercial.dart' show escalasProximas;
@@ -30,6 +33,9 @@ import 'cria.dart' show ModoMaternidadePage, PrevisaoDesmamaPage;
 import 'fila_do_dia.dart';
 import 'atalhos_app.dart' show EscolherAtalhosPage, atalhosDoPainel, lancarComDesfazer;
 import 'backup.dart' show lembrarBackup, lembreteSemanal;
+import 'enfermaria.dart' show EnfermariaPage;
+import 'ferias.dart';
+import 'tanque_diesel.dart' show TanqueDieselPage;
 import 'base.dart';
 import 'clima.dart' show iconeTempo;
 import 'cotacao_compra.dart' show CartaoCotacoesRespondidas;
@@ -80,6 +86,9 @@ class _Painel {
   (int, int)? checklistFiscal, checklistSanitario;
   AvisoFolha? folha;
   List<Reg> contratosCurtos = [];
+  List<FeriasDoFuncionario> ferias = [];
+  int doses = 0;
+  bool dieselAcabando = false;
   List<Reg> partos = [], diagnosticos = [], aplicacoes = [], carencia = [];
   List<Rodizio> trocar = [];
   List<(Reg, int)> semBrinco = [];
@@ -124,7 +133,14 @@ Future<_Painel> _carregar() async {
     p.checklistFiscal = checklistPendente(hojeIso());
     if (podeVer(secFuncionarios)) p.folha = avisoFolha(hojeIso());
   }
-  if (podeVer(secFuncionarios)) p.contratosCurtos = contratosCurtosNoFim(hojeIso());
+  if (podeVer(secFuncionarios)) {
+    p.contratosCurtos = contratosCurtosNoFim(hojeIso());
+    p.ferias = feriasUrgentes(hojeIso());
+  }
+  if (!versaoSimples && !Db.ehContador) {
+    p.doses = dosesDeHoje(hojeIso()).length;
+    p.dieselAcabando = podeVer(secMaquinas) && tanqueBaixo(saldoTanque());
+  }
   if (podeVer(secAgendaSanitaria)) {
     p.prazoSanitario = agendaFiscal(hoje: hojeIso(), meses: 1, tema: TemaNorma.sanitario)
         .where((x) => diasEntre(hojeIso(), x.data) <= 15)
@@ -232,6 +248,10 @@ class _InicioPageState extends State<InicioPage> {
         if (p.aplicacoes.isNotEmpty && podeLancar && Db.podeGravar('sanidade'))
           ('Vacinas a dar (${p.aplicacoes.length})', Icons.vaccines, const Color(0xFF00796B),
               () => _abrir(const ManejoEmSerie(modo: ModoSerie.sanidade))),
+        if (p.doses > 0)
+          ('Doses da enfermaria (${p.doses})', Icons.healing, const Color(0xFFD81B60), () => _abrir(const EnfermariaPage())),
+        if (p.dieselAcabando)
+          ('Diesel acabando no tanque', Icons.local_gas_station, const Color(0xFF37474F), () => _abrir(const TanqueDieselPage())),
         if (p.partos.isNotEmpty && podeVer(secNascimentos))
           ('Partos chegando (${p.partos.length})', Icons.baby_changing_station, const Color(0xFF8E24AA),
               () => _abrir(const ModoMaternidadePage())),
@@ -262,6 +282,12 @@ class _InicioPageState extends State<InicioPage> {
             0 => 'Contrato curto de ${f['nome']}: hoje é o último dia',
             final d => 'Contrato curto de ${f['nome']}: falta${d == 1 ? '' : 'm'} $d dia${d == 1 ? '' : 's'}',
           }, Icons.timer_outlined, const Color(0xFF6A1B9A), () => _abrir(FuncionarioPage(id: f['id'] as int))),
+        if (p.ferias.isNotEmpty)
+          (p.ferias.length == 1
+                  ? 'Férias de ${txt(p.ferias.single.funcionario['nome'])}: ${p.ferias.single.situacao == SituacaoFerias.vencida ? 'passou do prazo' : 'começar até ${br(p.ferias.single.primeiro!.comecarAte)}'}'
+                  : 'Férias para dar (${p.ferias.length})',
+              Icons.beach_access_outlined, const Color(0xFF00796B),
+              () => _abrir(p.ferias.length == 1 ? FeriasFuncionarioPage(id: (p.ferias.single.funcionario['id'] as num).toInt()) : const FeriasPage())),
         if (p.checklistFiscal != null)
           ('Fechar ${nomesMes[p.checklistFiscal!.$2 - 1]}: checklist fiscal', Icons.fact_check_outlined, const Color(0xFF8A6D00),
               () => _abrir(const FiscalPage(aba: 2))),

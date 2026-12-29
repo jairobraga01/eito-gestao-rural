@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../dados/mortes_pasto.dart';
 import '../dados/comercial.dart' show comparaQuebra, oportunidadeDaVenda, quebraEsperada, taxaDinheiroParado;
 import '../dados/db.dart';
 import '../dados/indicadores.dart';
@@ -1117,6 +1118,7 @@ class _ResumoMortes extends StatelessWidget {
     final custos = custoPorAnimal();
     final prejuizo = [for (final a in mortos.where((a) => ids.contains(a['saida_id']))) custos[a['id']] ?? 0.0].fold(0.0, (x, y) => x + y);
     final meses = porMes.keys.toList()..sort();
+    final pastos = mortesPorPasto(int.parse(ano), causaDaMorte), pior = pastoComMaisMortes(pastos);
     return Card(
       margin: const EdgeInsets.all(12),
       child: Padding(
@@ -1134,6 +1136,18 @@ class _ResumoMortes extends StatelessWidget {
             Text('Por categoria: ${porCategoria.entries.map((e) => '${e.key}: ${e.value}').join(' · ')}'),
             const SizedBox(height: 4),
             Text('Por mês: ${meses.map((m) => '${m.isEmpty ? '?' : m}: ${porMes[m]}').join(' · ')}'),
+          ],
+          if (pastos.any((p) => p.nome != semPasto)) ...[
+            gap,
+            const Text('Onde morreram', style: TextStyle(fontWeight: FontWeight.w800)),
+            for (final p in pastos) Info(p.nome, '${p.mortes} · mais por ${p.causaPrincipal.toLowerCase()}'),
+            if (pior != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                    '${pior.nome} concentra as mortes (${pior.mortes}). Olhe a água, a cerca, os buracos e as plantas de lá, e fale com o veterinário.',
+                    style: const TextStyle(color: Cores.alerta, fontWeight: FontWeight.w700)),
+              ),
           ],
         ]),
       ),

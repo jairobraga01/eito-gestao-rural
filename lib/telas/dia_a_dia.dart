@@ -17,6 +17,12 @@ import '../tema.dart';
 import '../util/util.dart';
 import 'animais.dart' show FichaAnimalPage;
 import 'mapa.dart' show tirarFoto;
+import 'enfermaria.dart' show EnfermariaPage;
+import 'retrospectiva.dart' show RetrospectivaPage;
+import 'ronda.dart' show RondaPage;
+import 'tanque_diesel.dart' show TanqueDieselPage;
+import 'tropa.dart' show TropaPage;
+import 'vendedores_gado.dart' show VendedoresGadoPage;
 import 'visita_vet.dart' show VisitaVetPage;
 import '../widgets/microfone.dart';
 import '../widgets/tela_escura.dart';
@@ -52,17 +58,24 @@ List<(String, List<(IconData, Color, String, String, Widget)>)> itensDiaADia() {
       (Icons.campaign_outlined, const Color(0xFFE65100), 'Recados para a equipe', 'Aviso que todos veem ao abrir o app', const RecadosPage()),
       (Icons.access_time, const Color(0xFF1565C0), 'Ponto dos funcionários', 'Chegada e saída, e o mês pronto', const PontoPage()),
       (Icons.handyman_outlined, const Color(0xFF00838F), 'Manutenção da fazenda', 'Cercas, bebedouros, porteiras', const ManutencaoPage()),
+      (Icons.water_drop_outlined, const Color(0xFF0277BD), 'Ronda da água e do cocho', 'O que está há dias sem visita', const RondaPage()),
+      (Icons.local_gas_station, const Color(0xFF37474F), 'Tanque de diesel', 'Quanto tem e quem gastou', const TanqueDieselPage()),
       (Icons.photo_library_outlined, const Color(0xFF558B2F), 'Fotos do pasto', 'Comparar o antes e o depois', const FotosPastoPage()),
     ]),
     ('Gado', [
+      (Icons.healing, const Color(0xFFD81B60), 'Enfermaria do gado', 'Quem está em tratamento e a dose de hoje', const EnfermariaPage()),
       (Icons.fact_check_outlined, const Color(0xFF2E7D32), 'Conferir o rebanho no pasto', 'Quem faltou e quem sobrou', const ConferirRebanhoPage()),
       (Icons.medical_services_outlined, const Color(0xFF6A1B9A), 'Visita do veterinário', 'Data marcada e o que há para ele fazer', const VisitaVetPage()),
       (Icons.grain, const Color(0xFF8D6E00), 'Sal e proteinado por cabeça', 'Gramas por cabeça por dia', const SalCochoPage()),
       (Icons.child_care, const Color(0xFFAD1457), 'Bezerros enjeitados', 'Órfão ou rejeitado, e o peso', const EnjeitadosPage()),
+      (Icons.bedroom_baby_outlined, const Color(0xFF795548), 'Cavalos e burros', 'Ferradura, vacina e exames', const TropaPage()),
       (Icons.manage_search, const Color(0xFFC62828), 'Animais esquecidos', 'Sem pesar, sem pasto, sem vacina', const EsquecidosPage()),
     ]),
     ('Números', [
       (Icons.compare_arrows, const Color(0xFF283593), 'Este ano x ano passado', 'Nascimentos, mortes, vendas, chuva', const AnoAnoPage()),
+      (Icons.auto_awesome, const Color(0xFF00602A), 'Retrospectiva do ano', 'Imagem para mandar no WhatsApp', const RetrospectivaPage()),
+      if (financeiro)
+        (Icons.handshake_outlined, const Color(0xFFBF5B00), 'De quem comprar gado', 'Ganho de peso, mortes e lucro', const VendedoresGadoPage()),
       if (financeiro)
         (Icons.payments_outlined, const Color(0xFF00695C), 'Quanto o gado vale hoje', 'Peso × preço do boi', const ValorGadoPage()),
       (Icons.add_business_outlined, const Color(0xFF4527A0), 'Quantos cabem para comprar', 'Folga dos pastos', const QuantosCabemPage()),

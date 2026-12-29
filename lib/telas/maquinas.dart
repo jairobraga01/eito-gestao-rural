@@ -4,11 +4,13 @@ import '../dados/db.dart';
 import '../dados/financeiro.dart' show sincronizarGadoNasContas;
 import '../dados/maquinas.dart';
 import '../dados/preco_alto.dart';
+import '../dados/tanque_diesel.dart' show tanqueEmUso;
 import '../tema.dart';
 import '../util/util.dart';
 import 'aviso_preco.dart';
 import 'base.dart';
 import 'custos.dart' show oferecerApagarContasDoCusto;
+import 'tanque_diesel.dart' show TanqueDieselPage;
 
 /// Máquinas e veículos: horímetro, abastecimento, óleo, revisão e gastos.
 class MaquinasPage extends StatelessWidget {
@@ -18,6 +20,13 @@ class MaquinasPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return Pagina(
       titulo: 'Máquinas e veículos',
+      acoes: [
+        IconButton(
+          tooltip: 'Tanque de diesel',
+          icon: const Icon(Icons.local_gas_station),
+          onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TanqueDieselPage())),
+        ),
+      ],
       fab: FloatingActionButton.extended(
         heroTag: null,
         icon: const Icon(Icons.add),
@@ -129,6 +138,9 @@ class MaquinaPage extends StatelessWidget {
   Future<void> _lancar(BuildContext context, Reg m) async {
     var tipo = tiposManutencao.first;
     var data = hojeIso();
+    // Quem usa o tanque quase sempre abastece nele.
+    var doTanque = tanqueEmUso;
+    bool noTanque() => tipo == 'Abastecimento' && doTanque;
     final hor = TextEditingController(), litros = TextEditingController(), valor = TextEditingController(), obs = TextEditingController();
     final ok = await showDialog<bool>(
       context: context,
@@ -145,11 +157,18 @@ class MaquinaPage extends StatelessWidget {
                 gap,
                 campoTexto(hor, txt(m['unidade']) == 'km' ? 'Odômetro (km)' : 'Horímetro (h)', numero: true),
                 if (tipo == 'Abastecimento') ...[gap, campoTexto(litros, 'Litros', numero: true, sufixo: 'L', onChanged: (_) => set(() {}))],
-                gap,
-                campoTexto(valor, 'Valor', numero: true, sufixo: 'R\$', onChanged: (_) => set(() {})),
                 if (tipo == 'Abastecimento')
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: doTanque,
+                    onChanged: (v) => set(() => doTanque = v ?? false),
+                    title: const Text('Saiu do tanque da fazenda'),
+                    subtitle: doTanque ? const Text('O valor já entrou na compra do diesel.') : null,
+                  ),
+                if (!noTanque()) ...[gap, campoTexto(valor, 'Valor', numero: true, sufixo: 'R\$', onChanged: (_) => set(() {}))],
+                if (tipo == 'Abastecimento' && !doTanque)
                   AvisoPrecoTexto(precoDoAbastecimento(lerNumero(litros.text), lerNumero(valor.text), data)),
-                if (!Db.podeGravar('custos'))
+                if (!Db.podeGravar('custos') && !noTanque())
                   const Padding(
                     padding: EdgeInsets.only(top: 4),
                     child: Text('O valor fica na máquina; o dono ou o gerente leva para os custos.',
@@ -162,7 +181,10 @@ class MaquinaPage extends StatelessWidget {
           ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancelar')),
-            FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Lançar')),
+            FilledButton(
+                // Do tanque, os litros são o que desconta do saldo.
+                onPressed: () => noTanque() && (lerNumero(litros.text) ?? 0) <= 0 ? avisar(c, 'Informe os litros.') : Navigator.pop(c, true),
+                child: const Text('Lançar')),
           ],
         ),
       ),
@@ -173,7 +195,8 @@ class MaquinaPage extends StatelessWidget {
         'data': data,
         'horimetro': lerNumero(hor.text),
         'litros': tipo == 'Abastecimento' ? lerNumero(litros.text) : null,
-        'valor': lerNumero(valor.text),
+        'valor': noTanque() ? null : lerNumero(valor.text),
+        if (noTanque()) 'do_tanque': true,
         'obs': nulo(obs.text),
       });
       await sincronizarGadoNasContas(); // entra em Despesas e Pagamentos
@@ -248,6 +271,7 @@ class MaquinaPage extends StatelessWidget {
                 subtitle: Text([
                   if (x['horimetro'] is num) '${numeroBr((x['horimetro'] as num).toDouble(), casas: 0)} ${s.unidade}',
                   if (x['litros'] is num) '${numeroBr((x['litros'] as num).toDouble())} L',
+                  if (x['do_tanque'] == true) 'do tanque da fazenda',
                   if (x['valor'] is num) moeda(x['valor'] as num),
                   txt(x['obs']),
                 ].where((t) => t.isNotEmpty).join(' · ')),

@@ -2,14 +2,17 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../dados/confinamento.dart';
+import '../dados/confinamento_extras.dart';
 import '../dados/db.dart';
 import '../dados/gestao.dart' show ajustesArroba;
+import '../dados/indicadores.dart' show emCarencia;
 import '../dados/proteinado.dart' show formulas, insumos;
 import '../dados/relatorio_confinamento.dart';
 import '../dispositivos/arquivo_stub.dart' if (dart.library.js_interop) '../dispositivos/arquivo_web.dart';
 import '../tema.dart';
 import '../util/util.dart';
 import 'base.dart';
+import 'confinamento_extras.dart';
 import 'simulacao_confinamento.dart';
 
 String _q(double? v, [int casas = 1]) => v == null ? '-' : numeroBr(v, casas: casas);
@@ -75,6 +78,7 @@ class ConfinamentoPage extends StatelessWidget {
               ),
             ],
             const CartaoSimular(),
+            BotoesConfinamento(temAberto: abertos.isNotEmpty, temEncerrado: abertos.length < cs.length),
             for (final c in cs) _CicloCard(c, hoje),
           ]);
         },
@@ -101,12 +105,16 @@ class _CicloCard extends StatelessWidget {
         ),
         title: Text('${c.nome}${c.lote == null ? '' : ' · ${txt(c.lote!['nome'])}'}',
             style: const TextStyle(fontWeight: FontWeight.w700)),
-        subtitle: Text([
+        subtitle: Text.rich(TextSpan(children: [
+          for (final a in avisosDoCiclo(c, hoje))
+            TextSpan(text: '${a.texto}\n', style: const TextStyle(color: Cores.alerta, fontWeight: FontWeight.w700)),
+          TextSpan(text: [
           '${c.cabecas} cab. · ${r.dias} dias de cocho · ${c.dieta}',
           'GMD ${_q(r.gmd, 2)} kg${c.gmdReal(hoje) ? '' : ' (previsto)'} · peso ${_q(r.peso, 0)} kg · diária ${moeda(c.diaria)}',
           if (c.consumoMS != null) 'Consumo ${_q(c.consumoMS, 2)} kg MS/cab/dia (${_q(c.consumoPV(hoje), 2)}% PV)',
           c.aberto ? 'Saída prevista ${br(saida)}' : 'Encerrado em ${br(saida)}',
-        ].join('\n')),
+          ].join('\n')),
+        ])),
         isThreeLine: true,
       ),
     );
@@ -161,6 +169,9 @@ class CicloPage extends StatelessWidget {
             Info('Entrada', '${br(c.entrada)} · ${c.cabecasEntrada} cab. · ${_q(c.pesoEntrada, 0)} kg'),
             Info('Cabeças', '${c.cabecas}${c.mortes > 0 ? ' (${c.mortes} morte(s))' : ''}'),
             if (!c.aberto) Info('Saída', '${br(c.reg['data_saida'])} · ${_q(c.pesoAtual(hoje), 0)} kg'),
+            if (c.cochoPorCabeca case final cm?)
+              Info('Cocho', '${_q(cm, 0)} cm por cabeça · ${_textoCocho(cm)}'),
+            if (c.fases.length > 1) _FasesCard(c, hoje),
             const Secao('Desempenho'),
             Info('Dias de cocho', '${agora.dias}'),
             Info('Peso médio', '${_q(agora.peso, 0)} kg${c.pesagem == null || !c.aberto ? '' : ' (pesado em ${br(c.pesagem!.$2)})'}'),
@@ -172,6 +183,7 @@ class CicloPage extends StatelessWidget {
             Info('Diária', '${moeda(c.diaria)} (ração ${moeda(c.diaria - c.custoFixoDia)} + operacional ${moeda(c.custoFixoDia)})'),
             Info('Até hoje', moeda(agora.custoCab)),
             Info('Ração no ciclo', '${moeda(c.custoAlimentar)} · ${_q(c.kgFornecido, 0)} kg fornecidos'),
+            Info('Sanidade', c.custoSanidade > 0 ? '${moeda(c.sanidadeCab)} por cabeça · ${moeda(c.custoSanidade)} no ciclo' : ''),
             Info('@ produzidas', _q(agora.arrobasProduzidas, 2)),
             Info('Custo da @', agora.custoArroba == null ? '' : moeda(agora.custoArroba)),
             Secao(c.aberto ? 'Projeção de saída' : 'Resultado'),
@@ -190,6 +202,8 @@ class CicloPage extends StatelessWidget {
                   style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: fim.margem! < 0 ? Cores.alerta : Cores.sucesso),
                 ),
               ),
+            if (c.maisUmDia(hoje) case final d?) _MaisUmDia(d),
+            QuadroSimulado(c, hoje),
             if (c.aberto) ...[
               gap,
               OutlinedButton.icon(
@@ -259,9 +273,102 @@ class CicloPage extends StatelessWidget {
     for (final t in [peso, rend, arroba]) {
       t.dispose();
     }
-    if (ok != true) return;
+    if (ok != true || !context.mounted) return;
+    if (!await _conferirCarencia(context, c, data)) return;
     await encerrarCiclo(c, data: data, pesoSaida: p, rendReal: r, arroba: a);
     if (context.mounted) avisar(context, 'Ciclo encerrado. Gere o relatório no botão de PDF.');
+  }
+}
+
+/// Avisa se algum animal do lote ainda estará na carência no dia da saída.
+Future<bool> _conferirCarencia(BuildContext context, Ciclo c, String data) async {
+  if (c.loteId == null) return true;
+  final presos = emCarencia([
+    for (final a in Db.registros('animais'))
+      if (a['lote_id'] == c.loteId && a['status'] == 'Ativo') a['id'] as int,
+  ], data);
+  if (presos.isEmpty) return true;
+  final n = presos.length;
+  return confirmar(
+      context,
+      '$n ${n == 1 ? 'animal' : 'animais'} em carência',
+      '${[for (final p in presos.take(5)) '${rotulo(p.animal)}: ${p.produto}, liberado em ${br(p.libera)}'].join('\n')}'
+          '${n > 5 ? '\ne mais ${n - 5}' : ''}\n\nNão mande para o abate antes da liberação.',
+      ok: 'Encerrar mesmo assim');
+}
+
+String _textoCocho(double cm) => cm >= 50
+    ? 'todos comem juntos'
+    : cm >= 30
+        ? 'apertado (o ideal é 50 a 60): divida em 6 tratos por dia'
+        : 'pouco cocho (o ideal é 50 a 60): divida em 6 tratos por dia ou tire cabeças';
+
+/// Fases da dieta, a de agora e o botão de trocar.
+class _FasesCard extends StatelessWidget {
+  const _FasesCard(this.c, this.hoje);
+  final Ciclo c;
+  final String hoje;
+
+  @override
+  Widget build(BuildContext context) {
+    final prox = c.proximaFase(hoje);
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const Secao('Fases da dieta'),
+      for (final (i, f) in c.fases.indexed)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 3),
+          child: Row(children: [
+            Icon(i < c.faseAtual ? Icons.check_circle : (i == c.faseAtual ? Icons.play_circle : Icons.circle_outlined),
+                size: 20, color: i <= c.faseAtual ? Cores.sucesso : Colors.grey),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text('${f.nome} · ${f.dieta} · ${f.dias == null ? 'até a saída' : '${f.dias} dias'}',
+                  style: TextStyle(fontWeight: i == c.faseAtual ? FontWeight.w800 : null)),
+            ),
+          ]),
+        ),
+      if (prox != null) ...[
+        const SizedBox(height: 6),
+        Text(prox.$2 <= 0 ? 'Já é hora de trocar para ${prox.$1.nome}.' : 'Troca para ${prox.$1.nome} em ${prox.$2} dia${prox.$2 == 1 ? '' : 's'}.',
+            style: TextStyle(fontWeight: FontWeight.w700, color: prox.$2 <= 0 ? Cores.alerta : null)),
+        const SizedBox(height: 6),
+        FilledButton.icon(
+          style: FilledButton.styleFrom(backgroundColor: Cores.azul, foregroundColor: Colors.white),
+          icon: const Icon(Icons.swap_horiz),
+          label: Text('Trocar para ${prox.$1.nome}'),
+          onPressed: () async {
+            if (!await confirmar(context, 'Trocar a dieta?',
+                'A partir do próximo trato, o curral recebe ${prox.$1.dieta}. O que já foi lançado não muda.', ok: 'Trocar')) {
+              return;
+            }
+            await trocarFase(c);
+            if (context.mounted) avisar(context, 'Dieta trocada para ${prox.$1.nome}.');
+          },
+        ),
+      ],
+    ]);
+  }
+}
+
+/// Segurar ou vender: o que mais um dia de cocho custa e rende.
+class _MaisUmDia extends StatelessWidget {
+  const _MaisUmDia(this.d);
+  final ({double custo, double rende, double gmd, double gmdEmpate}) d;
+
+  @override
+  Widget build(BuildContext context) {
+    final vale = d.rende > d.custo;
+    return Card(
+      color: vale ? Cores.sucesso : Cores.alerta,
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Text(
+          '${vale ? 'Ainda compensa segurar' : 'Hora de vender'}: mais um dia custa ${moeda(d.custo)} e rende ${moeda(d.rende)} por cabeça. '
+          'Ganhando ${_q(d.gmd, 2)} kg/dia; empata com ${_q(d.gmdEmpate, 2)}.',
+          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
+        ),
+      ),
+    );
   }
 }
 
@@ -302,9 +409,15 @@ class _CicloFormPageState extends State<CicloFormPage> {
   late final rendSaida = TextEditingController(text: _de == null ? numeroBr(ajustesArroba().$1 * 100) : _v('rend_saida'));
   late final fixo = TextEditingController(text: _v('custo_fixo_dia', 2));
   late final mortes = TextEditingController(text: txt(_de?['mortes']));
+  late final tratos = TextEditingController(text: txt(_de?['tratos_dia'] ?? 1));
+  late final cocho = TextEditingController(text: _v('cocho_m'));
+  late bool emFases = ((_de?['fases'] as List?) ?? const []).length > 1;
+  late final List<FaseNoForm> fases = ((_de?['fases'] as List?) ?? const []).length > 1
+      ? [for (final f in _de!['fases'] as List) FaseNoForm.de(f as Map)]
+      : [FaseNoForm('Adaptação', dias: '14'), FaseNoForm('Crescimento'), FaseNoForm('Terminação')];
   List<Reg> lotes = [];
 
-  late final _campos = [nome, cabecas, peso, compra, ms, trato, gmd, metaPeso, metaDias, rendEntrada, rendSaida, fixo, mortes];
+  late final _campos = [nome, cabecas, peso, compra, ms, trato, gmd, metaPeso, metaDias, rendEntrada, rendSaida, fixo, mortes, tratos, cocho];
 
   @override
   void initState() {
@@ -316,6 +429,9 @@ class _CicloFormPageState extends State<CicloFormPage> {
   void dispose() {
     for (final t in _campos) {
       t.dispose();
+    }
+    for (final f in fases) {
+      f.dispose();
     }
     super.dispose();
   }
@@ -335,7 +451,18 @@ class _CicloFormPageState extends State<CicloFormPage> {
   }
 
   Future<void> _salvar() async {
-    final item = origem == 'Fórmula' ? formula : insumo;
+    // Fase sem dieta escolhida fica de fora.
+    final usadas = emFases ? [for (final f in fases) if (f.dieta != null) f] : const <FaseNoForm>[];
+    if (emFases) {
+      if (usadas.length < 2) return avisar(context, 'Escolha a dieta de pelo menos duas fases, ou desligue "Dieta em fases".');
+      if (usadas.take(usadas.length - 1).any((f) => (lerNumero(f.dias.text) ?? 0) < 1)) {
+        return avisar(context, 'Informe quantos dias dura cada fase (só a última vai até a saída).');
+      }
+    }
+    final regFases = [for (final (i, f) in usadas.indexed) f.paraReg(ultima: i == usadas.length - 1)];
+    // Com fases, a dieta do ciclo é a da fase de agora.
+    final fase = emFases ? ((c?['fase'] as num?)?.toInt() ?? 0).clamp(0, regFases.length - 1) : 0;
+    final item = emFases ? 0 : (origem == 'Fórmula' ? formula : insumo);
     final pe = lerNumero(peso.text);
     if (nome.text.trim().isEmpty || pe == null || pe <= 0 || item == null) {
       return avisar(context, 'Informe o curral, o peso médio de entrada e a dieta.');
@@ -347,9 +474,13 @@ class _CicloFormPageState extends State<CicloFormPage> {
       'cabecas': lerNumero(cabecas.text)?.round(),
       'peso_entrada': pe,
       'valor_compra': lerNumero(compra.text),
-      'formula_id': origem == 'Fórmula' ? formula : null,
-      'insumo_id': origem == 'Insumo' ? insumo : null,
-      'ms': lerNumero(ms.text) ?? 88,
+      'formula_id': emFases ? regFases[fase]['formula_id'] : (origem == 'Fórmula' ? formula : null),
+      'insumo_id': emFases ? regFases[fase]['insumo_id'] : (origem == 'Insumo' ? insumo : null),
+      'ms': emFases ? regFases[fase]['ms'] : lerNumero(ms.text) ?? 88,
+      'fases': emFases ? regFases : null,
+      'fase': emFases ? fase : null,
+      'tratos_dia': (lerNumero(tratos.text)?.round() ?? 1).clamp(1, 12),
+      'cocho_m': lerNumero(cocho.text),
       'kg_cab_dia': lerNumero(trato.text),
       'gmd_previsto': lerNumero(gmd.text),
       'meta_peso': lerNumero(metaPeso.text),
@@ -360,9 +491,13 @@ class _CicloFormPageState extends State<CicloFormPage> {
       if (lote == null) 'mortes': lerNumero(mortes.text)?.round(),
     };
     if (c == null) {
-      await Db.inserir('confinamentos', {...dados, 'propriedade_id': Db.pid});
+      await Db.inserir('confinamentos', {
+        ...dados,
+        'propriedade_id': Db.pid,
+        if (widget.modelo?['simulado'] != null) 'simulado': widget.modelo!['simulado'],
+      });
     } else {
-      await Db.atualizar('confinamentos', c!['id'] as int, dados);
+      await atualizarCiclo(Ciclo(c!), dados);
     }
     if (mounted) Navigator.pop(context);
   }
@@ -380,7 +515,7 @@ class _CicloFormPageState extends State<CicloFormPage> {
   }
 
   Future<void> _reabrir() async {
-    await Db.atualizar('confinamentos', c!['id'] as int, {'encerrado': false, 'data_saida': null, 'cabecas_saida': null});
+    await reabrirCiclo(Ciclo(c!));
     if (mounted) Navigator.pop(context);
   }
 
@@ -413,25 +548,52 @@ class _CicloFormPageState extends State<CicloFormPage> {
         campoTexto(compra, 'Valor do boi magro por cabeça (opcional)', numero: true, sufixo: 'R\$'),
         if (lote == null) ...[gap, campoTexto(mortes, 'Mortes no ciclo', numero: true)],
         const Secao('Dieta do cocho'),
-        SegmentedButton<String>(
-          segments: const [
-            ButtonSegment(value: 'Fórmula', label: Text('Fórmula/ração')),
-            ButtonSegment(value: 'Insumo', label: Text('Insumo do estoque')),
-          ],
-          selected: {origem},
-          onSelectionChanged: (s) => setState(() => origem = s.first),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          value: emFases,
+          onChanged: (v) => setState(() => emFases = v),
+          title: const Text('Dieta em fases'),
+          subtitle: const Text('Adaptação, crescimento e terminação. O app avisa o dia de trocar.'),
         ),
-        gap,
-        if (origem == 'Fórmula')
-          escolhaId('Fórmula *', formula, fs, (v) => setState(() => formula = v), vazio: '—', campo: 'rotulo')
-        else
-          escolhaId('Insumo *', insumo, insumos(), (v) => setState(() => insumo = v), vazio: '—'),
+        if (emFases) ...[
+          for (final (i, f) in fases.indexed) CamposFase(f, ultima: i == fases.length - 1, aoMudar: () => setState(() {})),
+        ] else ...[
+          SegmentedButton<String>(
+            segments: const [
+              ButtonSegment(value: 'Fórmula', label: Text('Fórmula/ração')),
+              ButtonSegment(value: 'Insumo', label: Text('Insumo do estoque')),
+            ],
+            selected: {origem},
+            onSelectionChanged: (s) => setState(() => origem = s.first),
+          ),
+          gap,
+          if (origem == 'Fórmula')
+            escolhaId('Fórmula *', formula, fs, (v) => setState(() => formula = v), vazio: '—', campo: 'rotulo')
+          else
+            escolhaId('Insumo *', insumo, insumos(), (v) => setState(() => insumo = v), vazio: '—'),
+          gap,
+        ],
         gap,
         Row(children: [
           Expanded(child: campoTexto(trato, 'Trato inicial', numero: true, sufixo: 'kg/cab/dia')),
-          const SizedBox(width: 12),
-          Expanded(child: campoTexto(ms, 'Matéria seca', numero: true, sufixo: '%')),
+          if (!emFases) ...[
+            const SizedBox(width: 12),
+            Expanded(child: campoTexto(ms, 'Matéria seca', numero: true, sufixo: '%')),
+          ],
         ]),
+        gap,
+        Row(children: [
+          Expanded(child: campoTexto(tratos, 'Tratos por dia', numero: true)),
+          const SizedBox(width: 12),
+          Expanded(child: campoTexto(cocho, 'Cocho no curral', numero: true, sufixo: 'metros', onChanged: (_) => setState(() {}))),
+        ]),
+        if ((lerNumero(cocho.text) ?? 0) > 0 && (lerNumero(cabecas.text) ?? 0) > 0)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(switch (lerNumero(cocho.text)! * 100 / lerNumero(cabecas.text)!) {
+              final cm => '${_q(cm, 0)} cm por cabeça: ${_textoCocho(cm)}.',
+            }),
+          ),
         const Secao('Metas e contas'),
         Row(children: [
           Expanded(child: campoTexto(metaPeso, 'Peso de saída', numero: true, sufixo: 'kg')),
@@ -621,7 +783,18 @@ class _LeituraCochoPageState extends State<LeituraCochoPage> {
                     style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
                   gap,
-                  campoTexto(_kg, 'Quilos fornecidos no curral', numero: true, sufixo: 'kg'),
+                  campoTexto(_kg, 'Quilos fornecidos no curral', numero: true, sufixo: 'kg', onChanged: (_) => setState(() {})),
+                  if (c.tratosPorDia > 1 && (lerNumero(_kg.text) ?? 0) > 0)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Text('${c.tratosPorDia} tratos de ${_q(lerNumero(_kg.text)! / c.tratosPorDia, 0)} kg'),
+                    ),
+                  if (c.proximaFase(data) case (final f, final d) when d <= 0)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Text('Hora de trocar para ${f.nome}: troque na ficha do ciclo antes de lançar.',
+                          style: const TextStyle(color: Cores.alerta, fontWeight: FontWeight.w700)),
+                    ),
                   gap,
                   campoTexto(_obs, 'Observação (opcional)'),
                   SwitchListTile(

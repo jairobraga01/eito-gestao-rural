@@ -9,6 +9,7 @@ import '../dados/clima.dart';
 import '../dados/cobranca.dart';
 import '../dados/contas_extras.dart' show movimentoDoMes, saldoEmCaixa, vencimentos;
 import '../dados/db.dart';
+import '../dados/confinamento_extras.dart' show AvisoCocho, TipoAvisoCocho, avisosConfinamento;
 import '../dados/estoque.dart' show alertasEstoque;
 import '../dados/fiscal.dart' show PrazoFiscal, TemaNorma, agendaFiscal;
 import '../dados/folha.dart' show AvisoFolha, avisoFolha, contratosCurtosNoFim, diasDoContratoCurto;
@@ -83,6 +84,9 @@ class _Painel {
   List<Rodizio> trocar = [];
   List<(Reg, int)> semBrinco = [];
 
+  /// Confinamento: leitura de hoje, troca de dieta, saída chegando e pesagem.
+  List<AvisoCocho> cocho = [];
+
   /// Piquete vazio que descansou mais (sugestão para receber o gado).
   int? descansado;
 }
@@ -101,6 +105,7 @@ Future<_Painel> _carregar() async {
   p.carencia = await animaisEmCarencia();
   p.avisosEstoque = alertasEstoque(hojeIso()).length;
   p.semBrinco = lotesComSemBrinco();
+  if (podeVer(secConfinamento)) p.cocho = avisosConfinamento(hojeIso());
   final feitos = Db.filaFeitos();
   final fila = filaDoDia(hojeIso()).where((i) => !feitos.contains(i.chave)).toList();
   p.fila = fila.length;
@@ -266,6 +271,14 @@ class _InicioPageState extends State<InicioPage> {
         if (p.checklistSanitario != null)
           ('Fechar ${nomesMes[p.checklistSanitario!.$2 - 1]}: checklist sanitário', Icons.fact_check_outlined,
               const Color(0xFF00796B), () => _abrir(const AgendaSanitariaPage(aba: 2))),
+        for (final (tipo, texto, icone, cor) in const [
+          (TipoAvisoCocho.leitura, 'Fazer a leitura de cocho', Icons.fence, Color(0xFF827717)),
+          (TipoAvisoCocho.fase, 'Trocar a dieta do confinamento', Icons.swap_horiz, Color(0xFF002776)),
+          (TipoAvisoCocho.saida, 'Saída do confinamento chegando', Icons.flag_outlined, Color(0xFF2E7D32)),
+          (TipoAvisoCocho.pesagem, 'Pesar o lote confinado', Icons.monitor_weight_outlined, Color(0xFF6A1B9A)),
+        ])
+          if (p.cocho.where((a) => a.tipo == tipo).toList() case final l when l.isNotEmpty)
+            (l.length == 1 ? '$texto: ${l.single.ciclo.nome}' : '$texto (${l.length})', icone, cor, () => Nav.ir(secConfinamento)),
         if (p.trocar.isNotEmpty && Db.podeGravar('pastagens'))
           ('Pastos para trocar (${p.trocar.length})', Icons.swap_horiz, const Color(0xFF6D4C41),
               () => _abrir(MudarPastoPage(origem: p.trocar.first.piquete['id'] as int, destino: p.descansado))),

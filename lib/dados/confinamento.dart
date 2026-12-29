@@ -4,7 +4,7 @@
 // dia, e o trato fornecido dá baixa no estoque e lança o custo.
 //
 // Tabelas: confinamentos (o ciclo) e cocho (uma leitura/trato por ciclo e dia).
-import 'dart:math' show pow;
+import 'dart:math' show max, min, pow;
 
 import 'db.dart';
 import 'estoque.dart';
@@ -59,6 +59,34 @@ List<Ciclo> ciclos({bool soAbertos = false}) => [
         final d = _t(b.reg['data_entrada']).compareTo(_t(a.reg['data_entrada']));
         return d != 0 ? d : a.nome.toLowerCase().compareTo(b.nome.toLowerCase());
       });
+
+/// Fase planejada da dieta (adaptação, crescimento, terminação). A última não
+/// tem [dias]: vai até a saída.
+class FaseDieta {
+  FaseDieta(Map m)
+      : nome = _t(m['nome']),
+        dias = _int(m['dias']),
+        ms = (_num(m['ms']) ?? 88) / 100,
+        formula = Db.registro('formulas', m['formula_id']),
+        insumo = Db.registro('insumos', m['insumo_id']);
+
+  final String nome;
+  final int? dias;
+  final double ms;
+  final Reg? formula, insumo;
+
+  String get dieta => formula != null ? _t(formula!['nome']) : (insumo != null ? _t(insumo!['nome']) : 'Sem dieta');
+}
+
+/// Pedaço do que falta do ciclo com a mesma dieta: [kgCab] por cabeça por dia, por [dias].
+class TrechoDieta {
+  TrechoDieta(this.formula, this.insumo, this.dias, this.kgCab);
+  final Reg? formula, insumo;
+  final int dias;
+  final double kgCab;
+
+  double? get precoKg => formula != null ? CalculoFormula(formula!).precoKg : precoKgInsumo(insumo);
+}
 
 /// Um ciclo de confinamento (curral/baia + lote) e as contas dele.
 class Ciclo {
@@ -164,10 +192,58 @@ class Ciclo {
       }
     }
     final cab = cabecas;
+    // Trocou a dieta: mantém a matéria seca, não os quilos (silagem pesa mais que ração).
     final porCab = anterior != null && (_int(anterior['cabecas']) ?? 0) > 0
-        ? _n(anterior['kg_fornecido']) / _int(anterior['cabecas'])!
+        ? _n(anterior['kg_fornecido']) / _int(anterior['cabecas'])! * _msDaLeitura(anterior) / ms
         : _n(reg['kg_cab_dia']);
     return porCab * cab * (1 + ajusteDaNota(nota));
+  }
+
+  /// Em quantas vezes o trato do dia é dividido.
+  int get tratosPorDia => (_int(reg['tratos_dia']) ?? 1).clamp(1, 12);
+
+  // ---------- Fases da dieta ----------
+
+  /// Fases planejadas, em ordem; vazio quando o ciclo tem uma dieta só.
+  List<FaseDieta> get fases => [
+        for (final f in (reg['fases'] as List?) ?? const [])
+          if (f is Map) FaseDieta(f),
+      ];
+
+  int get faseAtual => _int(reg['fase']) ?? 0;
+
+  /// Próxima fase e quantos dias faltam para ela (0 ou menos: já é hora de trocar).
+  (FaseDieta, int)? proximaFase(String hoje) {
+    final fs = fases;
+    if (!aberto || faseAtual + 1 >= fs.length) return null;
+    return (fs[faseAtual + 1], _fimDaFase(fs, faseAtual) - diasDeCocho(hoje));
+  }
+
+  /// Dia de cocho em que a fase [i] termina no plano.
+  static int _fimDaFase(List<FaseDieta> fs, int i) => fs.take(i + 1).fold(0, (s, f) => s + (f.dias ?? 0));
+
+  /// Matéria seca por cabeça por dia: a média dos 3 últimos tratos, ou o trato inicial.
+  double get _msCabHoje {
+    final u = leituras.where((r) => _n(r['kg_fornecido']) > 0 && (_int(r['cabecas']) ?? 0) > 0).take(3).toList();
+    if (u.isEmpty) return _n(reg['kg_cab_dia']) * ms;
+    return u.fold<double>(0, (s, r) => s + _n(r['kg_fornecido']) * _msDaLeitura(r) / _int(r['cabecas'])!) / u.length;
+  }
+
+  /// O que falta do ciclo até a saída, dieta por dieta (uma só, sem fases).
+  List<TrechoDieta> trechosAteASaida(String hoje) {
+    if (!aberto) return const [];
+    final agora = diasDeCocho(hoje), saida = diasPrevistos(hoje);
+    if (saida <= agora) return const [];
+    final seca = _msCabHoje, fs = fases;
+    if (fs.length < 2) return [TrechoDieta(formula, insumo, saida - agora, ms <= 0 ? 0 : seca / ms)];
+    final r = <TrechoDieta>[];
+    var pos = agora;
+    for (var i = faseAtual; i < fs.length && pos < saida; i++) {
+      final fim = i == fs.length - 1 ? saida : min(saida, max(pos, _fimDaFase(fs, i)));
+      if (fim > pos) r.add(TrechoDieta(fs[i].formula, fs[i].insumo, fim - pos, fs[i].ms <= 0 ? 0 : seca / fs[i].ms));
+      pos = fim;
+    }
+    return r;
   }
 
   // ---------- Pesos ----------
@@ -210,13 +286,35 @@ class Ciclo {
     return gmdPrevisto;
   }
 
+  /// Ganho por dia entre as duas últimas pesagens do lote no ciclo (o mais
+  /// parecido com o de agora); null com menos de duas.
+  double? get gmdUltimasPesagens {
+    if (loteId == null || entrada.isEmpty) return null;
+    final ativos = {for (final a in _animaisDoLote) if (a['status'] == 'Ativo') _int(a['id'])!};
+    final porAnimal = <int, List<Reg>>{};
+    for (final p in Db.registros('pesagens')) {
+      final a = _int(p['animal_id']);
+      if (!ativos.contains(a) || _n(p['peso']) <= 0 || _dia(p['data']).compareTo(entrada) < 0) continue;
+      porAnimal.putIfAbsent(a!, () => []).add(p);
+    }
+    var soma = 0.0, n = 0;
+    for (final ps in porAnimal.values) {
+      ps.sort((a, b) => _dia(b['data']).compareTo(_dia(a['data'])));
+      final antes = ps.where((p) => _dia(p['data']).compareTo(_dia(ps.first['data'])) < 0).firstOrNull;
+      if (antes == null) continue;
+      soma += (_n(ps.first['peso']) - _n(antes['peso'])) / _dias(_dia(antes['data']), _dia(ps.first['data']));
+      n++;
+    }
+    return n == 0 ? null : soma / n;
+  }
+
   bool gmdReal(String hoje) => (!aberto && _n(reg['peso_saida']) > 0) || pesagem != null;
 
   /// Peso médio hoje: a saída, a pesagem mais o GMD desde ela, ou a entrada mais o GMD.
   double pesoAtual(String hoje) {
     if (!aberto && _n(reg['peso_saida']) > 0) return _n(reg['peso_saida']);
     final p = pesagem;
-    if (p != null) return p.$1 + gmd(hoje) * _dias(p.$2, hoje).clamp(0, 100000);
+    if (p != null) return p.$1 + gmd(hoje) * _dias(p.$2, fim(hoje)).clamp(0, 100000);
     return pesoEntrada + gmd(hoje) * diasDeCocho(hoje);
   }
 
@@ -228,7 +326,12 @@ class Ciclo {
 
   /// Consumo de matéria natural e de matéria seca (kg por cabeça por dia).
   double? get consumoMN => cabecaDias <= 0 ? null : kgFornecido / cabecaDias;
-  double? get consumoMS => consumoMN == null ? null : consumoMN! * ms;
+  double? get consumoMS => cabecaDias <= 0
+      ? null
+      : leituras.fold<double>(0, (s, r) => s + _n(r['kg_fornecido']) * _msDaLeitura(r)) / cabecaDias;
+
+  /// Matéria seca da dieta do dia da leitura (as antigas, sem a anotação, usam a do ciclo).
+  double _msDaLeitura(Reg r) => _num(r['ms']) == null ? ms : _num(r['ms'])! / 100;
 
   /// Consumo de MS em % do peso vivo médio.
   double? consumoPV(String hoje) {
@@ -250,7 +353,7 @@ class Ciclo {
     var s = 0.0;
     for (final r in leituras) {
       final c = Db.registro('custos', r['custo_id']);
-      s += c != null ? _n(c['valor']) : _n(r['kg_fornecido']) * (precoKg ?? 0);
+      s += c != null ? _n(c['valor']) : _n(r['kg_fornecido']) * (_num(r['preco_kg']) ?? precoKg ?? 0);
     }
     return s;
   }
@@ -264,6 +367,60 @@ class Ciclo {
     final alim = cabecaDias > 0 ? custoAlimentar / cabecaDias : _n(reg['kg_cab_dia']) * (precoKg ?? 0);
     return alim + custoFixoDia;
   }
+
+  /// Vacinas e remédios dados aos animais do lote no ciclo (o que saiu do
+  /// estoque, pelo preço da data) e os custos de Sanidade lançados no lote.
+  double get custoSanidade {
+    if (loteId == null || entrada.isEmpty) return 0;
+    final ate = aberto ? '9999' : _dia(reg['data_saida']);
+    bool noCiclo(Object? data) => _dia(data).compareTo(entrada) >= 0 && _dia(data).compareTo(ate.isEmpty ? '9999' : ate) <= 0;
+    var s = 0.0;
+    for (final c in Db.registros('custos')) {
+      if (_int(c['lote_id']) == loteId && c['categoria'] == 'Sanidade' && noCiclo(c['data'])) s += _n(c['valor']);
+    }
+    final ids = {for (final a in _animaisDoLote) _int(a['id'])};
+    final doLote = <String, int>{}, todos = <String, int>{};
+    for (final x in Db.registros('sanidade')) {
+      final g = _t(x['grupo']);
+      if (g.isEmpty) continue;
+      todos[g] = (todos[g] ?? 0) + 1;
+      if (ids.contains(_int(x['animal_id'])) && noCiclo(x['data'])) doLote[g] = (doLote[g] ?? 0) + 1;
+    }
+    if (doLote.isEmpty) return s;
+    for (final e in Db.registros('estoque')) {
+      final g = _t(e['grupo']);
+      if (!doLote.containsKey(g) || _n(e['qtd']) >= 0) continue;
+      final preco = precoKgInsumoNaData(Db.registro('insumos', e['insumo_id']), _dia(e['data'])) ?? 0;
+      s += -_n(e['qtd']) * preco * doLote[g]! / todos[g]!;
+    }
+    return s;
+  }
+
+  /// Sanidade por cabeça que entrou.
+  double get sanidadeCab => cabecasEntrada <= 0 ? 0 : custoSanidade / cabecasEntrada;
+
+  /// Custo por cabeça de hoje até a saída prevista, pela dieta de cada fase.
+  double custoAteASaida(String hoje) {
+    final medio = kgFornecido > 0 ? custoAlimentar / kgFornecido : 0.0;
+    return trechosAteASaida(hoje).fold(0, (s, t) => s + t.dias * (t.kgCab * (t.precoKg ?? medio) + custoFixoDia));
+  }
+
+  /// O que mais um dia de cocho custa e rende por cabeça, com a arroba de hoje,
+  /// e o ganho por dia em que os dois empatam.
+  ({double custo, double rende, double gmd, double gmdEmpate})? maisUmDia(String hoje) {
+    final a = arroba;
+    if (!aberto || a == null || a <= 0 || rendSaida <= 0 || ms <= 0) return null;
+    final custo = _msCabHoje / ms * (precoKg ?? 0) + custoFixoDia;
+    if (custo <= 0) return null;
+    final g = gmdUltimasPesagens ?? gmd(hoje);
+    final porKg = rendSaida / 15 * a;
+    return (custo: custo, rende: g * porKg, gmd: g, gmdEmpate: custo / porKg);
+  }
+
+  // ---------- Cocho ----------
+
+  /// Centímetros de cocho por cabeça (null sem a medida).
+  double? get cochoPorCabeca => _n(reg['cocho_m']) <= 0 || cabecas <= 0 ? null : _n(reg['cocho_m']) * 100 / cabecas;
 
   double get valorCompra => _n(reg['valor_compra']);
 
@@ -283,13 +440,17 @@ class Ciclo {
       dias: dias,
       peso: peso,
       gmd: g,
-      custoCab: diaria * dias,
+      custoCab: diaria * diasDeCocho(hoje) + (naSaida ? custoAteASaida(hoje) : 0) + sanidadeCab,
       arrobasProduzidas: (peso * rendSaida - pesoEntrada * rendEntrada) / 15,
       arrobasSaida: peso * rendSaida / 15,
       valorCompra: valorCompra,
       arroba: arroba,
     );
   }
+
+  /// A margem do curral dividida pelas cabeças que entraram (as mortes pesam).
+  double? margemPorCabecaQueEntrou(Resultado r) =>
+      margemDoCurral(r) == null || cabecasEntrada <= 0 ? null : margemDoCurral(r)! / cabecasEntrada;
 
   /// Margem do curral inteiro: a das cabeças que ficam, menos a compra das que morreram.
   double? margemDoCurral(Resultado r) => r.margem == null ? null : r.margem! * cabecasNaSaida - mortes * valorCompra;
@@ -307,7 +468,7 @@ class Ciclo {
       final falta = ((metaPeso! - pesoAtual(hoje)) / g).ceil();
       return diasDeCocho(hoje) + falta.clamp(0, 100000);
     }
-    return metaDias ?? diasDeCocho(hoje);
+    return max(metaDias ?? 0, diasDeCocho(hoje));
   }
 
   String? saidaPrevista(String hoje) => entrada.isEmpty ? null : _somaDias(entrada, diasPrevistos(hoje));
@@ -319,7 +480,8 @@ class Ciclo {
   }
 
   /// Mensagem curta do trato de hoje, para o tratorista.
-  String linhaTrato(double kg) => '• $nome: ${_fmt(kg)} kg de $dieta ($cabecas cab.)';
+  String linhaTrato(double kg) => '• $nome: ${_fmt(kg)} kg de $dieta ($cabecas cab.)'
+      '${tratosPorDia > 1 ? ', em $tratosPorDia tratos de ${_fmt(kg / tratosPorDia)} kg' : ''}';
 }
 
 /// Conta do ciclo por cabeça.
@@ -394,9 +556,42 @@ Future<int> registrarCocho(Ciclo c,
     'kg_previsto': double.parse(kgPrevisto.toStringAsFixed(1)),
     'kg_fornecido': double.parse(kgFornecido.toStringAsFixed(1)),
     'custo_id': custo,
+    // A dieta do dia: trocar a do ciclo depois não muda o que já passou.
+    'ms': c.ms * 100,
+    'preco_kg': c.precoKg,
+    'dieta': c.dieta,
     if (obs != null && obs.isNotEmpty) 'obs': obs,
   });
 }
+
+/// Atualiza o ciclo. Se a dieta mudar, anota a antiga nas leituras que ainda
+/// não a tinham, para o consumo e o custo dos dias passados não mudarem.
+Future<void> atualizarCiclo(Ciclo c, Reg dados) async {
+  bool mudou(String k) => dados.containsKey(k) && dados[k] != c.reg[k];
+  if (mudou('ms') || mudou('formula_id') || mudou('insumo_id')) {
+    for (final r in c.leituras) {
+      if (r['ms'] == null) await Db.atualizar('cocho', _int(r['id'])!, {'ms': c.ms * 100, 'preco_kg': c.precoKg, 'dieta': c.dieta});
+    }
+  }
+  await Db.atualizar('confinamentos', c.id, dados);
+}
+
+/// Passa o ciclo para a próxima fase da dieta.
+Future<void> trocarFase(Ciclo c) async {
+  final i = c.faseAtual + 1;
+  final fs = (c.reg['fases'] as List?) ?? const [];
+  if (i >= fs.length) return;
+  final f = fs[i] as Map;
+  await atualizarCiclo(c, {'fase': i, 'formula_id': f['formula_id'], 'insumo_id': f['insumo_id'], 'ms': f['ms']});
+}
+
+/// Reabre o ciclo: o que foi informado no encerramento sai, e as contas voltam
+/// a usar a cotação e o rendimento de agora.
+Future<void> reabrirCiclo(Ciclo c) => Db.atualizar('confinamentos', c.id, {
+      'encerrado': false,
+      for (final k in ['data_saida', 'cabecas_saida', 'peso_saida', 'rend_real', 'arroba_venda']) k: null,
+      if (c.loteId != null) 'mortes': null,
+    });
 
 /// Encerra o ciclo com o peso de saída, o rendimento de carcaça do abate e a
 /// arroba de venda.

@@ -163,6 +163,7 @@ class _SimularConfinamentoPageState extends State<SimularConfinamentoPage> {
   late final peso = TextEditingController(text: _n(s?.pesoEntrada));
   late final magro = TextEditingController(text: _n(s?.precoMagro));
   late final outros = TextEditingController(text: _n(s?.outrosCustos));
+  late final sanidade = TextEditingController(text: _n(s?.sanidade));
   late final preco = TextEditingController(text: _n(s?.precoDigitado, 4));
   late final ms = TextEditingController(text: _n(s?.ms ?? 88));
   late final consumo = TextEditingController(text: _n(s?.consumoPv ?? _ref.consumoPv));
@@ -177,7 +178,7 @@ class _SimularConfinamentoPageState extends State<SimularConfinamentoPage> {
   late final mortes = TextEditingController(text: _n(s?.mortePct));
 
   late final _campos = [
-    nome, cabecas, peso, magro, outros, preco, ms, consumo, fixo, gmdCampo, metaPeso, metaDias, rendEntrada, rendSaida, arroba, mortes, //
+    nome, cabecas, peso, magro, outros, sanidade, preco, ms, consumo, fixo, gmdCampo, metaPeso, metaDias, rendEntrada, rendSaida, arroba, mortes, //
   ];
   bool _salvando = false;
 
@@ -228,6 +229,7 @@ class _SimularConfinamentoPageState extends State<SimularConfinamentoPage> {
       precoMagro: v(magro),
       magroPorArroba: porArroba,
       outrosCustos: v(outros),
+      sanidade: v(sanidade),
       formulaId: origem == 'Fórmula' ? formula : null,
       insumoId: origem == 'Insumo' ? insumo : null,
       precoDigitado: origem == 'Preço' ? lerNumero(preco.text) : null,
@@ -331,7 +333,11 @@ class _SimularConfinamentoPageState extends State<SimularConfinamentoPage> {
           gap,
           campoTexto(magro, 'Preço do boi magro *', numero: true, sufixo: porArroba ? 'R\$/@' : 'R\$/cab.'),
           gap,
-          campoTexto(outros, 'Frete, comissão e vacina', numero: true, sufixo: 'R\$/cab.'),
+          Row(children: [
+            Expanded(child: campoTexto(outros, 'Frete e comissão', numero: true, sufixo: 'R\$/cab.')),
+            const SizedBox(width: 12),
+            Expanded(child: campoTexto(sanidade, 'Vacina e remédio', numero: true, sufixo: 'R\$/cab.')),
+          ]),
           const Secao('Dieta do cocho'),
           SegmentedButton<String>(
             segments: const [

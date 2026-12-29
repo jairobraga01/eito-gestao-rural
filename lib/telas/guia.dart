@@ -123,6 +123,8 @@ const _assuntos = <_Assunto>[
     'No menu Principal, abra o Modo Confinamento e crie um ciclo por curral (lote, peso de entrada, dieta e meta).',
     'Toda manhã, faça a leitura de cocho (nota de 0 a 4): o app sugere o trato, lança o custo e tira do estoque.',
     'A ficha do ciclo mostra GMD, consumo, diária, custo da arroba, saída prevista e margem, com relatório em PDF.',
+    'No cadastro do ciclo, ligue Dieta em fases para o app avisar o dia de trocar, e divida o trato em quantas vezes quiser.',
+    'Ração até a saída mostra o que falta comprar; Comparar ciclos mostra qual curral, dieta e época deu mais lucro.',
   ]),
   (Icons.inventory_2_outlined, 'Insumos', 'Milho, sorgo, sal, ração e ingredientes.', [
     'Menu › Insumos › Cadastro de Insumos: cadastre cada produto com unidade, embalagem, preço e fornecedor.',

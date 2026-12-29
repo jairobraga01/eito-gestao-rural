@@ -68,6 +68,7 @@ ${linha('Rendimento de carcaça', '${_n(c.rendSaida * 100)}%')}
 <table>
 ${linha('Diária (ração + operacional)', _reais(c.diaria))}
 ${linha('Ração fornecida no ciclo (total)', _reais(c.custoAlimentar))}
+${c.custoSanidade > 0 ? linha('Vacinas e remédios por cabeça', _reais(c.sanidadeCab)) : ''}
 ${linha('Custo do cocho por cabeça', _reais(r.custoCab))}
 ${linha('Arrobas produzidas', _n(r.arrobasProduzidas, 2))}
 ${linha('Custo da arroba produzida', _reais(r.custoArroba))}

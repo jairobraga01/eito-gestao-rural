@@ -43,6 +43,7 @@ class SimulacaoConfinamento {
     required this.precoMagro,
     this.magroPorArroba = true,
     this.outrosCustos = 0,
+    this.sanidade = 0,
     this.formulaId,
     this.insumoId,
     this.precoDigitado,
@@ -68,6 +69,7 @@ class SimulacaoConfinamento {
         precoMagro: _num(r['preco_magro']) ?? 0,
         magroPorArroba: r['magro_por_arroba'] != false,
         outrosCustos: _num(r['outros_custos']) ?? 0,
+        sanidade: _num(r['sanidade']) ?? 0,
         formulaId: _num(r['formula_id'])?.toInt(),
         insumoId: _num(r['insumo_id'])?.toInt(),
         precoDigitado: _num(r['preco_kg']),
@@ -86,7 +88,7 @@ class SimulacaoConfinamento {
   final int? id, cabecas, formulaId, insumoId, metaDias;
   final String nome, raca, categoria;
   final bool magroPorArroba;
-  final double pesoEntrada, precoMagro, outrosCustos, ms, consumoPv, custoFixoDia, gmd, rendEntrada, rendSaida, arroba, mortePct;
+  final double pesoEntrada, precoMagro, outrosCustos, sanidade, ms, consumoPv, custoFixoDia, gmd, rendEntrada, rendSaida, arroba, mortePct;
   final double? precoDigitado, metaPeso;
 
   /// Guarda também o preço do quilo de agora: se a dieta for apagada, a conta continua.
@@ -99,6 +101,7 @@ class SimulacaoConfinamento {
         'preco_magro': precoMagro,
         'magro_por_arroba': magroPorArroba,
         'outros_custos': outrosCustos,
+        'sanidade': sanidade,
         'formula_id': formulaId,
         'insumo_id': insumoId,
         'preco_kg': precoKg,
@@ -157,14 +160,17 @@ class SimulacaoConfinamento {
         dias: dias,
         peso: pesoSaida,
         gmd: gmd,
-        custoCab: diaria * dias,
+        custoCab: custoCocho,
         arrobasProduzidas: pesoSaida * rendSaida / 100 / 15 - arrobasEntrada,
         arrobasSaida: pesoSaida * rendSaida / 100 / 15,
         valorCompra: valorMagro + outrosCustos,
         arroba: arroba,
       );
 
-  double get investimento => valorMagro + outrosCustos + diaria * dias;
+  /// Trato, operacional e sanidade do período.
+  double get custoCocho => diaria * dias + sanidade;
+
+  double get investimento => valorMagro + outrosCustos + custoCocho;
 
   /// Receita por cabeça que entra: as que morrem gastam até o fim e não vendem.
   double get receita => boi.arrobasSaida * arroba * _vivos;
@@ -178,7 +184,7 @@ class SimulacaoConfinamento {
   double? get rentabilidadeMes => rentabilidadeMensal(receita, investimento, dias);
 
   /// O máximo a pagar no boi magro para não perder dinheiro (por cabeça e por arroba).
-  double get magroMaximo => receita - outrosCustos - diaria * dias;
+  double get magroMaximo => receita - outrosCustos - custoCocho;
   double get magroMaximoArroba => magroMaximo / arrobasEntrada;
 
   /// Lucro por cabeça com a arroba de venda [pct]% diferente.
@@ -200,6 +206,18 @@ class SimulacaoConfinamento {
         'rend_entrada': rendEntrada,
         'rend_saida': rendSaida,
         'custo_fixo_dia': custoFixoDia,
+        // O previsto fica no ciclo para comparar com o real.
+        'simulado': {
+          'dias': dias,
+          'gmd': gmd,
+          'peso': pesoSaida,
+          'consumo_ms': kgMsDia,
+          'diaria': diaria,
+          'custo_cab': custoCocho,
+          'arroba': arroba,
+          'lucro': lucro,
+          'rentabilidade': rentabilidadeMes,
+        },
       };
 }
 

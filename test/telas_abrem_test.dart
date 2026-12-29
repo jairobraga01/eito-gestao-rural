@@ -112,6 +112,16 @@ import 'package:eito_gestao_rural/telas/tropa.dart' as o_tropa;
 import 'package:eito_gestao_rural/telas/tanque_diesel.dart' as o_tanque_diesel;
 import 'package:eito_gestao_rural/telas/ronda.dart' as o_ronda;
 import 'package:eito_gestao_rural/telas/retrospectiva.dart' as o_retrospectiva;
+import 'package:eito_gestao_rural/telas/socorro.dart' as o_socorro;
+import 'package:eito_gestao_rural/telas/dose_peso.dart' as o_dose_peso;
+import 'package:eito_gestao_rural/telas/vermifugo.dart' as o_vermifugo;
+import 'package:eito_gestao_rural/telas/gado_furtado.dart' as o_gado_furtado;
+import 'package:eito_gestao_rural/telas/agua_pasto.dart' as o_agua_pasto;
+import 'package:eito_gestao_rural/telas/epi.dart' as o_epi;
+import 'package:eito_gestao_rural/telas/cadernos.dart' as o_cadernos;
+import 'package:eito_gestao_rural/telas/herbicida.dart' as o_herbicida;
+import 'package:eito_gestao_rural/telas/ganho_pasto.dart' as o_ganho_pasto;
+import 'package:eito_gestao_rural/telas/passagem_servico.dart' as o_passagem_servico;
 import 'package:eito_gestao_rural/telas/volumoso.dart' as p99;
 import 'package:eito_gestao_rural/util/util.dart' show hojeIso;
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
@@ -123,6 +133,23 @@ import 'rede_falsa.dart';
 // Abre cada tela que não pede dados para abrir, vazia e com lançamentos, e
 // confere que ela não quebra. Ficam fora as que precisam do Firebase ligado.
 final telas = <String, Widget Function()>{
+  'SocorroPage': () => const o_socorro.SocorroPage(),
+  'DosePesoPage': () => const o_dose_peso.DosePesoPage(),
+  'VermifugoPage': () => const o_vermifugo.VermifugoPage(),
+  'GadoFurtadoPage': () => const o_gado_furtado.GadoFurtadoPage(),
+  'FurtoFormPage': () => const o_gado_furtado.FurtoFormPage(),
+  'AguaPastoPage': () => const o_agua_pasto.AguaPastoPage(),
+  'EpiPage': () => const o_epi.EpiPage(),
+  'EpiFormPage': () => const o_epi.EpiFormPage(),
+  'ListaCidadePage': () => const o_cadernos.ListaCidadePage(),
+  'FerramentasPage': () => const o_cadernos.FerramentasPage(),
+  'GeladeiraPage': () => const o_cadernos.GeladeiraPage(),
+  'EmbalagensPage': () => const o_cadernos.EmbalagensPage(),
+  'AceiroPage': () => const o_cadernos.AceiroPage(),
+  'LuzPage': () => const o_cadernos.LuzPage(),
+  'PastoHerbicidaPage': () => const o_herbicida.PastoHerbicidaPage(),
+  'GanhoPastoPage': () => const o_ganho_pasto.GanhoPastoPage(),
+  'PassagemServicoPage': () => const o_passagem_servico.PassagemServicoPage(),
   'FeriasPage': () => const o_ferias.FeriasPage(),
   'EnfermariaPage': () => const o_enfermaria.EnfermariaPage(),
   'TratamentoFormPage': () => const o_enfermaria.TratamentoFormPage(),

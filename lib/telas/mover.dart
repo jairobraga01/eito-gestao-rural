@@ -2,6 +2,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../dados/db.dart';
+import '../dados/herbicida.dart' show avisoHerbicida;
 import '../util/util.dart';
 import 'sanidade.dart' show Segmentos;
 
@@ -97,6 +98,9 @@ class _MoverAnimaisPageState extends State<MoverAnimaisPage> {
         return;
       }
     }
+    final veneno = mesmaPropriedade && piquete > 0 ? avisoHerbicida(piquete, data) : null;
+    if (veneno != null && (!mounted || !await confirmar(context, 'Pasto com herbicida', veneno, ok: 'Pôr mesmo assim'))) return;
+    if (!mounted) return;
     setState(() => salvando = true);
     try {
       await Db.moverAnimais(animais, m, data);
@@ -370,6 +374,9 @@ class _MudarPastoPageState extends State<MudarPastoPage> {
       avisar(context, 'Não há animais em ${_nome(origem)}.');
       return;
     }
+    final veneno = avisoHerbicida(destino, data);
+    if (veneno != null && !await confirmar(context, 'Pasto com herbicida', veneno, ok: 'Pôr mesmo assim')) return;
+    if (!mounted) return;
     if (!await confirmar(context, 'Mudar ${animais.length} animal(is)?',
         'Todos saem de ${_nome(origem)} e entram em ${_nome(destino)} em ${br(data)}.',
         ok: 'Mudar')) {

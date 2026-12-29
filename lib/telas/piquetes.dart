@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../dados/capim.dart';
 import '../dados/db.dart';
+import '../dados/herbicida.dart' show ehHerbicida;
 import '../dados/mapa.dart';
 import '../dados/pastejo.dart' show ocupacoes;
 import '../util/util.dart';
@@ -445,12 +446,15 @@ class PastagemTile extends StatelessWidget {
 }
 
 class PastagemFormPage extends StatefulWidget {
-  const PastagemFormPage({super.key, this.registro, this.piquete, this.grupo});
+  const PastagemFormPage({super.key, this.registro, this.piquete, this.grupo, this.tipo});
   final Reg? registro;
   final Reg? piquete;
 
   /// 'Recuperação' ou 'Correção': mostra só os serviços do grupo.
   final String? grupo;
+
+  /// Tipo já escolhido ao abrir.
+  final String? tipo;
 
   @override
   State<PastagemFormPage> createState() => _PastagemFormPageState();
@@ -466,12 +470,13 @@ class _PastagemFormPageState extends State<PastagemFormPage> {
     ...?(grupo == null ? tiposPastagem : tiposPorGrupoPastagem[grupo]),
     if (r?['tipo'] is String && !(tiposPorGrupoPastagem[grupo] ?? tiposPastagem).contains(r!['tipo'])) r!['tipo'] as String,
   ];
-  late String? tipo = (r?['tipo'] as String?) ?? (grupo == null ? 'Adubação' : tipos.first);
+  late String? tipo = (r?['tipo'] as String?) ?? widget.tipo ?? (grupo == null ? 'Adubação' : tipos.first);
   late final area = TextEditingController(text: r?['area_ha'] is num ? num1(r!['area_ha'] as num) : '');
   late final descricao = TextEditingController(text: txt(r?['descricao']));
   late final quantidade = TextEditingController(text: txt(r?['quantidade']));
   late final altura = TextEditingController(text: r?['altura'] is num ? num1(r!['altura'] as num) : '');
   late final obs = TextEditingController(text: txt(r?['obs']));
+  late final semGado = TextEditingController(text: txt(r?['dias_sem_gado']));
 
   @override
   void initState() {
@@ -483,7 +488,7 @@ class _PastagemFormPageState extends State<PastagemFormPage> {
 
   @override
   void dispose() {
-    for (final c in [descricao, quantidade, altura, obs, area]) {
+    for (final c in [descricao, quantidade, altura, obs, area, semGado]) {
       c.dispose();
     }
     super.dispose();
@@ -504,7 +509,9 @@ class _PastagemFormPageState extends State<PastagemFormPage> {
       'area_ha': lerNumero(area.text),
       'obs': nulo(obs.text),
       if (grupo != null) 'grupo': grupo,
+      if (ehHerbicida(tipo) || r?['dias_sem_gado'] != null) 'dias_sem_gado': ehHerbicida(tipo) ? lerNumero(semGado.text)?.round() : null,
     };
+    if ((v['dias_sem_gado'] as num? ?? 0) < 0) return avisar(context, 'Os dias sem gado não podem ser negativos.');
     if ((v['area_ha'] as num? ?? 0) < 0 || (v['altura'] as num? ?? 0) < 0) {
       avisar(context, 'Área e altura não podem ser negativas.');
       return;
@@ -565,6 +572,11 @@ class _PastagemFormPageState extends State<PastagemFormPage> {
           ],
           if (grupo != null) ...[
             campoTexto(area, 'Área tratada', numero: true, sufixo: 'ha'),
+            gap,
+          ],
+          if (ehHerbicida(tipo)) ...[
+            campoTexto(semGado, 'Dias sem gado (está na bula)', numero: true, sufixo: 'dias'),
+            const Padding(padding: EdgeInsets.fromLTRB(4, 4, 4, 0), child: Text('O Eito avisa se alguém puser gado aqui antes.', style: TextStyle(fontSize: 13, color: Colors.black54))),
             gap,
           ],
           campoTexto(altura, 'Altura do capim', numero: true, sufixo: 'cm'),

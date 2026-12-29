@@ -7,6 +7,7 @@ import '../dados/iatf.dart' show SituacaoIatf;
 import '../dados/manejo.dart' show intervaloEntrePartos, partosDaVaca;
 import '../dispositivos/leitor_teclado.dart';
 import '../tema.dart';
+import '../dados/tropa.dart' show tropa;
 import '../util/util.dart';
 import '../widgets/foto_animal.dart';
 import '../dados/planos.dart';
@@ -30,6 +31,7 @@ import 'rastreio.dart';
 import 'reproducao.dart';
 import 'sanidade.dart';
 import 'sem_brinco.dart' show escolherProtocoloDaVaca;
+import 'tropa.dart' show CavaloFormPage, TropaPage;
 import 'vendas.dart';
 import 'importar_animais.dart';
 
@@ -169,6 +171,19 @@ class _AnimaisPageState extends State<AnimaisPage> {
               ],
             ),
           ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+            child: AoMudar<int>(
+              carregar: () async => tropa().length,
+              builder: (context, n) => FilledButton.icon(
+                style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFF795548), foregroundColor: Colors.white, minimumSize: const Size.fromHeight(44)),
+                icon: const Icon(Icons.bedroom_baby_outlined),
+                label: Text('Cavalos, éguas, burros e mulas${n == 0 ? '' : ' ($n)'}'),
+                onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TropaPage())),
+              ),
+            ),
+          ),
           Expanded(
             child: AoMudar<List<Reg>>(
               carregar: () => Db.animais(
@@ -223,6 +238,13 @@ Future<void> menuNovoAnimal(BuildContext context) async {
             subtitle: const Text('Cria nascida de uma vaca do rebanho'),
             onTap: () => Navigator.pop(c, 2),
           ),
+          if (Db.podeGravar('diario'))
+            ListTile(
+              leading: const Icon(Icons.bedroom_baby_outlined),
+              title: const Text('Cavalo, égua, burro ou mula'),
+              subtitle: const Text('Não entra na conta do rebanho'),
+              onTap: () => Navigator.pop(c, 3),
+            ),
         ],
       ),
     ),
@@ -230,7 +252,7 @@ Future<void> menuNovoAnimal(BuildContext context) async {
   if (!context.mounted || op == null) return;
   Navigator.push(
     context,
-    MaterialPageRoute(builder: (_) => op == 1 ? const AnimalFormPage() : const NascimentoFormPage()),
+    MaterialPageRoute(builder: (_) => switch (op) { 1 => const AnimalFormPage(), 2 => const NascimentoFormPage(), _ => const CavaloFormPage() }),
   );
 }
 

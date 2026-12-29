@@ -4,6 +4,7 @@ import '../dados/codigos_barras.dart';
 import '../dispositivos/barras_stub.dart' if (dart.library.js_interop) '../dispositivos/barras_web.dart';
 
 import '../dados/db.dart';
+import '../dados/vermifugo.dart' show avisoRepetido;
 import '../util/util.dart';
 import 'base.dart';
 import 'calendario_sanitario.dart';
@@ -345,6 +346,11 @@ class _SanidadeFormPageState extends State<SanidadeFormPage> {
       avisar(context, 'Com mais de um produto, a dose e a carência não podem ser as mesmas para todos. '
           'Lance um produto por vez ou leia o código de cada frasco.');
       return;
+    }
+    for (final (cat, item) in itens) {
+      final aviso = cat == 'Antiparasitário' ? avisoRepetido(item, ids.toSet(), data) : null;
+      if (aviso != null && !await confirmar(context, 'Mesmo grupo de vermífugo', aviso, ok: 'Usar mesmo assim')) return;
+      if (!mounted) return;
     }
     setState(() => salvando = true);
     final nota = [

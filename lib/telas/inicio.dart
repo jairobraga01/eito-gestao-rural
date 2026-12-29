@@ -12,7 +12,10 @@ import '../dados/db.dart';
 import '../dados/confinamento_extras.dart' show AvisoCocho, TipoAvisoCocho, avisosConfinamento;
 import '../dados/estoque.dart' show alertasEstoque;
 import '../dados/fiscal.dart' show PrazoFiscal, TemaNorma, agendaFiscal;
+import '../dados/cadernos.dart';
 import '../dados/enfermaria.dart' show dosesDeHoje;
+import '../dados/epi.dart' show vencimentosEquipe;
+import '../dados/herbicida.dart' show pastosFechados;
 import '../dados/ferias.dart';
 import '../dados/tanque_diesel.dart' show saldoTanque, tanqueBaixo;
 import '../dados/folha.dart' show AvisoFolha, avisoFolha, contratosCurtosNoFim, diasDoContratoCurto;
@@ -33,7 +36,11 @@ import 'cria.dart' show ModoMaternidadePage, PrevisaoDesmamaPage;
 import 'fila_do_dia.dart';
 import 'atalhos_app.dart' show EscolherAtalhosPage, atalhosDoPainel, lancarComDesfazer;
 import 'backup.dart' show lembrarBackup, lembreteSemanal;
+import 'cadernos.dart' show AceiroPage, EmbalagensPage, GeladeiraPage, LuzPage;
 import 'enfermaria.dart' show EnfermariaPage;
+import 'epi.dart' show EpiPage;
+import 'herbicida.dart' show PastoHerbicidaPage;
+import 'socorro.dart' show SocorroPage;
 import 'ferias.dart';
 import 'tanque_diesel.dart' show TanqueDieselPage;
 import 'base.dart';
@@ -96,8 +103,27 @@ class _Painel {
   /// Confinamento: leitura de hoje, troca de dieta, saída chegando e pesagem.
   List<AvisoCocho> cocho = [];
 
+  /// Avisos dos cadernos: só aparecem para quem usa cada um.
+  List<(String, IconData, Color, Widget)> cadernos = [];
+
   /// Piquete vazio que descansou mais (sugestão para receber o gado).
   int? descansado;
+}
+
+List<(String, IconData, Color, Widget)> _avisosCadernos(String hoje) {
+  final fechados = pastosFechados(hoje).where((x) => x.cabecas > 0).toList();
+  final gel = geladeiraFora(hoje), emb = embalagensVencendo(hoje).length, fogo = aceirosVencendo(hoje).length;
+  final equipe = Db.ehCampo ? 0 : vencimentosEquipe(somaDias(hoje, 15)).length, luz = Db.ehCampo ? 0 : luzDisparou(hoje).length;
+  return [
+    if (fechados.isNotEmpty)
+      (fechados.length == 1 ? 'Gado em pasto com herbicida: ${txt(fechados.single.piquete['nome'])}' : 'Gado em pastos com herbicida (${fechados.length})',
+          Icons.sanitizer_outlined, const Color(0xFFB3261E), const PastoHerbicidaPage()),
+    if (gel != null) ('Geladeira das vacinas a ${'${gel['temp']}'.replaceAll('.', ',')} °C', Icons.kitchen_outlined, const Color(0xFFB3261E), const GeladeiraPage()),
+    if (fogo > 0) ('Preparar para o fogo ($fogo)', Icons.local_fire_department_outlined, const Color(0xFFE65100), const AceiroPage()),
+    if (equipe > 0) ('EPI ou curso vencendo ($equipe)', Icons.construction, const Color(0xFFBF5B00), const EpiPage()),
+    if (emb > 0) ('Devolver embalagens de veneno ($emb)', Icons.recycling, const Color(0xFF00695C), const EmbalagensPage()),
+    if (luz > 0) ('A conta de luz disparou', Icons.bolt, const Color(0xFF8A6D00), const LuzPage()),
+  ];
 }
 
 Future<_Painel> _carregar() async {
@@ -139,6 +165,7 @@ Future<_Painel> _carregar() async {
   }
   if (!versaoSimples && !Db.ehContador) {
     p.doses = dosesDeHoje(hojeIso()).length;
+    p.cadernos = _avisosCadernos(hojeIso());
     p.dieselAcabando = podeVer(secMaquinas) && tanqueBaixo(saldoTanque());
   }
   if (podeVer(secAgendaSanitaria)) {
@@ -250,6 +277,7 @@ class _InicioPageState extends State<InicioPage> {
               () => _abrir(const ManejoEmSerie(modo: ModoSerie.sanidade))),
         if (p.doses > 0)
           ('Doses da enfermaria (${p.doses})', Icons.healing, const Color(0xFFD81B60), () => _abrir(const EnfermariaPage())),
+        for (final (texto, icone, cor, tela) in p.cadernos) (texto, icone, cor, () => _abrir(tela)),
         if (p.dieselAcabando)
           ('Diesel acabando no tanque', Icons.local_gas_station, const Color(0xFF37474F), () => _abrir(const TanqueDieselPage())),
         if (p.partos.isNotEmpty && podeVer(secNascimentos))
@@ -410,6 +438,7 @@ class _InicioPageState extends State<InicioPage> {
             () => abrirModoCurral(context)),
         ('Modo Inseminação', Icons.favorite_border, 'inseminacao iatf ia protocolo diagnostico',
             podeLancar && Db.podeGravar('reproducoes') && !versaoSimples, () => abrirModoInseminacao(context)),
+        ('Socorro', Icons.emergency_outlined, 'socorro samu bombeiros policia hospital cobra picada acidente emergencia veneno', true, () => _abrir(const SocorroPage())),
         ('Lançar por voz', Icons.mic, 'voz falar audio', podeLancar, () => _abrir(const LancamentoVozPage())),
         ('Fila do dia', Icons.format_list_bulleted, 'fila hoje fazer pendente', podeVer(secTarefas),
             () => _abrir(const FilaDoDiaPage())),

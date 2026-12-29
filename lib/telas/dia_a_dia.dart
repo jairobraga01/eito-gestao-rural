@@ -17,7 +17,19 @@ import '../tema.dart';
 import '../util/util.dart';
 import 'animais.dart' show FichaAnimalPage;
 import 'mapa.dart' show tirarFoto;
+import '../dados/horas_extras.dart';
+import '../widgets/formulario.dart';
+import 'agua_pasto.dart' show AguaPastoPage;
+import 'cadernos.dart';
+import 'dose_peso.dart' show DosePesoPage;
 import 'enfermaria.dart' show EnfermariaPage;
+import 'epi.dart' show EpiPage;
+import 'gado_furtado.dart' show GadoFurtadoPage;
+import 'ganho_pasto.dart' show GanhoPastoPage;
+import 'herbicida.dart' show PastoHerbicidaPage;
+import 'passagem_servico.dart' show PassagemServicoPage;
+import 'socorro.dart' show SocorroPage;
+import 'vermifugo.dart' show VermifugoPage;
 import 'retrospectiva.dart' show RetrospectivaPage;
 import 'ronda.dart' show RondaPage;
 import 'tanque_diesel.dart' show TanqueDieselPage;
@@ -61,15 +73,34 @@ List<(String, List<(IconData, Color, String, String, Widget)>)> itensDiaADia() {
       (Icons.water_drop_outlined, const Color(0xFF0277BD), 'Ronda da água e do cocho', 'O que está há dias sem visita', const RondaPage()),
       (Icons.local_gas_station, const Color(0xFF37474F), 'Tanque de diesel', 'Quanto tem e quem gastou', const TanqueDieselPage()),
       (Icons.photo_library_outlined, const Color(0xFF558B2F), 'Fotos do pasto', 'Comparar o antes e o depois', const FotosPastoPage()),
+      (Icons.shopping_basket_outlined, const Color(0xFFAD1457), 'Lista da cidade', 'O que falta comprar, para quem vai', const ListaCidadePage()),
+      (Icons.construction, const Color(0xFF4E342E), 'Ferramentas emprestadas', 'Com quem está e desde quando', const FerramentasPage()),
+      (Icons.assignment_ind_outlined, const Color(0xFF283593), 'Passagem de serviço', 'O que está em andamento, para quem fica', const PassagemServicoPage()),
     ]),
     ('Gado', [
       (Icons.healing, const Color(0xFFD81B60), 'Enfermaria do gado', 'Quem está em tratamento e a dose de hoje', const EnfermariaPage()),
       (Icons.fact_check_outlined, const Color(0xFF2E7D32), 'Conferir o rebanho no pasto', 'Quem faltou e quem sobrou', const ConferirRebanhoPage()),
       (Icons.medical_services_outlined, const Color(0xFF6A1B9A), 'Visita do veterinário', 'Data marcada e o que há para ele fazer', const VisitaVetPage()),
+      (Icons.vaccines, const Color(0xFF00796B), 'Dose pelo peso', 'Quantos ml para cada um e quantos frascos', const DosePesoPage()),
+      (Icons.medication_liquid_outlined, const Color(0xFF558B2F), 'Rodízio do vermífugo', 'Não repetir o mesmo e exame de fezes', const VermifugoPage()),
+      (Icons.kitchen_outlined, const Color(0xFF1565C0), 'Geladeira das vacinas', 'Temperatura entre 2 e 8 °C', const GeladeiraPage()),
       (Icons.grain, const Color(0xFF8D6E00), 'Sal e proteinado por cabeça', 'Gramas por cabeça por dia', const SalCochoPage()),
       (Icons.child_care, const Color(0xFFAD1457), 'Bezerros enjeitados', 'Órfão ou rejeitado, e o peso', const EnjeitadosPage()),
       (Icons.bedroom_baby_outlined, const Color(0xFF795548), 'Cavalos e burros', 'Ferradura, vacina e exames', const TropaPage()),
       (Icons.manage_search, const Color(0xFFC62828), 'Animais esquecidos', 'Sem pesar, sem pasto, sem vacina', const EsquecidosPage()),
+      (Icons.gpp_maybe_outlined, const Color(0xFFB3261E), 'Gado furtado', 'A relação pronta para a polícia', const GadoFurtadoPage()),
+    ]),
+    ('Pasto e água', [
+      (Icons.water_drop, const Color(0xFF01579B), 'Água por pasto', 'Quanto bebem e se o bebedouro dá', const AguaPastoPage()),
+      (Icons.trending_up, const Color(0xFF2E7D32), 'Qual pasto engorda mais', 'Ganho de peso em cada pasto', const GanhoPastoPage()),
+      (Icons.sanitizer_outlined, const Color(0xFF6A1B9A), 'Pasto com herbicida', 'Quando o gado pode voltar', const PastoHerbicidaPage()),
+      (Icons.local_fire_department_outlined, const Color(0xFFE65100), 'Aceiro e fogo', 'O que preparar antes da seca', const AceiroPage()),
+    ]),
+    ('Segurança', [
+      (Icons.emergency_outlined, const Color(0xFFB3261E), 'Socorro', 'Telefones, localização e picada de cobra', const SocorroPage()),
+      if (financeiro)
+        (Icons.health_and_safety_outlined, const Color(0xFFBF5B00), 'EPI e treinamento', 'Entrega assinada e cursos que vencem', const EpiPage()),
+      (Icons.recycling, const Color(0xFF00695C), 'Embalagens de veneno', 'Prazo para devolver e o comprovante', const EmbalagensPage()),
     ]),
     ('Números', [
       (Icons.compare_arrows, const Color(0xFF283593), 'Este ano x ano passado', 'Nascimentos, mortes, vendas, chuva', const AnoAnoPage()),
@@ -83,6 +114,7 @@ List<(String, List<(IconData, Color, String, String, Widget)>)> itensDiaADia() {
     if (financeiro || Db.ehDono)
       ('Fazenda', [
         if (financeiro) (Icons.verified_user_outlined, const Color(0xFF5D4037), 'Seguros', 'Apólices e aviso de vencimento', const SegurosPage()),
+        if (financeiro) (Icons.bolt, const Color(0xFF8A6D00), 'Conta de luz', 'Consumo do mês e aviso quando dispara', const LuzPage()),
         if (Db.ehDono) (Icons.science_outlined, const Color(0xFF5E35B1), 'Fazenda de exemplo', 'Testar o app sem mexer na sua', const FazendaExemploPage()),
       ]),
   ];
@@ -97,6 +129,10 @@ class DiaADiaPage extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(title: const Text('Dia a dia da fazenda')),
       body: ListView(padding: const EdgeInsets.only(bottom: 24), children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+          child: botaoCor(Icons.emergency_outlined, 'SOCORRO: SAMU, bombeiros, localização', Cores.alerta, () => _abrir(context, const SocorroPage())),
+        ),
         for (final (titulo, l) in itens) ...[
           Secao(titulo),
           _GradeDiaADia([
@@ -491,8 +527,10 @@ class _PontoPageState extends State<PontoPage> {
         IconButton(
           tooltip: 'Mandar o mês pelo WhatsApp',
           icon: const Icon(Icons.send),
-          onPressed: () => _whats(textoPonto(mes)),
+          onPressed: () => _whats(textoPonto(mes) + (Db.ehCampo ? '' : resumoExtras(mes))),
         ),
+        if (!Db.ehCampo && Db.podeGravar('config'))
+          IconButton(tooltip: 'Jornada', icon: const Icon(Icons.more_time), onPressed: () => _abrir(context, formJornada())),
       ]),
       body: AoMudar<(Reg?, List<ResumoPonto>, List<Reg>)>(
         carregar: () async => (
@@ -502,6 +540,7 @@ class _PontoPageState extends State<PontoPage> {
         ),
         builder: (c, d) {
           final (aberto, resumo, lista) = d;
+          final extras = Db.ehCampo ? const <String, HorasDaPessoa>{} : horasExtras(mes);
           return ListView(padding: const EdgeInsets.all(16), children: [
             Row(children: [
               Expanded(child: escolha('Quem', pessoa, _pessoas, (v) => setState(() => pessoa = v ?? pessoa))),
@@ -535,8 +574,23 @@ class _PontoPageState extends State<PontoPage> {
               ListTile(
                 leading: _icone(Icons.person_outline, const Color(0xFF1565C0)),
                 title: Text(p.pessoa, style: const TextStyle(fontWeight: FontWeight.w700)),
-                subtitle: Text('${p.dias.length} dia(s) · ${horasEMinutos(p.minutos)}${p.abertos > 0 ? ' · ${p.abertos} sem saída' : ''}'),
+                subtitle: Text('${p.dias.length} dia(s) · ${horasEMinutos(p.minutos)}${p.abertos > 0 ? ' · ${p.abertos} sem saída' : ''}'
+                    '${textoExtras(extras[p.pessoa]).isEmpty ? '' : '\n${textoExtras(extras[p.pessoa])}'}'),
+                onTap: textoExtras(extras[p.pessoa]).isEmpty
+                    ? null
+                    : () => showDialog<void>(
+                          context: context,
+                          builder: (d) => AlertDialog(
+                            title: Text('Horas a mais de ${p.pessoa}'),
+                            content: SingleChildScrollView(
+                              child: Text([for (final e in (extras[p.pessoa]!.dias.entries.toList()..sort((a, b) => a.key.compareTo(b.key)))) '${br(e.key)}: ${horasEMinutos(e.value)}'].join('\n')),
+                            ),
+                            actions: [TextButton(onPressed: () => Navigator.pop(d), child: const Text('Fechar'))],
+                          ),
+                        ),
               ),
+            if (extras.values.any((h) => h.extras > 0 || h.domingo > 0))
+              nota('Conta o que passou de ${horasEMinutos(jornada().semana)} de segunda a sexta e de ${horasEMinutos(jornada().sabado)} no sábado. Não vê feriado nem folga combinada: confira com o contador antes de pagar.'),
             if (lista.isNotEmpty) const Secao('Marcações'),
             for (final r in lista)
               ListTile(

@@ -10,9 +10,11 @@ import 'package:eito_gestao_rural/dados/ronda.dart';
 import 'package:eito_gestao_rural/dados/tanque_diesel.dart';
 import 'package:eito_gestao_rural/dados/tropa.dart';
 import 'package:eito_gestao_rural/dados/vendedores_gado.dart';
+import 'package:eito_gestao_rural/telas/animais.dart' show AnimaisPage;
 import 'package:eito_gestao_rural/telas/enfermaria.dart';
 import 'package:eito_gestao_rural/telas/fila_do_dia.dart';
 import 'package:eito_gestao_rural/telas/retrospectiva.dart';
+import 'package:eito_gestao_rural/telas/tropa.dart' show CavaloFormPage, TropaPage;
 import 'package:eito_gestao_rural/telas/vendas.dart' show causaDaMorte;
 import 'package:eito_gestao_rural/tema.dart';
 import 'package:eito_gestao_rural/util/util.dart' show hojeIso;
@@ -198,6 +200,34 @@ void main() {
     await pumpEventQueue();
     expect(avisosTropa('2026-12-29'), hasLength(1));
     expect(tropa(fora: true).single['nome'], 'Mimosa');
+  });
+
+  testWidgets('Animais: mostra os cavalos e burros, cadastra e abre a lista', (t) async {
+    await t.runAsync(() async {
+      await salvarCavalo({'nome': 'Trovão', 'especie': 'Cavalo', 'data': '2026-01-01'});
+      await pumpEventQueue();
+    });
+    t.view.physicalSize = const Size(1200, 2400);
+    t.view.devicePixelRatio = 2;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(MaterialApp(theme: temaEito(), home: const AnimaisPage()));
+    await t.pump(const Duration(seconds: 1));
+    final linha = find.byKey(const Key('animais-tropa'));
+    expect(find.descendant(of: linha, matching: find.text('1 na fazenda')), findsOneWidget);
+    await t.tap(find.descendant(of: linha, matching: find.text('Cadastrar')));
+    await t.pump();
+    await t.pump(const Duration(seconds: 1));
+    expect(find.byType(CavaloFormPage), findsOneWidget);
+    Navigator.pop(t.element(find.byType(CavaloFormPage)));
+    await t.pump();
+    await t.pump(const Duration(seconds: 1));
+    await t.tap(find.descendant(of: linha, matching: find.text('Cavalos e burros')));
+    await t.pump();
+    await t.pump(const Duration(seconds: 1));
+    expect(find.byType(TropaPage), findsOneWidget);
+    expect(find.text('Trovão'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 20));
   });
 
   test('Tanque: saldo, diferença na régua, custo só na compra e aviso de pouco', () async {

@@ -15,6 +15,7 @@ import '../dados/cadastro_animal.dart';
 import '../dados/cria.dart';
 import '../dados/resultado.dart' show vendaDoAnimal;
 import '../dados/sem_brinco.dart' show proximoProvisorio;
+import '../dados/tropa.dart' show tropa;
 import 'base.dart';
 import 'ficha_animal.dart' show FichaCurral;
 import 'lucro_cabeca.dart' show LucroDoAnimalCard;
@@ -30,6 +31,7 @@ import 'rastreio.dart';
 import 'reproducao.dart';
 import 'sanidade.dart';
 import 'sem_brinco.dart' show escolherProtocoloDaVaca;
+import 'tropa.dart' show CavaloFormPage, TropaPage;
 import 'vendas.dart';
 import 'importar_animais.dart';
 
@@ -169,6 +171,26 @@ class _AnimaisPageState extends State<AnimaisPage> {
               ],
             ),
           ),
+          // A tropa de serviço fica à parte: não entra na contagem do rebanho.
+          if (!buscando)
+            ValueListenableBuilder<int>(
+              valueListenable: Db.changes,
+              builder: (context, _, __) => ListTile(
+                key: const Key('animais-tropa'),
+                dense: true,
+                leading: const Icon(Icons.bedroom_baby_outlined, color: Color(0xFF795548)),
+                title: const Text('Cavalos e burros', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+                subtitle: Text(tropa().isEmpty ? 'Nenhum cadastrado' : '${tropa().length} na fazenda'),
+                trailing: Db.podeGravar('diario')
+                    ? TextButton.icon(
+                        icon: const Icon(Icons.add),
+                        label: const Text('Cadastrar'),
+                        onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CavaloFormPage())),
+                      )
+                    : const Icon(Icons.chevron_right),
+                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TropaPage())),
+              ),
+            ),
           Expanded(
             child: AoMudar<List<Reg>>(
               carregar: () => Db.animais(
@@ -223,6 +245,13 @@ Future<void> menuNovoAnimal(BuildContext context) async {
             subtitle: const Text('Cria nascida de uma vaca do rebanho'),
             onTap: () => Navigator.pop(c, 2),
           ),
+          if (Db.podeGravar('diario'))
+            ListTile(
+              leading: const Icon(Icons.bedroom_baby_outlined),
+              title: const Text('Cadastrar cavalo ou burro'),
+              subtitle: const Text('Cavalo, égua, potro, burro, mula ou jumento'),
+              onTap: () => Navigator.pop(c, 3),
+            ),
         ],
       ),
     ),
@@ -230,7 +259,12 @@ Future<void> menuNovoAnimal(BuildContext context) async {
   if (!context.mounted || op == null) return;
   Navigator.push(
     context,
-    MaterialPageRoute(builder: (_) => op == 1 ? const AnimalFormPage() : const NascimentoFormPage()),
+    MaterialPageRoute(
+        builder: (_) => switch (op) {
+              1 => const AnimalFormPage(),
+              2 => const NascimentoFormPage(),
+              _ => const CavaloFormPage(),
+            }),
   );
 }
 

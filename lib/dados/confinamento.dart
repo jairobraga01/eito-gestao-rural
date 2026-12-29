@@ -4,6 +4,8 @@
 // dia, e o trato fornecido dá baixa no estoque e lança o custo.
 //
 // Tabelas: confinamentos (o ciclo) e cocho (uma leitura/trato por ciclo e dia).
+import 'dart:math' show pow;
+
 import 'db.dart';
 import 'estoque.dart';
 import 'gestao.dart' show ajustesArroba;
@@ -289,6 +291,9 @@ class Ciclo {
     );
   }
 
+  /// Margem do curral inteiro: a das cabeças que ficam, menos a compra das que morreram.
+  double? margemDoCurral(Resultado r) => r.margem == null ? null : r.margem! * cabecasNaSaida - mortes * valorCompra;
+
   // ---------- Projeção de saída ----------
 
   double? get metaPeso => _num(reg['meta_peso']);
@@ -344,7 +349,15 @@ class Resultado {
 
   /// Lucro por cabeça na arroba informada.
   double? get margem => receita == null ? null : receita! - valorCompra - custoCab;
+
+  /// Ganho ao mês sobre o boi magro e o cocho. Sem o valor da compra, não há conta.
+  double? get rentabilidadeMes =>
+      receita == null || valorCompra <= 0 ? null : rentabilidadeMensal(receita!, valorCompra + custoCab, dias);
 }
+
+/// Rentabilidade ao mês (%) em juros compostos: (receita ÷ investido) ^ (30 ÷ dias) − 1.
+double? rentabilidadeMensal(double receita, double investido, int dias) =>
+    receita <= 0 || investido <= 0 || dias <= 0 ? null : (pow(receita / investido, 30 / dias).toDouble() - 1) * 100;
 
 /// Grava a leitura e o trato do dia. Se já houver lançamento no dia, troca (o
 /// custo antigo é apagado e o estoque volta). Com [baixar], o trato fornecido

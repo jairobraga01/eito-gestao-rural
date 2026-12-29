@@ -105,6 +105,13 @@ import 'package:eito_gestao_rural/telas/vendas.dart' as p96;
 import 'package:eito_gestao_rural/telas/vender_esperar.dart' as p97;
 import 'package:eito_gestao_rural/telas/vitrine.dart' as p98;
 import 'package:eito_gestao_rural/telas/visita_vet.dart' as pvv;
+import 'package:eito_gestao_rural/telas/ferias.dart' as o_ferias;
+import 'package:eito_gestao_rural/telas/enfermaria.dart' as o_enfermaria;
+import 'package:eito_gestao_rural/telas/vendedores_gado.dart' as o_vendedores_gado;
+import 'package:eito_gestao_rural/telas/tropa.dart' as o_tropa;
+import 'package:eito_gestao_rural/telas/tanque_diesel.dart' as o_tanque_diesel;
+import 'package:eito_gestao_rural/telas/ronda.dart' as o_ronda;
+import 'package:eito_gestao_rural/telas/retrospectiva.dart' as o_retrospectiva;
 import 'package:eito_gestao_rural/telas/volumoso.dart' as p99;
 import 'package:eito_gestao_rural/util/util.dart' show hojeIso;
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
@@ -116,6 +123,16 @@ import 'rede_falsa.dart';
 // Abre cada tela que não pede dados para abrir, vazia e com lançamentos, e
 // confere que ela não quebra. Ficam fora as que precisam do Firebase ligado.
 final telas = <String, Widget Function()>{
+  'FeriasPage': () => const o_ferias.FeriasPage(),
+  'EnfermariaPage': () => const o_enfermaria.EnfermariaPage(),
+  'TratamentoFormPage': () => const o_enfermaria.TratamentoFormPage(),
+  'VendedoresGadoPage': () => const o_vendedores_gado.VendedoresGadoPage(),
+  'TropaPage': () => const o_tropa.TropaPage(),
+  'CavaloFormPage': () => const o_tropa.CavaloFormPage(),
+  'CuidadoFormPage': () => const o_tropa.CuidadoFormPage(),
+  'TanqueDieselPage': () => const o_tanque_diesel.TanqueDieselPage(),
+  'RondaPage': () => const o_ronda.RondaPage(),
+  'RetrospectivaPage': () => const o_retrospectiva.RetrospectivaPage(),
   'VisitaVetPage': () => const pvv.VisitaVetPage(),
   'VisitaVetFormPage': () => const pvv.VisitaVetFormPage(),
   'CapimPage': () => const n1.CapimPage(),

@@ -47,7 +47,7 @@ const nomesTabela = {
   'travas': 'Trava de preço',
   'pesagens_avulsas': 'Pesagem avulsa',
   'exames_androl': 'Exame andrológico',
-  'diario': 'Caderno, recado ou ponto',
+  'diario': 'Dia a dia',
   'seguros': 'Seguro',
   'config': 'Ajuste',
   'config_fin': 'Ajuste do financeiro',

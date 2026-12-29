@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../dados/db.dart';
 import '../dados/financeiro.dart' show sincronizarGadoNasContas;
+import '../dados/ferias.dart' show temFerias;
 import '../dados/folha.dart';
 import '../dados/funcionarios.dart';
 import '../tema.dart';
@@ -9,6 +10,7 @@ import '../util/util.dart';
 import 'base.dart';
 import 'conta_colada.dart' show abrirContaLancada;
 import 'custos.dart' show oferecerApagarContasDoCusto;
+import 'ferias.dart';
 import 'folha.dart';
 import 'recibo_funcionario.dart';
 
@@ -76,6 +78,16 @@ class _ListaPessoas extends StatelessWidget {
                   icon: const Icon(Icons.send),
                   label: const Text('Folha para o contador'),
                   onPressed: () => _abrir(context, const FolhaMesPage()),
+                ),
+              ),
+            if (!prestador && l.any(temFerias))
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: FilledButton.icon(
+                  style: FilledButton.styleFrom(backgroundColor: const Color(0xFF00796B), foregroundColor: Colors.white),
+                  icon: const Icon(Icons.beach_access_outlined),
+                  label: const Text('Férias'),
+                  onPressed: () => _abrir(context, const FeriasPage()),
                 ),
               ),
             if (outros > 0)
@@ -395,6 +407,12 @@ class FuncionarioPage extends StatelessWidget {
                       icon: const Icon(Icons.event_available),
                       label: Text(trabalhoDe(f))),
                 FilledButton.icon(onPressed: () => _lancar(context, f), icon: const Icon(Icons.payments_outlined), label: const Text('Pagamento')),
+                if (temFerias(f))
+                  FilledButton.icon(
+                      style: FilledButton.styleFrom(backgroundColor: const Color(0xFF00796B), foregroundColor: Colors.white),
+                      onPressed: () => _abrir(context, FeriasFuncionarioPage(id: id)),
+                      icon: const Icon(Icons.beach_access_outlined),
+                      label: const Text('Férias')),
               ]),
             ),
             if (vinculoDe(f) == vinculoCarteira && f['forma'] != 'Diária' && f['ativo'] != false && ((f['salario'] as num?) ?? 0) > 0)

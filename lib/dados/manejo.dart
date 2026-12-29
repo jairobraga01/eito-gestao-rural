@@ -6,6 +6,9 @@ import 'pnib.dart' show avisosPnib;
 import 'mapa.dart' show rodizio, SituacaoPasto;
 import 'gestao.dart' show pendenciasCalendario;
 import 'cria.dart' show avisosCria;
+import 'enfermaria.dart' show dosesDeHoje, esperandoResultado;
+import 'ronda.dart' show rondaAtrasada;
+import 'tropa.dart' show avisosTropa;
 import 'visita_vet.dart' show visitasVet;
 
 int? _int(Object? v) => v is num ? v.toInt() : int.tryParse('${v ?? ''}');
@@ -29,7 +32,7 @@ const protocolosIatf = <String, List<(int, String)>>{
 
 // ---------- Fila do dia ----------
 
-enum TipoFila { visita, protocolo, sanidade, diagnostico, parto, bezerro, pesagem, pasto, cio }
+enum TipoFila { visita, enfermaria, protocolo, sanidade, diagnostico, parto, bezerro, pesagem, pasto, ronda, tropa, cio }
 
 class ItemFila {
   const ItemFila(this.tipo, this.chave, this.titulo, this.detalhe, {this.atrasado = false, this.animalId});
@@ -63,6 +66,17 @@ List<ItemFila> filaDoDia(String hoje) {
     itens.add(ItemFila(TipoFila.visita, 'visita_${v['id']}_$falta', 'Veterinário · $quando',
         [_t(v['veterinario']), if (_t(v['hora']).isNotEmpty) 'às ${v['hora']}', 'Abra para ver o que juntar'].where((x) => x.isNotEmpty).join(' · '),
         atrasado: falta < 0));
+  }
+
+  // Enfermaria: a dose de hoje (ou atrasada) e quem tomou tudo e espera a decisão.
+  for (final t in dosesDeHoje(hoje)) {
+    itens.add(ItemFila(TipoFila.enfermaria, 'dose_${t.id}_${t.aplicadas.length}', 'Dose ${t.aplicadas.length + 1} de ${t.total} · brinco ${_t(t.animal['brinco'])}',
+        [_t(t.reg['produto']), _t(t.reg['dose']), _t(t.reg['doenca'])].where((x) => x.isNotEmpty).join(' · '),
+        atrasado: t.atrasada(hoje), animalId: _int(t.animal['id'])));
+  }
+  for (final t in esperandoResultado()) {
+    itens.add(ItemFila(TipoFila.enfermaria, 'sarou_${t.id}', 'Sarou? · brinco ${_t(t.animal['brinco'])}', 'Tomou as ${t.total} doses de ${_t(t.reg['produto'])}',
+        animalId: _int(t.animal['id'])));
   }
 
   // Etapas de protocolo de amanhã (aviso na véspera), de hoje ou atrasadas até 2 dias.
@@ -206,6 +220,17 @@ List<ItemFila> filaDoDia(String hoje) {
     if (r.situacao != SituacaoPasto.trocar) continue;
     itens.add(ItemFila(TipoFila.pasto, 'pasto_${r.piquete['id']}_$hoje', 'Trocar o gado · ${r.piquete['nome']}',
         'Ocupado há ${r.dias} dias (limite ${r.limite})', atrasado: true));
+  }
+  // Bebedouros e cochos há dias sem ninguém olhar.
+  for (final r in rondaAtrasada(hoje)) {
+    itens.add(ItemFila(TipoFila.ronda, 'ronda_${r.ponto['id']}_$hoje', 'Olhar · ${r.ponto['nome']}',
+        r.dias == null ? 'Sem visita ainda' : 'Há ${r.dias} dias sem visita', atrasado: r.dias != null && r.dias! > r.limite));
+  }
+  // Cavalos e burros: ferradura, vacina, vermífugo e exame vencendo em 7 dias.
+  for (final (c, x) in avisosTropa(hoje)) {
+    final d = _dias(hoje, _dia(x['proxima']));
+    itens.add(ItemFila(TipoFila.tropa, 'tropa_${x['id']}', '${x['cuidado']} · ${c['nome']}',
+        d < 0 ? 'venceu há ${-d} dia${d == -1 ? '' : 's'}' : d == 0 ? 'vence hoje' : 'vence em $d dia${d == 1 ? '' : 's'}', atrasado: d < 0));
   }
   return itens;
 }

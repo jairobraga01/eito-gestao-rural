@@ -243,7 +243,7 @@ const palavrasMenu = <int, String>{
   secMapa: 'mapa kml satelite',
   secChuva: 'pluviometro chuva',
   secClima: 'tempo previsao clima',
-  secProteinado: 'racao sal mineral batida',
+  secProteinado: 'racao sal mineral batida formular corte recria garrote leite creep bezerro concentrado',
   secDieta: 'cocho trato',
   secConfinamento: 'cocho trato engorda',
   secContas: 'financeiro pagar receber resumo dividas creditos',

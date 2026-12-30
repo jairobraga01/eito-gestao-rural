@@ -112,6 +112,7 @@ const _assuntos = <_Assunto>[
     'Em Máquinas e veículos, controle horímetro, abastecimento, óleo, revisão e gastos.',
   ]),
   (Icons.agriculture_outlined, 'Nutrição e batidas', 'Fórmulas, dieta e volumoso.', [
+    'No Painel ou em Fórmulas, toque em Corte, Recria, Leite ou Ração Creep: diga o gado e os ingredientes, e o Eito monta a mistura mais barata, com quanto dar e quanto custa.',
     'Menu › Nutrição › Fórmulas: Proteinados/Rações: monte cada fórmula com os ingredientes e a quantidade da batida.',
     'No Estoque de insumos, toque em Gerar batida, escolha a fórmula e quantas batidas: o Eito mostra o custo com os preços de hoje, baixa o estoque e guarda a batida.',
     'Em Histórico de batidas, veja cada batida e como o custo do quilo evoluiu.',

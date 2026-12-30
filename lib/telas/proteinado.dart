@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../dados/db.dart';
 import '../dados/proteinado.dart';
+import '../dados/tipo_da_formula.dart';
 import '../tema.dart';
 import '../util/util.dart';
 import 'base.dart';
@@ -92,6 +93,7 @@ class _FormulaCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = CalculoFormula(f);
+    final racao = racaoDaFormula(f), pb = proteinaDaFormula(f);
     final cs = Theme.of(context).colorScheme;
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
@@ -105,6 +107,9 @@ class _FormulaCard extends StatelessWidget {
               Text('${moeda(c.precoKg)}/kg',
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold, color: cs.primary)),
             ]),
+            if (racao != null || pb != null)
+              Text([?racao, if (pb != null) '${numeroBr(pb, casas: 0)}% de proteína'].join(' · '),
+                  style: const TextStyle(fontWeight: FontWeight.w700, color: Cores.olivaEscuro)),
             const SizedBox(height: 4),
             Text('Batida de ${kg(c.kgBatida)} · ${moeda(c.custoBatida)}'),
             Text('${_n(c.gramasDia)} g/cabeça/dia · ${moeda(c.custoCabecaDia)} por cabeça/dia'),
@@ -137,6 +142,8 @@ class _FormulaPageState extends State<FormulaPage> {
   Reg? get _base => widget.formula ?? widget.modelo;
   late final nome = TextEditingController(text: txt(_base?['nome']));
   late String tipo = _base != null ? tipoFormula(_base!) : (widget.tipoInicial ?? tiposProteinado.first);
+  /// Tipo do mercado escolhido; null deixa o app deduzir pela receita.
+  late String? racao = _base?['racao'] as String?;
   late final consumo = TextEditingController(text: _n(_base?['consumo_g']));
   late final cabecas = TextEditingController(text: _n(_base?['cabecas'] ?? 1));
   late final meses = TextEditingController(text: _n(_base?['meses'] ?? 4));
@@ -162,6 +169,7 @@ class _FormulaPageState extends State<FormulaPage> {
   Reg get _dados => {
         'nome': nulo(nome.text) ?? 'Sem nome',
         'tipo': tipo,
+        'racao': racao,
         'itens': [
           for (final (id, c) in itens)
             if (id != null && (lerNumero(c.text) ?? 0) > 0) {'insumo_id': id, 'kg': lerNumero(c.text)},
@@ -243,6 +251,7 @@ class _FormulaPageState extends State<FormulaPage> {
   Widget build(BuildContext context) {
     final ins = insumos();
     final c = CalculoFormula(_dados);
+    final automatico = 'Automático: ${tipoDeduzido(_dados)?.toLowerCase() ?? 'nenhum tipo parecido'}';
     return Scaffold(
       appBar: AppBar(
         title: Text(f == null ? 'Nova fórmula' : txt(f!['nome'])),
@@ -266,6 +275,9 @@ class _FormulaPageState extends State<FormulaPage> {
             }),
           ),
         ]),
+        const SizedBox(height: 12),
+        escolha('Aparece no atalho de ração como', racao ?? automatico, [automatico, ...nomesDasRacoes, semTipoDeRacao],
+            (v) => setState(() => racao = v == automatico ? null : v)),
         const Secao('Batida (kg de cada insumo)'),
         if (ins.isEmpty)
           const Text('Cadastre os insumos e os preços pelo botão de caixa na tela do Proteinado.'),

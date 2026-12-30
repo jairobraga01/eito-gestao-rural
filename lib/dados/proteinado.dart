@@ -296,7 +296,6 @@ String _qtd(double v) => v % 1 == 0 ? v.toInt().toString() : v.toStringAsFixed(1
 
 const _insumosPlanilha = <(String, double?, double)>[
   ('Núcleo', 97, 25),
-  ('Núcleo Guedcy', 97, 30),
   ('Núcleo creep', 230, 40),
   ('Núcleo leite', null, 25),
   ('Calcário calcítico', null, 25),
@@ -311,11 +310,8 @@ const _insumosPlanilha = <(String, double?, double)>[
 /// (nome, tipo, kg por insumo, g/dia, meses de seca, sacos, mão de obra)
 const _formulasPlanilha = <(String, String, Map<String, double>, double, double, double, double)>[
   ('Nutroeste', 'Baixo consumo', {'Núcleo': 75, 'Sal branco': 200, 'Farelo de soja': 50, 'Milho': 150, 'Ureia': 25}, 450, 3, 12, 20),
-  ('Fortaleza', 'Baixo consumo', {'Núcleo': 40, 'Sal branco': 120, 'Farelo de soja': 80, 'Milho': 140, 'Ureia': 20}, 450, 4, 0, 0),
-  ('Guedcy', 'Baixo consumo', {'Núcleo Guedcy': 34.29, 'Sal branco': 114.29, 'Farelo de soja': 57.14, 'Farelo de arroz/torta de algodão': 22.86, 'Milho': 171.43}, 450, 4, 0, 0),
   ('Agrocria', 'Baixo consumo', {'Núcleo': 20, 'Calcário calcítico': 12, 'Fosfato bicálcico': 40, 'Sal branco': 120, 'Farelo de soja': 88, 'Milho': 80, 'Ureia': 40}, 450, 4, 0, 0),
   ('Nutroeste', 'Alto consumo', {'Núcleo': 120, 'Sal branco': 128, 'Farelo de soja': 200, 'Milho': 312, 'Ureia': 40}, 1000, 4, 0, 0),
-  ('Guedcy', 'Alto consumo', {'Núcleo Guedcy': 34.29, 'Sal branco': 114.29, 'Farelo de soja': 57.14, 'Farelo de arroz/torta de algodão': 22.86, 'Milho': 171.43}, 2000, 4, 0, 0),
   ('Nutroeste 2', 'Alto consumo', {'Núcleo': 24, 'Sal branco': 28, 'Farelo de soja': 20, 'Milho': 308, 'Ureia': 20}, 2500, 4, 0, 0),
   ('Agrocria', 'Alto consumo', {'Núcleo': 12, 'Calcário calcítico': 6, 'Fosfato bicálcico': 20, 'Sal branco': 100, 'Farelo de soja': 24, 'Milho': 220, 'Ureia': 18}, 1000, 4, 0, 0),
   ('Nutroeste', 'Ração creep', {'Núcleo creep': 40, 'Milho': 360}, 4000, 4, 0, 0),

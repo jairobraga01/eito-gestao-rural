@@ -1,4 +1,5 @@
 import 'package:eito_gestao_rural/dados/formular_racao.dart' show TipoRacao;
+import 'package:eito_gestao_rural/dados/racoes_mercado.dart';
 import 'package:eito_gestao_rural/dados/db.dart';
 import 'package:eito_gestao_rural/dados/financeiro.dart' show salvarConta;
 import 'package:eito_gestao_rural/dados/funcionarios.dart' show salvarFuncionario;
@@ -344,6 +345,12 @@ final telas = <String, Widget Function()>{
   'ProjecaoAbatePage': () => const p77.ProjecaoAbatePage(),
   'PropriedadesPage': () => const p78.PropriedadesPage(),
   'PropriedadeFormPage': () => const p78.PropriedadeFormPage(),
+  for (final t in TipoRacao.values) 'TiposRacaoPage ${t.name}': () => pfr.TiposRacaoPage(tipo: t),
+  for (final e in racoesMercado.entries)
+    for (final m in e.value)
+      'FormularRacaoPage ${e.key.name} ${m.nome}': () => pfr.FormularRacaoPage(tipo: e.key, mercado: m),
+  for (final t in [TipoRacao.corte, TipoRacao.leite])
+    'FormularRacaoPage ${t.name} dieta total': () => pfr.FormularRacaoPage(tipo: t, dietaTotal: true),
   'FormularRacaoPage corte': () => const pfr.FormularRacaoPage(tipo: TipoRacao.corte),
   'FormularRacaoPage recria': () => const pfr.FormularRacaoPage(tipo: TipoRacao.recria),
   'FormularRacaoPage leite': () => const pfr.FormularRacaoPage(tipo: TipoRacao.leite),

@@ -4,13 +4,15 @@
 // Exigências do gado de corte: BR-CORTE 2023, cap. 17 (zebuínos, tabelas 17.3 a
 // 17.5 e 17.12) e consumo do cap. 2 (equações 2.1 e 2.6). Vaca de leite: energia
 // e proteína por peso e por litro das tabelas do NRC, conferidas com a tabela da
-// Embrapa Gado de Leite para vacas mestiças. Creep: 18% de proteína e 75% de NDT.
+// Embrapa Gado de Leite para vacas mestiças. As rações do mercado (proteinado,
+// semiconfinamento, creep...) têm proteína, energia e quantidade em racoes_mercado.dart.
 // Composição dos alimentos: médias de Valadares Filho (2005), Goes (2013) e Embrapa.
 import 'dart:math' as math;
 
 import '../util/util.dart' show semAcento;
 import 'db.dart';
 import 'proteinado.dart';
+import 'racoes_mercado.dart';
 
 enum TipoRacao {
   corte('Corte', 'Engorda no pasto ou confinado'),
@@ -40,6 +42,7 @@ class Ingrediente {
 }
 
 const ureia = Ingrediente('Ureia', 98, 281, 0, 0, 0, 0, maxDieta: 0.01, bezerro: false);
+const salBranco = Ingrediente('Sal branco', 98, 0, 0, 0, 0, 0, kgSaco: 25);
 const nucleo = Ingrediente('Núcleo mineral', 97, 0, 0, 0, 15, 4, kgSaco: 25);
 
 const ingredientes = <Ingrediente>[
@@ -57,6 +60,7 @@ const ingredientes = <Ingrediente>[
   ureia,
   Ingrediente('Calcário calcítico', 99, 0, 0, 0, 37, 0, kgSaco: 25, maxRacao: 0.04),
   Ingrediente('Fosfato bicálcico', 98, 0, 0, 0, 24, 18, kgSaco: 25, maxRacao: 0.04),
+  salBranco,
   nucleo,
 ];
 
@@ -71,6 +75,7 @@ Ingrediente? ingredienteDoInsumo(String nome) {
   }
   if (tem('nucleo') || tem('premix')) return nucleo;
   if (tem('ureia')) return ureia;
+  if (tem('sal branco') || tem('sal comum')) return salBranco;
   if (tem('algodao')) return acha(tem('caroco') ? 'Caroço de algodão' : 'Farelo de algodão');
   if (tem('ddg')) return acha('DDG de milho');
   if (tem('polpa')) return acha('Polpa cítrica');
@@ -209,7 +214,10 @@ class PedidoRacao {
     this.litros = 0,
     this.gordura = 3.5,
     this.mesesParida = 4,
-    this.ofertaPv = 0.5,
+    this.mercado,
+    this.kgFixo = 0,
+    this.pbAlvo = 0,
+    this.salPct = 0,
     this.volumoso,
     this.precoVolumosoTon = 0,
     this.nucleoPct = 4,
@@ -219,8 +227,13 @@ class PedidoRacao {
   final String categoria;
   final double peso, ganho, litros, gordura, mesesParida;
 
-  /// Creep: quanto oferecer, em % do peso do bezerro.
-  final double ofertaPv;
+  /// Ração do mercado: a conta é da ração sozinha, com a proteína [pbAlvo] (%)
+  /// e [kgFixo] por cabeça por dia. Sem ela, a conta sai da meta de ganho ou leite.
+  final RacaoMercado? mercado;
+  final double kgFixo, pbAlvo;
+
+  /// Sal branco para segurar o consumo, em % da ração.
+  final double salPct;
   final Volumoso? volumoso;
   final double precoVolumosoTon, nucleoPct;
   final List<Oferta> ofertas;
@@ -269,20 +282,30 @@ class RacaoSugerida {
 const _multa = 1000.0;
 
 RacaoSugerida formularRacao(PedidoRacao p) {
-  final creep = p.tipo == TipoRacao.creep;
-  final ofertas = [for (final o in p.ofertas) if (!creep || o.ing.bezerro) o];
+  final m = p.mercado;
+  final ofertas = [
+    for (final o in p.ofertas)
+      if ((o.ing.bezerro || !(m?.jovem ?? false)) &&
+          !(identical(o.ing, ureia) && m != null && m.ureiaMax <= 0) &&
+          !(identical(o.ing, salBranco) && p.salPct <= 0) &&
+          !((m?.preParto ?? false) && o.ing.ca > 20))
+        o,
+  ];
   final n = ofertas.length;
   if (n == 0) return RacaoSugerida(const [], faltas: const ['ingredientes']);
-  final v = creep ? null : p.volumoso;
+  final v = m != null ? null : p.volumoso;
   final pasto = v?.pasto ?? false;
 
-  // Creep: conta a ração sozinha; os outros, a dieta toda.
-  final kgCreep = p.peso * p.ofertaPv / 100;
-  final ex = switch (p.tipo) {
-    TipoRacao.corte || TipoRacao.recria => exigenciaCorte(categoria: p.categoria, peso: p.peso, ganho: p.ganho, pasto: pasto),
-    TipoRacao.leite => exigenciaLeite(peso: p.peso, litros: p.litros, gordura: p.gordura, mesesParida: p.mesesParida),
-    TipoRacao.creep => Exigencia(kgCreep, 0, kgCreep * 0.18, kgCreep * 6, kgCreep * 3.5),
-  };
+  // Ração do mercado: conta a ração sozinha; pela meta, a dieta toda.
+  final kg = p.kgFixo;
+  final minerais = m == null || m.preParto ? 0.0 : kg;
+  final ex = m != null
+      ? Exigencia(kg, 0, kg * p.pbAlvo / 100, minerais * 6, minerais * 3.5)
+      : switch (p.tipo) {
+          TipoRacao.corte || TipoRacao.recria => exigenciaCorte(categoria: p.categoria, peso: p.peso, ganho: p.ganho, pasto: pasto),
+          TipoRacao.leite => exigenciaLeite(peso: p.peso, litros: p.litros, gordura: p.gordura, mesesParida: p.mesesParida),
+          TipoRacao.creep => throw ArgumentError('creep é sempre uma ração do mercado'),
+        };
 
   // Variáveis: ração (kg de matéria seca de cada um), volumoso e o que faltar.
   final iv = n, fNdt = n + 1, fPb = n + 2, fCa = n + 3, fP = n + 4, sobra = n + 5, total = n + 6;
@@ -310,10 +333,10 @@ RacaoSugerida formularRacao(PedidoRacao p) {
   final regras = <Regra>[];
   final ms = ex.ms;
   final racaoMs = linha((_) => 1);
-  if (creep) {
-    // Quilos como se pesa, e 75% de NDT na matéria seca.
+  if (m != null) {
+    // Quilos como se pesa, e o NDT na matéria seca.
     regras.add(Regra(linha((i) => 100 / i.ms), '=', ms));
-    regras.add(Regra(linha((i) => (i.ndt - 75) / 100, falta: fNdt), '>', 0));
+    regras.add(Regra(linha((i) => (i.ndt - m.ndt) / 100, falta: fNdt), '>', 0));
     regras.add(Regra(linha((_) => 0, vol: 1), '<', 0));
   } else {
     // A pasto, cada kg de ração tira 0,23 kg de capim (BR-CORTE, eq. 2.6).
@@ -333,26 +356,34 @@ RacaoSugerida formularRacao(PedidoRacao p) {
   regras.add(Regra(linha((i) => i.pb / 100, vol: (v?.pb ?? 0) / 100, falta: fPb), '>', ex.pb));
   regras.add(Regra(linha((i) => i.ca * 10, vol: (v?.ca ?? 0) * 10, falta: fCa), '>', ex.ca));
   regras.add(Regra(linha((i) => i.p * 10, vol: (v?.p ?? 0) * 10, falta: fP), '>', ex.p));
-  // Pelo menos 1,2 de cálcio para 1 de fósforo.
-  regras.add(Regra(linha((i) => (i.ca - 1.2 * i.p) * 10, vol: ((v?.ca ?? 0) - 1.2 * (v?.p ?? 0)) * 10, falta: fCa), '>', 0));
+  // Pelo menos 1,2 de cálcio para 1 de fósforo (no pré-parto, cálcio baixo é de propósito).
+  if (!(m?.preParto ?? false)) regras.add(Regra(linha((i) => (i.ca - 1.2 * i.p) * 10, vol: ((v?.ca ?? 0) - 1.2 * (v?.p ?? 0)) * 10, falta: fCa), '>', 0));
   // Gordura até 6% da dieta.
   regras.add(Regra(linha((i) => i.ee - 6, vol: v == null ? 0 : 2.5 - 6), '<', 0));
 
   // Tetos por alimento: somam os insumos que são o mesmo alimento.
   for (final ing in {for (final o in ofertas) o.ing}) {
     final este = linha((i) => identical(i, ing) ? 1 : 0);
-    if (ing.maxDieta < 1) regras.add(Regra([for (var i = 0; i < total; i++) este[i] - ing.maxDieta * (i == iv ? 1 : racaoMs[i])], '<', 0));
+    if (m != null && ing.maxDieta < 1 && !identical(ing, ureia)) {
+      // A dieta toda é uns 2,3% do peso em matéria seca.
+      regras.add(Regra(este, '<', p.peso * 0.023 * ing.maxDieta));
+    } else if (m == null && ing.maxDieta < 1) {
+      regras.add(Regra([for (var i = 0; i < total; i++) este[i] - ing.maxDieta * (i == iv ? 1 : racaoMs[i])], '<', 0));
+    }
+    // Calcário é barato e a conta o usaria de enchimento.
+    if (m != null && ing.ca > 30) regras.add(Regra(este, '<', kg * (kg > p.peso * 0.004 ? 0.02 : 0.03)));
     if (ing.maxRacao < 1) regras.add(Regra([for (var i = 0; i < total; i++) este[i] - ing.maxRacao * racaoMs[i]], '<', 0));
     if (identical(ing, ureia)) {
       // 40 g por 100 kg de peso, um terço da proteína e, no leite, 2% da ração.
       regras.add(Regra(este, '<', p.peso * 0.0004));
-      regras.add(Regra(linha((i) => identical(i, ing) ? i.pb / 100 : 0), '<', ex.pb / 3));
+      if (m == null) regras.add(Regra(linha((i) => identical(i, ing) ? i.pb / 100 : 0), '<', ex.pb / 3));
+      if (m != null) regras.add(Regra(este, '<', kg * m.ureiaMax / 100));
       if (p.tipo == TipoRacao.leite) regras.add(Regra([for (var i = 0; i < total; i++) este[i] - 0.02 * racaoMs[i]], '<', 0));
     }
-    if (identical(ing, nucleo)) {
-      // Núcleo na dose do rótulo, em % da ração pronta.
-      final f = p.nucleoPct / 100;
-      regras.add(Regra(linha((i) => ((identical(i, nucleo) ? 1 : 0) - f) * 100 / i.ms), '=', 0));
+    if (identical(ing, nucleo) || identical(ing, salBranco)) {
+      // Núcleo na dose do rótulo e sal na de segurar o consumo, em % da ração pronta.
+      final f = (identical(ing, nucleo) ? p.nucleoPct : p.salPct) / 100;
+      regras.add(Regra(linha((i) => ((identical(i, ing) ? 1 : 0) - f) * 100 / i.ms), '=', 0));
     }
   }
 
@@ -368,12 +399,12 @@ RacaoSugerida formularRacao(PedidoRacao p) {
     kgVolumoso: kgVol,
     custoVolumoso: pasto ? 0 : kgVol * p.precoVolumosoTon / 1000,
     faltas: [
-      if (x[fNdt] > (creep ? ms : ex.ndt) * 0.01) 'energia (NDT)',
+      if (x[fNdt] > (m != null ? ms : ex.ndt) * 0.01) 'energia (NDT)',
       if (x[fPb] > ex.pb * 0.01) 'proteína',
     ],
     minerais: [
-      if (x[fCa] > ex.ca * 0.03) 'cálcio',
-      if (x[fP] > ex.p * 0.03) 'fósforo',
+      if (ex.ca > 0 && x[fCa] > ex.ca * 0.03) 'cálcio',
+      if (ex.p > 0 && x[fP] > ex.p * 0.03) 'fósforo',
     ],
   );
 }

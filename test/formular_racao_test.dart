@@ -1,6 +1,7 @@
 import 'package:eito_gestao_rural/dados/db.dart';
 import 'package:eito_gestao_rural/dados/formular_racao.dart';
 import 'package:eito_gestao_rural/dados/proteinado.dart';
+import 'package:eito_gestao_rural/dados/racoes_mercado.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -97,7 +98,7 @@ void main() {
 
   test('creep: 18% de proteína e nunca ureia nem algodão', () {
     final r = formularRacao(PedidoRacao(
-        tipo: TipoRacao.creep, peso: 120, ofertaPv: 0.5, nucleoPct: 10, ofertas: ofertas({...precos, 'Ureia': 0.01, 'Farelo de algodão': 0.01, 'Caroço de algodão': 0.01})));
+        tipo: TipoRacao.creep, peso: 120, mercado: racoesMercado[TipoRacao.creep]!.first, kgFixo: 0.6, pbAlvo: 18, nucleoPct: 10, ofertas: ofertas({...precos, 'Ureia': 0.01, 'Farelo de algodão': 0.01, 'Caroço de algodão': 0.01})));
     expect(r.kgDia, closeTo(0.6, 1e-6));
     expect(r.pb, greaterThanOrEqualTo(17.99));
     expect(r.ndt, greaterThanOrEqualTo(74.9));
@@ -105,11 +106,33 @@ void main() {
     expect(r.faltas, isEmpty);
   });
 
+  test('toda ração do mercado fecha com milho, soja e minerais, nos números dela', () {
+    for (final MapEntry(key: tipo, value: lista) in racoesMercado.entries) {
+      for (final m in lista) {
+        final kg = m.kgDia(peso: m.animal, quanto: m.quanto, litros: 15);
+        final r = formularRacao(PedidoRacao(tipo: tipo, peso: m.animal, mercado: m, kgFixo: kg, pbAlvo: m.pb, salPct: m.sal, nucleoPct: m.nucleo,
+            ofertas: ofertas({...precos, 'Sal branco': 0.8, 'Farelo de algodão': 1.5})));
+        final nome = '${tipo.titulo}: ${m.nome}';
+        expect(r.faltas, isEmpty, reason: nome);
+        expect(r.kgDia, closeTo(kg, 1e-6), reason: nome);
+        expect(r.pb, greaterThanOrEqualTo(m.pb * 0.99), reason: nome);
+        if (m.ndt > 0) expect(r.ndt, greaterThanOrEqualTo(m.ndt * 0.985), reason: nome);
+        expect(kgDe(r, 'Sal branco') / kg, closeTo(m.sal / 100, 1e-6), reason: nome);
+        expect(kgDe(r, 'Ureia') / kg, lessThanOrEqualTo(m.ureiaMax / 100 / 0.98 + 1e-6), reason: nome);
+        expect(kgDe(r, 'Ureia'), lessThanOrEqualTo(m.animal * 0.0004 / 0.98 + 1e-6), reason: nome);
+        if (m.jovem) expect(r.itens.any((i) => !i.oferta.ing.bezerro), isFalse, reason: nome);
+        if (m.preParto) expect(kgDe(r, 'Calcário calcítico') + kgDe(r, 'Fosfato bicálcico'), 0);
+        expect(m.quanto, inInclusiveRange(m.de, m.ate), reason: nome);
+      }
+    }
+  });
+
   test('reconhece os insumos pelo nome', () {
     expect(ingredienteDoInsumo('Farelo de Soja 46%')?.nome, 'Farelo de soja');
     expect(ingredienteDoInsumo('Farelo de arroz/torta de algodão')?.nome, 'Farelo de algodão');
     expect(ingredienteDoInsumo('Núcleo Guedcy'), nucleo);
-    for (final n in ['Silagem de milho', 'Semente de milho', 'Sal branco', 'Vacina', 'Calcário dolomítico']) {
+    expect(ingredienteDoInsumo('Sal branco'), salBranco);
+    for (final n in ['Silagem de milho', 'Semente de milho', 'Vacina', 'Calcário dolomítico']) {
       expect(ingredienteDoInsumo(n), isNull, reason: n);
     }
   });

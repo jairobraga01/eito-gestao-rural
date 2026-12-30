@@ -4,6 +4,7 @@ import '../dados/db.dart';
 import '../dados/formular_racao.dart';
 import '../dados/leite.dart' show vacasLeiteiras;
 import '../dados/proteinado.dart' show insumos, precoKgInsumo;
+import '../dados/racoes_mercado.dart';
 import '../tema.dart';
 import '../util/util.dart';
 import 'desenho_gado.dart';
@@ -18,7 +19,7 @@ import 'proteinado.dart' show FormulaPage;
     };
 
 void abrirFormular(BuildContext context, TipoRacao t) =>
-    Navigator.push(context, MaterialPageRoute(builder: (_) => FormularRacaoPage(tipo: t)));
+    Navigator.push(context, MaterialPageRoute(builder: (_) => TiposRacaoPage(tipo: t)));
 
 /// Os quatro atalhos da ração. No Painel, dois por linha; em Fórmulas, um embaixo do outro.
 class BotoesRacao extends StatelessWidget {
@@ -100,6 +101,133 @@ class CartaoFormular extends StatelessWidget {
       );
 }
 
+String _faixa(double de, double ate) {
+  String n(double v) => numeroBr(v, casas: v % 1 == 0 ? 0 : (v * 10 % 1 == 0 ? 1 : 2));
+  return '${n(de)} a ${n(ate)}';
+}
+
+/// Quanto se costuma dar, por extenso.
+String quantoSeDa(RacaoMercado m) => switch (m.medida) {
+      MedidaRacao.peso => '${_faixa(m.de, m.ate)}% do peso',
+      MedidaRacao.quilos => '${_faixa(m.de, m.ate)} kg por dia',
+      MedidaRacao.litros => '1 kg para ${_faixa(m.de, m.ate)} litros',
+    };
+
+/// Ração e volumoso juntos no cocho.
+String nomeDietaTotal(TipoRacao t) => t == TipoRacao.leite ? 'Dieta total no cocho' : 'Confinamento (dieta total)';
+
+/// Rações que existem para o tipo de gado escolhido: por meta ou por tipo do mercado.
+class TiposRacaoPage extends StatelessWidget {
+  const TiposRacaoPage({super.key, required this.tipo});
+  final TipoRacao tipo;
+
+  @override
+  Widget build(BuildContext context) {
+    final (fundo, texto) = coresDaRacao(tipo);
+    void abrir(RacaoMercado? m, {bool dietaTotal = false}) => Navigator.push(
+        context, MaterialPageRoute(builder: (_) => FormularRacaoPage(tipo: tipo, mercado: m, dietaTotal: dietaTotal)));
+    Widget etiqueta(IconData icone, String t) => Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(icone, size: 17, color: Cores.olivaEscuro),
+          const SizedBox(width: 4),
+          Flexible(child: Text(t, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Cores.olivaEscuro))),
+        ]);
+    Widget cartao(String nome, String quando, List<Widget> etiquetas, VoidCallback aoTocar) => Card(
+          margin: const EdgeInsets.symmetric(vertical: 5),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: aoTocar,
+            child: IntrinsicHeight(
+              child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Container(width: 10, color: fundo),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 12, 4, 12),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(nome, style: const TextStyle(fontSize: 17.5, fontWeight: FontWeight.w800)),
+                      Text(quando),
+                      const SizedBox(height: 6),
+                      Wrap(spacing: 14, runSpacing: 4, children: etiquetas),
+                    ]),
+                  ),
+                ),
+                const Icon(Icons.chevron_right),
+                const SizedBox(width: 6),
+              ]),
+            ),
+          ),
+        );
+    return Scaffold(
+      appBar: AppBar(title: Text(tipo == TipoRacao.creep ? tipo.titulo : 'Ração: ${tipo.titulo}')),
+      body: ListView(padding: const EdgeInsets.fromLTRB(12, 12, 12, 24), children: [
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(color: fundo, borderRadius: BorderRadius.circular(18)),
+          child: Row(children: [
+            DesenhoGado(tipo, largura: 88),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Text('Qual ração você quer fazer?',
+                  style: TextStyle(color: texto, fontSize: 19, fontWeight: FontWeight.w800)),
+            ),
+          ]),
+        ),
+        const SizedBox(height: 10),
+        if (tipo != TipoRacao.creep) ...[
+          Card(
+            color: Cores.azul,
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: () => abrir(null),
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Row(children: [
+                  const Icon(Icons.calculate_outlined, color: Cores.laranja, size: 34),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      const Text('O app calcula pela meta',
+                          style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800)),
+                      Text(
+                          switch (tipo) {
+                            TipoRacao.leite => 'Diga os litros de leite e o que a vaca come',
+                            _ => 'Diga o ganho por dia e o pasto que ele come',
+                          },
+                          style: const TextStyle(color: Colors.white)),
+                    ]),
+                  ),
+                  const Icon(Icons.chevron_right, color: Colors.white),
+                ]),
+              ),
+            ),
+          ),
+          const Secao('Ou escolha um tipo do mercado'),
+        ],
+        for (final m in racoesMercado[tipo]!)
+          cartao(
+              m.nome,
+              m.quando,
+              [
+                etiqueta(Icons.science_outlined, '${m.pbRotulo} de proteína'),
+                etiqueta(Icons.scale_outlined, quantoSeDa(m)),
+                if (m.ganho.isNotEmpty) etiqueta(Icons.trending_up, 'Ganho ${m.ganho}'),
+              ],
+              () => abrir(m)),
+        if (tipo == TipoRacao.corte || tipo == TipoRacao.leite)
+          cartao(
+              nomeDietaTotal(tipo),
+              tipo == TipoRacao.corte ? 'Gado fechado: ração e silagem ou cana juntas' : 'Ração e silagem misturadas para a vaca',
+              [etiqueta(Icons.calculate_outlined, 'O app calcula a ração e a silagem')],
+              () => abrir(null, dietaTotal: true)),
+        const Padding(
+          padding: EdgeInsets.fromLTRB(6, 12, 6, 0),
+          child: Text('Faixas de publicações da Embrapa e do SENAR e de rótulos de fábricas de ração. '
+              'O ganho depende do pasto e do gado.'),
+        ),
+      ]),
+    );
+  }
+}
+
 /// Linha da lista de ingredientes: do cadastro da fazenda ou da tabela.
 class _Linha {
   _Linha(this.ing, this.nome, this.precoKg, this.insumoId, this.usar);
@@ -112,8 +240,14 @@ class _Linha {
 
 /// Diz o gado e os ingredientes; o app monta a mistura mais barata que atende.
 class FormularRacaoPage extends StatefulWidget {
-  const FormularRacaoPage({super.key, required this.tipo});
+  const FormularRacaoPage({super.key, required this.tipo, this.mercado, this.dietaTotal = false});
   final TipoRacao tipo;
+
+  /// Tipo do mercado; nulo quando a ração sai da meta de ganho ou de leite.
+  final RacaoMercado? mercado;
+
+  /// Pela meta, já começando com silagem no cocho (confinamento).
+  final bool dietaTotal;
 
   @override
   State<FormularRacaoPage> createState() => _FormularRacaoPageState();
@@ -126,27 +260,36 @@ class _FormularRacaoPageState extends State<FormularRacaoPage> {
   bool get leite => tipo == TipoRacao.leite;
   bool get creep => tipo == TipoRacao.creep;
 
+  /// Creep é sempre uma ração do mercado.
+  late final RacaoMercado? m = widget.mercado ?? (creep ? racoesMercado[TipoRacao.creep]!.first : null);
+  bool get porLitro => m?.medida == MedidaRacao.litros;
+
   String categoria = categoriasCorte.first;
-  double ofertaPv = 0.5;
   // Novembro a abril, pasto verde; no resto do ano, seco. Dá para trocar na tela.
-  Volumoso volumoso = volumosos[const {11, 12, 1, 2, 3, 4}.contains(DateTime.now().month) ? 0 : 1];
-  late final peso = TextEditingController(text: switch (tipo) {
+  late Volumoso volumoso = widget.dietaTotal
+      ? volumosos.firstWhere((v) => v.nome == 'Silagem de milho')
+      : volumosos[const {11, 12, 1, 2, 3, 4}.contains(DateTime.now().month) ? 0 : 1];
+  late final peso = TextEditingController(text: m != null ? _n(m!.animal) : switch (tipo) {
     TipoRacao.corte => '400',
     TipoRacao.recria => '220',
     TipoRacao.leite => '450',
     TipoRacao.creep => '120',
   });
-  late final ganho = TextEditingController(text: recria ? '0,5' : '0,8');
+  late final ganho = TextEditingController(text: recria ? '0,5' : (widget.dietaTotal ? '1,4' : '0,8'));
   late final litros = TextEditingController(text: '12');
   late final gordura = TextEditingController(text: '3,5');
   late final parida = TextEditingController(text: '4');
   late final cabecas = TextEditingController(text: leite && vacasLeiteiras().isNotEmpty ? '${vacasLeiteiras().length}' : '1');
-  late final dias = TextEditingController(text: '120');
+  late final dias = TextEditingController(text: (m?.preParto ?? false) ? '25' : (corte && widget.dietaTotal ? '100' : '120'));
+  late final quanto = TextEditingController(text: _n(m?.quanto ?? 0));
+  late final proteina = TextEditingController(text: _n(m?.pb ?? 0));
+  late final sal = TextEditingController(text: _n(m?.sal ?? 0));
+  late final precoPronta = TextEditingController();
+  late final kgPronta = TextEditingController(text: '30');
   late final precoVol = TextEditingController();
-  // Dose que a fórmula de creep da planilha usa (40 kg em 400) e a usual nos outros.
-  late final dose = TextEditingController(text: creep ? '10' : (leite ? '3' : '4'));
+  late final dose = TextEditingController(text: _n(m?.nucleo ?? (leite ? 3 : 4)));
   late final batida = TextEditingController(text: '500');
-  late final _campos = [peso, ganho, litros, gordura, parida, cabecas, dias, precoVol, dose, batida];
+  late final _campos = [peso, ganho, litros, gordura, parida, cabecas, dias, precoVol, dose, batida, quanto, proteina, sal, precoPronta, kgPronta];
   late final List<_Linha> linhas = _montarLinhas();
   bool _salvando = false;
 
@@ -168,6 +311,18 @@ class _FormularRacaoPageState extends State<FormularRacaoPage> {
 
   void _mudou() => setState(() {});
 
+  static String _n(double v) => numeroBr(v, casas: v % 1 == 0 ? 0 : (v * 10 % 1 == 0 ? 1 : 2));
+
+  /// Bezerro novo não come ureia nem algodão; o pré-parto não leva cálcio a mais.
+  bool _serve(Ingrediente i) {
+    if (identical(i, salBranco)) return (m?.sal ?? 0) > 0;
+    final x = m;
+    if (x == null) return true;
+    if (x.jovem && !i.bezerro) return false;
+    if (identical(i, ureia)) return x.ureiaMax > 0;
+    return !(x.preParto && i.ca > 20);
+  }
+
   List<_Linha> _montarLinhas() {
     final r = <_Linha>[];
     final daFazenda = <Ingrediente>{};
@@ -181,7 +336,7 @@ class _FormularRacaoPageState extends State<FormularRacaoPage> {
 
     cadastro.sort((a, b) => (combina(a.$1) ? 0 : 1).compareTo(combina(b.$1) ? 0 : 1));
     for (final (i, ing) in cadastro) {
-      if (ing == null || (creep && !ing.bezerro)) continue;
+      if (ing == null || !_serve(ing)) continue;
       final preco = precoKgInsumo(i);
       final ehNucleo = identical(ing, nucleo);
       if (ehNucleo && !combina(i)) continue;
@@ -190,7 +345,7 @@ class _FormularRacaoPageState extends State<FormularRacaoPage> {
       daFazenda.add(ing);
     }
     for (final ing in ingredientes) {
-      if (daFazenda.contains(ing) || (creep && !ing.bezerro)) continue;
+      if (daFazenda.contains(ing) || !_serve(ing)) continue;
       r.add(_Linha(ing, ing.nome, null, null, false));
     }
     int ordem(_Linha l) => (l.usar ? 0 : 100) + ingredientes.indexOf(l.ing);
@@ -205,18 +360,24 @@ class _FormularRacaoPageState extends State<FormularRacaoPage> {
   List<String> get _faltam {
     bool fora(TextEditingController c, num de, num ate) => _v(c) < de || _v(c) > ate;
     return [
-      if (corte && fora(peso, 150, 630)) 'peso de 150 a 630 kg',
-      if (leite && fora(peso, 300, 750)) 'peso de 300 a 750 kg',
-      if (creep && fora(peso, 50, 280)) 'peso de 50 a 280 kg',
-      if (corte && fora(ganho, 0.1, 1.8)) 'ganho de 0,1 a 1,8 kg por dia',
-      if (leite && fora(litros, 1, 45)) 'leite de 1 a 45 litros',
-      if (leite && fora(gordura, 2.5, 6)) 'gordura de 2,5 a 6%',
-      if (leite && fora(parida, 0.2, 20)) 'meses de parida',
+      if (m == null && corte && fora(peso, 150, 630)) 'peso de 150 a 630 kg',
+      if (m == null && leite && fora(peso, 300, 750)) 'peso de 300 a 750 kg',
+      if (m != null && fora(peso, 35, 900)) 'peso de 35 a 900 kg',
+      if (m == null && corte && fora(ganho, 0.1, 1.8)) 'ganho de 0,1 a 1,8 kg por dia',
+      if (leite && (m == null || porLitro) && fora(litros, 1, 45)) 'leite de 1 a 45 litros',
+      if (m == null && leite && fora(gordura, 2.5, 6)) 'gordura de 2,5 a 6%',
+      if (m == null && leite && fora(parida, 0.2, 20)) 'meses de parida',
+      // Fora do usual ainda calcula; o dobro da faixa já é engano de digitação.
+      if (m != null && fora(quanto, m!.de / 2, m!.ate * 2)) 'quanto dar (o usual é ${quantoSeDa(m!)})',
+      if (m != null && fora(proteina, 8, 50)) 'proteína de 8 a 50%',
+      if (_salMarcado && fora(sal, 1, 40)) 'sal de 1 a 40%',
       if (linhas.any((l) => l.usar && identical(l.ing, nucleo)) && fora(dose, 0.5, 30)) 'dose do núcleo de 0,5 a 30%',
       if (fora(batida, 1, 50000)) 'tamanho da batida',
-      if (!linhas.any((l) => l.usar && !identical(l.ing, nucleo))) 'marcar os ingredientes que você tem',
+      if (!linhas.any((l) => l.usar && !identical(l.ing, nucleo) && !identical(l.ing, salBranco))) 'marcar os ingredientes que você tem',
     ];
   }
+
+  bool get _salMarcado => linhas.any((l) => l.usar && identical(l.ing, salBranco));
 
   RacaoSugerida? _formular() {
     if (_faltam.isNotEmpty) return null;
@@ -228,8 +389,11 @@ class _FormularRacaoPageState extends State<FormularRacaoPage> {
       litros: _v(litros),
       gordura: _v(gordura),
       mesesParida: _v(parida),
-      ofertaPv: ofertaPv,
-      volumoso: creep ? null : volumoso,
+      mercado: m,
+      kgFixo: m?.kgDia(peso: _v(peso), quanto: _v(quanto), litros: _v(litros)) ?? 0,
+      pbAlvo: _v(proteina),
+      salPct: _salMarcado ? _v(sal) : 0,
+      volumoso: m != null ? null : volumoso,
       precoVolumosoTon: _v(precoVol),
       nucleoPct: _v(dose),
       ofertas: [
@@ -297,7 +461,7 @@ class _FormularRacaoPageState extends State<FormularRacaoPage> {
   }
 
   Future<void> _salvar(RacaoSugerida r) async {
-    final sugestao = switch (tipo) {
+    final sugestao = m != null ? '${m!.nome} · ${numeroBr(_v(peso), casas: 0)} kg' : switch (tipo) {
       TipoRacao.corte || TipoRacao.recria => '${tipo.titulo} · $categoria ${numeroBr(_v(peso), casas: 0)} kg',
       TipoRacao.leite => 'Leite ${numeroBr(_v(litros), casas: 0)} litros',
       TipoRacao.creep => 'Creep ${numeroBr(_v(peso), casas: 0)} kg',
@@ -330,7 +494,7 @@ class _FormularRacaoPageState extends State<FormularRacaoPage> {
     final pronta = r != null && !r.dispensa && r.itens.isNotEmpty;
     return AvisoSairSemSalvar(
       child: Scaffold(
-        appBar: AppBar(title: Text(creep ? tipo.titulo : 'Ração: ${tipo.titulo}')),
+        appBar: AppBar(title: Text(m?.nome ?? (widget.dietaTotal ? nomeDietaTotal(tipo) : 'Ração: ${tipo.titulo}'))),
         bottomNavigationBar: Column(mainAxisSize: MainAxisSize.min, children: [
           Container(
             width: double.infinity,
@@ -351,9 +515,9 @@ class _FormularRacaoPageState extends State<FormularRacaoPage> {
         ]),
         body: ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 24), children: [
           _topo(),
-          Secao(creep ? 'Os bezerros' : (leite ? 'As vacas' : 'O gado')),
-          ..._animal(),
-          if (!creep) ...[
+          Secao(creep ? 'Os bezerros' : (leite && !(m?.jovem ?? false) ? 'As vacas' : 'O gado')),
+          ...(m != null ? _doMercado(m!) : _animal()),
+          if (m == null) ...[
             const Secao('O que ele come além da ração'),
             escolha('Pasto ou volumoso', volumoso.nome, [for (final v in volumosos) v.nome],
                 (n) => setState(() => volumoso = volumosos.firstWhere((v) => v.nome == n, orElse: () => volumoso))),
@@ -366,6 +530,10 @@ class _FormularRacaoPageState extends State<FormularRacaoPage> {
           if (linhas.any((l) => l.usar && identical(l.ing, nucleo))) ...[
             gap,
             campoTexto(dose, 'Dose do núcleo (veja no rótulo)', numero: true, sufixo: '% da ração'),
+          ],
+          if (_salMarcado) ...[
+            gap,
+            campoTexto(sal, 'Sal branco, para segurar o consumo', numero: true, sufixo: '% da ração'),
           ],
           if (r != null) ..._resultado(r),
         ]),
@@ -385,7 +553,7 @@ class _FormularRacaoPageState extends State<FormularRacaoPage> {
         const SizedBox(width: 14),
         Expanded(
           child: Text(
-            switch (tipo) {
+            m != null ? '${m!.quando}.' : switch (tipo) {
               TipoRacao.corte => 'Diga o peso e quanto quer que ganhe por dia.',
               TipoRacao.recria => 'Diga o peso e o ganho por dia que quer até a engorda.',
               TipoRacao.leite => 'Diga quantos litros a vaca dá por dia.',
@@ -400,6 +568,36 @@ class _FormularRacaoPageState extends State<FormularRacaoPage> {
 
   Widget _dois(Widget a, Widget b) =>
       Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Expanded(child: a), const SizedBox(width: 12), Expanded(child: b)]);
+
+  List<Widget> _doMercado(RacaoMercado m) => [
+        if (porLitro) ...[
+          _dois(campoTexto(litros, 'Leite por vaca', numero: true, sufixo: 'L/dia'),
+              campoTexto(peso, 'Peso da vaca', numero: true, sufixo: 'kg')),
+          gap,
+          _dois(campoTexto(cabecas, 'Vacas', numero: true), campoTexto(dias, 'Dias de trato', numero: true)),
+        ] else ...[
+          _dois(campoTexto(peso, 'Peso médio', numero: true, sufixo: 'kg'),
+              campoTexto(cabecas, creep ? 'Bezerros' : 'Cabeças', numero: true)),
+          gap,
+          campoTexto(dias, creep ? 'Dias até a desmama' : 'Dias de trato', numero: true),
+        ],
+        const Secao('A ração'),
+        _dois(
+          campoTexto(proteina, 'Proteína', numero: true, sufixo: '%'),
+          campoTexto(
+              quanto,
+              switch (m.medida) {
+                MedidaRacao.peso => 'Quanto dar por dia',
+                MedidaRacao.quilos => 'Quanto dar por dia',
+                MedidaRacao.litros => '1 kg de ração para',
+              },
+              numero: true,
+              sufixo: switch (m.medida) { MedidaRacao.peso => '% do peso', MedidaRacao.quilos => 'kg', MedidaRacao.litros => 'litros' }),
+        ),
+        const SizedBox(height: 6),
+        Text('No mercado: ${m.pbRotulo} de proteína · ${quantoSeDa(m)}'
+            '${m.ganho.isEmpty ? '' : ' · ganho de ${m.ganho}'}.'),
+      ];
 
   List<Widget> _animal() => switch (tipo) {
         TipoRacao.corte || TipoRacao.recria => [
@@ -419,23 +617,8 @@ class _FormularRacaoPageState extends State<FormularRacaoPage> {
             gap,
             _dois(campoTexto(cabecas, 'Vacas', numero: true), campoTexto(dias, 'Dias de trato', numero: true)),
           ],
-        TipoRacao.creep => [
-            _dois(campoTexto(peso, 'Peso médio', numero: true, sufixo: 'kg'), campoTexto(cabecas, 'Bezerros', numero: true)),
-            gap,
-            campoTexto(dias, 'Dias até a desmama', numero: true),
-            gap,
-            const Text('Quanto oferecer (% do peso do bezerro)'),
-            const SizedBox(height: 6),
-            SegmentedButton<double>(
-              segments: const [
-                ButtonSegment(value: 0.5, label: Text('0,5%')),
-                ButtonSegment(value: 0.75, label: Text('0,75%')),
-                ButtonSegment(value: 1.0, label: Text('1%')),
-              ],
-              selected: {ofertaPv},
-              onSelectionChanged: (s) => setState(() => ofertaPv = s.first),
-            ),
-          ],
+        // Creep passa sempre por _doMercado.
+        TipoRacao.creep => const [],
       };
 
   Widget _ingrediente(_Linha l) => Card(
@@ -459,6 +642,28 @@ class _FormularRacaoPageState extends State<FormularRacaoPage> {
         ]),
       );
 
+  /// Compara o quilo feito na fazenda com o da ração comprada pronta.
+  Widget _comparar(RacaoSugerida r, double kgPeriodo) {
+    final pronta = _v(precoPronta) / _v(kgPronta), dif = pronta - r.precoKg!;
+    final fazer = dif > 0;
+    return Card(
+      color: fazer ? const Color(0xFFE3F3E6) : const Color(0xFFFFF3D6),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(
+              dif.abs() < 0.005
+                  ? 'Dá no mesmo'
+                  : '${fazer ? 'Fazer' : 'Comprar pronta'} sai ${moeda(dif.abs())} mais barato por quilo',
+              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16.5)),
+          Text('Pronta: ${moeda(pronta)}/kg · Feita aqui: ${moeda(r.precoKg)}/kg'),
+          Text('Diferença no período: ${moeda(dif.abs() * kgPeriodo)}'),
+          const Text('Não conta mão de obra nem o moinho. Compare rações com a mesma proteína.'),
+        ]),
+      ),
+    );
+  }
+
   List<Widget> _resultado(RacaoSugerida r) {
     final cs = Theme.of(context).colorScheme;
     if (r.dispensa || r.itens.isEmpty) {
@@ -467,7 +672,7 @@ class _FormularRacaoPageState extends State<FormularRacaoPage> {
         Card(
           child: Padding(
             padding: const EdgeInsets.all(14),
-            child: Text(r.faltas.isEmpty
+            child: Text(r.faltas.isEmpty && m == null
                 ? 'O ${volumoso.pasto ? 'pasto' : 'volumoso'} já dá conta deste resultado. Deixe sal mineral à vontade no cocho.'
                 : 'Não dá para montar com estes ingredientes. Falta ${r.faltas.join(' e ')}.'),
           ),
@@ -507,17 +712,21 @@ class _FormularRacaoPageState extends State<FormularRacaoPage> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('Preço do quilo da ração: ${moeda(r.precoKg)}'),
             Text('${numeroBr(r.pb, casas: 0)}% de proteína bruta · ${numeroBr(r.ndt, casas: 0)}% de NDT'),
-            if (corte) Text('Custo por kg ganho: ${moeda(r.custoDia / _v(ganho))}'),
-            if (leite) Text('Custo por litro de leite: ${moeda(r.custoDia / _v(litros))}'),
-            if (!creep && !volumoso.pasto)
+            if (corte && m == null) Text('Custo por kg ganho: ${moeda(r.custoDia / _v(ganho))}'),
+            if (leite && (m == null || porLitro)) Text('Custo por litro de leite: ${moeda(r.custoDia / _v(litros))}'),
+            if (m == null && !volumoso.pasto)
               Text('${volumoso.nome}: ${kg(r.kgVolumoso)} por cabeça por dia${r.custoVolumoso > 0 ? ' (${moeda(r.custoVolumoso)})' : ''}'),
             const Divider(),
             Text('$_cab ${_cab == 1 ? 'cabeça' : 'cabeças'}, $diasN dias', style: const TextStyle(fontWeight: FontWeight.w700)),
-            Text('Por dia: ${kg(lote)} · ${moeda(r.custoDia * _cab)}'),
+            Text('Por dia: ${lote < 10 ? _peso(lote) : kg(lote)} · ${moeda(r.custoDia * _cab)}'),
             Text('No período: ${kg(lote * diasN)} · ${moeda(r.custoDia * _cab * diasN)}'),
           ]),
         ),
       ),
+      const Secao('Fazer ou comprar pronta?'),
+      _dois(campoTexto(precoPronta, r'Preço do saco (R$)', numero: true),
+          campoTexto(kgPronta, 'Peso do saco', numero: true, sufixo: 'kg')),
+      if (_v(precoPronta) > 0 && _v(kgPronta) > 0) ...[const SizedBox(height: 8), _comparar(r, lote * diasN)],
       const Secao('A receita'),
       campoTexto(batida, 'Tamanho da batida', numero: true, sufixo: 'kg'),
       const SizedBox(height: 8),
@@ -552,15 +761,26 @@ class _FormularRacaoPageState extends State<FormularRacaoPage> {
         if (r.temUreia)
           '• Tem ureia: comece com um terço da dose e suba em 2 semanas, misture bem e não deixe molhar no cocho. Ureia em excesso mata. '
               'Nunca dê para bezerro mamando nem para cavalo.',
-        if (!creep && volumoso.pasto)
+        if ((m?.sal ?? 0) > 0)
+          _salMarcado
+              ? '• O sal segura o consumo. Se comerem demais, aumente o sal; se comerem pouco, diminua. Deixe água à vontade.'
+              : '• Sem sal na mistura, o gado come além da conta: marque o sal branco ou dê a quantidade certa todo dia.',
+        if (m == null && volumoso.pasto)
           '• Dê a quantidade certa todo dia. A mistura não tem sal para segurar o consumo: não deixe à vontade.',
-        if (r.kgDia > 2 && !creep) '• Aumente a ração aos poucos, em 2 semanas, e divida em dois tratos.',
+        if (!porLitro && r.kgDia > _v(peso) * 0.006)
+          '• Aumente aos poucos: até 0,5% do peso na primeira semana, 1% na segunda e 1,5% na terceira. Divida em dois tratos.'
+        else if (r.kgDia > 2)
+          '• Aumente a ração aos poucos, em 2 semanas, e divida em dois tratos.',
+        if (m?.preParto ?? false)
+          '• Pré-parto: use núcleo próprio para essa fase e pouco sal. Calcário e fosfato ficam de fora para evitar febre do leite.',
+        if (leite && (m?.jovem ?? false))
+          '• Sem ureia nem algodão: é ração de animal novo.',
         if (!r.itens.any((i) => identical(i.oferta.ing, nucleo)))
           '• Sem núcleo na mistura: deixe sal mineral no cocho.'
         else
           '• Siga a dose do rótulo do núcleo. Se tiver monensina, não deixe cavalo comer.',
         if (creep) '• Cocho cercado, onde só o bezerro passa, perto de onde as vacas descansam.',
-        if (corte) '• Contas para Nelore e zebuínos (BR-CORTE 2023). Gado cruzado pode comer mais.',
+        if (corte && m == null) '• Contas para Nelore e zebuínos (BR-CORTE 2023). Gado cruzado pode comer mais.',
         '• Usa a composição média dos alimentos. A análise do seu pasto ou silagem muda a conta: confira com o zootecnista ou veterinário.',
       ].join('\n\n')),
     ];

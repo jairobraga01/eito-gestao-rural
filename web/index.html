@@ -83,13 +83,33 @@
           });
         });
       });
-      // Botão "Atualizar o app": procura a versão nova e reabre.
+      // Botão "Atualizar o app": baixa a versão nova inteira e só então reabre.
+      // Reabrir no meio do download, com sinal fraco, trazia a versão antiga.
+      var atualizando = false;
       window.eitoAtualizar = async function () {
-        try {
+        if (atualizando) return;
+        atualizando = true;
+        var aviso = document.createElement('div');
+        aviso.setAttribute('role', 'status');
+        aviso.textContent = 'Baixando a versão nova. O app vai abrir de novo sozinho…';
+        aviso.style.cssText = 'position:fixed;left:16px;right:16px;top:40%;z-index:2147483000;background:#002776;color:#fff;padding:20px;border-radius:16px;text-align:center;font:700 18px -apple-system,BlinkMacSystemFont,Roboto,sans-serif;box-shadow:0 4px 24px rgba(0,0,0,.4)';
+        document.body.appendChild(aviso);
+        var espera = function (ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); };
+        var baixar = async function () {
           var r = await navigator.serviceWorker.getRegistration();
-          if (r) await r.update();
-        } catch (e) {}
-        setTimeout(function () { location.reload(); }, 1500);
+          if (!r) return;
+          await r.update();
+          var novo = r.installing || r.waiting;
+          if (!novo) return;
+          await new Promise(function (ok) {
+            var ver = function () { if (novo.state === 'activated' || novo.state === 'redundant') ok(); };
+            novo.addEventListener('statechange', ver);
+            ver();
+          });
+        };
+        // Sem sinal ou download parado: reabre do mesmo jeito depois de 90 segundos.
+        try { await Promise.race([baixar(), espera(90000)]); } catch (e) {}
+        location.reload();
       };
       // Versão nova instalada: não recarrega com o app em uso (venda sendo
       // digitada, pesagem em série). Recarrega quando o app volta depois de

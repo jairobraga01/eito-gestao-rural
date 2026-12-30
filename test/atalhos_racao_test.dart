@@ -126,6 +126,33 @@ void main() {
         await t.pump(const Duration(seconds: 20));
       }));
 
+  testWidgets('fórmula sem tipo aparece no fim, com o motivo, e nomes curtos são entendidos', (t) => semContarCorte(() async {
+        await abrirPainel(t, 'zootecnista');
+        Future<int> insumo(String nome) => Db.inserir('insumos', {'propriedade_id': Db.pid, 'nome': nome, 'preco_saco': 50, 'kg_saco': 25});
+        final sal = await insumo('Sal'), soja = await insumo('Soja'), milho = await insumo('Milho moído'), torta = await insumo('Torta de dendê');
+        Future<void> formula(String nome, Map<int, num> kg) => Db.inserir('formulas', {
+              'propriedade_id': Db.pid, 'nome': nome, 'tipo': 'Alto consumo', 'consumo_g': 1000, 'cabecas': 1, 'meses': 4,
+              'itens': [for (final e in kg.entries) {'insumo_id': e.key, 'kg': e.value}],
+            });
+        await formula('Curta', {sal: 80, soja: 220, milho: 100});
+        await formula('Dendê', {torta: 200, milho: 200});
+        await formula('Fraca', {milho: 400});
+        await esperar(t);
+        expect(racaoDaFormula(formulas().firstWhere((f) => f['nome'] == 'Curta')), 'Proteico-energético da seca');
+        expect({for (final (f, m) in formulasSemTipo(TipoRacao.recria)) f['nome']: m}, {
+          'Dendê': 'o app não conhece Torta de dendê',
+          'Fraca': 'proteína e consumo diferentes dos tipos',
+        });
+        expect(formulasSemTipo(TipoRacao.leite), isEmpty);
+        abrirFormular(t.element(find.byType(Scaffold).first), TipoRacao.corte);
+        await esperar(t);
+        await t.scrollUntilVisible(find.text('Dendê (alto consumo)'), 300,
+            scrollable: find.descendant(of: find.byType(TiposRacaoPage), matching: find.byType(Scrollable)).first);
+        expect(find.text('Sem tipo: o app não conhece Torta de dendê'), findsOneWidget);
+        await t.pumpWidget(const SizedBox());
+        await t.pump(const Duration(seconds: 20));
+      }));
+
   testWidgets('salvar leva a ração para Fórmulas', (t) => semContarCorte(() async {
         await abrirPainel(t, 'zootecnista');
         await carregarPlanilhaProteinado();

@@ -132,8 +132,8 @@ class TiposRacaoPage extends StatelessWidget {
           const SizedBox(width: 4),
           Flexible(child: Text(t, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Cores.olivaEscuro))),
         ]);
-    Widget minhaFormula(Reg f, RacaoMercado m) {
-      final fora = foraDoTipo(f, m);
+    Widget minhaFormula(Reg f, {RacaoMercado? m, String? motivo}) {
+      final fora = m == null ? const <String>[] : foraDoTipo(f, m);
       final c = CalculoFormula(f);
       final pb = proteinaDaFormula(f);
       return InkWell(
@@ -153,6 +153,7 @@ class TiposRacaoPage extends StatelessWidget {
                   '${numeroBr(c.gramasDia, casas: 0)} g/dia',
                   if (c.precoKg != null) '${moeda(c.precoKg)}/kg',
                 ].join(' · ')),
+                if (motivo != null) Text('Sem tipo: $motivo', style: const TextStyle(color: Cores.alerta)),
                 if (fora.isNotEmpty)
                   Text('Confira: ${fora.join(' e ')}',
                       style: const TextStyle(color: Cores.alerta, fontWeight: FontWeight.w700)),
@@ -191,13 +192,15 @@ class TiposRacaoPage extends StatelessWidget {
               ),
             if (m != null && formulasDaRacao(m).isNotEmpty) ...[
               const Padding(padding: EdgeInsets.fromLTRB(22, 2, 12, 4), child: Text('Suas fórmulas deste tipo')),
-              for (final f in formulasDaRacao(m)) minhaFormula(f, m),
+              for (final f in formulasDaRacao(m)) minhaFormula(f, m: m),
             ],
           ]),
         );
     return Scaffold(
       appBar: AppBar(title: Text(tipo == TipoRacao.creep ? tipo.titulo : 'Ração: ${tipo.titulo}')),
-      body: ValueListenableBuilder(valueListenable: Db.changes, builder: (context, _, __) => ListView(padding: const EdgeInsets.fromLTRB(12, 12, 12, 24), children: [
+      body: ValueListenableBuilder(valueListenable: Db.changes, builder: (context, _, __) {
+        final semTipo = formulasSemTipo(tipo);
+        return ListView(padding: const EdgeInsets.fromLTRB(12, 12, 12, 24), children: [
         Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(color: fundo, borderRadius: BorderRadius.circular(18)),
@@ -258,12 +261,25 @@ class TiposRacaoPage extends StatelessWidget {
               tipo == TipoRacao.corte ? 'Gado fechado: ração e silagem ou cana juntas' : 'Ração e silagem misturadas para a vaca',
               [etiqueta(Icons.calculate_outlined, 'O app calcula a ração e a silagem')],
               () => abrir(null, dietaTotal: true)),
+        if (semTipo.isNotEmpty) ...[
+          const Secao('Suas outras fórmulas'),
+          const Padding(
+            padding: EdgeInsets.fromLTRB(6, 0, 6, 6),
+            child: Text('Toque na fórmula e escolha o tipo em "Aparece no atalho de ração como".'),
+          ),
+          Card(
+            margin: const EdgeInsets.symmetric(vertical: 5),
+            clipBehavior: Clip.antiAlias,
+            child: Column(children: [for (final (f, motivo) in semTipo) minhaFormula(f, motivo: motivo)]),
+          ),
+        ],
         const Padding(
           padding: EdgeInsets.fromLTRB(6, 12, 6, 0),
           child: Text('Faixas de publicações da Embrapa e do SENAR e de rótulos de fábricas de ração. '
               'O ganho depende do pasto e do gado.'),
         ),
-      ])),
+        ]);
+      }),
     );
   }
 }

@@ -4,12 +4,25 @@ import 'db.dart';
 import 'formular_racao.dart';
 import 'proteinado.dart';
 import 'racoes_mercado.dart';
+import '../util/util.dart' show semAcento;
 
 /// Escolha guardada em `racao` quando o usuário não quer nenhum tipo.
 const semTipoDeRacao = 'Nenhum';
 
 /// Nomes de todos os tipos, sem repetir os que servem para corte e recria.
 final nomesDasRacoes = <String>{for (final l in racoesMercado.values) for (final m in l) m.nome}.toList();
+
+/// Proteína do insumo (%), como se pesa. Aceita o nome curto que se usa na
+/// fazenda ("Sal", "Soja"). Null quando o app não conhece.
+double? _proteinaDoInsumo(String nome) {
+  final i = ingredienteDoInsumo(nome);
+  if (i != null) return i.ms * i.pb / 100;
+  final n = semAcento(nome).trim();
+  if (n == 'soja') return _proteinaDoInsumo('Farelo de soja');
+  if (n == 'algodao') return _proteinaDoInsumo('Farelo de algodão');
+  // Sais, minerais e aditivos não têm proteína.
+  return RegExp(r'\b(sal|mineral|calcario|fosfato|enxofre|monensina|aditivo|bicarbonato|cloreto)\b').hasMatch(n) ? 0 : null;
+}
 
 /// Proteína da mistura (%), pela composição média; não conta a do núcleo.
 /// Null quando mais de 5% da batida é ingrediente que o app não conhece.
@@ -18,10 +31,31 @@ double? proteinaDaFormula(Reg f) {
   if (c.kgBatida <= 0) return null;
   var pb = 0.0, fora = 0.0;
   for (final l in c.linhas) {
-    final i = ingredienteDoInsumo(l.nome);
-    i == null ? fora += l.kg : pb += l.kg * i.ms / 100 * i.pb / 100;
+    final p = _proteinaDoInsumo(l.nome);
+    p == null ? fora += l.kg : pb += l.kg * p / 100;
   }
   return fora > c.kgBatida * 0.05 ? null : pb / c.kgBatida * 100;
+}
+
+/// Fórmulas do atalho que ficaram sem tipo, com o motivo: nunca somem da tela.
+List<(Reg, String)> formulasSemTipo(TipoRacao tipo) => [
+      for (final f in formulas())
+        if (f['racao'] != semTipoDeRacao && racaoDaFormula(f) == null && _doAtalho(f, tipo)) (f, _motivo(f)),
+    ];
+
+bool _doAtalho(Reg f, TipoRacao tipo) => switch (tipoFormula(f)) {
+      'Ração creep' => tipo == TipoRacao.creep,
+      'Ração leite' => tipo == TipoRacao.leite,
+      _ => tipo.porGanho,
+    };
+
+String _motivo(Reg f) {
+  final c = CalculoFormula(f);
+  if (c.kgBatida <= 0) return 'sem ingredientes';
+  final estranhos = [for (final l in c.linhas) if (_proteinaDoInsumo(l.nome) == null) l.nome];
+  if (proteinaDaFormula(f) == null) return 'o app não conhece ${estranhos.join(', ')}';
+  if (c.gramasDia <= 0) return 'falta o consumo por cabeça';
+  return 'proteína e consumo diferentes dos tipos';
 }
 
 /// Sal branco na mistura (%).

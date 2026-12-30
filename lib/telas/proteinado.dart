@@ -7,6 +7,7 @@ import '../util/util.dart';
 import 'base.dart';
 import 'batidas.dart' show GerarBatidaPage;
 import 'estoque.dart';
+import 'formular_racao.dart' show CartaoFormular;
 
 const _outro = 'Outro tipo…';
 
@@ -49,18 +50,22 @@ class ProteinadoPage extends StatelessWidget {
         carregar: () async => formulas(),
         builder: (context, fs) {
           if (fs.isEmpty) {
-            return Center(
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                const Vazio('Nenhuma fórmula de proteinado ainda.', icone: Icons.agriculture_outlined),
-                FilledButton.icon(
+            return ListView(padding: const EdgeInsets.only(bottom: 88), children: [
+              const CartaoFormular(),
+              const SizedBox(height: 24),
+              const Text('Nenhuma fórmula salva ainda.', textAlign: TextAlign.center),
+              const SizedBox(height: 12),
+              Center(
+                child: FilledButton.icon(
                   icon: const Icon(Icons.table_view),
                   label: const Text('Carregar fórmulas prontas'),
                   onPressed: () => _planilha(context),
                 ),
-              ]),
-            );
+              ),
+            ]);
           }
           return ListView(padding: const EdgeInsets.only(bottom: 88), children: [
+            const CartaoFormular(),
             for (final tipo in tiposEmUso()) ...[
               Secao(tipo,
                   acao: IconButton(

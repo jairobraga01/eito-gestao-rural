@@ -1,3 +1,4 @@
+import 'package:eito_gestao_rural/dados/formular_racao.dart' show TipoRacao;
 import 'package:eito_gestao_rural/dados/db.dart';
 import 'package:eito_gestao_rural/dados/financeiro.dart' show salvarConta;
 import 'package:eito_gestao_rural/dados/funcionarios.dart' show salvarFuncionario;
@@ -84,6 +85,7 @@ import 'package:eito_gestao_rural/telas/pnib.dart' as p75;
 import 'package:eito_gestao_rural/telas/producao_leite.dart' as p76;
 import 'package:eito_gestao_rural/telas/projecao_abate.dart' as p77;
 import 'package:eito_gestao_rural/telas/propriedades.dart' as p78;
+import 'package:eito_gestao_rural/telas/formular_racao.dart' as pfr;
 import 'package:eito_gestao_rural/telas/proteinado.dart' as p79;
 import 'package:eito_gestao_rural/telas/protocolos.dart' as p80;
 import 'package:eito_gestao_rural/telas/ranking_matrizes.dart' as p81;
@@ -342,6 +344,10 @@ final telas = <String, Widget Function()>{
   'ProjecaoAbatePage': () => const p77.ProjecaoAbatePage(),
   'PropriedadesPage': () => const p78.PropriedadesPage(),
   'PropriedadeFormPage': () => const p78.PropriedadeFormPage(),
+  'FormularRacaoPage corte': () => const pfr.FormularRacaoPage(tipo: TipoRacao.corte),
+  'FormularRacaoPage recria': () => const pfr.FormularRacaoPage(tipo: TipoRacao.recria),
+  'FormularRacaoPage leite': () => const pfr.FormularRacaoPage(tipo: TipoRacao.leite),
+  'FormularRacaoPage creep': () => const pfr.FormularRacaoPage(tipo: TipoRacao.creep),
   'ProteinadoPage': () => const p79.ProteinadoPage(),
   'FormulaPage': () => const p79.FormulaPage(),
   'ProtocolosPage': () => const p80.ProtocolosPage(),

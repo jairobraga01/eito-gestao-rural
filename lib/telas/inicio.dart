@@ -47,6 +47,7 @@ import 'base.dart';
 import 'clima.dart' show iconeTempo;
 import 'cotacao_compra.dart' show CartaoCotacoesRespondidas;
 import 'fiscal.dart' show AgendaSanitariaPage, FiscalPage;
+import 'formular_racao.dart' show BotoesRacao;
 import 'funcionarios.dart' show FuncionarioPage;
 import 'dia_a_dia.dart' show DiaADiaPage, FaixaRecados;
 import 'lancamento_voz.dart';
@@ -586,6 +587,11 @@ class _InicioPageState extends State<InicioPage> {
                         () => _abrir(const LancarDocumentoPage()))),
               ])),
             ),
+            // Ração: corte, recria, leite e creep, para quem mexe com a nutrição.
+            if (!simples && podeVer(secProteinado)) ...const [
+              _RotuloSecao('Formular ração'),
+              Padding(padding: EdgeInsets.fromLTRB(12, 0, 12, 8), child: BotoesRacao(ladoALado: true)),
+            ],
             if (_continuar().isNotEmpty) ...[
               const _RotuloSecao('Continuar de onde parou'),
               _Continuar(_continuar()),

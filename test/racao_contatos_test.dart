@@ -5,6 +5,8 @@ import 'package:eito_gestao_rural/dados/proteinado.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'formula_exemplo.dart';
+
 void main() {
   late int pid;
 
@@ -21,7 +23,7 @@ void main() {
     await pumpEventQueue();
     final milho = insumos().firstWhere((i) => i['nome'] == 'Milho')['id'] as int;
     await entradaEstoque(milho, 500, data: '2026-10-01');
-    final f = formulas().firstWhere((f) => f['nome'] == 'Fortaleza');
+    final f = await formulaExemplo();
     final c = CalculoFormula(f);
 
     final preco = await baterRacao(f, data: '2026-10-10', kgBatidos: c.kgBatida);
@@ -47,7 +49,7 @@ void main() {
     await pumpEventQueue();
     final milho = insumos().firstWhere((i) => i['nome'] == 'Milho')['id'] as int;
     await entradaEstoque(milho, 500, data: '2026-10-01');
-    final f = formulas().firstWhere((f) => f['nome'] == 'Fortaleza');
+    final f = await formulaExemplo();
     final kg = CalculoFormula(f).kgBatida;
     await baterRacao(f, data: '2026-10-10', kgBatidos: kg, foraDoEstoque: {milho}, fornecedor: 'Agro Boi');
     await pumpEventQueue();
@@ -59,7 +61,7 @@ void main() {
   test('não apaga batida de ração já usada no trato', () async {
     await carregarPlanilhaProteinado();
     await pumpEventQueue();
-    final f = formulas().firstWhere((f) => f['nome'] == 'Fortaleza');
+    final f = await formulaExemplo();
     final kg = CalculoFormula(f).kgBatida;
     await baterRacao(f, data: '2026-10-10', kgBatidos: kg);
     await pumpEventQueue();

@@ -3,8 +3,9 @@ import 'package:material_ui/material_ui.dart';
 import '../dados/db.dart';
 import '../dados/formular_racao.dart';
 import '../dados/leite.dart' show vacasLeiteiras;
-import '../dados/proteinado.dart' show insumos, precoKgInsumo;
+import '../dados/proteinado.dart' show CalculoFormula, insumos, precoKgInsumo, tipoFormula;
 import '../dados/racoes_mercado.dart';
+import '../dados/tipo_da_formula.dart';
 import '../tema.dart';
 import '../util/util.dart';
 import 'desenho_gado.dart';
@@ -131,34 +132,72 @@ class TiposRacaoPage extends StatelessWidget {
           const SizedBox(width: 4),
           Flexible(child: Text(t, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Cores.olivaEscuro))),
         ]);
-    Widget cartao(String nome, String quando, List<Widget> etiquetas, VoidCallback aoTocar) => Card(
-          margin: const EdgeInsets.symmetric(vertical: 5),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: aoTocar,
-            child: IntrinsicHeight(
-              child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Container(width: 10, color: fundo),
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 12, 4, 12),
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(nome, style: const TextStyle(fontSize: 17.5, fontWeight: FontWeight.w800)),
-                      Text(quando),
-                      const SizedBox(height: 6),
-                      Wrap(spacing: 14, runSpacing: 4, children: etiquetas),
-                    ]),
-                  ),
-                ),
-                const Icon(Icons.chevron_right),
-                const SizedBox(width: 6),
+    Widget minhaFormula(Reg f, RacaoMercado m) {
+      final fora = foraDoTipo(f, m);
+      final c = CalculoFormula(f);
+      final pb = proteinaDaFormula(f);
+      return InkWell(
+        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => FormulaPage(formula: f))),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 48),
+          color: fundo.withValues(alpha: 0.18),
+          padding: const EdgeInsets.fromLTRB(22, 8, 6, 8),
+          child: Row(children: [
+            const Icon(Icons.receipt_long_outlined, size: 22, color: Cores.olivaEscuro),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('${txt(f['nome'])} (${tipoFormula(f).toLowerCase()})', style: const TextStyle(fontWeight: FontWeight.w800)),
+                Text([
+                  if (pb != null) '${numeroBr(pb, casas: 0)}% de proteína',
+                  '${numeroBr(c.gramasDia, casas: 0)} g/dia',
+                  if (c.precoKg != null) '${moeda(c.precoKg)}/kg',
+                ].join(' · ')),
+                if (fora.isNotEmpty)
+                  Text('Confira: ${fora.join(' e ')}',
+                      style: const TextStyle(color: Cores.alerta, fontWeight: FontWeight.w700)),
               ]),
             ),
-          ),
+            const Icon(Icons.chevron_right),
+          ]),
+        ),
+      );
+    }
+
+    Widget cartao(String nome, String quando, List<Widget> etiquetas, VoidCallback aoTocar, [RacaoMercado? m]) => Card(
+          margin: const EdgeInsets.symmetric(vertical: 5),
+          clipBehavior: Clip.antiAlias,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            InkWell(
+                onTap: aoTocar,
+                child: IntrinsicHeight(
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    Container(width: 10, color: fundo),
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 12, 4, 12),
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text(nome, style: const TextStyle(fontSize: 17.5, fontWeight: FontWeight.w800)),
+                          Text(quando),
+                          const SizedBox(height: 6),
+                          Wrap(spacing: 14, runSpacing: 4, children: etiquetas),
+                        ]),
+                      ),
+                    ),
+                    const Icon(Icons.chevron_right),
+                    const SizedBox(width: 6),
+                  ]),
+                ),
+              ),
+            if (m != null && formulasDaRacao(m).isNotEmpty) ...[
+              const Padding(padding: EdgeInsets.fromLTRB(22, 2, 12, 4), child: Text('Suas fórmulas deste tipo')),
+              for (final f in formulasDaRacao(m)) minhaFormula(f, m),
+            ],
+          ]),
         );
     return Scaffold(
       appBar: AppBar(title: Text(tipo == TipoRacao.creep ? tipo.titulo : 'Ração: ${tipo.titulo}')),
-      body: ListView(padding: const EdgeInsets.fromLTRB(12, 12, 12, 24), children: [
+      body: ValueListenableBuilder(valueListenable: Db.changes, builder: (context, _, __) => ListView(padding: const EdgeInsets.fromLTRB(12, 12, 12, 24), children: [
         Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(color: fundo, borderRadius: BorderRadius.circular(18)),
@@ -211,7 +250,8 @@ class TiposRacaoPage extends StatelessWidget {
                 etiqueta(Icons.scale_outlined, quantoSeDa(m)),
                 if (m.ganho.isNotEmpty) etiqueta(Icons.trending_up, 'Ganho ${m.ganho}'),
               ],
-              () => abrir(m)),
+              () => abrir(m),
+              m),
         if (tipo == TipoRacao.corte || tipo == TipoRacao.leite)
           cartao(
               nomeDietaTotal(tipo),
@@ -223,7 +263,7 @@ class TiposRacaoPage extends StatelessWidget {
           child: Text('Faixas de publicações da Embrapa e do SENAR e de rótulos de fábricas de ração. '
               'O ganho depende do pasto e do gado.'),
         ),
-      ]),
+      ])),
     );
   }
 }
@@ -481,7 +521,7 @@ class _FormularRacaoPageState extends State<FormularRacaoPage> {
     Future.delayed(const Duration(milliseconds: 400), c.dispose);
     if (nome == null || !mounted) return;
     setState(() => _salvando = true);
-    final f = await salvarRacao(r, tipo: tipo, nome: nome, kgBatida: _v(batida), cabecas: _cab, meses: _meses, data: hojeIso());
+    final f = await salvarRacao(r, tipo: tipo, nome: nome, kgBatida: _v(batida), cabecas: _cab, meses: _meses, data: hojeIso(), racao: m?.nome);
     if (!mounted) return;
     avisar(context, 'Ração salva em Fórmulas.');
     Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => FormulaPage(formula: f)));

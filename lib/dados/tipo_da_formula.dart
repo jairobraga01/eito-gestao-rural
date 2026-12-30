@@ -1,0 +1,75 @@
+// A que ração do mercado corresponde uma fórmula da fazenda, pela proteína
+// da receita e pelo consumo por cabeça.
+import 'db.dart';
+import 'formular_racao.dart';
+import 'proteinado.dart';
+import 'racoes_mercado.dart';
+
+/// Escolha guardada em `racao` quando o usuário não quer nenhum tipo.
+const semTipoDeRacao = 'Nenhum';
+
+/// Nomes de todos os tipos, sem repetir os que servem para corte e recria.
+final nomesDasRacoes = <String>{for (final l in racoesMercado.values) for (final m in l) m.nome}.toList();
+
+/// Proteína da mistura (%), pela composição média; não conta a do núcleo.
+/// Null quando mais de 5% da batida é ingrediente que o app não conhece.
+double? proteinaDaFormula(Reg f) {
+  final c = CalculoFormula(f);
+  if (c.kgBatida <= 0) return null;
+  var pb = 0.0, fora = 0.0;
+  for (final l in c.linhas) {
+    final i = ingredienteDoInsumo(l.nome);
+    i == null ? fora += l.kg : pb += l.kg * i.ms / 100 * i.pb / 100;
+  }
+  return fora > c.kgBatida * 0.05 ? null : pb / c.kgBatida * 100;
+}
+
+/// Sal branco na mistura (%).
+double _sal(Reg f) {
+  final c = CalculoFormula(f);
+  final kg = c.linhas.where((l) => identical(ingredienteDoInsumo(l.nome), salBranco)).fold<double>(0, (s, l) => s + l.kg);
+  return c.kgBatida <= 0 ? 0 : kg / c.kgBatida * 100;
+}
+
+/// Tipo que o app deduz da receita, ou null quando nenhum serve.
+String? tipoDeduzido(Reg f) {
+  final pb = proteinaDaFormula(f);
+  final g = CalculoFormula(f).gramasDia;
+  if (pb == null || g <= 0) return null;
+  switch (tipoFormula(f)) {
+    case 'Ração creep':
+      // Creep é uma fase só: entra sempre, e a tela avisa o que está fora.
+      return _sal(f) >= 5 ? 'Creep de baixo consumo' : 'Creep 18%';
+    case 'Ração leite':
+      if (pb < 15 || pb > 29) return null;
+      return pb < 19.5 ? 'Lactação 18%' : (pb < 23 ? 'Lactação 22%' : 'Lactação 24%');
+    case 'Alto consumo' || 'Médio consumo' || 'Baixo consumo':
+      if (g <= 600) return pb < 18 || pb > 48 ? null : (pb >= 30 ? 'Proteinado da seca' : 'Proteinado das águas');
+      if (g <= 1500) return pb < 14 || pb > 35 ? null : (pb >= 23 ? 'Proteico-energético da seca' : 'Proteico-energético das águas');
+      if (pb < 14 || pb > 26) return null;
+      if (g > 5500) return pb <= 19 ? 'Terminação intensiva a pasto (TIP)' : null;
+      return pb >= 19.5 ? 'Recria intensiva a pasto (RIP)' : 'Semiconfinamento';
+  }
+  return null;
+}
+
+/// Tipo da fórmula: o escolhido pelo usuário ou o deduzido.
+String? racaoDaFormula(Reg f) {
+  final r = f['racao'];
+  if (r == semTipoDeRacao) return null;
+  return r is String && nomesDasRacoes.contains(r) ? r : tipoDeduzido(f);
+}
+
+/// O que a fórmula tem de diferente do tipo dela, para conferir.
+List<String> foraDoTipo(Reg f, RacaoMercado m) {
+  final pb = proteinaDaFormula(f);
+  final kg = CalculoFormula(f).gramasDia / 1000;
+  return [
+    if (pb != null && pb < m.pb * 0.8) 'proteína baixa (o usual é ${m.pbRotulo})',
+    // Pelo peso médio do tipo, com folga de metade.
+    if (m.medida == MedidaRacao.peso && kg > m.animal * m.ate / 100 * 1.5) 'quantidade alta para o peso',
+  ];
+}
+
+/// Fórmulas da fazenda que são deste tipo do mercado.
+List<Reg> formulasDaRacao(RacaoMercado m) => [for (final f in formulas()) if (racaoDaFormula(f) == m.nome) f];

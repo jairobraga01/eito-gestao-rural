@@ -2,6 +2,7 @@ import 'package:eito_gestao_rural/dados/db.dart';
 import 'package:eito_gestao_rural/dados/formular_racao.dart' show TipoRacao;
 import 'package:eito_gestao_rural/dados/proteinado.dart';
 import 'package:eito_gestao_rural/dados/racoes_mercado.dart';
+import 'package:eito_gestao_rural/dados/tipo_da_formula.dart';
 import 'package:eito_gestao_rural/telas/formular_racao.dart';
 import 'package:eito_gestao_rural/telas/proteinado.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -81,6 +82,50 @@ void main() {
         await t.pump(const Duration(seconds: 20));
       }));
 
+  testWidgets('cada fórmula da fazenda aparece dentro do tipo dela', (t) => semContarCorte(() async {
+        await abrirPainel(t, 'zootecnista');
+        await carregarPlanilhaProteinado();
+        await esperar(t);
+        final tipos = {for (final f in formulas()) '${tipoFormula(f)}: ${f['nome']}': racaoDaFormula(f)};
+        expect(tipos, {
+          'Alto consumo: Agrocria': 'Proteico-energético das águas',
+          'Alto consumo: Nutroeste': 'Proteico-energético da seca',
+          'Alto consumo: Nutroeste 2': 'Recria intensiva a pasto (RIP)',
+          'Médio consumo: Médio consumo': 'Proteico-energético da seca',
+          'Baixo consumo: Agrocria': 'Proteinado da seca',
+          'Baixo consumo: Nutroeste': 'Proteinado das águas',
+          'Ração creep: Nutroeste': 'Creep 18%',
+          'Ração leite: Concentrado leite': 'Lactação 24%',
+        });
+        // Só a creep da lista pronta sai do usual: pouca proteína e muita ração.
+        final fora = {
+          for (final l in racoesMercado.values)
+            for (final m in l)
+              for (final f in formulasDaRacao(m))
+                if (foraDoTipo(f, m).isNotEmpty) '${m.nome}: ${f['nome']}': foraDoTipo(f, m).length,
+        };
+        expect(fora, {'Creep 18%: Nutroeste': 2});
+        abrirFormular(t.element(find.byType(Scaffold).first), TipoRacao.corte);
+        await esperar(t);
+        final nutroeste = find.text('Nutroeste (baixo consumo)');
+        await t.scrollUntilVisible(nutroeste, 200,
+            scrollable: find.descendant(of: find.byType(TiposRacaoPage), matching: find.byType(Scrollable)).first);
+        await t.ensureVisible(nutroeste);
+        await esperar(t);
+        await t.tap(nutroeste);
+        await esperar(t);
+        expect(find.byType(FormulaPage), findsOneWidget);
+        expect(find.text('Automático: proteinado das águas'), findsOneWidget);
+        // A escolha do usuário vale mais que a dedução.
+        final f = formulas().firstWhere((f) => f['nome'] == 'Nutroeste' && tipoFormula(f) == 'Baixo consumo');
+        await Db.atualizar('formulas', f['id'] as int, {'racao': semTipoDeRacao});
+        expect(racaoDaFormula(formulas().firstWhere((f) => f['nome'] == 'Nutroeste' && tipoFormula(f) == 'Baixo consumo')), isNull);
+        await Db.atualizar('formulas', f['id'] as int, {'racao': 'Proteinado da seca'});
+        expect(racaoDaFormula(formulas().firstWhere((f) => f['nome'] == 'Nutroeste' && tipoFormula(f) == 'Baixo consumo')), 'Proteinado da seca');
+        await t.pumpWidget(const SizedBox());
+        await t.pump(const Duration(seconds: 20));
+      }));
+
   testWidgets('salvar leva a ração para Fórmulas', (t) => semContarCorte(() async {
         await abrirPainel(t, 'zootecnista');
         await carregarPlanilhaProteinado();
@@ -98,6 +143,7 @@ void main() {
         expect(find.byType(FormulaPage), findsOneWidget);
         expect(formulas().length, antes + 1);
         expect(formulas().where((f) => f['nome'] == 'Creep 18% · 120 kg').single['tipo'], 'Ração creep');
+        expect(racaoDaFormula(formulas().firstWhere((f) => f['nome'] == 'Creep 18% · 120 kg')), 'Creep 18%');
         expect(Db.registros('insumos').where((i) => i['nome'] == 'Milho').length, 1);
         await t.pumpWidget(const SizedBox());
         await t.pump(const Duration(seconds: 20));

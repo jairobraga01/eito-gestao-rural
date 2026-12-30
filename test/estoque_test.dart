@@ -7,6 +7,8 @@ import 'package:eito_gestao_rural/dados/voz.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'formula_exemplo.dart';
+
 void main() {
   late int pid;
 
@@ -61,7 +63,7 @@ void main() {
     await pumpEventQueue();
     final milho = insumos().firstWhere((i) => i['nome'] == 'Milho')['id'] as int;
     await entradaEstoque(milho, 500, data: '2026-10-01');
-    final f = formulas().firstWhere((f) => f['nome'] == 'Fortaleza');
+    final f = await formulaExemplo();
     final custo = await registrarBatida(f, data: '2026-10-10');
     await pumpEventQueue();
     expect(saldo(milho), 360);

@@ -5,6 +5,8 @@ import 'package:eito_gestao_rural/dados/proteinado.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'formula_exemplo.dart';
+
 void main() {
   setUp(() async {
     Db.bancoTeste = FakeFirebaseFirestore();
@@ -16,7 +18,7 @@ void main() {
   Reg formula(String tipo, String nome) => formulas().firstWhere((f) => f['tipo'] == tipo && f['nome'] == nome);
 
   test('fórmulas da planilha batem com o cálculo dela', () async {
-    expect(await carregarPlanilhaProteinado(), 11);
+    expect(await carregarPlanilhaProteinado(), 8);
     await pumpEventQueue();
     expect(await carregarPlanilhaProteinado(), 0); // não duplica
 
@@ -28,8 +30,6 @@ void main() {
     expect(n.kgSeca, closeTo(40.5, 1e-9));
     expect(n.custoSeca, closeTo(73.305, 1e-9));
 
-    expect(CalculoFormula(formula('Baixo consumo', 'Fortaleza')).custoBatida, closeTo(720.8, 1e-9));
-    expect(CalculoFormula(formula('Baixo consumo', 'Guedcy')).custoBatida, closeTo(688, 0.05));
     expect(CalculoFormula(formula('Alto consumo', 'Nutroeste 2')).custoBatida, closeTo(703.92, 1e-9));
     // A planilha divide por 400, mas a batida tem 800 kg.
     expect(CalculoFormula(formula('Alto consumo', 'Nutroeste')).precoKg, closeTo(1658.4 / 800, 1e-9));
@@ -55,7 +55,7 @@ void main() {
     await pumpEventQueue();
     final milho = insumos().firstWhere((i) => i['nome'] == 'Milho');
     await Db.atualizar('insumos', milho['id'] as int, {'preco_saco': 90});
-    final f = formula('Baixo consumo', 'Fortaleza');
+    final f = await formulaExemplo();
     expect(CalculoFormula(f).custoBatida, closeTo(720.8 + 140 * 0.2, 1e-9));
 
     await registrarBatida(f, data: '2026-10-15', batidas: 2);

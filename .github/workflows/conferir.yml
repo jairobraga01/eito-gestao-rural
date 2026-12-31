@@ -39,5 +39,8 @@ jobs:
       - name: Compilar
         run: flutter build web --release --no-web-resources-cdn
 
+      - name: Lista de arquivos do app (mesmo passo da publicação)
+        run: python3 scripts/lista_do_app.py build/web 1 && node --check build/web/sw.js
+
       - name: Testes da cobrança por Pix (functions)
         run: cd functions && npm ci && npm test

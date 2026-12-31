@@ -2,13 +2,28 @@
 // abra no curral sem sinal. Os DADOS (animais, pesagens) não passam por aqui:
 // quem guarda e sincroniza os dados é o Firestore, com cache próprio.
 //
-// O número abaixo é trocado sozinho a cada publicação pelo GitHub Actions,
+// O número abaixo é trocado a cada publicação por scripts/lista_do_app.py,
 // para os aparelhos baixarem o app novo.
 const CACHE = 'eito-v1';
-const ESSENCIAIS = ['./', 'index.html', 'manifest.json', 'flutter_bootstrap.js', 'main.dart.js', 'favicon.png', 'icons/Icon-192.png'];
-// Demais arquivos do app (CanvasKit, fontes, imagens). A lista é preenchida
-// pela publicação; sem ela, esses arquivos vêm da versão anterior guardada.
-const DO_BUILD = [/* ARQUIVOS_DO_BUILD */];
+// Arquivos do app: {'nome': [impressão digital, tamanho]}. Preenchida na
+// publicação por scripts/lista_do_app.py; vazia, o app vem sempre da rede.
+const ARQUIVOS = {/* ARQUIVOS_DO_APP */};
+
+// O desenhista das telas (CanvasKit) tem uma versão para o Chrome e outra para
+// os demais (Safari do iPhone): baixa só a que usa. O Flutter também olha o
+// ImageDecoder, que não existe aqui dentro; todo Chrome atual tem os dois.
+const CHROME = typeof Intl.v8BreakIterator !== 'undefined' && typeof Intl.Segmenter !== 'undefined';
+const naoUsa = (u) => u.startsWith('canvaskit/') && u.startsWith('canvaskit/chromium/') !== CHROME;
+// Sem estes o app não abre: se um falhar, a versão nova espera e a atual continua.
+const essencial = (u) => /^(index\.html|main\.dart\.js|flutter_bootstrap\.js|canvaskit\/.*|assets\/(FontManifest|AssetManifest).*|assets\/fonts\/.*)$/.test(u);
+const BASE = new URL('./', self.location.href);
+const endereco = (u) => new URL(u, BASE).href;
+// Nome na lista do arquivo pedido (sem o que vem depois do ?). Null se não é do app.
+const nomeDoApp = (url) => {
+  if (url.origin !== BASE.origin || !url.pathname.startsWith(BASE.pathname)) return null;
+  const n = decodeURIComponent(url.pathname.slice(BASE.pathname.length)) || 'index.html';
+  return Object.prototype.hasOwnProperty.call(ARQUIVOS, n) ? n : null;
+};
 
 // Scripts do Firebase e fontes vêm de servidores do Google: guardar também,
 // senão o app não abre sem internet. Os pedaços do mapa (satélite e ruas) já
@@ -46,27 +61,114 @@ async function receberCompartilhado(req) {
   return Response.redirect('./?atalho=compartilhado', 303);
 }
 
+async function digital(dados) {
+  const h = new Uint8Array(await crypto.subtle.digest('SHA-256', dados));
+  return Array.from(h, (b) => b.toString(16).padStart(2, '0')).join('').slice(0, 32);
+}
+
+// Baixa contando os bytes, para o botão "Atualizar app" mostrar o andamento.
+async function baixar(u, aoReceber) {
+  // Download parado: 20 segundos sem chegar nada, desiste e tenta de novo.
+  const corte = new AbortController();
+  let relogio;
+  const vivo = () => {
+    clearTimeout(relogio);
+    relogio = setTimeout(() => corte.abort(), 20000);
+  };
+  const partes = [];
+  let r, chegou = 0;
+  vivo();
+  try {
+    r = await fetch(new Request(endereco(u), { cache: 'no-cache' }), { signal: corte.signal });
+    if (!r.ok) throw new Error(u + ': ' + r.status);
+    const leitor = r.body.getReader();
+    for (;;) {
+      const { done, value } = await leitor.read();
+      if (done) break;
+      vivo();
+      partes.push(value);
+      chegou += value.length;
+      aoReceber(value.length);
+    }
+  } catch (e) {
+    aoReceber(-chegou);
+    throw e;
+  } finally {
+    clearTimeout(relogio);
+  }
+  const dados = await new Blob(partes).arrayBuffer();
+  // Página de Wi-Fi no lugar do app, arquivo cortado ou de outra versão.
+  if ((await digital(dados)) !== ARQUIVOS[u][0]) throw new Error(u + ' veio diferente');
+  return new Response(dados, { headers: { 'content-type': r.headers.get('content-type') || 'application/octet-stream' } });
+}
+
 // Instala a versão nova inteira antes de trocar: se o aparelho ficar sem
-// sinal logo depois da atualização, o app ainda abre.
+// sinal logo depois da atualização, o app ainda abre. Só baixa o que mudou: o
+// que já está no aparelho com a mesma impressão digital é copiado. Se a
+// internet cair no meio, o que já chegou fica guardado para a próxima vez.
+async function instalar() {
+  const nova = await caches.open(CACHE);
+  const outras = await Promise.all((await caches.keys()).filter((k) => k !== CACHE && k !== COMPARTILHADO).map((k) => caches.open(k)));
+  const faltam = [];
+  for (const u of Object.keys(ARQUIVOS)) {
+    let tem = false;
+    for (const c of [nova, ...outras]) {
+      const r = await c.match(endereco(u));
+      if (!r || r.type === 'opaque') continue;
+      const dados = await r.arrayBuffer();
+      if ((await digital(dados)) !== ARQUIVOS[u][0]) continue;
+      if (c !== nova) {
+        await nova.put(endereco(u), new Response(dados, { headers: { 'content-type': r.headers.get('content-type') || 'application/octet-stream' } }));
+      }
+      tem = true;
+      break;
+    }
+    if (!tem && !naoUsa(u)) faltam.push(u);
+  }
+
+  const total = faltam.reduce((s, u) => s + ARQUIVOS[u][1], 0);
+  let feito = 0, avisado = 0;
+  const avisar = async () => {
+    for (const c of await self.clients.matchAll({ includeUncontrolled: true, type: 'window' })) c.postMessage({ eito: 'baixando', feito, total });
+  };
+  await avisar();
+  const falhas = [];
+  // Três por vez, os essenciais primeiro.
+  const fila = faltam.sort((a, b) => essencial(b) - essencial(a));
+  await Promise.all([0, 1, 2].map(async () => {
+    while (fila.length) {
+      const u = fila.shift();
+      for (let vez = 1; ; vez++) {
+        try {
+          const r = await baixar(u, (n) => {
+            feito += n;
+            if (n > 0 && Date.now() - avisado > 300) {
+              avisado = Date.now();
+              avisar();
+            }
+          });
+          await nova.put(endereco(u), r);
+          break;
+        } catch (e) {
+          if (vez === 3) {
+            falhas.push(u);
+            break;
+          }
+          await new Promise((ok) => setTimeout(ok, 1500 * vez));
+        }
+      }
+    }
+  }));
+  const grave = falhas.find(essencial);
+  if (grave) throw new Error('Versão nova incompleta: ' + grave);
+}
+
 self.addEventListener('install', (e) => {
-  e.waitUntil(
-    caches.open(CACHE).then(async (c) => {
-      await c.addAll(ESSENCIAIS.map((u) => new Request(u, { cache: 'reload' })));
-      // Os outros um a um: um arquivo que falhe não impede a atualização.
-      // Material de divulgação (marketing/) e vídeo não vão para o aparelho: só abrem com sinal.
-      await Promise.all(
-        DO_BUILD.filter((u) => !u.startsWith('marketing/') && !u.startsWith('video/')).map((u) =>
-          fetch(new Request(u, { cache: 'reload' }))
-            .then((r) => (r.ok ? c.put(u, r) : null))
-            .catch(() => null)
-        )
-      );
-    }).then(() => self.skipWaiting())
-  );
+  e.waitUntil(instalar().then(() => self.skipWaiting()));
 });
 
-// Antes de apagar a versão antiga, traz dela o que a nova não conseguiu
-// baixar (CanvasKit, fontes, mapas já vistos).
+// Antes de apagar a versão antiga, traz dela os mapas já vistos, os scripts
+// externos e o que a nova não conseguiu baixar.
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     (async () => {
@@ -76,8 +178,11 @@ self.addEventListener('activate', (e) => {
         const velha = await caches.open(k);
         for (const req of await velha.keys()) {
           const u = new URL(req.url);
-          const doApp = u.origin === self.location.origin;
-          if (doApp && ESSENCIAIS.some((x) => u.pathname.endsWith('/' + x.replace('./', '')))) continue;
+          // Arquivo do app que saiu da lista, ou CanvasKit de outra versão: fica para trás.
+          if (u.origin === BASE.origin) {
+            const n = nomeDoApp(u);
+            if (!n || n.startsWith('canvaskit/')) continue;
+          }
           if (!(await nova.match(req))) {
             const r = await velha.match(req);
             if (r) await nova.put(req, r);
@@ -128,51 +233,37 @@ self.addEventListener('fetch', (e) => {
   // trocar o app guardado.
   if (/\.html$/.test(url.pathname) && !url.pathname.endsWith('/index.html')) return;
 
-  // Abrir o app: tenta a rede (versão nova); sem sinal, usa a guardada.
+  // Arquivos do app: do aparelho, sem gastar internet ao abrir. A versão nova
+  // chega inteira pela instalação deste arquivo (sw.js).
+  const nome = nomeDoApp(url);
+  if (nome) {
+    e.respondWith(
+      (async () => {
+        const c = await caches.open(CACHE);
+        const guardado = await c.match(endereco(nome));
+        if (guardado) return guardado;
+        const r = await fetch(req);
+        if (r.ok && !r.redirected) {
+          const dados = await r.clone().arrayBuffer();
+          if ((await digital(dados)) === ARQUIVOS[nome][0]) {
+            await c.put(endereco(nome), new Response(dados, { headers: { 'content-type': r.headers.get('content-type') || '' } })).catch(() => null);
+          }
+        }
+        return r;
+      })()
+    );
+    return;
+  }
+
+  // Outro endereço aberto na barra: da rede; sem sinal, abre o app.
   if (req.mode === 'navigate') {
     e.respondWith(
-      (async () => {
-        const guardado = await caches.match('index.html');
-        const daRede = fetch(req).then((r) => {
-          // Só guarda o app de verdade: nada de erro, redirecionamento ou portal de Wi-Fi.
-          const tipo = r.headers.get('content-type') || '';
-          if (r.ok && !r.redirected && tipo.includes('text/html')) {
-            const copia = r.clone();
-            caches.open(CACHE).then((c) => c.put('index.html', copia));
-          }
-          return r;
-        });
-        if (!guardado) return daRede;
-        // Sinal fraco (a rede não cai, só não responde): abre a guardada em 4 s.
-        const espera = new Promise((ok) => setTimeout(() => ok(guardado), 4000));
-        return Promise.race([daRede.catch(() => guardado), espera]);
-      })()
+      fetch(req).catch(async () => (await caches.match(endereco('index.html'))) || Response.error())
     );
     return;
   }
 
-  // Código do app (main.dart.js e companhia): sempre tenta a versão nova da
-  // rede ao abrir; sem sinal (ou rede lenta, mais de 4 s), usa a guardada.
-  if (url.origin === self.location.origin && ESSENCIAIS.some((x) => x !== './' && url.pathname.endsWith('/' + x))) {
-    e.respondWith(
-      (async () => {
-        const guardado = await caches.match(req);
-        const daRede = fetch(req, { cache: 'no-cache' }).then((r) => {
-          if (r.ok) {
-            const copia = r.clone();
-            caches.open(CACHE).then((c) => c.put(req, copia));
-          }
-          return r;
-        });
-        if (!guardado) return daRede;
-        const espera = new Promise((ok) => setTimeout(() => ok(guardado), 4000));
-        return Promise.race([daRede.catch(() => guardado), espera]);
-      })()
-    );
-    return;
-  }
-
-  // Demais arquivos (CanvasKit, fontes, imagens): do aparelho na hora e atualiza por trás.
+  // Demais arquivos do site: do aparelho na hora e atualiza por trás.
   e.respondWith(
     caches.match(req).then((guardado) => {
       const daRede = fetch(req, { cache: 'no-cache' })

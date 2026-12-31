@@ -46,6 +46,8 @@ call flutter pub get || goto erro
 echo.
 echo Compilando o app (pode levar alguns minutos)...
 call flutter build web --release --no-web-resources-cdn || goto erro
+rem Sem esta lista o app nao abre sem sinal. Precisa do Python instalado.
+python scripts\lista_do_app.py build\web %RANDOM%%RANDOM% || goto erro
 
 echo.
 echo Entrando na conta do Firebase (vai abrir o navegador na primeira vez)...

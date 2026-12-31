@@ -83,51 +83,108 @@
           });
         });
       });
-      // Botão "Atualizar o app": baixa a versão nova inteira e só então reabre.
-      // Reabrir no meio do download, com sinal fraco, trazia a versão antiga.
-      var atualizando = false;
+      // Faixa de aviso por cima do app: texto, andamento e botões.
+      var faixa = null;
+      var fecharFaixa = function () { if (faixa) faixa.remove(); faixa = null; };
+      var avisar = function (texto, botoes, parte) {
+        fecharFaixa();
+        faixa = document.createElement('div');
+        faixa.id = 'eito-atualizacao';
+        faixa.setAttribute('role', 'status');
+        faixa.style.cssText = 'position:fixed;left:16px;right:16px;bottom:calc(84px + env(safe-area-inset-bottom));max-width:480px;margin:0 auto;z-index:2147483000;background:#002776;color:#fff;padding:16px;border-radius:16px;text-align:center;font:700 17px -apple-system,BlinkMacSystemFont,Roboto,sans-serif;box-shadow:0 4px 24px rgba(0,0,0,.4)';
+        var t = document.createElement('div');
+        t.textContent = texto;
+        faixa.appendChild(t);
+        if (parte !== undefined) {
+          var trilho = document.createElement('div');
+          trilho.style.cssText = 'height:10px;border-radius:5px;background:rgba(255,255,255,.25);margin-top:12px;overflow:hidden';
+          var cheio = document.createElement('div');
+          cheio.style.cssText = 'height:100%;background:#FFD600;width:' + Math.round(parte * 100) + '%';
+          trilho.appendChild(cheio);
+          faixa.appendChild(trilho);
+        }
+        (botoes || []).forEach(function (b, i) {
+          var e = document.createElement('button');
+          e.type = 'button';
+          e.textContent = b[0];
+          e.style.cssText = 'min-height:48px;margin:12px 6px 0;padding:0 18px;border-radius:12px;border:0;font:inherit;' + (i === 0 ? 'background:#FFD600;color:#3E2723' : 'background:rgba(255,255,255,.18);color:#fff');
+          e.onclick = b[1];
+          faixa.appendChild(e);
+        });
+        document.body.appendChild(faixa);
+      };
+      var abrirNova = function () { location.reload(); };
+      var versaoNova = false, recarregou = false, saiuEm = 0, pediu = false, sinal = 0;
+      var tinhaApp = !!navigator.serviceWorker.controller;
+      // Só o número, para a pessoa conferir se está na última.
+      var versao = async function () {
+        var n = (await caches.keys()).map(function (k) { return +((/^eito-v(\d+)$/.exec(k) || [])[1] || 0); });
+        return Math.max.apply(null, [0].concat(n));
+      };
+      navigator.serviceWorker.addEventListener('message', function (e) {
+        var d = e.data || {};
+        if (d.eito !== 'baixando') return;
+        sinal = Date.now();
+        if (!pediu) return;
+        var parte = d.total ? Math.min(d.feito / d.total, 1) : 1;
+        avisar('Baixando a versão nova: ' + Math.round(parte * 100) + '%', null, parte);
+      });
+      // Botão "Atualizar app": espera a versão nova chegar inteira e só então
+      // reabre. Reabrir no meio do download trazia a versão antiga.
       window.eitoAtualizar = async function () {
-        if (atualizando) return;
-        atualizando = true;
-        var aviso = document.createElement('div');
-        aviso.setAttribute('role', 'status');
-        aviso.textContent = 'Baixando a versão nova. O app vai abrir de novo sozinho…';
-        aviso.style.cssText = 'position:fixed;left:16px;right:16px;top:40%;z-index:2147483000;background:#002776;color:#fff;padding:20px;border-radius:16px;text-align:center;font:700 18px -apple-system,BlinkMacSystemFont,Roboto,sans-serif;box-shadow:0 4px 24px rgba(0,0,0,.4)';
-        document.body.appendChild(aviso);
-        var espera = function (ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); };
-        var baixar = async function () {
+        if (pediu) return;
+        if (versaoNova) return abrirNova();
+        pediu = true;
+        avisar('Procurando versão nova…');
+        try {
           var r = await navigator.serviceWorker.getRegistration();
-          if (!r) return;
+          if (!r) return abrirNova();
           await r.update();
           var novo = r.installing || r.waiting;
-          if (!novo) return;
-          await new Promise(function (ok) {
-            var ver = function () { if (novo.state === 'activated' || novo.state === 'redundant') ok(); };
-            novo.addEventListener('statechange', ver);
-            ver();
-          });
-        };
-        // Sem sinal ou download parado: reabre do mesmo jeito depois de 90 segundos.
-        try { await Promise.race([baixar(), espera(90000)]); } catch (e) {}
-        location.reload();
-      };
-      // Versão nova instalada: não recarrega com o app em uso (venda sendo
-      // digitada, pesagem em série). Recarrega quando o app volta depois de
-      // ficar 5 minutos fora da tela, ou pelo botão "Atualizar app".
-      if (navigator.serviceWorker.controller) {
-        var versaoNova = false, saiuEm = 0, recarregou = false;
-        navigator.serviceWorker.addEventListener('controllerchange', function () {
-          versaoNova = true;
-        });
-        document.addEventListener('visibilitychange', function () {
-          if (document.visibilityState === 'hidden') {
-            saiuEm = Date.now();
-          } else if (versaoNova && !recarregou && saiuEm && Date.now() - saiuEm > 5 * 60 * 1000) {
-            recarregou = true;
-            location.reload();
+          if (!novo) {
+            if (versaoNova) return abrirNova();
+            var v = await versao();
+            avisar('Você já está na última versão' + (v ? ' (' + v + ')' : '') + '.', [['OK', fecharFaixa]]);
+            return;
           }
-        });
-      }
+          sinal = Date.now();
+          // Desiste só quando fica 1 minuto sem chegar nada.
+          var chegou = await new Promise(function (ok) {
+            var relogio = setInterval(function () {
+              if (novo.state === 'activated') { clearInterval(relogio); ok(true); }
+              else if (novo.state === 'redundant' || Date.now() - sinal > 60000) { clearInterval(relogio); ok(false); }
+            }, 300);
+          });
+          if (chegou) return abrirNova();
+          throw new Error('incompleta');
+        } catch (e) {
+          avisar('A internet está fraca e a versão nova não chegou inteira. O que já baixou fica guardado: tente de novo daqui a pouco.', [['OK', fecharFaixa]]);
+        } finally {
+          pediu = false;
+        }
+      };
+      // Versão nova pronta: não recarrega com o app em uso (venda sendo
+      // digitada, pesagem em série). Mostra um aviso com botão; troca sozinha se
+      // a pessoa ainda não tocou em nada ou ao voltar depois de 5 minutos.
+      var mexeu = false;
+      ['pointerdown', 'keydown', 'touchstart'].forEach(function (n) {
+        window.addEventListener(n, function () { mexeu = true; }, { capture: true, passive: true });
+      });
+      navigator.serviceWorker.addEventListener('controllerchange', function () {
+        if (!tinhaApp) { tinhaApp = true; return; } // primeira visita: já é a versão atual
+        versaoNova = true;
+        if (pediu || recarregou) return;
+        if (!mexeu) { recarregou = true; return abrirNova(); }
+        avisar('Versão nova pronta. Se estiver digitando algo, salve antes.', [['Abrir agora', abrirNova], ['Depois', fecharFaixa]]);
+      });
+      document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState === 'hidden') {
+          saiuEm = Date.now();
+        } else if (versaoNova && !recarregou && saiuEm && Date.now() - saiuEm > 5 * 60 * 1000) {
+          recarregou = true;
+          abrirNova();
+        }
+      });
     }
     // Vídeo "Conheça o Eito": janela por cima da tela, com o player do próprio
     // navegador (playsinline: no iPhone toca dentro da janela, sem sair do app).

@@ -206,7 +206,7 @@ class Dieta {
   Dieta(this.reg)
       : piquete = Db.registro('piquetes', reg['piquete_id']),
         lote = reg['piquete_id'] == null ? Db.registro('lotes', reg['lote_id']) : null,
-        formula = Db.registro('formulas', reg['formula_id']),
+        formula = switch (Db.registro('formulas', reg['formula_id'])) { final Reg f => formulaPadrao(f), _ => null },
         insumo = Db.registro('insumos', reg['insumo_id']);
   final Reg reg;
   final Reg? piquete, lote, formula, insumo;

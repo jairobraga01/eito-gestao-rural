@@ -507,7 +507,8 @@ String tipoDaRacao(TipoRacao tipo, double kgDia) => switch (tipo) {
 /// Guarda a mistura em Fórmulas. Ingrediente que não estava no cadastro entra
 /// nos insumos com o preço digitado. Devolve a fórmula guardada.
 Future<Reg> salvarRacao(RacaoSugerida r,
-    {required TipoRacao tipo, required String nome, required double kgBatida, required int cabecas, required double meses, required String data, String? racao}) async {
+    {required TipoRacao tipo, required String nome, required double kgBatida, required int cabecas, required double meses, required String data, String? racao,
+    double sacos = 0, double precoSaco = 0, double maoObra = 0, double peso = 0}) async {
   final itens = <Map<String, Object?>>[];
   for (final (o, kg) in r.batida(kgBatida)) {
     var id = o.insumoId;
@@ -533,12 +534,13 @@ Future<Reg> salvarRacao(RacaoSugerida r,
     'nome': nome,
     'tipo': tipoDaRacao(tipo, r.kgDia),
     'itens': itens,
-    'saco_qtd': 0,
-    'saco_preco': 0,
-    'mao_obra': 0,
+    'saco_qtd': sacos,
+    'saco_preco': precoSaco,
+    'mao_obra': maoObra,
     'consumo_g': (r.kgDia * 1000).roundToDouble(),
     'cabecas': cabecas,
     'meses': meses,
+    if (peso > 0) 'peso': peso,
     if (racao != null) 'racao': racao,
   };
   return {...f, 'id': await Db.inserir('formulas', f)};

@@ -40,8 +40,12 @@ double? proteinaDaFormula(Reg f) {
 /// Fórmulas do atalho que ficaram sem tipo, com o motivo: nunca somem da tela.
 List<(Reg, String)> formulasSemTipo(TipoRacao tipo) => [
       for (final f in formulas())
-        if (f['racao'] != semTipoDeRacao && racaoDaFormula(f) == null && _doAtalho(f, tipo)) (f, _motivo(f)),
+        if (racaoDaFormula(f) == null && _doAtalho(f, tipo)) (f, _motivo(f)),
     ];
+
+/// Quantas fórmulas da fazenda aparecem dentro do atalho.
+int quantasNoAtalho(TipoRacao tipo) =>
+    racoesMercado[tipo]!.fold(0, (s, m) => s + formulasDaRacao(m).length) + formulasSemTipo(tipo).length;
 
 bool _doAtalho(Reg f, TipoRacao tipo) => switch (tipoFormula(f)) {
       'Ração creep' => tipo == TipoRacao.creep,
@@ -50,6 +54,7 @@ bool _doAtalho(Reg f, TipoRacao tipo) => switch (tipoFormula(f)) {
     };
 
 String _motivo(Reg f) {
+  if (f['racao'] == semTipoDeRacao) return 'você escolheu nenhum';
   final c = CalculoFormula(f);
   if (c.kgBatida <= 0) return 'sem ingredientes';
   final estranhos = [for (final l in c.linhas) if (_proteinaDoInsumo(l.nome) == null) l.nome];
@@ -58,12 +63,47 @@ String _motivo(Reg f) {
   return 'proteína e consumo diferentes dos tipos';
 }
 
-/// Sal branco na mistura (%).
-double _sal(Reg f) {
+/// Energia (NDT, % da matéria seca) da mistura. Null quando falta conhecer algum ingrediente.
+double? ndtDaFormula(Reg f) {
+  if (proteinaDaFormula(f) == null) return null;
+  var ndt = 0.0, ms = 0.0;
+  for (final l in CalculoFormula(f).linhas) {
+    final i = ingredienteDoInsumo(l.nome);
+    if (i == null && _proteinaDoInsumo(l.nome) != 0) return null;
+    final seco = l.kg * (i?.ms ?? 98) / 100;
+    ms += seco;
+    ndt += seco * (i?.ndt ?? 0);
+  }
+  return ms <= 0 ? null : ndt / ms;
+}
+
+/// Quanto da batida (%) é este ingrediente.
+double parteDaFormula(Reg f, Ingrediente ing) {
   final c = CalculoFormula(f);
-  final kg = c.linhas.where((l) => identical(ingredienteDoInsumo(l.nome), salBranco)).fold<double>(0, (s, l) => s + l.kg);
+  final kg = c.linhas.where((l) => identical(ingredienteDoInsumo(l.nome), ing)).fold<double>(0, (s, l) => s + l.kg);
   return c.kgBatida <= 0 ? 0 : kg / c.kgBatida * 100;
 }
+
+/// Atalho da fórmula, para a cor e o desenho.
+TipoRacao atalhoDaFormula(Reg f) {
+  final t = tipoFormula(f);
+  if (t == 'Ração creep') return TipoRacao.creep;
+  if (t == 'Ração leite') return TipoRacao.leite;
+  final r = racaoDaFormula(f);
+  for (final e in racoesMercado.entries) {
+    if (e.value.any((m) => m.nome == r)) return e.key;
+  }
+  return TipoRacao.corte;
+}
+
+/// Tipo do mercado da fórmula, com as faixas dele.
+RacaoMercado? mercadoDaFormula(Reg f) {
+  final r = racaoDaFormula(f);
+  return racoesMercado.values.expand((l) => l).where((m) => m.nome == r).firstOrNull;
+}
+
+/// Sal branco na mistura (%).
+double _sal(Reg f) => parteDaFormula(f, salBranco);
 
 /// Tipo que o app deduz da receita, ou null quando nenhum serve.
 String? tipoDeduzido(Reg f) {

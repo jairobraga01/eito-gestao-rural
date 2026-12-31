@@ -113,7 +113,7 @@ const _assuntos = <_Assunto>[
   ]),
   (Icons.agriculture_outlined, 'Nutrição e batidas', 'Fórmulas, dieta e volumoso.', [
     'No Painel ou em Fórmulas, toque em Corte, Recria, Leite ou Ração Creep e escolha o tipo da fase (proteinado, semiconfinamento, lactação, pré-parto...) ou a meta. Diga os ingredientes, e o Eito monta a mistura mais barata, com quanto dar, quanto custa e se vale mais que a ração pronta.',
-    'Menu › Nutrição › Fórmulas: Proteinados/Rações: monte cada fórmula com os ingredientes e a quantidade da batida.',
+    'Menu › Nutrição › Fórmulas: Proteinados/Rações: suas fórmulas ficam dentro do ícone de cada gado. Em Nova fórmula, monte a sua com os ingredientes e a quantidade, e escolha a batida de 500 ou 1.000 kg.',
     'No Estoque de insumos, toque em Gerar batida, escolha a fórmula e quantas batidas: o Eito mostra o custo com os preços de hoje, baixa o estoque e guarda a batida.',
     'Em Histórico de batidas, veja cada batida e como o custo do quilo evoluiu.',
     'Em Dieta do cocho, monte a dieta de cada piquete e lance o trato do dia.',

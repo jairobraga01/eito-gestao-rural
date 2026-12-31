@@ -30,11 +30,31 @@ void main() {
     expect(n.kgSeca, closeTo(40.5, 1e-9));
     expect(n.custoSeca, closeTo(73.305, 1e-9));
 
-    expect(CalculoFormula(formula('Alto consumo', 'Nutroeste 2')).custoBatida, closeTo(703.92, 1e-9));
+    expect(CalculoFormula(formula('Alto consumo', 'Nutroeste 2')).custoBatida, closeTo(703.92 * 500 / 400, 1e-3)); // na planilha, 400 kg
     // A planilha divide por 400, mas a batida tem 800 kg.
-    expect(CalculoFormula(formula('Alto consumo', 'Nutroeste')).precoKg, closeTo(1658.4 / 800, 1e-9));
-    expect(CalculoFormula(formula('Ração creep', 'Nutroeste')).custoBatida, closeTo(806, 1e-9));
+    expect(CalculoFormula(formula('Alto consumo', 'Nutroeste')).precoKg, closeTo(1658.4 / 800, 1e-5));
+    expect(CalculoFormula(formula('Ração creep', 'Nutroeste')).custoBatida, closeTo(806 * 500 / 400, 1e-3));
     expect(CalculoFormula(formula('Baixo consumo', 'Agrocria')).semPreco, ['Calcário calcítico', 'Fosfato bicálcico']);
+  });
+
+  test('batida só de 500 ou 1.000 kg, com a mesma proporção e o mesmo preço do quilo', () async {
+    await carregarPlanilhaProteinado();
+    await pumpEventQueue();
+    for (final guardada in Db.registros('formulas')) {
+      final antes = CalculoFormula(guardada), depois = CalculoFormula(formulaPadrao(guardada));
+      expect(depois.kgBatida, closeTo(antes.kgBatida >= 750 ? 1000 : 500, 0.001), reason: '${guardada['nome']}');
+      expect(depois.precoKg, closeTo(antes.precoKg!, 1e-5));
+      for (var i = 0; i < antes.linhas.length; i++) {
+        expect(depois.linhas[i].kg / depois.kgBatida, closeTo(antes.linhas[i].kg / antes.kgBatida, 1e-6));
+      }
+      // O que está guardado não muda sozinho.
+      expect(CalculoFormula(Db.registro('formulas', guardada['id'])!).kgBatida, antes.kgBatida);
+    }
+    final f = {...formula('Baixo consumo', 'Nutroeste')};
+    final mil = CalculoFormula(formulaParaBatida(f, 1000));
+    expect(mil.kgBatida, 1000);
+    expect(mil.custoBatida, closeTo(1810, 1e-9)); // sacos e mão de obra também dobram
+    expect(formulaPadrao({'nome': 'Vazia'}), {'nome': 'Vazia'});
   });
 
   test('tipos fixos na ordem, tipo antigo Creep e tipos criados pelo usuário', () async {

@@ -3,7 +3,9 @@ import 'package:eito_gestao_rural/dados/formular_racao.dart' show TipoRacao;
 import 'package:eito_gestao_rural/dados/proteinado.dart';
 import 'package:eito_gestao_rural/dados/racoes_mercado.dart';
 import 'package:eito_gestao_rural/dados/tipo_da_formula.dart';
+import 'package:eito_gestao_rural/telas/batidas.dart' show GerarBatidaPage;
 import 'package:eito_gestao_rural/telas/formular_racao.dart';
+import 'package:eito_gestao_rural/telas/partes_racao.dart';
 import 'package:eito_gestao_rural/telas/proteinado.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -115,7 +117,10 @@ void main() {
         await t.tap(nutroeste);
         await esperar(t);
         expect(find.byType(FormulaPage), findsOneWidget);
-        expect(find.text('Automático: proteinado das águas'), findsOneWidget);
+        final automatico = find.text('Automático: proteinado das águas');
+        await t.scrollUntilVisible(automatico, 400,
+            scrollable: find.descendant(of: find.byType(FormulaPage), matching: find.byType(Scrollable)).first);
+        expect(automatico, findsOneWidget);
         // A escolha do usuário vale mais que a dedução.
         final f = formulas().firstWhere((f) => f['nome'] == 'Nutroeste' && tipoFormula(f) == 'Baixo consumo');
         await Db.atualizar('formulas', f['id'] as int, {'racao': semTipoDeRacao});
@@ -153,6 +158,177 @@ void main() {
         await t.pump(const Duration(seconds: 20));
       }));
 
+  testWidgets('ração calculada e fórmula salva usam o mesmo modelo de tela', (t) => semContarCorte(() async {
+        await abrirPainel(t, 'zootecnista');
+        t.view.physicalSize = const Size(800, 9000);
+        t.view.devicePixelRatio = 1;
+        addTearDown(t.view.reset);
+        await carregarPlanilhaProteinado();
+        await esperar(t);
+        Reg nutroeste() => formulas().firstWhere((f) => f['nome'] == 'Nutroeste 2');
+        final salva = nutroeste();
+        for (final tela in [
+          FormularRacaoPage(tipo: TipoRacao.corte, mercado: racoesMercado[TipoRacao.corte]!.first),
+          FormulaPage(formula: salva),
+        ]) {
+          Navigator.push(t.element(find.byType(Scaffold).first), MaterialPageRoute(builder: (_) => tela));
+          await esperar(t);
+          for (final s in ['O gado', 'A ração', 'Ingredientes', 'A batida', 'Quanto dar e quanto custa', 'Onde ela aparece', 'Fazer ou comprar pronta?', 'A receita e a conta', 'Registrar batida', 'Cuidados', 'Preço por quilo', 'SALVAR EM FÓRMULAS']) {
+            expect(find.text(s), findsOneWidget, reason: '$s em ${tela.runtimeType}');
+          }
+          for (final c in ['Peso médio', 'Cabeças', 'Dias de trato', 'Nome da ração', 'Quanto dar por dia', 'Sacos vazios', r'Mão de obra da batida (R$)', r'Preço do saco (R$)']) {
+            expect(find.widgetWithText(TextField, c), findsOneWidget, reason: '$c em ${tela.runtimeType}');
+          }
+          expect(find.text('Proteína'), findsOneWidget);
+          for (final i in ['Milho', 'Farelo de soja', 'Sorgo']) {
+            expect(find.widgetWithText(LinhaIngrediente, i), findsOneWidget, reason: '$i em ${tela.runtimeType}');
+          }
+          await t.enterText(find.widgetWithText(TextField, r'Mão de obra da batida (R$)'), '50');
+          await esperar(t);
+          expect(find.text('Batida de 500 kg'), findsOneWidget);
+          expect(find.textContaining('batida(s) de 500 kg'), findsOneWidget);
+          await t.tap(find.text('Batida de 1.000 kg'));
+          await esperar(t);
+          expect(find.textContaining('batida(s) de 1.000 kg'), findsOneWidget);
+          expect(find.widgetWithText(TextField, '100'), findsWidgets); // a mão de obra acompanha
+          if (tela is FormularRacaoPage) {
+            t.state<NavigatorState>(find.byType(Navigator)).pop();
+            await esperar(t);
+          }
+        }
+        // Mexeu num ingrediente: o app avisa e guarda ajustado.
+        final milho = find.descendant(of: find.widgetWithText(LinhaIngrediente, 'Milho'), matching: find.byType(TextField));
+        await t.enterText(milho, '10');
+        await esperar(t);
+        expect(find.textContaining('O app ajusta para 1.000 kg'), findsOneWidget);
+        await t.tap(find.descendant(of: find.byType(FormulaPage), matching: find.text('SALVAR EM FÓRMULAS')));
+        await esperar(t);
+        expect(CalculoFormula(Db.registro('formulas', salva['id'])!).kgBatida, closeTo(1000, 0.001));
+        expect(nutroeste()['meses'], salva['meses']);
+        await t.pumpWidget(const SizedBox());
+        await t.pump(const Duration(seconds: 20));
+      }));
+
+  testWidgets('na fórmula salva, desmarcar tira da receita e marcar põe', (t) => semContarCorte(() async {
+        await abrirPainel(t, 'zootecnista');
+        t.view.physicalSize = const Size(800, 9000);
+        t.view.devicePixelRatio = 1;
+        addTearDown(t.view.reset);
+        await carregarPlanilhaProteinado();
+        await esperar(t);
+        final f = formulas().firstWhere((f) => f['nome'] == 'Nutroeste' && tipoFormula(f) == 'Baixo consumo');
+        Navigator.push(t.element(find.byType(Scaffold).first), MaterialPageRoute(builder: (_) => FormulaPage(formula: f)));
+        await esperar(t);
+        Finder linha(String n) => find.widgetWithText(LinhaIngrediente, n);
+        Finder dentro(String n, Type w) => find.descendant(of: linha(n), matching: find.byType(w));
+        await t.tap(dentro('Ureia', Checkbox));
+        await esperar(t);
+        // Sorgo não está no cadastro: pede o preço e entra nos insumos.
+        await t.tap(dentro('Sorgo', Checkbox));
+        await esperar(t);
+        await t.enterText(find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField)).first, '70');
+        await t.tap(find.text('OK'));
+        await esperar(t);
+        await t.enterText(dentro('Sorgo', TextField), '25');
+        await esperar(t);
+        await t.tap(find.text('SALVAR EM FÓRMULAS'));
+        await esperar(t);
+        final salva = CalculoFormula(Db.registro('formulas', f['id'])!);
+        expect({for (final l in salva.linhas) l.nome: l.kg},
+            {'Núcleo': 75, 'Sal branco': 200, 'Farelo de soja': 50, 'Milho': 150, 'Sorgo': 25});
+        expect(salva.semPreco, isEmpty);
+        expect(insumos().where((i) => i['nome'] == 'Sorgo').length, 1);
+        await t.pumpWidget(const SizedBox());
+        await t.pump(const Duration(seconds: 20));
+      }));
+
+  testWidgets('dá para pôr o preço do insumo dentro da fórmula', (t) => semContarCorte(() async {
+        await abrirPainel(t, 'zootecnista');
+        t.view.physicalSize = const Size(800, 9000);
+        t.view.devicePixelRatio = 1;
+        addTearDown(t.view.reset);
+        await carregarPlanilhaProteinado();
+        await esperar(t);
+        final f = formulas().firstWhere((f) => f['nome'] == 'Agrocria' && tipoFormula(f) == 'Baixo consumo');
+        Navigator.push(t.element(find.byType(Scaffold).first), MaterialPageRoute(builder: (_) => FormulaPage(formula: f)));
+        await esperar(t);
+        final calcario = find.descendant(of: find.widgetWithText(LinhaIngrediente, 'Calcário calcítico'), matching: find.byType(TextButton));
+        expect(find.descendant(of: calcario, matching: find.text('Pôr preço')), findsOneWidget);
+        await t.tap(calcario);
+        await esperar(t);
+        final dialogo = find.byType(AlertDialog);
+        await t.enterText(find.descendant(of: dialogo, matching: find.byType(TextField)).first, '20');
+        await t.tap(find.text('OK'));
+        await esperar(t);
+        expect(find.descendant(of: calcario, matching: find.text('Pôr preço')), findsNothing);
+        expect(CalculoFormula(f).semPreco.length, 1);
+        await t.pumpWidget(const SizedBox());
+        await t.pump(const Duration(seconds: 20));
+      }));
+
+  testWidgets('registrar batida na ração calculada salva e abre a batida', (t) => semContarCorte(() async {
+        await abrirPainel(t, 'zootecnista');
+        t.view.physicalSize = const Size(800, 9000);
+        t.view.devicePixelRatio = 1;
+        addTearDown(t.view.reset);
+        await carregarPlanilhaProteinado();
+        await esperar(t);
+        final antes = formulas().length;
+        Navigator.push(
+            t.element(find.byType(Scaffold).first),
+            MaterialPageRoute(
+                builder: (_) => FormularRacaoPage(tipo: TipoRacao.corte, mercado: racoesMercado[TipoRacao.corte]!.first)));
+        await esperar(t);
+        await t.tap(find.text('Registrar batida'));
+        await esperar(t);
+        await esperar(t);
+        expect(find.byType(GerarBatidaPage), findsOneWidget);
+        expect(formulas().length, antes + 1);
+        await t.pumpWidget(const SizedBox());
+        await t.pump(const Duration(seconds: 20));
+      }));
+
+  testWidgets('em Fórmulas só ficam os ícones, e nenhuma fórmula se perde', (t) => semContarCorte(() async {
+        await abrirPainel(t, 'zootecnista');
+        t.view.physicalSize = const Size(800, 9000);
+        t.view.devicePixelRatio = 1;
+        addTearDown(t.view.reset);
+        await carregarPlanilhaProteinado();
+        for (final (nome, tipo, racao) in [
+          ('Vazia', 'Alto consumo', null),
+          ('Mineral', 'Sal mineral', null),
+          ('Escondida', 'Ração leite', semTipoDeRacao),
+          ('Antiga', 'Creep', 'Tipo que não existe mais'),
+          ('Leite no corte', 'Ração leite', racoesMercado[TipoRacao.corte]!.first.nome),
+        ]) {
+          await Db.inserir('formulas', {'propriedade_id': Db.pid, 'nome': nome, 'tipo': tipo, 'racao': racao});
+        }
+        await esperar(t);
+        final achadas = {
+          for (final a in TipoRacao.values) ...[
+            for (final m in racoesMercado[a]!) for (final f in formulasDaRacao(m)) f['id'],
+            for (final (f, _) in formulasSemTipo(a)) f['id'],
+          ],
+        };
+        expect(achadas, {for (final f in formulas()) f['id']});
+        Navigator.push(t.element(find.byType(Scaffold).first), MaterialPageRoute(builder: (_) => const ProteinadoPage()));
+        await esperar(t);
+        final tela = find.byType(ProteinadoPage);
+        for (final some in ['Alto consumo', 'Agrocria', 'Nutroeste']) {
+          expect(find.descendant(of: tela, matching: find.text(some)), findsNothing);
+        }
+        expect(find.descendant(of: tela, matching: find.textContaining('suas')), findsWidgets);
+        await t.tap(find.descendant(of: tela, matching: find.text('Leite')));
+        await esperar(t);
+        expect(find.text('Concentrado leite (ração leite)'), findsOneWidget);
+        expect(find.text('Escondida (ração leite)'), findsOneWidget);
+        await t.tap(find.descendant(of: find.byType(TiposRacaoPage), matching: find.text('Nova fórmula')));
+        await esperar(t);
+        expect(t.widget<FormulaPage>(find.byType(FormulaPage)).tipoInicial, 'Ração leite');
+        await t.pumpWidget(const SizedBox());
+        await t.pump(const Duration(seconds: 20));
+      }));
+
   testWidgets('salvar leva a ração para Fórmulas', (t) => semContarCorte(() async {
         await abrirPainel(t, 'zootecnista');
         await carregarPlanilhaProteinado();
@@ -164,8 +340,6 @@ void main() {
         await esperar(t);
         expect(find.text('Ureia', skipOffstage: false), findsNothing);
         await t.tap(find.text('SALVAR EM FÓRMULAS'));
-        await esperar(t);
-        await t.tap(find.widgetWithText(FilledButton, 'Salvar'));
         await esperar(t);
         expect(find.byType(FormulaPage), findsOneWidget);
         expect(formulas().length, antes + 1);

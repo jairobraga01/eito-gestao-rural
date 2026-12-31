@@ -1,6 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../dados/db.dart';
+import '../dados/estoque.dart' show categoriaInsumo;
+import '../dados/formular_racao.dart'
+    show Ingrediente, TipoRacao, ingredienteDoInsumo, ingredientes, nucleo, salBranco, ureia;
 import '../dados/proteinado.dart';
 import '../dados/tipo_da_formula.dart';
 import '../tema.dart';
@@ -8,7 +11,8 @@ import '../util/util.dart';
 import 'base.dart';
 import 'batidas.dart' show GerarBatidaPage;
 import 'estoque.dart';
-import 'formular_racao.dart' show CartaoFormular;
+import 'formular_racao.dart' show CartaoFormular, quantoSeDa;
+import 'partes_racao.dart';
 
 const _outro = 'Outro tipo…';
 
@@ -65,20 +69,12 @@ class ProteinadoPage extends StatelessWidget {
               ),
             ]);
           }
-          return ListView(padding: const EdgeInsets.only(bottom: 88), children: [
-            const CartaoFormular(),
-            for (final tipo in tiposEmUso()) ...[
-              Secao(tipo,
-                  acao: IconButton(
-                    tooltip: 'Nova fórmula de $tipo',
-                    icon: const Icon(Icons.add),
-                    onPressed: () => Navigator.push(
-                        context, MaterialPageRoute(builder: (_) => FormulaPage(tipoInicial: tipo))),
-                  )),
-              if (!fs.any((f) => tipoFormula(f) == tipo))
-                const Padding(padding: EdgeInsets.symmetric(horizontal: 16), child: Text('Nenhuma fórmula.')),
-              for (final f in fs.where((f) => tipoFormula(f) == tipo)) _FormulaCard(f),
-            ],
+          return ListView(padding: const EdgeInsets.only(bottom: 88), children: const [
+            CartaoFormular(),
+            Padding(
+              padding: EdgeInsets.fromLTRB(20, 12, 20, 0),
+              child: Text('Suas fórmulas estão dentro de cada ícone.', textAlign: TextAlign.center),
+            ),
           ]);
         },
       ),
@@ -86,42 +82,15 @@ class ProteinadoPage extends StatelessWidget {
   }
 }
 
-class _FormulaCard extends StatelessWidget {
-  const _FormulaCard(this.f);
-  final Reg f;
+/// Linha dos ingredientes: insumo da fazenda ([id]) ou da tabela do app ([ing]).
+class _Item {
+  _Item(this.id, this.ing, this.kg, this.usar);
+  int? id;
+  final Ingrediente? ing;
+  final TextEditingController kg;
+  bool usar;
 
-  @override
-  Widget build(BuildContext context) {
-    final c = CalculoFormula(f);
-    final racao = racaoDaFormula(f), pb = proteinaDaFormula(f);
-    final cs = Theme.of(context).colorScheme;
-    return Card(
-      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-      child: InkWell(
-        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => FormulaPage(formula: f))),
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              Expanded(child: Text(txt(f['nome']), style: Theme.of(context).textTheme.titleMedium)),
-              Text('${moeda(c.precoKg)}/kg',
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold, color: cs.primary)),
-            ]),
-            if (racao != null || pb != null)
-              Text([?racao, if (pb != null) '${numeroBr(pb, casas: 0)}% de proteína'].join(' · '),
-                  style: const TextStyle(fontWeight: FontWeight.w700, color: Cores.olivaEscuro)),
-            const SizedBox(height: 4),
-            Text('Batida de ${kg(c.kgBatida)} · ${moeda(c.custoBatida)}'),
-            Text('${_n(c.gramasDia)} g/cabeça/dia · ${moeda(c.custoCabecaDia)} por cabeça/dia'),
-            Text('${c.cabecas} cab. · mês ${kg(c.kgMes)} ${moeda(c.custoMes)} · seca (${_n(c.meses, 1)} meses) ${kg(c.kgSeca)} ${moeda(c.custoSeca)}',
-                style: TextStyle(color: cs.onSurfaceVariant)),
-            if (c.semPreco.isNotEmpty)
-              Text('Sem preço: ${c.semPreco.join(', ')}', style: const TextStyle(color: Cores.alerta)),
-          ]),
-        ),
-      ),
-    );
-  }
+  String get nome => ing?.nome ?? nulo(txt(Db.registro('insumos', id)?['nome'])) ?? 'Insumo apagado';
 }
 
 /// Monta ou edita a fórmula, com a conta ao vivo e o lançamento da batida em Custos.
@@ -139,24 +108,61 @@ class FormulaPage extends StatefulWidget {
 
 class _FormulaPageState extends State<FormulaPage> {
   Reg? get f => widget.formula;
-  Reg? get _base => widget.formula ?? widget.modelo;
+  /// Batida antiga de outro tamanho abre já em 500 ou 1.000 kg.
+  late final Reg? _base = switch (widget.formula ?? widget.modelo) { final Reg b => formulaPadrao(b), _ => null };
+  late int batida = _base == null ? 500 : tamanhoPadrao(CalculoFormula(_base).kgBatida);
   late final nome = TextEditingController(text: txt(_base?['nome']));
-  late String tipo = _base != null ? tipoFormula(_base!) : (widget.tipoInicial ?? tiposProteinado.first);
+  late String tipo = _base != null ? tipoFormula(_base) : (widget.tipoInicial ?? tiposProteinado.first);
   /// Tipo do mercado escolhido; null deixa o app deduzir pela receita.
   late String? racao = _base?['racao'] as String?;
   late final consumo = TextEditingController(text: _n(_base?['consumo_g']));
+  /// Peso do gado: o guardado ou o usual do tipo de ração.
+  late final peso = TextEditingController(text: _n(_base?['peso'] ?? (_base == null ? null : mercadoDaFormula(_base)?.animal)));
   late final cabecas = TextEditingController(text: _n(_base?['cabecas'] ?? 1));
-  late final meses = TextEditingController(text: _n(_base?['meses'] ?? 4));
+  late final dias = TextEditingController(text: _n(((_base?['meses'] as num?) ?? 4) * 30, 0));
   late final sacos = TextEditingController(text: _n(_base?['saco_qtd']));
   late final precoSaco = TextEditingController(text: _n(_base?['saco_preco']));
   late final maoObra = TextEditingController(text: _n(_base?['mao_obra']));
-  late final itens = <(int?, TextEditingController)>[
-    for (final it in (_base?['itens'] as List?) ?? const [])
-      // 3 casas: 0,125 kg de premix não pode virar 0,13 ao salvar.
-      (Map.of(it as Map)['insumo_id'] as int?, TextEditingController(text: _n(it['kg'], 3))),
-  ];
+  late final precoPronta = TextEditingController();
+  late final kgPronta = TextEditingController(text: '30');
+  late final itens = _montarItens();
 
-  List<TextEditingController> get _campos => [nome, consumo, cabecas, meses, sacos, precoSaco, maoObra, for (final i in itens) i.$2];
+  /// Item que acabou de ser marcado: o teclado já abre nos quilos.
+  _Item? _novo;
+
+  /// Primeiro o que está na fórmula; depois o que a fazenda tem e a tabela do app.
+  List<_Item> _montarItens() {
+    final r = [
+      for (final it in (_base?['itens'] as List?) ?? const [])
+        // 3 casas: 0,125 kg de premix não pode virar 0,13 ao salvar.
+        _Item((it as Map)['insumo_id'] as int?, null, TextEditingController(text: _n(it['kg'], 3)), true),
+    ];
+    final ids = {for (final i in r) i.id};
+    final daFazenda = <Ingrediente>{};
+    final resto = <_Item>[];
+    for (final i in insumos()) {
+      final ing = ingredienteDoInsumo(txt(i['nome']));
+      if (ing != null) daFazenda.add(ing);
+      if (ids.contains(i['id']) || (ing == null && categoriaInsumo(i) != 'Ração e ingredientes')) continue;
+      resto.add(_Item(i['id'] as int, null, TextEditingController(), false));
+    }
+    return [
+      ...r,
+      ...resto,
+      for (final ing in ingredientes)
+        if (!daFazenda.contains(ing)) _Item(null, ing, TextEditingController(), false),
+    ];
+  }
+
+  List<TextEditingController> get _campos => [nome, peso, consumo, cabecas, dias, sacos, precoSaco, maoObra, precoPronta, kgPronta, for (final i in itens) i.kg];
+
+  @override
+  void initState() {
+    super.initState();
+    for (final c in _campos) {
+      c.addListener(_mudou);
+    }
+  }
 
   @override
   void dispose() {
@@ -166,27 +172,45 @@ class _FormulaPageState extends State<FormulaPage> {
     super.dispose();
   }
 
+  void _mudou() => setState(() {});
+
   Reg get _dados => {
         'nome': nulo(nome.text) ?? 'Sem nome',
         'tipo': tipo,
         'racao': racao,
         'itens': [
-          for (final (id, c) in itens)
-            if (id != null && (lerNumero(c.text) ?? 0) > 0) {'insumo_id': id, 'kg': lerNumero(c.text)},
+          for (final x in itens)
+            if (x.usar && x.id != null && _v(x.kg) > 0) {'insumo_id': x.id, 'kg': _v(x.kg)},
         ],
         'consumo_g': lerNumero(consumo.text) ?? 0,
+        if (_v(peso) > 0) 'peso': _v(peso),
         'cabecas': (lerNumero(cabecas.text) ?? 1).round(),
-        'meses': lerNumero(meses.text) ?? 0,
+        'meses': _v(dias) / 30,
         'saco_qtd': lerNumero(sacos.text) ?? 0,
         'saco_preco': lerNumero(precoSaco.text) ?? 0,
         'mao_obra': lerNumero(maoObra.text) ?? 0,
       };
 
+  /// O que vai ser guardado: a mistura digitada, ajustada ao tamanho da batida.
+  Reg get _prontos => formulaParaBatida(_dados, batida);
+
+  /// Troca o tamanho e refaz os quilos na mesma proporção.
+  void _mudarBatida(int kg) {
+    final antes = CalculoFormula(_dados).kgBatida;
+    setState(() {
+      batida = kg;
+      if (antes <= 0) return;
+      for (final c in [for (final x in itens) x.kg, sacos, maoObra]) {
+        if (_v(c) > 0) c.text = _n(_v(c) * kg / antes, 3);
+      }
+    });
+  }
+
   Future<void> _salvar() async {
     if (f == null) {
-      await Db.inserir('formulas', {..._dados, 'propriedade_id': Db.pid});
+      await Db.inserir('formulas', {..._prontos, 'propriedade_id': Db.pid});
     } else {
-      await Db.atualizar('formulas', f!['id'] as int, _dados);
+      await Db.atualizar('formulas', f!['id'] as int, _prontos);
     }
     if (mounted) Navigator.pop(context);
   }
@@ -211,7 +235,7 @@ class _FormulaPageState extends State<FormulaPage> {
   void _duplicar() => Navigator.pushReplacement(
       context,
       MaterialPageRoute(
-          builder: (_) => FormulaPage(modelo: {..._dados, 'nome': '${nulo(nome.text) ?? 'Fórmula'} (cópia)'})));
+          builder: (_) => FormulaPage(modelo: {..._prontos, 'nome': '${nulo(nome.text) ?? 'Fórmula'} (cópia)'})));
 
   Future<void> _excluir() async {
     // Mostra o que depende dela: as dietas saem junto e o curral fica sem trato com custo.
@@ -235,137 +259,177 @@ class _FormulaPageState extends State<FormulaPage> {
 
   /// Abre a tela da batida já com esta fórmula: insumos de fora do estoque, fornecedor e WhatsApp.
   Future<void> _batida() async {
-    await Navigator.push(context, MaterialPageRoute(builder: (_) => GerarBatidaPage(formulaFixa: {...?f, ..._dados})));
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => GerarBatidaPage(formulaFixa: {...?f, ..._prontos})));
   }
 
-  Widget _num(TextEditingController c, String rotulo, {String? sufixo, String? prefixo}) => Expanded(
-        child: TextField(
-          controller: c,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          onChanged: (_) => setState(() {}),
-          decoration: InputDecoration(labelText: rotulo, suffixText: sufixo, prefixText: prefixo),
-        ),
+  /// Preço de hoje do insumo, sem sair da fórmula. Ingrediente que a fazenda
+  /// ainda não tem entra no cadastro de insumos.
+  Future<bool> _preco(_Item x) async {
+    final ins = Db.registro('insumos', x.id);
+    final kgSaco = (ins?['kg_saco'] as num?)?.toDouble() ?? 0;
+    final r = await perguntarPreco(context, x.nome,
+        precoKg: precoKgInsumo(ins), kgSaco: kgSaco > 0 ? kgSaco : ((x.ing ?? ingredienteDoInsumo(x.nome))?.kgSaco ?? 50));
+    if (r == null) return false;
+    x.id ??= await Db.inserir('insumos', {
+      'propriedade_id': Db.pid,
+      'nome': x.nome,
+      'categoria': 'Ração e ingredientes',
+      'unidade': 'kg',
+      'preco_saco': r.$1,
+      'kg_saco': r.$2,
+    });
+    await lancarPrecoInsumo(x.id!, data: hojeIso(), precoEmbalagem: r.$1, kgEmbalagem: r.$2);
+    if (mounted) setState(() {});
+    return true;
+  }
+
+  Future<void> _marcar(_Item x, bool v) async {
+    if (v && x.id == null && !await _preco(x)) return;
+    if (!mounted) return;
+    setState(() {
+      x.usar = v;
+      _novo = v ? x : null;
+    });
+  }
+
+  /// Insumo do estoque que não está na lista (medicamento, aditivo...).
+  Future<void> _outroInsumo() async {
+    final naLista = {for (final x in itens) x.id};
+    final resto = [for (final i in insumos()) if (!naLista.contains(i['id'])) i];
+    if (resto.isEmpty) return avisar(context, 'Todos os insumos já estão na lista.');
+    final id = await showDialog<int>(
+      context: context,
+      builder: (ctx) => SimpleDialog(title: const Text('Outro insumo'), children: [
+        for (final i in resto)
+          SimpleDialogOption(
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+            onPressed: () => Navigator.pop(ctx, i['id'] as int),
+            child: Text(txt(i['nome'])),
+          ),
+      ]),
+    );
+    if (id == null || !mounted) return;
+    setState(() => itens.add(_novo = _Item(id, null, TextEditingController()..addListener(_mudou), true)));
+  }
+
+  double _v(TextEditingController c) => lerNumero(c.text) ?? 0;
+
+  Widget _ingrediente(_Item x) => LinhaIngrediente(
+        nome: x.nome,
+        usar: x.usar,
+        aoMarcar: (v) => _marcar(x, v),
+        precoKg: precoKgInsumo(Db.registro('insumos', x.id)),
+        aoPreco: x.id != null && Db.registro('insumos', x.id) == null ? null : () => _preco(x),
+        campo: x.kg,
+        foco: identical(x, _novo),
       );
 
   @override
   Widget build(BuildContext context) {
-    final ins = insumos();
-    final c = CalculoFormula(_dados);
-    final automatico = 'Automático: ${tipoDeduzido(_dados)?.toLowerCase() ?? 'nenhum tipo parecido'}';
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(f == null ? 'Nova fórmula' : txt(f!['nome'])),
-        actions: [
-          IconButton(tooltip: 'Duplicar', icon: const Icon(Icons.copy_outlined), onPressed: _duplicar),
-          if (f != null) IconButton(tooltip: 'Excluir', icon: const Icon(Icons.delete_outline), onPressed: _excluir),
-        ],
-      ),
-      body: ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 32), children: [
-        Row(children: [
-          Expanded(flex: 3, child: campoTexto(nome, 'Nome (ex.: Nutroeste)')),
-          const SizedBox(width: 12),
-          Expanded(
-            flex: 2,
-            child: escolha('Tipo', tipo, [...{...tiposEmUso(), tipo}, _outro], (v) {
+    final d = _dados;
+    // A conta e a receita já saem no tamanho escolhido.
+    final soma = CalculoFormula(d).kgBatida;
+    final c = CalculoFormula(_prontos);
+    final automatico = 'Automático: ${tipoDeduzido(d)?.toLowerCase() ?? 'nenhum tipo parecido'}';
+    final m = mercadoDaFormula(d), atalho = atalhoDaFormula(d);
+    final pb = proteinaDaFormula(d), ndt = ndtDaFormula(d);
+    final fora = m == null ? const <String>[] : foraDoTipo(d, m);
+    final kgCab = c.gramasDia / 1000;
+    final pronta = c.kgBatida > 0 && kgCab > 0;
+    const gapCampo = SizedBox(height: 12);
+    return AvisoSairSemSalvar(
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(f == null ? 'Nova fórmula' : txt(f!['nome'])),
+          actions: [
+            IconButton(tooltip: 'Duplicar', icon: const Icon(Icons.copy_outlined), onPressed: _duplicar),
+            if (f != null) IconButton(tooltip: 'Excluir', icon: const Icon(Icons.delete_outline), onPressed: _excluir),
+          ],
+        ),
+        bottomNavigationBar: Column(mainAxisSize: MainAxisSize.min, children: [
+          FaixaResposta(pronta
+              ? 'Dar ${pesoRacao(kgCab)} por cabeça por dia · ${moeda(c.custoCabecaDia)}'
+              : 'Falta: ${[if (c.kgBatida <= 0) 'ingredientes da batida', if (kgCab <= 0) 'quanto dar por dia'].join(', ')}'),
+          BotaoSalvar(onPressed: _salvar, texto: 'Salvar em Fórmulas'),
+        ]),
+        body: ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 24), children: [
+          TopoRacao(atalho, m == null ? 'Fórmula sua, montada por você.' : '${m.nome}. ${m.quando}.'),
+          Secao(switch (atalho) { TipoRacao.creep => 'Os bezerros', TipoRacao.leite => 'As vacas', _ => 'O gado' }),
+          doisCampos(
+            campoTexto(peso, atalho == TipoRacao.leite ? 'Peso da vaca' : 'Peso médio', numero: true, sufixo: 'kg'),
+            campoTexto(cabecas, switch (atalho) { TipoRacao.creep => 'Bezerros', TipoRacao.leite => 'Vacas', _ => 'Cabeças' }, numero: true),
+          ),
+          gapCampo,
+          campoTexto(dias, atalho == TipoRacao.creep ? 'Dias até a desmama' : 'Dias de trato', numero: true),
+          const Secao('A ração'),
+          campoNomeRacao(nome),
+          gapCampo,
+          doisCampos(campoCalculado('Proteína', pb == null ? '' : numeroBr(pb, casas: 0), sufixo: '%'),
+              campoTexto(consumo, 'Quanto dar por dia', numero: true, sufixo: 'g')),
+          const SizedBox(height: 6),
+          if (kgCab > 0) Text(quantoPorCabeca(kgCab, _v(peso))),
+          if (m != null)
+            Text('No mercado: ${m.pbRotulo} de proteína · ${quantoSeDa(m)}'
+                '${m.ganho.isEmpty ? '' : ' · ganho de ${m.ganho}'}.'),
+          if (fora.isNotEmpty)
+            Text('Confira: ${fora.join(' e ')}.', style: const TextStyle(color: Cores.alerta, fontWeight: FontWeight.w700)),
+          const Secao('Ingredientes'),
+          const Text('Marque o que entra na mistura e ponha os quilos da batida.'),
+          const SizedBox(height: 6),
+          for (final x in itens) _ingrediente(x),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(icon: const Icon(Icons.add), label: const Text('Outro insumo'), onPressed: _outroInsumo),
+          ),
+          if (soma > 0 && (soma - batida).abs() >= 0.05)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(
+                'A soma está em ${kg(soma)}. O app ajusta para ${batida == 1000 ? '1.000' : batida} kg na mesma proporção, na conta e ao salvar.',
+                style: const TextStyle(color: Cores.alerta, fontWeight: FontWeight.w700),
+              ),
+            ),
+          const Secao('A batida'),
+          CamposBatida(tamanho: batida, aoMudar: _mudarBatida, sacos: sacos, precoSaco: precoSaco, maoObra: maoObra),
+          ...ondeAparece(
+            tipo: escolha('Tipo', tipo, [...{...tiposEmUso(), tipo}, _outro], (v) {
               if (v == _outro) {
                 _outroTipo();
               } else if (v != null) {
                 setState(() => tipo = v);
               }
             }),
+            atalho: escolha('Aparece no atalho de ração como', racao ?? automatico, [automatico, ...nomesDasRacoes, semTipoDeRacao],
+                (v) => setState(() => racao = v == automatico ? null : v)),
           ),
-        ]),
-        const SizedBox(height: 12),
-        escolha('Aparece no atalho de ração como', racao ?? automatico, [automatico, ...nomesDasRacoes, semTipoDeRacao],
-            (v) => setState(() => racao = v == automatico ? null : v)),
-        const Secao('Batida (kg de cada insumo)'),
-        if (ins.isEmpty)
-          const Text('Cadastre os insumos e os preços pelo botão de caixa na tela do Proteinado.'),
-        for (var i = 0; i < itens.length; i++)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Row(children: [
-              Expanded(
-                flex: 3,
-                child: escolhaId('Insumo', itens[i].$1, ins, (v) => setState(() => itens[i] = (v, itens[i].$2)), vazio: '—'),
-              ),
-              const SizedBox(width: 8),
-              _num(itens[i].$2, 'Kg', sufixo: 'kg'),
-              IconButton(
-                icon: const Icon(Icons.close),
-                onPressed: () => setState(() => itens.removeAt(i).$2.dispose()),
-              ),
-            ]),
-          ),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton.icon(
-            icon: const Icon(Icons.add),
-            label: const Text('Adicionar insumo'),
-            onPressed: ins.isEmpty ? null : () => setState(() => itens.add((null, TextEditingController()))),
-          ),
-        ),
-        Row(children: [
-          _num(sacos, 'Sacos'),
-          const SizedBox(width: 8),
-          _num(precoSaco, 'Preço do saco', prefixo: r'R$ '),
-          const SizedBox(width: 8),
-          _num(maoObra, 'Mão de obra', prefixo: r'R$ '),
-        ]),
-        const Secao('Consumo'),
-        Row(children: [
-          _num(consumo, 'Por cabeça/dia', sufixo: 'g'),
-          const SizedBox(width: 8),
-          _num(cabecas, 'Cabeças'),
-          const SizedBox(width: 8),
-          _num(meses, 'Seca', sufixo: 'meses'),
-        ]),
-        const Secao('Conta'),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Table(columnWidths: const {0: FlexColumnWidth(3), 1: FlexColumnWidth(2), 2: FlexColumnWidth(2)}, children: [
-              _linha('', 'Kg', 'R\$', negrito: true),
-              for (final l in c.linhas) _linha(l.nome, numeroBr(l.kg, casas: 2), l.custo == null ? 'sem preço' : moeda(l.custo)),
-              if (c.sacaria > 0) _linha('Sacaria', '', moeda(c.sacaria)),
-              if (c.maoDeObra > 0) _linha('Mão de obra', '', moeda(c.maoDeObra)),
-              _linha('Batida', numeroBr(c.kgBatida, casas: 2), moeda(c.custoBatida), negrito: true),
-              _linha('Preço por kg', '', moeda(c.precoKg), negrito: true),
-              _linha('Por cabeça/dia', numeroBr(c.gramasDia / 1000, casas: 3), moeda(c.custoCabecaDia)),
-              _linha('Dia (${c.cabecas} cab.)', numeroBr(c.kgDia, casas: 2), moeda(c.custoDia)),
-              _linha('Mês (30 dias)', numeroBr(c.kgMes, casas: 1), moeda(c.custoMes)),
-              _linha('Seca toda', numeroBr(c.kgSeca, casas: 1), moeda(c.custoSeca), negrito: true),
-            ]),
-          ),
-        ),
-        if (c.batidasSeca != null && c.kgSeca > 0)
-          Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: Text('A seca toda pede ${numeroBr(c.batidasSeca!, casas: 1)} batida(s) desta fórmula.'),
-          ),
-        const SizedBox(height: 16),
-        Row(children: [
-          if (f != null)
-            Expanded(
-              child: OutlinedButton.icon(
-                icon: const Icon(Icons.receipt_long_outlined),
-                label: const Text('Registrar batida'),
-                onPressed: _batida,
-              ),
+          if (pronta) ...[
+            ContaRacao(
+              kgCab: kgCab,
+              precoKg: c.precoKg!,
+              pb: pb,
+              ndt: ndt,
+              cabecas: c.cabecas,
+              dias: _v(dias).round(),
+              batida: batida.toDouble(),
+              receita: [for (final l in c.linhas) (l.nome, l.kg, l.custo)],
+              sacaria: c.sacaria,
+              maoObra: c.maoDeObra,
+              precoPronta: precoPronta,
+              kgPronta: kgPronta,
+              aoBater: f == null ? null : _batida,
+              cuidados: [
+              if (c.semPreco.isNotEmpty) '• Sem preço: ${c.semPreco.join(', ')}. O custo real é maior que o mostrado.',
+              if (parteDaFormula(d, ureia) > 0) cuidadoUreia,
+              if (parteDaFormula(d, salBranco) >= 5) cuidadoSal,
+              ?cuidadoComecar(kgCab, atalho == TipoRacao.leite ? 0 : _v(peso)),
+              c.linhas.any((l) => identical(ingredienteDoInsumo(l.nome), nucleo)) ? cuidadoNucleo : cuidadoSemNucleo,
+              if (atalho == TipoRacao.creep) cuidadoCreep,
+              cuidadoComposicao,
+              ],
             ),
-          if (f != null) const SizedBox(width: 12),
-          Expanded(child: BotaoSalvar(onPressed: _salvar)),
+          ],
         ]),
-      ]),
+      ),
     );
-  }
-
-  TableRow _linha(String a, String b, String c, {bool negrito = false}) {
-    final s = negrito ? const TextStyle(fontWeight: FontWeight.bold) : null;
-    return TableRow(children: [
-      Padding(padding: const EdgeInsets.symmetric(vertical: 3), child: Text(a, style: s)),
-      Text(b, textAlign: TextAlign.right, style: s),
-      Text(c, textAlign: TextAlign.right, style: s),
-    ]);
   }
 }

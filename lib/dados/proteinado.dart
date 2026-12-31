@@ -28,9 +28,10 @@ List<Reg> insumos() => [
         if (_int(i['propriedade_id']) == Db.pid) i,
     ]..sort((a, b) => _t(a['nome']).compareTo(_t(b['nome'])));
 
+/// Já com a batida padrão, de 500 ou 1.000 kg.
 List<Reg> formulas() => [
       for (final f in Db.registros('formulas'))
-        if (_int(f['propriedade_id']) == Db.pid) f,
+        if (_int(f['propriedade_id']) == Db.pid) formulaPadrao(f),
     ]..sort((a, b) {
         int ordem(Reg f) {
           final i = tiposProteinado.indexOf(tipoFormula(f));
@@ -61,6 +62,32 @@ double? precoKgInsumoNaData(Reg? i, String? data) {
   final p = hist.where((p) => _t(p['data']).compareTo(data) <= 0).firstOrNull ?? hist.last;
   return precoKgInsumo(p) ?? precoKgInsumo(i);
 }
+
+/// Tamanhos de batida do app (kg).
+const tamanhosBatida = [500, 1000];
+
+/// Tamanho padrão mais perto desta batida.
+int tamanhoPadrao(double kg) => kg >= 750 ? 1000 : 500;
+
+/// A mesma fórmula com a batida de [kg]: tudo sobe ou desce na mesma
+/// proporção, então a receita e o preço do quilo não mudam.
+Reg formulaParaBatida(Reg f, num kg) {
+  final itens = [for (final it in (f['itens'] as List?) ?? const []) Map<String, Object?>.from(it as Map)];
+  final total = itens.fold<double>(0, (s, m) => s + _n(m['kg']));
+  if (total <= 0 || (total - kg).abs() < 0.001) return f;
+  final k = kg / total;
+  double x(Object? v) => double.parse((_n(v) * k).toStringAsFixed(4));
+  return {
+    ...f,
+    'itens': [for (final m in itens) {...m, 'kg': x(m['kg'])}],
+    // Sacos e mão de obra são da batida: acompanham.
+    'saco_qtd': x(f['saco_qtd']),
+    'mao_obra': x(f['mao_obra']),
+  };
+}
+
+/// Fórmula com a batida padrão, sem mudar o que está guardado.
+Reg formulaPadrao(Reg f) => formulaParaBatida(f, tamanhoPadrao(CalculoFormula(f).kgBatida));
 
 class LinhaFormula {
   LinhaFormula(this.insumo, this.nome, this.kg, this.custo);

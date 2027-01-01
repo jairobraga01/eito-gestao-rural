@@ -70,10 +70,56 @@
   </div>
 
   <script>
+    // Faixa de aviso por cima do app: texto, andamento e botões.
+    var faixa = null;
+    var fecharFaixa = function () { if (faixa) faixa.remove(); faixa = null; };
+    var avisar = function (texto, botoes, parte) {
+      fecharFaixa();
+      faixa = document.createElement('div');
+      faixa.id = 'eito-atualizacao';
+      faixa.setAttribute('role', 'status');
+      faixa.style.cssText = 'position:fixed;left:16px;right:16px;bottom:calc(84px + env(safe-area-inset-bottom));max-width:480px;margin:0 auto;z-index:2147483000;background:#002776;color:#fff;padding:16px;border-radius:16px;text-align:center;font:700 17px -apple-system,BlinkMacSystemFont,Roboto,sans-serif;box-shadow:0 4px 24px rgba(0,0,0,.4)';
+      var t = document.createElement('div');
+      t.textContent = texto;
+      faixa.appendChild(t);
+      if (parte !== undefined) {
+        var trilho = document.createElement('div');
+        trilho.style.cssText = 'height:10px;border-radius:5px;background:rgba(255,255,255,.25);margin-top:12px;overflow:hidden';
+        var cheio = document.createElement('div');
+        cheio.style.cssText = 'height:100%;background:#FFD600;width:' + Math.round(parte * 100) + '%';
+        trilho.appendChild(cheio);
+        faixa.appendChild(trilho);
+      }
+      (botoes || []).forEach(function (b, i) {
+        var e = document.createElement('button');
+        e.type = 'button';
+        e.textContent = b[0];
+        e.style.cssText = 'min-height:48px;margin:12px 6px 0;padding:0 18px;border-radius:12px;border:0;font:inherit;' + (i === 0 ? 'background:#FFD600;color:#3E2723' : 'background:rgba(255,255,255,.18);color:#fff');
+        e.onclick = b[1];
+        faixa.appendChild(e);
+      });
+      document.body.appendChild(faixa);
+    };
+    // Navegador que não guarda o app (Firefox com essa proteção ligada): o app vem
+    // sempre da internet, então reabrir já traz a última versão.
+    window.eitoAtualizar = function () {
+      try { sessionStorage.setItem('eito-reabriu', '1'); } catch (e) {}
+      location.reload();
+    };
+    try {
+      if (sessionStorage.getItem('eito-reabriu')) {
+        sessionStorage.removeItem('eito-reabriu');
+        avisar('O app foi reaberto com a última versão.', [['OK', fecharFaixa]]);
+      }
+    } catch (e) {}
     // Guarda o app no aparelho para abrir mesmo sem sinal (fora do modo de desenvolvimento).
     if ('serviceWorker' in navigator && !/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) {
       window.addEventListener('load', function () {
         navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(function (r) {
+          // Aberto com Ctrl+F5 o app não passa pelo que está guardado, mas já existe.
+          if (r.active) tinhaApp = true;
+          // Recado para o Firefox não encerrar a instalação em 1 minuto.
+          setInterval(function () { if (r.installing) r.installing.postMessage('vivo'); }, 10000);
           // Procura versão nova ao abrir e a cada 30 minutos com o app aberto.
           r.update();
           setInterval(function () { r.update(); }, 30 * 60 * 1000);
@@ -83,38 +129,8 @@
           });
         });
       });
-      // Faixa de aviso por cima do app: texto, andamento e botões.
-      var faixa = null;
-      var fecharFaixa = function () { if (faixa) faixa.remove(); faixa = null; };
-      var avisar = function (texto, botoes, parte) {
-        fecharFaixa();
-        faixa = document.createElement('div');
-        faixa.id = 'eito-atualizacao';
-        faixa.setAttribute('role', 'status');
-        faixa.style.cssText = 'position:fixed;left:16px;right:16px;bottom:calc(84px + env(safe-area-inset-bottom));max-width:480px;margin:0 auto;z-index:2147483000;background:#002776;color:#fff;padding:16px;border-radius:16px;text-align:center;font:700 17px -apple-system,BlinkMacSystemFont,Roboto,sans-serif;box-shadow:0 4px 24px rgba(0,0,0,.4)';
-        var t = document.createElement('div');
-        t.textContent = texto;
-        faixa.appendChild(t);
-        if (parte !== undefined) {
-          var trilho = document.createElement('div');
-          trilho.style.cssText = 'height:10px;border-radius:5px;background:rgba(255,255,255,.25);margin-top:12px;overflow:hidden';
-          var cheio = document.createElement('div');
-          cheio.style.cssText = 'height:100%;background:#FFD600;width:' + Math.round(parte * 100) + '%';
-          trilho.appendChild(cheio);
-          faixa.appendChild(trilho);
-        }
-        (botoes || []).forEach(function (b, i) {
-          var e = document.createElement('button');
-          e.type = 'button';
-          e.textContent = b[0];
-          e.style.cssText = 'min-height:48px;margin:12px 6px 0;padding:0 18px;border-radius:12px;border:0;font:inherit;' + (i === 0 ? 'background:#FFD600;color:#3E2723' : 'background:rgba(255,255,255,.18);color:#fff');
-          e.onclick = b[1];
-          faixa.appendChild(e);
-        });
-        document.body.appendChild(faixa);
-      };
       var abrirNova = function () { location.reload(); };
-      var versaoNova = false, recarregou = false, saiuEm = 0, pediu = false, sinal = 0;
+      var versaoNova = false, recarregou = false, saiuEm = 0, pediu = false, sinal = 0, recebeu = false, ultimo = 0;
       var tinhaApp = !!navigator.serviceWorker.controller;
       // Só o número, para a pessoa conferir se está na última.
       var versao = async function () {
@@ -125,6 +141,8 @@
         var d = e.data || {};
         if (d.eito !== 'baixando') return;
         sinal = Date.now();
+        if (ultimo && d.feito > ultimo) recebeu = true;
+        ultimo = d.feito;
         if (!pediu) return;
         var parte = d.total ? Math.min(d.feito / d.total, 1) : 1;
         avisar('Baixando a versão nova: ' + Math.round(parte * 100) + '%', null, parte);
@@ -139,23 +157,29 @@
         try {
           var r = await navigator.serviceWorker.getRegistration();
           if (!r) return abrirNova();
-          await r.update();
-          var novo = r.installing || r.waiting;
-          if (!novo) {
-            if (versaoNova) return abrirNova();
-            var v = await versao();
-            avisar('Você já está na última versão' + (v ? ' (' + v + ')' : '') + '.', [['OK', fecharFaixa]]);
-            return;
+          // Se o navegador interromper o download, continua de onde parou
+          // enquanto estiver chegando alguma coisa.
+          for (var vez = 0, chegou = true; vez < 10 && chegou; vez++) {
+            await r.update();
+            var novo = r.installing || r.waiting;
+            if (!novo) {
+              if (vez || versaoNova) return abrirNova();
+              var v = await versao();
+              avisar('Você já está na última versão' + (v ? ' (' + v + ')' : '') + '.', [['OK', fecharFaixa]]);
+              return;
+            }
+            sinal = Date.now();
+            recebeu = false;
+            // Desiste só quando fica 1 minuto sem chegar nada.
+            var pronta = await new Promise(function (ok) {
+              var relogio = setInterval(function () {
+                if (novo.state === 'activated') { clearInterval(relogio); ok(true); }
+                else if (novo.state === 'redundant' || Date.now() - sinal > 60000) { clearInterval(relogio); ok(false); }
+              }, 300);
+            });
+            if (pronta) return abrirNova();
+            chegou = recebeu;
           }
-          sinal = Date.now();
-          // Desiste só quando fica 1 minuto sem chegar nada.
-          var chegou = await new Promise(function (ok) {
-            var relogio = setInterval(function () {
-              if (novo.state === 'activated') { clearInterval(relogio); ok(true); }
-              else if (novo.state === 'redundant' || Date.now() - sinal > 60000) { clearInterval(relogio); ok(false); }
-            }, 300);
-          });
-          if (chegou) return abrirNova();
           throw new Error('incompleta');
         } catch (e) {
           avisar('A internet está fraca e a versão nova não chegou inteira. O que já baixou fica guardado: tente de novo daqui a pouco.', [['OK', fecharFaixa]]);

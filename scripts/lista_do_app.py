@@ -1,5 +1,7 @@
 """Põe no sw.js a lista dos arquivos do app, com a impressão digital (SHA-256)
 e o tamanho de cada um. Com ela o celular baixa só o que mudou na versão nova.
+Os arquivos grandes vão também em pedaços (pasta partes/): o Firefox corta o
+download do app em 1 minuto, e com eles a próxima tentativa continua de onde parou.
 
 Uso: python3 scripts/lista_do_app.py build/web 237
 """
@@ -9,10 +11,12 @@ import re
 import sys
 from pathlib import Path
 
+PEDACO = 512 * 1024  # Igual ao PEDACO do sw.js.
+
 FORA = re.compile(
     r'(^sw\.js$|\.map$|\.symbols$|^\.last_build_id$|^flutter_service_worker\.js$|^robots\.txt$|^sitemap\.xml$|^version\.json$'
     # Divulgação e vídeo só abrem com sinal; os outros desenhistas do Flutter não são usados.
-    r'|^\.well-known/|^marketing/|^video/|^capa-link\.jpg$|skwasm|^canvaskit/(webparagraph|wimp)|\.html$)'
+    r'|^\.well-known/|^marketing/|^partes/|^video/|^capa-link\.jpg$|skwasm|^canvaskit/(webparagraph|wimp)|\.html$)'
 )
 
 
@@ -32,6 +36,14 @@ def main() -> None:
     for n in ('index.html', 'main.dart.js', 'flutter_bootstrap.js', 'canvaskit/canvaskit.wasm', 'canvaskit/chromium/canvaskit.wasm'):
         if n not in arquivos:
             sys.exit(f'Falta {n} no app compilado')
+    # A terminação .js faz o servidor comprimir os pedaços.
+    partes = pasta / 'partes'
+    partes.mkdir(exist_ok=True)
+    for nome, (digital, tamanho) in arquivos.items():
+        if tamanho > 2 * PEDACO:
+            dados = (pasta / nome).read_bytes()
+            for i in range(0, tamanho, PEDACO):
+                (partes / f'{digital}-{i // PEDACO}.js').write_bytes(dados[i:i + PEDACO])
     sw = (pasta / 'sw.js').read_text(encoding='utf-8')
     sw, a = re.subn(r"const CACHE = 'eito-v\d+';", f"const CACHE = 'eito-v{versao}';", sw)
     sw, b = re.subn(r'\{/\* ARQUIVOS_DO_APP \*/\}', lambda _: json.dumps(arquivos, ensure_ascii=False, separators=(',', ':')), sw)

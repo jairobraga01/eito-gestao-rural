@@ -66,8 +66,20 @@ async function digital(dados) {
   return Array.from(h, (b) => b.toString(16).padStart(2, '0')).join('').slice(0, 32);
 }
 
+// Arquivo grande vem em pedaços, guardados um a um: o Firefox encerra a
+// instalação em 1 minuto e a próxima tentativa continua de onde parou.
+const PEDACO = 512 * 1024;
+const pedacos = (u) => {
+  const [id, tamanho] = ARQUIVOS[u];
+  if (tamanho <= 2 * PEDACO) return [];
+  return Array.from({ length: Math.ceil(tamanho / PEDACO) }, (_, i) => ({
+    url: endereco('partes/' + id + '-' + i + '.js'),
+    tamanho: Math.min(PEDACO, tamanho - i * PEDACO),
+  }));
+};
+
 // Baixa contando os bytes, para o botão "Atualizar app" mostrar o andamento.
-async function baixar(u, aoReceber) {
+async function baixar(url, aoReceber) {
   // Download parado: 20 segundos sem chegar nada, desiste e tenta de novo.
   const corte = new AbortController();
   let relogio;
@@ -79,8 +91,8 @@ async function baixar(u, aoReceber) {
   let r, chegou = 0;
   vivo();
   try {
-    r = await fetch(new Request(endereco(u), { cache: 'no-cache' }), { signal: corte.signal });
-    if (!r.ok) throw new Error(u + ': ' + r.status);
+    r = await fetch(new Request(url, { cache: 'no-cache' }), { signal: corte.signal });
+    if (!r.ok) throw new Error(url + ': ' + r.status);
     const leitor = r.body.getReader();
     for (;;) {
       const { done, value } = await leitor.read();
@@ -96,10 +108,17 @@ async function baixar(u, aoReceber) {
   } finally {
     clearTimeout(relogio);
   }
-  const dados = await new Blob(partes).arrayBuffer();
-  // Página de Wi-Fi no lugar do app, arquivo cortado ou de outra versão.
-  if ((await digital(dados)) !== ARQUIVOS[u][0]) throw new Error(u + ' veio diferente');
-  return new Response(dados, { headers: { 'content-type': r.headers.get('content-type') || 'application/octet-stream' } });
+  return { dados: await new Blob(partes).arrayBuffer(), tipo: r.headers.get('content-type') };
+}
+
+const TIPOS = { js: 'text/javascript', wasm: 'application/wasm', json: 'application/json', html: 'text/html; charset=utf-8' };
+
+// Guarda o arquivo só se for mesmo o desta versão: pode ter vindo a página do
+// Wi-Fi no lugar do app, um arquivo cortado ou de outra versão.
+async function guardar(cache, u, dados, tipo) {
+  if ((await digital(dados)) !== ARQUIVOS[u][0]) return false;
+  await cache.put(endereco(u), new Response(dados, { headers: { 'content-type': tipo || TIPOS[u.split('.').pop()] || 'application/octet-stream' } }));
+  return true;
 }
 
 // Instala a versão nova inteira antes de trocar: se o aparelho ficar sem
@@ -116,10 +135,7 @@ async function instalar() {
       const r = await c.match(endereco(u));
       if (!r || r.type === 'opaque') continue;
       const dados = await r.arrayBuffer();
-      if ((await digital(dados)) !== ARQUIVOS[u][0]) continue;
-      if (c !== nova) {
-        await nova.put(endereco(u), new Response(dados, { headers: { 'content-type': r.headers.get('content-type') || 'application/octet-stream' } }));
-      }
+      if (c === nova ? (await digital(dados)) !== ARQUIVOS[u][0] : !(await guardar(nova, u, dados, r.headers.get('content-type')))) continue;
       tem = true;
       break;
     }
@@ -131,37 +147,84 @@ async function instalar() {
   const avisar = async () => {
     for (const c of await self.clients.matchAll({ includeUncontrolled: true, type: 'window' })) c.postMessage({ eito: 'baixando', feito, total });
   };
-  await avisar();
+  const contar = (n) => {
+    feito += n;
+    if (n > 0 && Date.now() - avisado > 300) {
+      avisado = Date.now();
+      avisar();
+    }
+  };
+  // Até três tentativas para cada download.
+  const insistir = async (tarefa) => {
+    for (let vez = 1; ; vez++) {
+      try {
+        return await tarefa();
+      } catch (e) {
+        if (vez === 3) throw e;
+        await new Promise((ok) => setTimeout(ok, 1500 * vez));
+      }
+    }
+  };
+
+  // Três downloads por vez, os essenciais primeiro.
   const falhas = [];
-  // Três por vez, os essenciais primeiro.
-  const fila = faltam.sort((a, b) => essencial(b) - essencial(a));
+  const fila = [];
+  for (const u of faltam.sort((a, b) => essencial(b) - essencial(a))) {
+    const ps = pedacos(u);
+    if (!ps.length) {
+      fila.push({ u, baixa: async () => {
+        const { dados, tipo } = await baixar(endereco(u), contar);
+        if (await guardar(nova, u, dados, tipo)) return;
+        contar(-dados.byteLength);
+        throw new Error(u + ' veio diferente');
+      } });
+      continue;
+    }
+    let restam = 0;
+    const juntar = async () => {
+      const tudo = await Promise.all(ps.map(async (p) => (await nova.match(p.url)).arrayBuffer()));
+      const certo = await guardar(nova, u, await new Blob(tudo).arrayBuffer());
+      await Promise.all(ps.map((p) => nova.delete(p.url)));
+      if (!certo) falhas.push(u);
+    };
+    for (const p of ps) {
+      if (await nova.match(p.url)) {
+        feito += p.tamanho;
+        continue;
+      }
+      restam++;
+      fila.push({ u, baixa: async () => {
+        const { dados } = await baixar(p.url, contar);
+        if (dados.byteLength !== p.tamanho) {
+          contar(-dados.byteLength);
+          throw new Error(u + ' veio cortado');
+        }
+        await nova.put(p.url, new Response(dados));
+      }, depois: async () => {
+        if (--restam === 0) await juntar();
+      } });
+    }
+    if (!restam) await juntar(); // a tentativa anterior parou logo antes de juntar
+  }
+  await avisar();
   await Promise.all([0, 1, 2].map(async () => {
     while (fila.length) {
-      const u = fila.shift();
-      for (let vez = 1; ; vez++) {
-        try {
-          const r = await baixar(u, (n) => {
-            feito += n;
-            if (n > 0 && Date.now() - avisado > 300) {
-              avisado = Date.now();
-              avisar();
-            }
-          });
-          await nova.put(endereco(u), r);
-          break;
-        } catch (e) {
-          if (vez === 3) {
-            falhas.push(u);
-            break;
-          }
-          await new Promise((ok) => setTimeout(ok, 1500 * vez));
-        }
+      const { u, baixa, depois } = fila.shift();
+      try {
+        await insistir(baixa);
+        if (depois) await depois();
+      } catch (e) {
+        falhas.push(u);
       }
     }
   }));
   const grave = falhas.find(essencial);
   if (grave) throw new Error('Versão nova incompleta: ' + grave);
 }
+
+// A página manda um recado de tempos em tempos durante a instalação. Receber já
+// basta: sem isso o Firefox encerra a instalação em 1 minuto.
+self.addEventListener('message', () => {});
 
 self.addEventListener('install', (e) => {
   e.waitUntil(instalar().then(() => self.skipWaiting()));
